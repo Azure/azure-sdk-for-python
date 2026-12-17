@@ -18,7 +18,7 @@ values (not read-then-add) keep the request deterministic.
 
 Self-contained: builds its own database + container in ``setUp`` and deletes them in
 ``tearDown``. The container is created with dedicated throughput because
-``replace_throughput`` only has an offer to change when the container owns one.
+``begin_replace_throughput`` only has an offer to change when the container owns one.
 
 Run with::
 
@@ -73,7 +73,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
-        collection.replace_throughput(new_throughput.offer_throughput)
+        collection.begin_replace_throughput(new_throughput.offer_throughput).result()
 
         retrieve_throughput = collection.get_throughput()
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
@@ -91,7 +91,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
-        collection.replace_throughput(new_throughput)
+        collection.begin_replace_throughput(new_throughput).result()
 
         retrieve_throughput = collection.get_throughput()
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
@@ -113,7 +113,7 @@ class TestCRUDContainerOperations(unittest.TestCase):
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)
 
         with pytest.raises(ValueError):
-            collection.replace_throughput(new_throughput)
+            collection.begin_replace_throughput(new_throughput).result()
 
 
 if __name__ == "__main__":

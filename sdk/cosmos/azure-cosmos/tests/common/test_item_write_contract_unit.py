@@ -207,12 +207,15 @@ def test_patch_error_mapping_keeps_driver_generated_id(writes, native, public):
     assert raised.value.patch_tracking_id == writes.raise_on_send.patch_tracking_id
 
 
-def test_cancelled_async_patch_preserves_supplied_id(monkeypatch):
+@pytest.mark.asyncio
+async def test_cancelled_async_patch_preserves_supplied_id(monkeypatch):
     writes = _Writes(True, monkeypatch)
     tracking_id = "32eb37f6-8a4d-4142-a410-d8fdc061154b"
     writes.raise_on_send = asyncio.CancelledError()
     with pytest.raises(asyncio.CancelledError) as raised:
-        writes.call("patch_item", "item1", "pk1", _PATCH, patch_strategy="ClientSide", patch_tracking_id=tracking_id)
+        await AsyncContainerProxy.patch_item(
+            writes.proxy, "item1", "pk1", _PATCH, patch_strategy="ClientSide", patch_tracking_id=tracking_id
+        )
     assert raised.value.patch_tracking_id == tracking_id
 
 

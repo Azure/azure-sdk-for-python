@@ -211,8 +211,10 @@ For more information about these resources, see [Working with Azure Cosmos datab
 ## Read every item in a container
 
 Use `container.query_items("SELECT * FROM c")` on both sync and async clients.
-To read only one logical partition, pass its `partition_key`. See the
-[v4 migration note](docs/api-review.md#containerproxyread_all_items) if you used `read_all_items()`.
+To read only one logical partition, pass its `partition_key`.
+
+A new query can cover up to 100 physical partitions by default. If your container
+has 150 physical partitions and you need to read all of them, pass `max_fan_out=150`.
 
 ## Note on using queries by id
 
@@ -240,14 +242,14 @@ Currently, the features below are **not supported**. For alternatives options, c
 
 ### Data Plane Limitations:
 
-* Group By queries
-* Queries with COUNT from a DISTINCT subquery: SELECT COUNT (1) FROM (SELECT DISTINCT C.ID FROM C)
+* Some cross-partition queries can return multiple pages but can't resume from a continuation token.
+  For example, while a `GROUP BY` query still has groups to return, reading `pages.continuation_token`
+  raises `ValueError`. Keep reading from the same iterator.
+* To count distinct values across partitions, use `SELECT VALUE COUNT(1) FROM (SELECT DISTINCT VALUE c.status FROM c)`.
+  The form `SELECT COUNT(1) FROM (SELECT DISTINCT c.status FROM c)` isn't supported.
 * Direct TCP Mode access
-* Continuation token support for aggregate cross-partition queries like sorting, counting, and distinct.
-Streamable queries like `SELECT * FROM WHERE` *do* support continuation tokens.
 * Change Feed: Processor
 * Change Feed: Read multiple partitions key values
-* Cross-partition ORDER BY for mixed types
 
 ### Control Plane Limitations:
 
@@ -308,44 +310,52 @@ The following sections provide several code snippets covering some of the most c
 
 ### Create a database
 
-After authenticating your [CosmosClient][ref_cosmosclient], you can work with any resource in the account. The code snippet below creates a SQL API database, which is the default when no API is specified when [create_database][ref_cosmosclient_create_database] is invoked.
+If your application needs a database that might already exist, use
+`create_database_if_not_exists()`.
 
 ```python
-from azure.cosmos import CosmosClient, exceptions
+from azure.cosmos import CosmosClient
 import os
 
 URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY)
-DATABASE_NAME = 'testDatabase'
-try:
-    database = client.create_database(DATABASE_NAME)
-except exceptions.CosmosResourceExistsError:
-    database = client.get_database_client(DATABASE_NAME)
+database = client.create_database_if_not_exists("testDatabase")
 ```
+
+The method reads the database first. If the database exists, it returns it
+without changing its settings. Otherwise, it creates it.
+
+If you already know the database exists, use `get_database_client()`. It returns
+a database client without sending a request to the service.
+
+Use [`create_database()`][ref_cosmosclient_create_database] when an existing
+database should be an error.
 
 ### Create a container
 
-This example creates a container with default settings. If a container with the same name already exists in the database (generating a `409 Conflict` error), the existing container is obtained instead.
+Suppose your application needs a `products` container in `testDatabase`.
 
 ```python
-from azure.cosmos import CosmosClient, PartitionKey, exceptions
-import os
+from azure.cosmos import PartitionKey
 
-URL = os.environ['ACCOUNT_URI']
-KEY = os.environ['ACCOUNT_KEY']
-client = CosmosClient(URL, credential=KEY)
-DATABASE_NAME = 'testDatabase'
-database = client.get_database_client(DATABASE_NAME)
-CONTAINER_NAME = 'products'
-
-try:
-    container = database.create_container(id=CONTAINER_NAME, partition_key=PartitionKey(path="/productName"))
-except exceptions.CosmosResourceExistsError:
-    container = database.get_container_client(CONTAINER_NAME)
-except exceptions.CosmosHttpResponseError:
-    raise
+container = database.create_container_if_not_exists(
+    id="products",
+    partition_key=PartitionKey(path="/productName"),
+)
 ```
+
+If `products` doesn't exist, the method creates it with `/productName` as the
+partition key. If `products` already exists with `/region` as its partition key,
+the method returns the existing container. It doesn't compare the existing
+partition key with `/productName` or change it.
+
+**The settings you supply apply only when the container is created.**
+
+If two instances of your application try to create the same container at the
+same time, one can create it while the other reads and returns it. If the
+service reports that creation is still in progress, the method retries the
+read within the retry limit and the time remaining for the operation.
 
 ### Create an analytical store enabled container
 
@@ -359,6 +369,8 @@ The options for analytical_storage_ttl are:
 
 
 ```python
+from azure.cosmos import exceptions
+
 CONTAINER_NAME = 'products'
 try:
     container = database.create_container(id=CONTAINER_NAME, partition_key=PartitionKey(path="/productName"),analytical_storage_ttl=-1)
@@ -368,7 +380,7 @@ except exceptions.CosmosHttpResponseError:
     raise
 ```
 
-The preceding snippets also handle the [CosmosHttpResponseError][ref_httpfailure] exception if the container creation failed. For more information on error handling and troubleshooting, see the [Troubleshooting](#troubleshooting "Troubleshooting") section.
+For more information on error handling and troubleshooting, see the [Troubleshooting](#troubleshooting "Troubleshooting") section.
 
 ### Get an existing container
 
@@ -538,18 +550,25 @@ Direct iteration keeps reading until every partition in the requested range has 
 since the last item.
 
 Use `pages = feed.by_page()` if you need to save your progress after each page. Save
-`pages.continuation_token` only after processing the whole page. An empty page also has a token.
+`pages.continuation_token` only after processing the whole page. An empty page also has a continuation token.
 Don't stop at the first empty page.
 
 ### Change database or container throughput
 
-`replace_throughput()` returns when the service accepts the change. If
-`result.is_replace_pending` is `True`, the new capacity is not yet confirmed
-and the capacity fields are `None`.
+Use `begin_replace_throughput()` to change existing throughput. The service
+can accept a change before the new throughput is available.
 
-To wait for confirmation, use `begin_replace_throughput()` **instead of**
-`replace_throughput()`. For example, to change a container's existing manual
-throughput to 50,000 RU/s and wait up to 30 seconds:
+The method returns a poller. A poller checks whether the service has finished
+applying the change without submitting it again.
+
+```python
+poller = container.begin_replace_throughput(1000)
+result = poller.result()
+print(result.offer_throughput)
+```
+
+To change a container's existing manual throughput to 50,000 RU/s and wait
+up to 30 seconds:
 
 ```python
 import os
@@ -798,11 +817,18 @@ as well as containing the list of failed responses for the failed request.
 For more information on Transactional Batch, see [Azure Cosmos DB Transactional Batch][cosmos_transactional_batch].
 
 ### Write retries
-The SDK decides which failed writes to retry. After a timeout, a server error or a dropped
-connection, it retries creates, replaces, upserts and deletes. It also retries patches that only
-set or replace values. A write that failed this way may already be saved. `retry_write` is not
-supported and raises `TypeError`.
 
+If the service confirms a write, Python v5 returns the result even if the timeout
+expires while Python processes the response. If the connection drops before
+confirmation arrives, the write may still have succeeded.
+
+Suppose you increment an order's quantity from 2 to 3. If the reply is lost,
+repeating the increment could raise the quantity to 4. For a client-side patch,
+reuse the same `patch_tracking_id` when retrying the same increment. Use a new
+ID for a new increment. A server-side patch doesn't use tracking IDs. If you
+don't know whether it succeeded, check the order before retrying.
+
+Remove `retry_write` from your calls. Python v5 rejects it with `TypeError`.
 
 ### Vector Embeddings and Vector Indexes
 We have added new capabilities to utilize vector embeddings and vector indexing for users to leverage vector

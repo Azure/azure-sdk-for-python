@@ -55,8 +55,7 @@ what changes for apps migrating to v5.
   - [`ContainerProxy.semantic_rerank`](#containerproxysemantic_rerank) - Ranking documents by relevance
 - [Throughput management](#throughput-management)
   - [`get_throughput` (database and container)](#databaseproxyget_throughput) - Reading database or container capacity
-  - [`replace_throughput` (database and container)](#databaseproxyreplace_throughput) - Changing database or container capacity
-  - [`begin_replace_throughput` (database and container)](#databaseproxybegin_replace_throughput) - Tracking or resuming a throughput change
+  - [`begin_replace_throughput` (database and container)](#databaseproxybegin_replace_throughput) - Changing throughput or resuming a throughput change
 - [Feed ranges and session consistency](#feed-ranges-and-session-consistency)
   - [`ContainerProxy.read_feed_ranges`](#containerproxyread_feed_ranges) - Discovering ranges for parallel order reads
   - [`ContainerProxy.get_latest_session_token`](#containerproxyget_latest_session_token) - Combining saved session tokens
@@ -813,6 +812,33 @@ def create_database(
     ...
 ```
 
+### Why keep the create-if-not-exists methods?
+
+Go v2 and Rust expose separate operations to read and create resources.
+Python v5 retains `create_database_if_not_exists()` and
+`create_container_if_not_exists()` from Python v4.
+
+Consider two instances of an application starting at the same time. Both
+need the same `orders` container.
+
+| Step | Instance A | Instance B |
+|---|---|---|
+| 1 | Reads `orders`. The service returns 404. | Reads `orders`. The service returns 404. |
+| 2 | Creates `orders`. | Attempts to create `orders`. The service returns 409 because creation has already started. |
+| 3 | Receives the new container. | Reads `orders` again. The service reports that creation is still in progress. |
+| 4 | | Retries the read and receives the existing container. |
+
+Without these methods, each application that needs this behavior would have
+to handle the conflict, distinguish a container that is still being created
+from a missing container, and decide how long to retry.
+
+Python v5 handles these steps within one operation timeout. It retries the
+read, not the create request.
+
+These methods do not ensure that an existing resource has the requested
+settings. Applications that need to verify those settings must read and
+compare them separately.
+
 <a id="cosmosclientcreate_database_if_not_exists"></a>
 
 ### `CosmosClient.create_database_if_not_exists`
@@ -827,7 +853,7 @@ The [`create_database` argument and throughput rules](#cosmosclientcreate_databa
 | What changed | Why |
 |---|---|
 | Invalid arguments raise an error even when the database already exists | v4 checked some arguments only when it had to create the database, so the same bad code passed or failed depending on the account |
-| If another caller creates the database first, the call returns that database | v4 raised `CosmosResourceExistsError`, although the database the caller wanted now existed |
+| If another instance of the application creates the database first, Python v5 tries to read and return that database. The read can still fail or time out | Python v4 raised `CosmosResourceExistsError`, although the database already existed |
 
 For example, each of these returned an existing `sales` database in v4,
 and raised an error only when `sales` was missing. vNext raises the error
@@ -1605,7 +1631,7 @@ item, use `container.query_items("SELECT * FROM c")`. If you used
 `read_all_items(max_item_count=10)`, pass `max_item_count=10` to `query_items`;
 it sets the page size, not the total number of items returned.
 
-A saved v4 `read_all_items` token cannot resume this query. Start the query from
+A saved v4 `read_all_items` continuation token cannot resume this query. Start the query from
 the beginning and save its own continuation token after processing each page.
 
 ### `ContainerProxy.query_items`
@@ -1621,7 +1647,7 @@ query one customer's items in a container partitioned by customer ID.
 | **Sync `query_items` rejects a fourth positional argument.** Passing four or more raises `TypeError`. | Only `query`, `parameters` and `partition_key` can be positional. Remove the old fourth argument, `enable_cross_partition_query`, and pass options such as `max_item_count` by name. |
 | **An empty partition key list or tuple raises `ValueError`.** | Pass at least one component. To query across partitions, omit `partition_key` instead of passing `[]` or `()`. |
 | **A new query can read up to 100 physical partitions by default.** A query that needs more fails with HTTP 400 before reading items. | To allow a query to read up to 150 partitions, pass `max_fan_out=150`. `None` and `0` both use 100. This does not limit how many requests run at once. |
-| **The default limit for buffered vector and hybrid searches is 1,000 rows.** v4 allowed 50,000 by default for vector search. A cross-partition vector search with `TOP 1001` now raises `ValueError` by default. | Pass `max_buffered_query_window=1001` for that query. Count rows skipped by `OFFSET` as well as rows requested. Changing `max_item_count` only changes the page size. |
+| **The default limit for buffered vector and hybrid searches is 1,000 rows.** v4 allowed 50,000 by default for vector search. A cross-partition vector search with `TOP 1001` now raises `ValueError` by default. | Pass `max_buffered_query_window=1001` for that query. Count rows skipped by `OFFSET` as well as rows requested. Changing `max_item_count` only changes the page size. `max_buffered_query_window=0` sets the limit to zero. To use the default of 1,000, omit the option or pass `None`. |
 | **The two search limit environment variables are no longer supported.** Setting either `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` or `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS` raises `ValueError` even for `SELECT * FROM c`. | Unset both variables. Pass `max_buffered_query_window` only on queries that need a different limit. |
 | **`query_plan_mode` controls how the client prepares a cross-partition query.** | The default, `"LocalPreferred"`, tries to prepare the query locally and asks the gateway if needed. Use `"GatewayOnly"` to always request the query plan from the gateway. |
 | **A missing query no longer reads the whole container.** v4 returned every item when the query was omitted or `None`. vNext raises `TypeError` at the call; an empty string raises `ValueError` instead of v4's service-side 400. | To read every item, use `container.query_items("SELECT * FROM c")`. |
@@ -1633,13 +1659,24 @@ query one customer's items in a container partitioned by customer ID.
 | **Read page headers from the pager.** | To measure the cost of a query, read `x-ms-request-charge` from `pager.get_response_headers()` after each page and add the charges. |
 | **A vector or hybrid search across partitions without `TOP` or `LIMIT` has a new error message.** It still raises `ValueError`, but the message now names `ClientBufferedQueryRequiresFiniteWindow` and the 1000-row limit. v4's message warned about RU cost. | Apps that match on the old message text must update it. |
 
-**Saving and resuming progress.** Start a new query after migrating; don't rely
-on a saved v4 token. For a resumable vNext query, save its token and reuse the
-original scope. A token saved with `feed_range` resumes with that same range,
-not with the equivalent `partition_key`. Omit the token to start over; `""`
-raises `ValueError`. Cross-partition `ORDER BY`, `TOP`, and `OFFSET ... LIMIT`
-can resume with vNext tokens. For `GROUP BY`, keep reading the same iterator;
-asking for a token raises `ValueError`.
+**Saving and resuming progress.** Start a new query after migrating. Don't rely
+on a saved v4 continuation token. To keep reading results, use the same iterator. You don't
+need to request a continuation token between pages.
+
+To resume later, process the whole page, then save `pages.continuation_token`
+before requesting the next page. If the next fetch fails or is cancelled,
+resume from the last continuation token you saved. You may need to process some
+items again if you didn't save a continuation token after every page.
+
+Pass the continuation token unchanged to `by_page(continuation_token=token)` with the same
+query, parameters, and partition scope. If you used `feed_range`, use that same
+range, not an equivalent `partition_key`. Omit the continuation token to start over. An empty
+string raises `ValueError`.
+
+Cross-partition queries with `ORDER BY`, `TOP`, or `OFFSET ... LIMIT` can support
+resuming. Some queries, such as `GROUP BY`, can return more results even when
+reading `pages.continuation_token` raises `ValueError`. Continue reading from
+the same iterator.
 
 **Vector search exception.** Unlike v4, vNext does not support cross-partition
 `DISTINCT` with `ORDER BY VectorDistance(...)`, even with a result limit.
@@ -1698,31 +1735,31 @@ pages and continues polling. When you start at a specific `datetime`, direct
 iteration checks once more if the first page is empty.
 
 After processing a whole page, save `pages.continuation_token`. To resume,
-pass the saved token unchanged to the same container:
+pass the saved continuation token unchanged to the same container:
 
 ```python
-feed = orders.query_items_change_feed(continuation=saved_bookmark)
+feed = orders.query_items_change_feed(continuation=token)
 ```
 
-The token restores the original mode and partition key or feed range. For
-example, if you saved a token while reading orders for customer `"a"`, you
+The continuation token restores the original mode and partition key or feed range. For
+example, if you saved a continuation token while reading orders for customer `"a"`, you
 don't need to pass `partition_key="a"` again. Passing `partition_key="b"`
 raises `ValueError` rather than starting partway through customer `"b"`'s changes.
 
 A new feed can cover up to 100 physical partitions by default. If your container
 has 150 physical partitions and you want to read all of them, pass `max_fan_out=150`.
 This limits how many partitions the feed covers, not how many requests run at
-once. `None` and `0` use the default. Resuming from a token skips this check.
+once. `None` and `0` use the default. Resuming from a continuation token skips this check.
 
 <a id="query-items-change-feed-other-changes"></a>
 
 | What changed from v4 | Why it matters for callers |
 |---|---|
-| **A v4 bookmark cannot resume a vNext feed.** Passing it or a raw service ETag as `continuation` raises `ValueError`; the SDK does not silently restart. | Choose a starting point at migration. For `LatestVersion`, `"Beginning"` can replay changes and `"Now"` can skip changes since the last v4 poll. A fresh `AllVersionsAndDeletes` feed must start at `"Now"`. |
+| **A v4 continuation token cannot resume a vNext change feed.** Passing it or a raw service ETag as `continuation` raises `ValueError`; the SDK does not silently restart. | Choose a starting point at migration. For `LatestVersion`, `"Beginning"` can replay changes and `"Now"` can skip changes since the last v4 poll. A fresh `AllVersionsAndDeletes` feed must start at `"Now"`. |
 | **Explicit partition-key values select that key.** In v4, `partition_key=None`, `""`, `0`, and `False` each returned changes from the whole container. In vNext, each returned changes only for the specified key. | Omit `partition_key` if you mean no key filter. Passing `None` selects the JSON `null` key. |
-| **`by_page()` returns an empty page with a bookmark.** v4 ended the poll without that page. | Save the bookmark even when the page contains no items. Don't stop at the first empty page. |
+| **`by_page()` returns an empty page with a continuation token.** v4 ended the poll without that page. | Save the continuation token even when the page contains no items. Don't stop at the first empty page. |
 | **All arguments are keyword-only.** v4 sync accepted `partition_key_range_id`, `is_start_from_beginning`, `continuation`, and `max_item_count` by position. v4 async already required keywords. | Use named arguments on both clients. Prefer `feed_range` to the deprecated range ID. If you still pass an ID, an empty string or integer fails at the call; an unknown string ID raises `ValueError` when the first page is read. |
-| **Invalid bookmarks, start times, and page sizes fail at the call.** `continuation=""` now raises `ValueError`; v4 returned no pages. A numeric bookmark raises `TypeError`; v4 raised `AttributeError` during iteration. A `start_time` that isn't a `datetime` or a string, such as `1.2`, raises `TypeError` at the call; v4 raised `AttributeError`. For `max_item_count`, v4 accepted `0` and `"2"`; vNext raises `ValueError` and `TypeError`, respectively. | To start fresh, omit `continuation` and choose a `start_time`. To resume, pass the saved string. Pass `start_time` as a `datetime`, `"Now"`, or `"Beginning"`. Pass a valid integer for page size. |
+| **Invalid continuation tokens, start times, and page sizes fail at the call.** `continuation=""` now raises `ValueError`; v4 returned no pages. A numeric continuation token raises `TypeError`; v4 raised `AttributeError` during iteration. A `start_time` that isn't a `datetime` or a string, such as `1.2`, raises `TypeError` at the call; v4 raised `AttributeError`. For `max_item_count`, v4 accepted `0` and `"2"`; vNext raises `ValueError` and `TypeError`, respectively. | To start fresh, omit `continuation` and choose a `start_time`. To resume, pass the saved continuation token. Pass `start_time` as a `datetime`, `"Now"`, or `"Beginning"`. Pass a valid integer for page size. |
 | **Omit `availability_strategy` and `content_type`.** v4 accepted these options; both vNext clients reject them with `TypeError`. | Change-feed reads do not support starting an alternate-region read when a poll is slow, and the SDK sets the content type. |
 
 **Sync signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
@@ -2142,61 +2179,54 @@ async def get_throughput(
     ...
 ```
 
-<a id="databaseproxyreplace_throughput"></a>
-<a id="containerproxyreplace_throughput"></a>
-
-### `replace_throughput` (database and container)
-
-`database.replace_throughput(...)` changes shared database capacity.
-`container.replace_throughput(...)` changes capacity dedicated to that
-container. The call changes an **existing setting in its current mode**: pass
-an integer such as `1000` for manual RU/s, or
-`ThroughputProperties(auto_scale_max_throughput=5000)` for an autoscale
-maximum. It does not create capacity or switch modes.
-
-`replace_throughput()` returns as soon as the service accepts the change.
-If `result.is_replace_pending` is `True`, the service has not confirmed the new
-capacity. The capacity fields are `None`. To track completion, use
-[`begin_replace_throughput()`](#databaseproxybegin_replace_throughput) **instead**
-of submitting the same change a second time.
-
-| Scenario | v4 behavior | What v5 changes and why |
-|---|---|---|
-| The app needs to know when a throughput change finishes. | `replace_throughput()` did not return a poller. | `replace_throughput()` still returns `ThroughputProperties`. Check `is_replace_pending` for acceptance without completion. To track completion, call `begin_replace_throughput()` instead. It returns `ThroughputPoller` on the sync client or `AsyncThroughputPoller` on the async client. |
-| The app changes an autoscale maximum and reads the result. | After setting 5,000 RU/s, `result.auto_scale_max_throughput` was `None`; a separate `get_throughput()` returned a maximum of `5000`. | Once confirmed, the result reports `auto_scale_max_throughput == 5000` and `offer_throughput is None`. |
-| The requested mode differs from the resource's mode. | Asking for autoscale on a manual resource raised `KeyError`. Asking for manual RU/s on an autoscale resource returned success but left its capacity unchanged. | Raises `ValueError` without changing capacity. A replacement changes the amount, not the mode; success should not imply that a mode switch took place. |
-| One `ThroughputProperties` specifies both manual capacity and an autoscale maximum. | On a manual resource, v4 raised `KeyError`. On an autoscale resource, it saved the maximum and silently ignored the manual amount. | Raises `ValueError` before sending the request. The caller must choose one mode rather than have only part of the request applied. |
-| The app supplies `auto_scale_increment_percent`. | With no maximum, v4 returned success and changed nothing. With a maximum, adding a percentage where none existed could raise `KeyError`; an explicit `0` was ignored. | Supply the percentage **with** `auto_scale_max_throughput`. The confirmed result includes the percentage, even when it is `0`. A percentage alone raises `ValueError`: it does not specify the capacity to set. |
-| The app supplies an empty setting, zero manual capacity, or a boolean. | `ThroughputProperties()` and `ThroughputProperties(offer_throughput=0)` could both report success without a change. For `replace_throughput(True)`, v4 sent JSON `true`: manual capacity returned HTTP 400, but autoscale could report success without changing the maximum. | An empty setting raises `ValueError`; a boolean raises `TypeError`. An explicit manual `0` is **not** treated as omitted: on a manual resource the service rejects it with HTTP 400. None of these inputs successfully sets capacity. |
-| The database has no shared capacity, or the container uses shared database capacity. | **Raised `AttributeError`** even though the resource existed. | Raises `CosmosResourceNotFoundError` because there is no setting to replace at that level. For a container, sub-status `10004` means to change the shared setting with `database.replace_throughput()`. See [missing throughput](#missing-throughput) for the distinction from a missing resource. |
-| The app needs the response headers. | A response hook could inspect or change the returned record. | `response_hook` raises `TypeError`. Use `result.get_response_headers()` to read the headers. The request charge includes the lookups and the replacement. |
-
-**Async signature** (both proxies; the sync methods take the same arguments)
-
-```python
-async def replace_throughput(
-    self,
-    throughput: Union[int, ThroughputProperties],
-    *,
-    initial_headers: Optional[dict[str, str]] = None,
-    excluded_locations: Optional[Sequence[str]] = None,
-    content_type: Optional[str] = None,
-    timeout: Optional[float] = None,
-    tracing_options: Optional[Mapping[str, Any]] = None,
-    tracing_attributes: Optional[Mapping[str, Any]] = None,
-) -> ThroughputProperties:
-    ...
-```
-
 <a id="databaseproxybegin_replace_throughput"></a>
 <a id="containerproxybegin_replace_throughput"></a>
 
 ### `begin_replace_throughput` (database and container)
 
-Use this method when the app needs to know when a change finishes. It returns
-a `ThroughputPoller` on the sync client or an `AsyncThroughputPoller` on the
-async client. Keep the client open while polling. The poller checks the same
-offer every five seconds without submitting the change again.
+Python v4 exposed `replace_throughput()`. Python v5 replaces it with
+`begin_replace_throughput()`.
+
+The service can accept a throughput change before it finishes applying it.
+Returning throughput properties at that point would leave the application
+unable to distinguish an accepted change from a completed change.
+
+Python v5 uses one method for both cases. If the change has already completed,
+the poller returns the confirmed throughput immediately. Otherwise, it checks
+the existing offer until the service confirms the change or a status check fails.
+
+`database.begin_replace_throughput(...)` changes shared database capacity.
+`container.begin_replace_throughput(...)` changes capacity dedicated to that
+container. The call changes an **existing setting in its current mode**: pass
+an integer such as `1000` for manual RU/s, or
+`ThroughputProperties(auto_scale_max_throughput=5000)` for an autoscale
+maximum. It does not create capacity or switch modes.
+
+| Scenario | v4 behavior | What v5 changes and why |
+|---|---|---|
+| Change throughput | `replace_throughput()` | `begin_replace_throughput()` returns a `ThroughputPoller` on the sync client or an `AsyncThroughputPoller` on the async client. |
+| Get the confirmed throughput | Read the throughput again if necessary. | Call `poller.result()`. |
+| Resume tracking an earlier change | No poller. | Pass the saved continuation token to `begin_replace_throughput()`. |
+| The app changes an autoscale maximum and reads the result. | After setting 5,000 RU/s, `result.auto_scale_max_throughput` was `None`; a separate `get_throughput()` returned a maximum of `5000`. | Once confirmed, the result reports `auto_scale_max_throughput == 5000` and `offer_throughput is None`. |
+| The requested mode differs from the resource's mode. | Asking for autoscale on a manual resource raised `KeyError`. Asking for manual RU/s on an autoscale resource returned success but left its capacity unchanged. | Raises `ValueError` without changing capacity. A replacement changes the amount, not the mode; success should not imply that a mode switch took place. |
+| One `ThroughputProperties` specifies both manual capacity and an autoscale maximum. | On a manual resource, v4 raised `KeyError`. On an autoscale resource, it saved the maximum and silently ignored the manual amount. | Raises `ValueError` before sending the request. The caller must choose one mode rather than have only part of the request applied. |
+| The app supplies `auto_scale_increment_percent`. | With no maximum, v4 returned success and changed nothing. With a maximum, adding a percentage where none existed could raise `KeyError`; an explicit `0` was ignored. | Supply the percentage **with** `auto_scale_max_throughput`. The confirmed result includes the percentage, even when it is `0`. A percentage alone raises `ValueError`: it does not specify the capacity to set. |
+| The app supplies an empty setting, zero manual capacity, or a boolean. | `ThroughputProperties()` and `ThroughputProperties(offer_throughput=0)` could both report success without a change. For `replace_throughput(True)`, v4 sent JSON `true`: manual capacity returned HTTP 400, but autoscale could report success without changing the maximum. | An empty setting raises `ValueError`; a boolean raises `TypeError`. An explicit manual `0` is **not** treated as omitted: on a manual resource the service rejects it with HTTP 400. None of these inputs successfully sets capacity. |
+| Replace throughput when the resource has no throughput setting of its own | Could raise `AttributeError`. | Raises `CosmosResourceNotFoundError`. If the container shares database throughput, change it with `database.begin_replace_throughput()`. See [missing throughput](#missing-throughput). |
+| The app needs the response headers. | A response hook could inspect or change the returned record. | `response_hook` raises `TypeError`. Use `result.get_response_headers()` to read the headers. The request charge includes the lookups and the replacement. |
+
+**Request charges and diagnostics**
+
+Changing throughput can require several requests. Python v5 includes the
+resource lookup, every page of the offer query, any recovery reads, the
+replacement, and subsequent status checks in the accumulated request charge.
+
+If a status check fails, the error reports the accumulated request charge.
+The diagnostics identify the failed request and include the total request
+count when available.
+
+Keep the client open while polling. The poller checks the same offer every
+five seconds without submitting the change again.
 
 ```python
 poller = container.begin_replace_throughput(50000)

@@ -149,7 +149,6 @@ PAGE_SIZE = 5
 MIN_DOCS_PER_PARTITION = 15
 
 SPLIT_TIMEOUT = 60 * 10
-SLEEP_TIME = 30
 
 _REPRO_STATE = {}
 
@@ -164,23 +163,11 @@ def _get_container():
 
 
 def trigger_split(container, throughput):
-    print("Triggering a split in session token helpers")
-    container.replace_throughput(throughput)
-    print(f"changed offer to {throughput}")
-    print("--------------------------------")
-    print("Waiting for split to complete")
-    start_time = time.time()
-
-    while True:
-        offer = container.get_throughput()
-        if offer.properties['content'].get('isOfferReplacePending', False):
-            if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
-            print("Waiting for split to complete")
-            time.sleep(SLEEP_TIME)
-        else:
-            break
-    print("Split in session token helpers has completed")
+    poller = container.begin_replace_throughput(throughput)
+    poller.wait(timeout=SPLIT_TIMEOUT)
+    if not poller.done():
+        raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+    poller.result()
 
 
 def _sorted_partition_ranges(container) -> List[Tuple[str, str]]:

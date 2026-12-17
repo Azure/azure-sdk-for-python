@@ -102,7 +102,7 @@ async def assert_recovery(client, container, observer, body, fault, create_call)
     handle = driver_handle(client)
     set_rule(handle, fault["id"], False)
     create_call.reset_mock()
-    created = await invoke(container.create_item, body)
+    created = await invoke(container.create_item, body, no_response=False)
     create_call.assert_called_once()
     assert_fields(created, body)
     assert_fields(await invoke(observer.read_item, body["id"], partition_key=body["pk"]), body)
@@ -227,7 +227,7 @@ async def test_create_indexing_directives_read_back(
         ("default", {}), ("include", {"indexing_directive": "Include"}), ("exclude", {"indexing_directive": "Exclude"}),
     ):
         body = {"id": mode, "pk": marker, "marker": marker}
-        assert_fields(await invoke(container.create_item, body, **options), body)
+        assert_fields(await invoke(container.create_item, body, no_response=False, **options), body)
         assert_fields(await invoke(observer.read_item, mode, partition_key=marker), body)
     assert [call.args[1].settings.item.indexing_directive for call in create_call.call_args_list] == [
         None, "Include", "Exclude",

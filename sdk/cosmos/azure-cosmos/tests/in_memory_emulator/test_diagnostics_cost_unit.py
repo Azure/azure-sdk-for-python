@@ -133,7 +133,8 @@ def test_throughput_keeps_only_the_basic_summary(ordinary, aio, kind):
     _basic(case.call(owner.get_throughput()))
     case.reply({"Offers": [OFFER]})
     case.reply({**OFFER, "content": {"offerThroughput": 1200}})
-    _basic(case.call(owner.replace_throughput(1200)))
+    poller = case.call(owner.begin_replace_throughput(1200))
+    _basic(case.call(poller.result()))
     assert not case.replies
 
 

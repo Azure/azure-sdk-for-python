@@ -60,12 +60,14 @@ def api_case(request):
 
 _USERS = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER = "It was removed in this version of the SDK. Use get_throughput() instead."
+_REPLACE_THROUGHPUT = "Use begin_replace_throughput() and call result() on the returned poller."
 _CONFLICTS = "Conflict APIs are not available in this preview. They are planned for general availability."
 REMOVED_MEMBERS = [
     ("client", "get_database_account",
      "Account settings are not part of this client. Read them through the Azure management API, "
      "for example with the azure-mgmt-cosmosdb package."),
     ("database", "read_offer", _OFFER),
+    ("database", "replace_throughput", _REPLACE_THROUGHPUT),
     *[("database", name, _USERS) for name in (
         "get_user_client", "list_users", "query_users", "create_user", "upsert_user", "replace_user", "delete_user",
     )],
@@ -75,6 +77,7 @@ REMOVED_MEMBERS = [
      "Containers with a system-defined partition key are not supported in this version of the SDK. "
      'To check a container, use container.read()["partitionKey"].get("systemKey", False).'),
     ("container", "read_offer", _OFFER),
+    ("container", "replace_throughput", _REPLACE_THROUGHPUT),
     ("container", "read_all_items", 'Use container.query_items("SELECT * FROM c") to read every item.'),
     *[("container", name, _CONFLICTS) for name in (
         "list_conflicts", "query_conflicts", "get_conflict", "delete_conflict",
@@ -225,11 +228,9 @@ OPERATIONS = [
     ("database", "read", (), {}, RESULT_HEADERS),
     ("database", "get_throughput", (), {}, RESULT_HEADERS),
     ("database", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
-    ("database", "replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "read", (), {}, RESULT_HEADERS),
     ("container", "get_throughput", (), {}, RESULT_HEADERS),
     ("container", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
-    ("container", "replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "create_item", ({"id": "1"},), {}, RESULT_HEADERS),
     ("container", "upsert_item", ({"id": "1"},), {}, RESULT_HEADERS),
     ("container", "replace_item", ("1", {"id": "1"}), {}, RESULT_HEADERS),

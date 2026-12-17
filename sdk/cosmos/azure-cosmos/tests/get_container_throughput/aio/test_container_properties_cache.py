@@ -56,7 +56,8 @@ class TestContainerPropertiesCacheAsync(unittest.IsolatedAsyncioTestCase):
         cache.update(deepcopy(old_cache))
         new_throughput = 900
         try:
-            new_offer = await created_container.replace_throughput(new_throughput)
+            poller = await created_container.begin_replace_throughput(new_throughput)
+            new_offer = await poller.result()
             assert new_offer.offer_throughput == new_throughput
         except exceptions.CosmosHttpResponseError as e:
             assert False, "{}".format(e.http_error_message)

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio  # pylint: disable=do-not-import-asyncio
 from collections.abc import Mapping
-from concurrent.futures import Future, TimeoutError as FutureTimeoutError, wait
+from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from dataclasses import replace
 from importlib import import_module
@@ -85,12 +85,21 @@ def _remaining(deadline):
 
 
 def _wait_for_handle(future, deadline):
+    if future.done():
+        return future.result(0)
+    # Wait on a plain lock so Ctrl+C can interrupt the wait.
+    # The setup callback releases the lock. A with block can't time out while acquiring it.
+    ready = Lock()
+    ready.acquire()  # pylint: disable=consider-using-with
+    future.add_done_callback(lambda _: ready.release())
     while not future.done():
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             break
         # Short waits let Python handle Ctrl+C on Windows as well as POSIX.
-        wait((future,), timeout=0.1 if remaining is None else min(remaining, 0.1))
+        interval = 0.1 if remaining is None else min(remaining, 0.1)
+        if ready.acquire(timeout=interval):  # pylint: disable=consider-using-with
+            break
     return future.result(0)
 
 

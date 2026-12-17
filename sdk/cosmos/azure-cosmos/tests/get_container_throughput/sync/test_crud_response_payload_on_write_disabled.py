@@ -82,7 +82,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         expected_offer = collection.get_throughput()
         collection_properties = collection.read()
         self.__ValidateOfferResponseBody(expected_offer, collection_properties.get('_self'), None)
-        replaced_offer = collection.replace_throughput(expected_offer.offer_throughput + 100)
+        replaced_offer = collection.begin_replace_throughput(expected_offer.offer_throughput + 100).result()
         collection_properties = collection.read()
         self.__ValidateOfferResponseBody(replaced_offer, collection_properties.get('_self'), None)
         self.assertEqual(expected_offer.properties.get('content').get('offerThroughput') + 100,

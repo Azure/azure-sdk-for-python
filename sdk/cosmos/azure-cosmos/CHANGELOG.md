@@ -18,11 +18,11 @@
 * Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
 
 #### Breaking Changes
+* Removed `replace_throughput()` from database and container clients. Use `begin_replace_throughput()`
+  and call `result()` on the returned poller. On the async client, await both calls.
 * Removed `enable_diagnostics_logging` and `logging_enable`. Configure `azure.cosmos.diagnostics` or pass
   `logger` on the client. Failures log at `WARNING`. Cancellations and successes after a retry, throttling,
   or a region switch log at `INFO`. Unlike legacy Python v4, v5 Python doesn't log each HTTP request and response at `INFO`.
-
-#### Breaking Changes
 * `query_items_change_feed` now returns change records in `LatestVersion` mode. Replace `item["id"]` with `change["current"]["id"]`.
 * A new change feed covers at most 100 physical partitions by default. Set `max_fan_out` to allow a wider feed. This limit does not apply when resuming from a continuation token.
 * Legacy Python v4 change-feed tokens cannot resume a v5 Python feed. Choose a new starting point when migrating. For `LatestVersion`, `"Beginning"` can replay changes, while `"Now"` can skip changes since your last poll.
@@ -30,6 +30,9 @@
 * `execute_item_batch` no longer accepts Patch entries in this preview. Standalone `patch_item` remains supported.
 * `execute_item_batch` no longer requests write bodies by default. Per-operation statuses are still returned. Set `no_response=False` on the batch when you need item bodies, including a read body in a mixed batch.
 * `create_item` no longer accepts `enable_automatic_id_generation`. Set `body["id"]` to a non-empty string before calling. If you generate the ID yourself, reuse it when retrying the same create.
+* An increment or array append with `patch_item()` can now read and replace the item instead of sending a patch
+  directly to the service. This can cost more request units and add `_azsdkPatchTracking` to the stored item.
+  Use `patch_strategy="ServerSide"` to send the patch directly to the service without adding this field.
 * `create_item`, `upsert_item`, and `replace_item` now return an empty `CosmosDict` by default. Response headers are still available through `get_response_headers()`. To return the saved item, pass `no_response=False` on the call or `no_response_on_write=False` when creating the client. `patch_item` still returns the updated item by default.
 
 ### 4.17.2 (Unreleased)

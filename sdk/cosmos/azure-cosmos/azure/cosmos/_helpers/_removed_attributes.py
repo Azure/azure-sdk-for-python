@@ -18,6 +18,7 @@ _Func = TypeVar("_Func", bound=Callable[..., Any])
 
 _USERS_REMOVED = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER_REMOVED = "It was removed in this version of the SDK. Use get_throughput() instead."
+_REPLACE_THROUGHPUT_REMOVED = "Use begin_replace_throughput() and call result() on the returned poller."
 _CONFLICTS_NOT_AVAILABLE = (
     "Conflict APIs are not available in this preview. They are planned for general availability."
 )
@@ -31,6 +32,7 @@ REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
 
 REMOVED_DATABASE_ATTRIBUTES: Mapping[str, str] = {
     "read_offer": _OFFER_REMOVED,
+    "replace_throughput": _REPLACE_THROUGHPUT_REMOVED,
     "get_user_client": _USERS_REMOVED,
     "list_users": _USERS_REMOVED,
     "query_users": _USERS_REMOVED,
@@ -52,6 +54,7 @@ REMOVED_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
         'container.read()["partitionKey"].get("systemKey", False).'
     ),
     "read_offer": _OFFER_REMOVED,
+    "replace_throughput": _REPLACE_THROUGHPUT_REMOVED,
     "list_conflicts": _CONFLICTS_NOT_AVAILABLE,
     "query_conflicts": _CONFLICTS_NOT_AVAILABLE,
     "get_conflict": _CONFLICTS_NOT_AVAILABLE,

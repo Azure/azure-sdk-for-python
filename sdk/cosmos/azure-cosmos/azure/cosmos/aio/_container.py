@@ -1648,49 +1648,11 @@ class ContainerProxy:
         :raises ValueError: The token or throughput settings are invalid, or both were supplied.
         :raises TypeError: The throughput type or a request option is unsupported.
         """
-        kwargs = resource_arguments("replace_throughput", content_type=content_type,
+        kwargs = resource_arguments("begin_replace_throughput", content_type=content_type,
                                     initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout)
         return await throughput_operation(
-            self, throughput, kwargs, replace=True, begin=True, continuation_token=continuation_token,
+            self, throughput, kwargs, replace=True, continuation_token=continuation_token,
         )
-
-    @validate_operation_keywords(RESULT_HEADERS)
-    @distributed_trace_async
-    async def replace_throughput(
-        self,
-        throughput: Union[int, ThroughputProperties],
-        *,
-        initial_headers: Optional[dict[str, str]] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        content_type: Optional[str] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> ThroughputProperties:
-        """Change the existing dedicated container throughput without switching modes.
-
-        The service may accept the change before it finishes applying it. If
-        ``result.is_replace_pending`` is ``True``, the new throughput is not yet
-        confirmed and the returned capacity fields are ``None``. To track the change
-        until it finishes, use :meth:`begin_replace_throughput` instead.
-
-        :param throughput: Manual RU/s as an integer, or manual or autoscale settings.
-        :type throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword float timeout: Time limit in seconds for the lookups and submission.
-        :returns: The confirmed throughput or a result marked as pending.
-        :rtype: ~azure.cosmos.ThroughputProperties
-        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The container does not exist
-            or has no dedicated container throughput to replace.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be updated.
-        :raises TypeError: A request option or the throughput type is unsupported.
-        :raises ValueError: Manual and autoscale settings were combined or do not match the existing
-            mode, or neither a manual value nor an autoscale maximum was supplied.
-        """
-        kwargs = resource_arguments("replace_throughput",
-            content_type=content_type,
-            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
-        )
-        return await throughput_operation(self, throughput, kwargs, replace=True)
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace_async

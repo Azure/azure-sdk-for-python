@@ -23,7 +23,7 @@ class TestCosmosResponses(unittest.TestCase):
         db = self.client.create_database(id=self.database_id, offer_throughput=400)
         self.addCleanup(self.client.delete_database, db.id)
         replace_throughput_value = 500
-        first_response = db.replace_throughput(replace_throughput_value)
+        first_response = db.begin_replace_throughput(replace_throughput_value).result()
         assert len(first_response.get_response_headers()) > 0
         assert replace_throughput_value == db.get_throughput().offer_throughput
 
@@ -34,6 +34,6 @@ class TestCosmosResponses(unittest.TestCase):
             id="responses_test", partition_key=PartitionKey(path="/company"), offer_throughput=400,
         )
         replace_throughput_value = 500
-        first_response = container.replace_throughput(replace_throughput_value)
+        first_response = container.begin_replace_throughput(replace_throughput_value).result()
         assert len(first_response.get_response_headers()) > 0
         assert replace_throughput_value == container.get_throughput().offer_throughput

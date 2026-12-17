@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.core import MatchConditions
+from azure.core.exceptions import ServiceResponseError
 from azure.core.polling import AsyncLROPoller, LROPoller
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos._backend.request_settings import _request_settings_schema
@@ -47,8 +48,8 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
         (db.create_container, definition), (db.create_container_if_not_exists, definition),
         (container.read, ()), (db.replace_container, definition), (db.delete_container, (container.id,)),
         (db.list_containers, ()), (db.query_containers, ("SELECT * FROM c",)),
-        (db.get_throughput, ()), (db.replace_throughput, (800,)),
-        (container.get_throughput, ()), (container.replace_throughput, (800,)),
+        (db.get_throughput, ()), (db.begin_replace_throughput, (800,)),
+        (container.get_throughput, ()), (container.begin_replace_throughput, (800,)),
     ):
         with pytest.raises(TypeError, match=option):
             case.call(operation(*args, **{option: None}))
@@ -280,7 +281,8 @@ def test_acknowledged_throughput_replacement_returns_result_after_the_time_limit
     case.reply(props)
     case.reply({"Offers": [OFFER]})
     case.reply({**OFFER, "content": {"offerThroughput": 1200}})
-    result = case.call(proxy.replace_throughput(1200, timeout=1))
+    poller = case.call(proxy.begin_replace_throughput(1200, timeout=1))
+    result = case.call(poller.result())
     assert result.offer_throughput == 1200
     assert result.get_response_headers()["etag"] == '"v1"'
     assert case.operations == ["read_" + kind, "get_throughput", "replace_throughput"]
@@ -597,7 +599,8 @@ def test_replace_throughput_targets_offer_for_resource_self_link(case, kind):
     case.reply(props)
     case.reply({"Offers": [OFFER]})
     case.reply({**OFFER, "content": {"offerThroughput": 1200}}, headers={"etag": "replaced"})
-    result = case.call(proxy.replace_throughput(1200))
+    poller = case.call(proxy.begin_replace_throughput(1200))
+    result = case.call(poller.result())
     assert result.offer_throughput == 1200 and result.get_response_headers()["etag"] == "replaced"
     assert case.operations == ["read_" + kind, "get_throughput", "replace_throughput"]
     assert json.loads(case.requests[1][0].body_bytes)["parameters"][0]["value"] == props["_self"]
@@ -613,7 +616,7 @@ def test_replace_throughput_expired_budget_prevents_write(case, kind, monkeypatc
     case.reply(props)
     case.reply({"Offers": [OFFER]})
     with pytest.raises(CosmosClientTimeoutError):
-        case.call(proxy.replace_throughput(1000, timeout=3))
+        case.call(proxy.begin_replace_throughput(1000, timeout=3))
     assert case.operations == ["read_" + kind, "get_throughput"]
     assert [remaining for _, remaining in case.requests] == [2, 1]
 
@@ -626,6 +629,16 @@ def test_invalid_throughput_options_fail_before_metadata_lookup(case, kind, opti
     proxy = case.database if kind == "database" else case.container
     with pytest.raises(TypeError):
         case.call(proxy.get_throughput(**options))
+    assert not case.requests
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
+def test_replacement_validation_names_public_method_and_argument(case, kind):
+    owner = getattr(case, kind)
+    with pytest.raises(TypeError, match=r"^begin_replace_throughput\(\) does not support If-Match"):
+        case.call(owner.begin_replace_throughput(900, initial_headers={"If-Match": "etag"}))
+    with pytest.raises(TypeError, match="^throughput must be"):
+        case.call(owner.begin_replace_throughput(True))
     assert not case.requests
 
 
@@ -660,7 +673,7 @@ def test_no_offer_is_not_a_missing_resource(case, kind):
     case.reply({"Offers": []})
     case.reply(properties)
     with pytest.raises(CosmosResourceNotFoundError, match="No throughput offer"):
-        case.call(owner.replace_throughput(900))
+        case.call(owner.begin_replace_throughput(900))
     assert "replace_throughput" not in case.operations
     case.reply({"Offers": []})
     case.reply({"message": "deleted"}, status=404)
@@ -668,9 +681,11 @@ def test_no_offer_is_not_a_missing_resource(case, kind):
         case.call(owner.get_throughput())
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["database", "container"])
 @pytest.mark.parametrize("status", [200, 202])
-def test_pending_replacement_returns_without_polling(case, kind, status):
+async def test_background_poller_only_reads_the_original_offer(case, kind, monkeypatch, status):
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0.01)
     owner = getattr(case, kind)
     charge = {"x-ms-request-charge": "1.25"}
     case.reply(DATABASE if kind == "database" else CONTAINER, headers=charge)
@@ -679,21 +694,6 @@ def test_pending_replacement_returns_without_polling(case, kind, status):
         case.reply(status=202, headers=charge)
     else:
         case.reply(OFFER, headers={**charge, "x-ms-offer-replace-pending": "True"})
-    result = case.call(owner.replace_throughput(900))
-    assert result.is_replace_pending and result.offer_throughput is None
-    assert result.get_response_headers()["x-ms-request-charge"] == "3.75"
-    assert case.operations == ["read_" + kind, "get_throughput", "replace_throughput"]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("kind", ["database", "container"])
-async def test_background_poller_only_reads_the_original_offer(case, kind, monkeypatch):
-    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0.01)
-    owner = getattr(case, kind)
-    charge = {"x-ms-request-charge": "1.25"}
-    case.reply(DATABASE if kind == "database" else CONTAINER, headers=charge)
-    case.reply({"Offers": [OFFER]}, headers=charge)
-    case.reply(status=202, headers=charge)
     case.reply(OFFER, headers={**charge, "x-ms-offer-replace-pending": "True"})
     case.reply({**OFFER, "content": {"offerThroughput": 900}}, headers={**charge, "etag": "final"})
     begin = owner.begin_replace_throughput(900)
@@ -769,13 +769,16 @@ async def test_wait_timeout_does_not_cancel_polling_or_reuse_submission_deadline
 
 
 @pytest.mark.asyncio
-async def test_poller_reports_failed_read_and_cumulative_charge(case, monkeypatch):
+@pytest.mark.parametrize("kind", ["database", "container"])
+async def test_poller_reports_failed_read_and_cumulative_charge(case, monkeypatch, kind):
     monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
-    case.reply(DATABASE)
-    case.reply({"Offers": [OFFER]})
+    activity = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    case.reply(DATABASE if kind == "database" else CONTAINER, headers={"x-ms-request-charge": "1"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "2"})
     case.reply(status=202, headers={"x-ms-request-charge": "3"})
-    case.reply({"message": "denied"}, status=403, headers={"x-ms-request-charge": "1"})
-    begin = case.database.begin_replace_throughput(900)
+    case.reply({"message": "denied"}, status=403, substatus=3,
+               headers={"x-ms-request-charge": "1", "x-ms-activity-id": activity})
+    begin = getattr(case, kind).begin_replace_throughput(900)
     poller = await begin if case.asynchronous else begin
     with pytest.raises(CosmosHttpResponseError) as caught:
         if case.asynchronous:
@@ -784,9 +787,41 @@ async def test_poller_reports_failed_read_and_cumulative_charge(case, monkeypatc
             poller.result(timeout=2)
     assert poller.done() and poller.status() == "Failed"
     assert caught.value.status_code == 403
-    assert caught.value.headers["x-ms-request-charge"] == "4"
+    assert caught.value.headers["x-ms-request-charge"] == "7"
+    details = caught.value.diagnostics
+    assert details.operation_name == "begin_replace_throughput"
+    assert details.request_count == 4
+    assert (details.status_code, details.sub_status_code, details.activity_id) == (403, 3, activity)
     assert caught.value.continuation_token == OFFER["_self"]
     assert case.operations.count("replace_throughput") == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timeout", [False, True])
+async def test_failed_poll_without_response_does_not_reuse_submission(case, monkeypatch, timeout):
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
+    binding, _ = case.backend._acquire.return_value
+    failure = TimeoutError("timed out") if timeout else binding._DriverTransportError("disconnected")
+    if timeout:
+        failure._cosmos_request_count = 2
+    read = binding.read_offer_async if case.asynchronous else binding.read_offer
+    read.side_effect = failure
+    case.reply(DATABASE)
+    case.reply({"Offers": [OFFER]})
+    case.reply(status=202, headers={"x-ms-request-charge": "3", "x-ms-activity-id": "submission"})
+    begin = case.database.begin_replace_throughput(900, timeout=5)
+    poller = await begin if case.asynchronous else begin
+    with pytest.raises(CosmosClientTimeoutError if timeout else ServiceResponseError) as caught:
+        if case.asynchronous:
+            await poller.result(timeout=2)
+        else:
+            poller.result(timeout=2)
+    assert caught.value.headers["x-ms-request-charge"] == "3"
+    details = caught.value.diagnostics
+    assert details.request_count == (5 if timeout else 3)
+    assert (details.status_code, details.sub_status_code, details.activity_id) == (None, None, None)
+    assert caught.value.continuation_token == OFFER["_self"]
+    read.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -825,7 +860,7 @@ def test_replacement_error_includes_recovery_cost(case):
     case.reply({"Offers": [OFFER]}, headers=charge)
     case.reply({"message": "denied"}, status=403, headers={**charge, "x-ms-activity-id": "last"})
     with pytest.raises(CosmosHttpResponseError, match="denied") as caught:
-        case.call(case.container.replace_throughput(900))
+        case.call(case.container.begin_replace_throughput(900))
     assert caught.value.status_code == 403
     assert caught.value.headers["x-ms-activity-id"] == "last"
     assert caught.value.headers["x-ms-request-charge"] == "5"
@@ -842,7 +877,8 @@ def test_offer_lookup_refreshes_after_stale_resource_status(case, status, substa
     case.reply(new)
     case.reply({"Offers": [OFFER]})
     case.reply({**OFFER, "content": {"offerThroughput": 1200}})
-    assert case.call(case.container.replace_throughput(1200)).offer_throughput == 1200
+    poller = case.call(case.container.begin_replace_throughput(1200))
+    assert case.call(poller.result()).offer_throughput == 1200
     queries = [p for p, _ in case.requests if p.op == "get_throughput"]
     assert [json.loads(p.body_bytes)["parameters"][0]["value"] for p in queries] == [CONTAINER["_self"], new["_self"]]
     assert case.operations.count("replace_throughput") == 1
@@ -888,7 +924,7 @@ def test_offer_recovery_propagates_final_failure_without_writing(case, failure, 
         case.reply({**CONTAINER, "_rid": "new", "_self": "dbs/db/colls/new/"})
     case.reply({"message": "final failure"}, status=status, headers={"x-ms-activity-id": "last"})
     with pytest.raises(CosmosHttpResponseError) as caught:
-        case.call(case.container.replace_throughput(900))
+        case.call(case.container.begin_replace_throughput(900))
     assert caught.value.status_code == status and caught.value.headers["x-ms-activity-id"] == "last"
     assert case.operations == operations
 
@@ -937,7 +973,7 @@ def test_metadata_lock_wait_can_exhaust_throughput_deadline_before_dispatch(case
     zero_requests = case.backend._acquire
     monkeypatch.setattr(case.backend, "metadata_lock", lambda *args: lock)
     with pytest.raises(CosmosClientTimeoutError):
-        case.call(case.container.replace_throughput(1000, timeout=1))
+        case.call(case.container.begin_replace_throughput(1000, timeout=1))
     lock.acquire.assert_called_once()
     lock.release.assert_called_once()
     zero_requests.assert_not_called()
@@ -993,7 +1029,7 @@ async def test_cancelling_throughput_workflow_waits_for_current_phase(phase):
 
     binding, _ = case.backend._acquire.return_value
     getattr(binding, phase + "_async").side_effect = stalled
-    task = asyncio.create_task(case.database.replace_throughput(900))
+    task = asyncio.create_task(case.database.begin_replace_throughput(900))
     try:
         await asyncio.wait_for(entered.wait(), 5)
     finally:
@@ -1207,7 +1243,7 @@ def test_stale_rid_error_after_offer_write_is_never_replayed(case):
     code = SubStatusCodes.COLLECTION_RID_MISMATCH
     case.reply({"message": "stale after write"}, status=400, substatus=code, headers={"x-ms-substatus": str(code)})
     with pytest.raises(CosmosHttpResponseError) as caught:
-        case.call(case.container.replace_throughput(1000))
+        case.call(case.container.begin_replace_throughput(1000))
     assert caught.value.sub_status == code
     assert case.operations == ["read_container", "get_throughput", "replace_throughput"]
 
@@ -1220,13 +1256,14 @@ def test_autoscale_replacement_preserves_zero_increment_and_never_switches_modes
     case.reply(DATABASE)
     case.reply({"Offers": [original]})
     case.reply(expected)
-    result = case.call(case.database.replace_throughput(
+    poller = case.call(case.database.begin_replace_throughput(
         ThroughputProperties(auto_scale_max_throughput=8000, auto_scale_increment_percent=0),
     ))
+    result = case.call(poller.result())
     assert result.auto_scale_max_throughput == 8000 and result.auto_scale_increment_percent == 0
     assert json.loads(case.requests[-1][0].body_bytes) == expected
 
     case.reply({"Offers": [expected]})
     with pytest.raises(ValueError, match="autoscale"):
-        case.call(case.database.replace_throughput(1000))
+        case.call(case.database.begin_replace_throughput(1000))
     assert case.operations.count("replace_throughput") == 1

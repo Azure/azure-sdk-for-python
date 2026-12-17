@@ -49,7 +49,7 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
         """Throughput on a database can be raised after creation and reports the new value.
 
         Created at 1000 request units, then moved to 2000 through
-        ``replace_throughput``.
+        ``begin_replace_throughput``.
 
         Kept here for the change itself. The replacement must return the
         updated figure rather than echoing the value the database was created
@@ -70,7 +70,8 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         # Update database offer throughput
         new_offer_throughput = 2000
-        offer = await created_db.replace_throughput(new_offer_throughput)
+        poller = await created_db.begin_replace_throughput(new_offer_throughput)
+        offer = await poller.result()
         assert offer.offer_throughput == new_offer_throughput
 
         await self.key_client.delete_database(database_id)

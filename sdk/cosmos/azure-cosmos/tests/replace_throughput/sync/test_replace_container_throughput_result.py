@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Container ``replace_throughput`` returns and stores the exact new offer."""
+"""Container ``begin_replace_throughput`` poller returns and stores the exact new offer."""
 
 from copy import deepcopy
 import os
@@ -56,9 +56,9 @@ def test_replace_container_throughput_returns_and_persists_fields(database_id, a
             container = client.get_database_client(database_id).get_container_client(container_id)
             if warm:
                 container.read(timeout=30)
-            result = run_operation(client, lambda: container.replace_throughput(
+            result = run_operation(client, lambda: container.begin_replace_throughput(
                 throughput, initial_headers=options["initialHeaders"], timeout=30,
-            ))
+            )).result()
 
             assert options == original
             headers = result.get_response_headers()

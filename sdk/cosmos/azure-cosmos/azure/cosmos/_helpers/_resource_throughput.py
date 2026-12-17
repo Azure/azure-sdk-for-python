@@ -10,7 +10,7 @@ from copy import deepcopy
 from decimal import Decimal
 from typing import Callable, Optional, Union
 
-from azure.core.exceptions import AzureError
+from azure.core.exceptions import AzureError, ServiceRequestError, ServiceResponseError
 from azure.core.polling import AsyncLROPoller, AsyncPollingMethod, LROPoller, PollingMethod
 from azure.core.utils import CaseInsensitiveDict
 
@@ -46,10 +46,20 @@ class _OfferMetrics:
         if response.request_count is not None:
             self.requests = (self.requests or 0) + response.request_count
 
-    def polling_diagnostics(self):
+    def polling_diagnostics(self, error=None):
+        status, sub_status = self.status, self.sub_status
+        activity = self.headers.get("x-ms-activity-id")
+        requests = self.requests
+        if error is not None and not isinstance(error, CosmosHttpResponseError):
+            # A failed read without a response must not inherit the previous offer's status or activity ID.
+            status = sub_status = activity = None
+            if error.__cause__ is not None:
+                count = getattr(error.__cause__, "_cosmos_request_count", None)
+                if count is not None:
+                    requests = (requests or 0) + count
         return CosmosDiagnostics(
             "begin_replace_throughput", round((time.monotonic() - self.started) * 1000, 2),
-            self.status, self.sub_status, self.headers.get("x-ms-activity-id"), self.requests,
+            status, sub_status, activity, requests,
         )
 
     def add_charge(self, charge):
@@ -66,8 +76,7 @@ class _OfferMetrics:
 
 
 class OfferOperation:
-    def __init__(self, proxy, throughput, kwargs, *, replace, resume=False, polling=False):
-        self.polling = polling
+    def __init__(self, proxy, throughput, kwargs, *, replace, resume=False):
         self.connection = proxy.client_connection
         self.container = hasattr(proxy, "container_link")
         self.link = proxy.container_link if self.container else proxy.database_link
@@ -85,7 +94,8 @@ class OfferOperation:
                                     ("priority", "priorityLevel"), ("throughput_bucket", "throughputBucket"),
                                     ("read_consistency_strategy", "read_consistency_strategy")):
                     if name in options or alias in options:
-                        raise TypeError(f"{operation}() does not support the '{name}' option.")
+                        method = "begin_replace_throughput" if replace else "get_throughput"
+                        raise TypeError(f"{method}() does not support the '{name}' option.")
         self.nested = nested_options(self.connection, kwargs)
         self.options = resource_options(kwargs)
         self.kwargs = dict(kwargs, _resource_deadline=self.nested["_resource_deadline"])
@@ -152,7 +162,7 @@ class OfferOperation:
                 raise ValueError("The completed throughput response did not contain offer settings.")
             result = _deserialize_throughput([CosmosDict(offer, response_headers=headers)])
             result.is_replace_pending = headers.get("x-ms-offer-replace-pending", "").lower() == "true"
-        if self.polling:
+        if self.replace:
             result._diagnostics = self.metrics.polling_diagnostics()  # pylint: disable=protected-access
         return result
 
@@ -216,6 +226,13 @@ class _OfferPolling:
         try:
             with self.operation.reporting():
                 yield
+        except (CosmosHttpResponseError, CosmosClientTimeoutError) as error:
+            error._diagnostics = self.operation.metrics.polling_diagnostics(error)  # pylint: disable=protected-access
+            raise
+        except (ServiceRequestError, ServiceResponseError) as error:
+            attributes = BaseException.__dict__["__dict__"].__get__(error)
+            attributes.setdefault("diagnostics", self.operation.metrics.polling_diagnostics(error))
+            raise
         finally:
             if not self.finished():
                 self._status = "Failed"
@@ -373,13 +390,13 @@ class AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
             self._task.add_done_callback(lambda _: func(self.polling_method()))
 
 
-def throughput_operation(proxy, throughput, kwargs, *, replace=False, begin=False, continuation_token=None):
-    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None, polling=begin)
+def throughput_operation(proxy, throughput, kwargs, *, replace=False, continuation_token=None):
+    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None)
     if continuation_token is not None:
         return ThroughputPoller.from_continuation_token(_SyncOfferPolling(), continuation_token, operation=op)
     with op.reporting():
         result = _start(proxy, op)
-    return ThroughputPoller(op, result, op.finish, _SyncOfferPolling()) if begin else result
+    return ThroughputPoller(op, result, op.finish, _SyncOfferPolling()) if replace else result
 
 
 def _start(proxy, op):
@@ -412,13 +429,13 @@ def _start(proxy, op):
     return op.missing()
 
 
-async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False, begin=False, continuation_token=None):
-    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None, polling=begin)
+async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False, continuation_token=None):
+    op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None)
     if continuation_token is not None:
         return AsyncThroughputPoller.from_continuation_token(_AsyncOfferPolling(), continuation_token, operation=op)
     with op.reporting():
         result = await _start_async(proxy, op)
-    return AsyncThroughputPoller(op, result, op.finish, _AsyncOfferPolling()) if begin else result
+    return AsyncThroughputPoller(op, result, op.finish, _AsyncOfferPolling()) if replace else result
 
 
 async def _start_async(proxy, op):
@@ -465,9 +482,7 @@ def validate_replacement_throughput(
     :rtype: None
     """
     if isinstance(throughput, bool) or not isinstance(throughput, (int, ThroughputProperties)):
-        raise TypeError(
-            "offer_throughput must be int or an instance of ThroughputProperties"
-        )
+        raise TypeError("throughput must be an integer or an instance of ThroughputProperties.")
     if isinstance(throughput, ThroughputProperties):
         if throughput.offer_throughput is not None and (
             throughput.auto_scale_max_throughput is not None
