@@ -1,5 +1,12 @@
 # Release History
 
+## 3.0.0b4 (2026-12-17)
+
+### Features Added
+
+  - Package API versions: Microsoft.Confluent: `2026-12-10-preview`.
+  - Model `OfferDetail` added property `saas_resource_id`
+
 ## 3.0.0b3 (2026-12-08)
 
 ### Features Added

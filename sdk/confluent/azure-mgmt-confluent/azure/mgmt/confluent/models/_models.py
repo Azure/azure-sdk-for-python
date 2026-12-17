@@ -3511,6 +3511,8 @@ class OfferDetail(_Model):  # pylint: disable=docstring-keyword-should-match-key
      "InProgress", "Subscribed", "Suspended", "Reinstated", "Succeeded", "Failed", "Unsubscribed",
      and "Updating".
     :vartype status: str or ~azure.mgmt.confluent.models.SaaSOfferStatus
+    :ivar saas_resource_id: ARM SaaS resource id.
+    :vartype saas_resource_id: str
     """
 
     publisher_id: str = rest_field(name="publisherId", visibility=["read", "create", "update", "delete", "query"])
@@ -3539,6 +3541,10 @@ class OfferDetail(_Model):  # pylint: disable=docstring-keyword-should-match-key
     """SaaS Offer Status. Known values are: \"Started\", \"PendingFulfillmentStart\", \"InProgress\",
      \"Subscribed\", \"Suspended\", \"Reinstated\", \"Succeeded\", \"Failed\", \"Unsubscribed\", and
      \"Updating\"."""
+    saas_resource_id: Optional[str] = rest_field(
+        name="saasResourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """ARM SaaS resource id."""
 
     @overload
     def __init__(
@@ -3553,6 +3559,7 @@ class OfferDetail(_Model):  # pylint: disable=docstring-keyword-should-match-key
         private_offer_id: Optional[str] = None,
         private_offer_ids: Optional[list[str]] = None,
         status: Optional[Union[str, "_models.SaaSOfferStatus"]] = None,
+        saas_resource_id: Optional[str] = None,
     ) -> None: ...
 
     @overload
