@@ -6,8 +6,9 @@
 from unittest.mock import Mock, AsyncMock
 from urllib.parse import quote, urlsplit
 
+import jwt
 import pytest
-from azure.core.credentials import AzureKeyCredential
+from azure.core.credentials import AccessToken, AzureKeyCredential
 from azure.messaging.webpubsubservice import WebPubSubServiceClient
 from azure.messaging.webpubsubservice.aio import WebPubSubServiceClient as AsyncWebPubSubServiceClient
 
@@ -75,6 +76,50 @@ def test_rejects_hub_dot_segments(value):
             transport=transport,
         )
     transport.send.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "protocol,prefix", [("Default", "client"), ("MQTT", "clients/mqtt"), ("SocketIO", "clients/socketio")]
+)
+@pytest.mark.parametrize("hub,segment", [("team/blue", "team%2Fblue"), ("%2e%2e", "%252e%252e")])
+async def test_client_url_and_audience_use_one_hub_segment(protocol, prefix, hub, segment):
+    endpoint = "https://example.test"
+    credential = AzureKeyCredential("local-test-key-for-path-parameters-only")
+    client = WebPubSubServiceClient(endpoint, hub, credential)
+    async_client = AsyncWebPubSubServiceClient(endpoint, hub, credential)
+    path = f"/{prefix}/hubs/{segment}"
+    for response in (
+        client.get_client_access_token(client_protocol=protocol),
+        await async_client.get_client_access_token(client_protocol=protocol),
+    ):
+        assert response["baseUrl"] == "wss://example.test" + path
+        assert urlsplit(response["url"]).path == path
+        jwt.decode(
+            response["token"],
+            credential.key,
+            algorithms=["HS256"],
+            audience=endpoint + path,
+            options={"require": ["aud"]},
+        )
+
+
+@pytest.mark.asyncio
+async def test_service_issued_token_uses_same_hub_segment_as_client_url():
+    response = Mock(status_code=200, headers={"content-type": "application/json"}, content_type="application/json")
+    response.text.return_value = '{"token":"test-token"}'
+    response.json.return_value = {"token": "test-token"}
+    for client_type, mock_type in ((WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)):
+        credential = mock_type(spec=["get_token"])
+        credential.get_token.return_value = AccessToken("test-token", 4102444800)
+        transport = mock_type()
+        transport.send.return_value = response
+        client = client_type("https://example.test", "team/blue", credential, transport=transport)
+        result = client.get_client_access_token()
+        if client_type is AsyncWebPubSubServiceClient:
+            result = await result
+        assert urlsplit(transport.send.call_args.args[0].url).path == "/api/hubs/team%2Fblue/:generateToken"
+        assert result["baseUrl"] == "wss://example.test/client/hubs/team%2Fblue"
 
 
 class RequestCaptured(Exception):

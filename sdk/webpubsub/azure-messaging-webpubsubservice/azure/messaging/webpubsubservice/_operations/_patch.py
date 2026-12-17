@@ -543,7 +543,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         # Switch from http(s) to ws(s) scheme
 
         client_endpoint = "ws" + endpoint[4:]
-        hub = self._config.hub
+        hub = self._serialize.url("hub", self._config.hub, "str")
         # Example URL for Default Client Type: https://<service-name>.webpubsub.azure.com/client/hubs/<hub>
         #                 MQTT Client Type: https://<service-name>.webpubsub.azure.com/clients/mqtt/hubs/<hub>
         #                 SocketIO Client Type: https://<service-name>.webpubsub.azure.com/clients/socketio/hubs/<hub>

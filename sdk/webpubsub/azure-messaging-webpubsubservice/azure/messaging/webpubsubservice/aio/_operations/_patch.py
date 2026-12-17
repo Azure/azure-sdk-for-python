@@ -90,7 +90,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         # Switch from http(s) to ws(s) scheme
 
         client_endpoint = "ws" + endpoint[4:]
-        hub = self._config.hub
+        hub = self._serialize.url("hub", self._config.hub, "str")
         path = "/client/hubs/"
         if client_protocol.lower() == "mqtt":
             path = "/clients/mqtt/hubs/"
