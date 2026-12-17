@@ -10,12 +10,17 @@ import json
 from contextvars import ContextVar
 from copy import deepcopy
 from datetime import date, datetime, time, timedelta
-from typing import Any, AsyncIterator, Mapping, cast
+from typing import TYPE_CHECKING, Any, AsyncIterator, Mapping, cast
 
 from anyio import CancelScope
 
 from .._egress import strip_internal_metadata
 from ..models import _generated as _generated_models
+from ..models.runtime import _DEFAULT_FAILED_ERROR_MESSAGE, _apply_failed_terminal
+from ._internals import construct_event_model
+
+if TYPE_CHECKING:
+    from azure.ai.agentserver.core.streaming import EventStream
 
 
 _stream_counter_var: ContextVar[itertools.count] = ContextVar("_stream_counter_var")
@@ -187,6 +192,37 @@ def encode_sse_any_event(event: _generated_models.ResponseStreamEvent) -> str:
     :rtype: str
     """
     return encode_sse_event(event)
+
+
+async def _encode_replay_stream(stream: EventStream, *, after: int | None = None) -> AsyncIterator[str]:
+    """Relay retained events and report replay I/O failures on this connection only."""
+    sequence = -1 if after is None else after
+    response = None
+    terminal_seen = False
+    try:
+        # Inspect the prefix even on reconnect so we can recognize a response
+        # that the client already saw finish at or before its resume cursor.
+        async for event in stream.subscribe():
+            cursor = int(event["sequence_number"])
+            event_type = event["type"]
+            if event_type in {"response.created", "response.in_progress"}:
+                response = event["response"]
+            if event_type in {"response.completed", "response.failed", "response.incomplete", "error"}:
+                terminal_seen = True
+            sequence = max(sequence, cursor)
+            if after is None or cursor > after:
+                yield encode_sse_any_event(event)
+    except OSError:
+        if terminal_seen:
+            return
+        error = {"code": "server_error", "message": _DEFAULT_FAILED_ERROR_MESSAGE}
+        failure: dict[str, Any]
+        if response is None:
+            failure = {"type": "error", "param": None, **error}
+        else:
+            failure = {"type": "response.failed", "response": _apply_failed_terminal(response, error=error)}
+        failure["sequence_number"] = sequence + 1
+        yield encode_sse_any_event(construct_event_model(failure))
 
 
 def encode_keep_alive_comment(comment: str = "keep-alive") -> str:
