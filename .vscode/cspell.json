@@ -202,6 +202,8 @@
     "bdist",
     "Beddall",
     "bstr",
+    "byom",
+    "byos",
     "byref",
     "cdll",
     "certprg",
@@ -230,6 +232,7 @@
     "delenv",
     "dependened",
     "deque",
+    "deser",
     "deserialization",
     "deserializers",
     "disablecov",
@@ -243,6 +246,7 @@
     "dpkg",
     "dtlk",
     "dtlksd",
+    "dtmf",
     "duckdb",
     "DWORD",
     "eastus",
@@ -276,6 +280,7 @@
     "himds",
     "hmac",
     "hnstestscope",
+    "holdon",
     "howto",
     "Hololens",
     "httpx",
@@ -299,6 +304,8 @@
     "iterrows",
     "ivar",
     "ivars",
+    "jialin",
+    "jiaqi",
     "jwks",
     "kashifkhan",
     "liftr",
@@ -327,6 +334,7 @@
     "Lucene",
     "Mazuel",
     "mbps",
+    "mcphttp",
     "mday",
     "mibps",
     "mgmt",
@@ -356,9 +364,11 @@
     "nbytes",
     "nbsp",
     "noarch",
+    "nocae",
     "NOPERM",
     "norecursedirs",
     "northcentralus",
+    "npmjs",
     "nspkg",
     "OAEP",
     "oauthlib",
@@ -376,6 +386,8 @@
     "owasp",
     "ownerid",
     "PBYTE",
+    "pcma",
+    "pcmu",
     "PCREDENTIAL",
     "pepy",
     "perfmon",
@@ -392,7 +404,9 @@
     "prevsnapshot",
     "prompty",
     "pschema",
+    "pscustomobject",
     "PSECRET",
+    "pstn",
     "pydantic",
     "pyfetch",
     "pyfuncitem",
@@ -411,10 +425,12 @@
     "RAGRS",
     "rdbms",
     "rgeraghty",
+    "ROPC",
     "Rohit",
     "rohitganguly",
     "reauthenticated",
     "reimage",
+    "retriable",
     "revascularization",
     "riscv",
     "rollup",
@@ -444,6 +460,7 @@
     "substringof",
     "surrogated",
     "systemperf",
+    "tadelesh",
     "tenvparallel",
     "Teradata",
     "timegm",
@@ -540,6 +557,14 @@
   ],
   "overrides": [
     {
+      "filename": "sdk/template/azure-template-two/**",
+      "words": [
+        "istrue",
+        "istruemodule",
+        "SSIZE"
+      ]
+    },
+    {
       "filename": "sdk/ai/**",
       "words": [
         "azureml",
@@ -570,6 +595,38 @@
         "mltable",
         "wsid",
         "runid"
+      ]
+    },
+    {
+      "filename": [
+        "sdk/ai/azure-ai-projects/tests.yml",
+        "sdk/ai/azure-ai-projects/tests/samples/ci/**",
+        "sdk/ai/azure-ai-projects/tests/samples/sample_log.py"
+      ],
+      "words": [
+        "axpy",
+        "bicepparam",
+        "caphostproj",
+        "cnotin",
+        "DEFINITIONID",
+        "foundy",
+        "idtyp",
+        "Nlcjpw",
+        "opusr",
+        "pscore",
+        "pytrace",
+        "retagged",
+        "unconfigured"
+      ]
+    },
+    {
+      "filename": [
+        "sdk/ai/azure-ai-projects/api.md",
+        "sdk/ai/azure-ai-projects/azure/ai/projects/models/_models.py"
+      ],
+      "words": [
+        "destello",
+        "luciernaga"
       ]
     },
     {
@@ -1665,6 +1722,16 @@
       ]
     },
     {
+      "filename": "sdk/dataai/azure-data-ai/**",
+      "words": [
+        "aisearch",
+        "dataai",
+        "rerank",
+        "reranker",
+        "reranks"
+      ]
+    },
+    {
       "filename": "sdk/cosmos/azure-cosmos/**",
       "words": [
         "colls",
@@ -2150,6 +2217,22 @@
       "words": ["viseme","VISEME","ulaw","ULAW","logprobs","pyaudio","PyAudio","libasound","webrtc","WEBRTC"]
     },
     {
+      "filename": "sdk/ai/azure-ai-finetuningsessions/**",
+      "words": [
+        "finetuningsessions", "AICLIENT", "CISPO", "SAPO", "TCGC", "pygen", "undici",
+        "skyrl", "falsey", "ungated", "rhno", "sess", "coro", "dedups",
+        "unconfigured", "chunker", "aabbccdd", "xffjpeg", "xffoffline", "xfftest",
+        "gethostbyaddr", "WRONLY", "RDWR", "CREAT", "xffvalid", "nopolling", "undoc"
+      ]
+    },
+    {
+      "filename": "sdk/ai/azure-ai-finetuningsessions/{emitter-package-lock,cspell}.json",
+      "words": [
+        "chownr", "cliui", "esbuild", "fastq", "fsevents", "globby", "iojs", "isaacs",
+        "loong", "reusify", "sindresorhus", "sunos", "universalify", "upgrader", "yallist", "yargs"
+      ]
+    },
+    {
       "filename": ".github/**/ml/**",
       "words": ["envml", "paginators"]
     },
@@ -2159,12 +2242,7 @@
     },
     {
       "filename": ".github/**",
-      "words": ["llms", "DIFC", "XPIA", "svcowner", "toddysm", "chenkennt", "sffamily"]
-    },
-    {
-      "filename": "sdk/agentserver/azure-ai-agentserver-githubcopilot/**",
-      "filename": "sdk/agentserver/azure-ai-agentserver-ghcopilot/**",
-      "words": ["RAPI", "BYOK", "byok", "NCUS", "ncusacr", "fstring", "ename", "valeriepham", "coreai", "Vnext", "PYTHONIOENCODING"]
+      "words": ["llms", "DIFC", "XPIA", "svcowner", "toddysm", "chenkennt", "sffamily", "pygen"]
     }
   ],
   "allowCompoundWords": true

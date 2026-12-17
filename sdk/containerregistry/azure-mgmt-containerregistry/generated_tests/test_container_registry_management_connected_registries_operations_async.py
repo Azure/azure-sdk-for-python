@@ -47,11 +47,11 @@ class TestContainerRegistryManagementConnectedRegistriesOperationsAsync(AzureMgm
                         "parent": {
                             "syncProperties": {
                                 "messageTtl": "1 day, 0:00:00",
-                                "tokenId": "str",
                                 "gatewayEndpoint": "str",
                                 "lastSyncTime": "2020-02-20 00:00:00",
                                 "schedule": "str",
                                 "syncWindow": "1 day, 0:00:00",
+                                "tokenId": "str",
                             },
                             "id": "str",
                         },
@@ -67,13 +67,6 @@ class TestContainerRegistryManagementConnectedRegistriesOperationsAsync(AzureMgm
                         },
                         "notificationsList": ["str"],
                         "provisioningState": "str",
-                        "registrySyncResult": {
-                            "syncState": "str",
-                            "syncTrigger": "str",
-                            "lastSuccessfulSyncEndTime": "2020-02-20 00:00:00",
-                            "lastSyncEndTime": "2020-02-20 00:00:00",
-                            "lastSyncStartTime": "2020-02-20 00:00:00",
-                        },
                         "statusDetails": [
                             {
                                 "code": "str",
@@ -163,18 +156,6 @@ class TestContainerRegistryManagementConnectedRegistriesOperationsAsync(AzureMgm
                 connected_registry_name="str",
             )
         ).result()  # call '.result()' to poll until service return final result
-
-        # please add some check logic here by yourself
-        # ...
-
-    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
-    @recorded_by_proxy_async
-    async def test_connected_registries_resync(self, resource_group):
-        response = await self.client.connected_registries.resync(
-            resource_group_name=resource_group.name,
-            registry_name="str",
-            connected_registry_name="str",
-        )
 
         # please add some check logic here by yourself
         # ...

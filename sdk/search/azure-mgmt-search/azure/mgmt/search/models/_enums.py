@@ -33,7 +33,7 @@ class AccessRuleDirection(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
@@ -142,24 +142,24 @@ class NetworkSecurityPerimeterConfigurationProvisioningState(  # pylint: disable
     """
 
     SUCCEEDED = "Succeeded"
-    """SUCCEEDED."""
+    """The configuration was provisioned successfully."""
     CREATING = "Creating"
-    """CREATING."""
+    """The configuration is being created."""
     UPDATING = "Updating"
-    """UPDATING."""
+    """The configuration is being updated."""
     DELETING = "Deleting"
-    """DELETING."""
+    """The configuration is being deleted."""
     ACCEPTED = "Accepted"
-    """ACCEPTED."""
+    """The configuration request was accepted and provisioning has not started yet."""
     FAILED = "Failed"
-    """FAILED."""
+    """The configuration failed to provision."""
     CANCELED = "Canceled"
-    """CANCELED."""
+    """The configuration provisioning was canceled."""
 
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"
@@ -260,9 +260,6 @@ class SearchBypass(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     NONE = "None"
     """Indicates that no origin can bypass the rules defined in the 'ipRules' section. This is the
     default."""
-    AZURE_PORTAL = "AzurePortal"
-    """Indicates that requests originating from the Azure Portal can bypass the rules defined in the
-    'ipRules' section."""
     AZURE_SERVICES = "AzureServices"
     """Indicates that requests originating from Azure trusted services can bypass the rules defined in
     the 'ipRules' section."""
@@ -356,9 +353,9 @@ class Severity(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Severity of the issue."""
 
     WARNING = "Warning"
-    """WARNING."""
+    """The issue is a warning and does not prevent the configuration from being applied."""
     ERROR = "Error"
-    """ERROR."""
+    """The issue is an error and prevents the configuration from being applied."""
 
 
 class SharedPrivateLinkResourceProvisioningState(  # pylint: disable=name-too-long

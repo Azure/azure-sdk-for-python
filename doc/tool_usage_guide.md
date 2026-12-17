@@ -33,6 +33,9 @@ The following checks are available via the `azpysdk` entrypoint.
 |`optional`| Invokes 'optional' requirements for a given package. | `azpysdk optional .` |
 |`devtest`| Tests a package against dependencies installed from a dev index. | `azpysdk devtest .` |
 |`update_snippet`| Updates README code snippets from sample files. | `azpysdk update_snippet .` |
+|`mindependency`| Runs the test suite against the oldest published version of each declared Azure SDK dependency that satisfies the requirement range. | `azpysdk mindependency .` |
+|`latestdependency`| Runs the test suite against the latest published version of each declared Azure SDK dependency that satisfies the requirement range. | `azpysdk latestdependency .` |
+|`changelog`| Manages changelogs with Chronus (`add`, `verify`, `create`, `status` subcommands). | `azpysdk changelog add <package>` |
 
 ## Common arguments
 
@@ -77,10 +80,19 @@ This repo defaults to using Central Feed Services (CFS) as the package source in
 **Authentication for upstream pull-through:**
 When a package version is not yet cached in the CFS feed, uv/pip pulls it through from PyPI upstream, which requires authentication. See [CONTRIBUTING.md](https://github.com/Azure/azure-sdk-for-python/blob/main/CONTRIBUTING.md#authentication-for-upstream-pull-through) for details.
 
+If an `azpysdk` command fails with a `401` or `404` from `pkgs.dev.azure.com` while installing a third-party dependency, the failure occurs before the target tool starts. Check the package index and its authentication, using the CFS authentication guidance above; the response alone does not establish an authentication or upstream pull-through issue. If the dependency is available on public PyPI and direct access is permitted, you can bypass CFS using `--pypi` as shown below.
+
 **Bypassing CFS:**
 If you need to install directly from PyPI (e.g., for a package not yet in the feed and auth isn't set up), use:
 ```bash
 azpysdk --pypi <command>
+```
+
+For example, from the package directory, retry the next mypy check with:
+```bash
+azpysdk --pypi next-mypy --isolate .
+# or
+azpysdk --pypi mypy --next=True --isolate .
 ```
 
 ## Initial setup

@@ -1,4 +1,4 @@
-# pylint: disable=line-too-long,useless-suppression,too-many-lines
+# pylint: disable=too-many-lines
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -38,56 +38,25 @@ from ..._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deseria
 from ..._utils.serialization import Deserializer, Serializer
 from ..._validation import api_version_validation
 from ...operations._operations import (
-    build_bulk_create_custom_cancel_request,
-    build_bulk_create_custom_create_or_update_request,
-    build_bulk_create_custom_delete_request,
+    build_bulk_create_create_request,
+    build_bulk_create_custom_create_request,
     build_bulk_create_custom_get_async_operation_status_request,
     build_bulk_create_custom_get_request,
     build_bulk_create_custom_list_by_resource_group_request,
     build_bulk_create_custom_list_by_subscription_request,
     build_bulk_create_custom_virtual_machines_get_operation_status_request,
-    build_launch_bulk_instances_operation_cancel_request,
-    build_launch_bulk_instances_operation_create_or_update_request,
-    build_launch_bulk_instances_operation_delete_request,
-    build_launch_bulk_instances_operation_get_operation_status_request,
-    build_launch_bulk_instances_operation_get_request,
-    build_launch_bulk_instances_operation_list_by_resource_group_request,
-    build_launch_bulk_instances_operation_list_by_subscription_request,
-    build_launch_bulk_instances_operation_list_virtual_machines_request,
-    build_occurrence_extension_list_occurrence_by_vms_request,
-    build_occurrences_cancel_request,
-    build_occurrences_delay_request,
-    build_occurrences_get_request,
-    build_occurrences_list_by_scheduled_action_request,
-    build_occurrences_list_resources_request,
+    build_bulk_create_get_async_operation_status_request,
+    build_bulk_create_get_request,
+    build_bulk_create_list_by_resource_group_request,
+    build_bulk_create_list_by_subscription_request,
+    build_bulk_create_virtual_machines_get_operation_status_request,
     build_operations_list_request,
-    build_scheduled_action_extension_list_by_vms_request,
-    build_scheduled_action_operation_status_get_request,
-    build_scheduled_actions_attach_resources_request,
-    build_scheduled_actions_cancel_next_occurrence_request,
-    build_scheduled_actions_create_or_update_request,
-    build_scheduled_actions_delete_request,
-    build_scheduled_actions_detach_resources_request,
-    build_scheduled_actions_disable_request,
-    build_scheduled_actions_enable_request,
-    build_scheduled_actions_get_request,
-    build_scheduled_actions_list_by_resource_group_request,
-    build_scheduled_actions_list_by_subscription_request,
-    build_scheduled_actions_list_resources_request,
-    build_scheduled_actions_patch_resources_request,
-    build_scheduled_actions_trigger_manual_occurrence_request,
-    build_scheduled_actions_update_request,
-    build_virtual_machine_bulk_operations_bulk_acknowledge_operation_errors_request,
     build_virtual_machine_bulk_operations_bulk_cancel_operations_request,
-    build_virtual_machine_bulk_operations_bulk_create_operation_request,
     build_virtual_machine_bulk_operations_bulk_deallocate_operation_request,
     build_virtual_machine_bulk_operations_bulk_delete_operation_request,
     build_virtual_machine_bulk_operations_bulk_get_operations_status_request,
     build_virtual_machine_bulk_operations_bulk_hibernate_operation_request,
-    build_virtual_machine_bulk_operations_bulk_list_operation_errors_request,
-    build_virtual_machine_bulk_operations_bulk_reimage_operation_request,
     build_virtual_machine_bulk_operations_bulk_start_operation_request,
-    build_virtual_machine_bulk_operations_bulk_vdi_flex_create_operation_request,
 )
 from .._configuration import ComputeBulkActionsMgmtClientConfiguration
 
@@ -238,15 +207,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.DeallocateResourceOperationResponse:
-        """BulkDeallocate: Execute deallocate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Deallocate one or more virtual machines. Bulk Actions begins processing the request immediately
+        and returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to deallocate and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteDeallocateContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -267,15 +238,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.DeallocateResourceOperationResponse:
-        """BulkDeallocate: Execute deallocate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Deallocate one or more virtual machines. Bulk Actions begins processing the request immediately
+        and returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to deallocate and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.types.ExecuteDeallocateContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -296,15 +269,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.DeallocateResourceOperationResponse:
-        """BulkDeallocate: Execute deallocate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Deallocate one or more virtual machines. Bulk Actions begins processing the request immediately
+        and returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to deallocate and the execution settings for the bulk
+         action. Required.
         :type request_body: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
@@ -323,16 +298,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         request_body: Union[_models.ExecuteDeallocateContent, _types.ExecuteDeallocateContent, IO[bytes]],
         **kwargs: Any
     ) -> _models.DeallocateResourceOperationResponse:
-        """BulkDeallocate: Execute deallocate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Deallocate one or more virtual machines. Bulk Actions begins processing the request immediately
+        and returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Is either a ExecuteDeallocateContent type or a IO[bytes]
-         type. Required.
+        :param request_body: The virtual machines to deallocate and the execution settings for the bulk
+         action. Is either a ExecuteDeallocateContent type or a IO[bytes] type. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteDeallocateContent or
          ~azure.mgmt.compute.bulkaction.types.ExecuteDeallocateContent or IO[bytes]
         :return: DeallocateResourceOperationResponse. The DeallocateResourceOperationResponse is
@@ -417,15 +393,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.HibernateResourceOperationResponse:
-        """BulkHibernate: Execute hibernate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Hibernate one or more virtual machines that support hibernation. Bulk Actions begins processing
+        the request immediately and returns a Bulk Action Operation Id for each virtual machine. Use
+        the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to hibernate and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteHibernateContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -446,15 +424,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.HibernateResourceOperationResponse:
-        """BulkHibernate: Execute hibernate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Hibernate one or more virtual machines that support hibernation. Bulk Actions begins processing
+        the request immediately and returns a Bulk Action Operation Id for each virtual machine. Use
+        the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to hibernate and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.types.ExecuteHibernateContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -475,15 +455,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.HibernateResourceOperationResponse:
-        """BulkHibernate: Execute hibernate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Hibernate one or more virtual machines that support hibernation. Bulk Actions begins processing
+        the request immediately and returns a Bulk Action Operation Id for each virtual machine. Use
+        the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to hibernate and the execution settings for the bulk
+         action. Required.
         :type request_body: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
@@ -502,16 +484,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         request_body: Union[_models.ExecuteHibernateContent, _types.ExecuteHibernateContent, IO[bytes]],
         **kwargs: Any
     ) -> _models.HibernateResourceOperationResponse:
-        """BulkHibernate: Execute hibernate operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Hibernate one or more virtual machines that support hibernation. Bulk Actions begins processing
+        the request immediately and returns a Bulk Action Operation Id for each virtual machine. Use
+        the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Is either a ExecuteHibernateContent type or a IO[bytes]
-         type. Required.
+        :param request_body: The virtual machines to hibernate and the execution settings for the bulk
+         action. Is either a ExecuteHibernateContent type or a IO[bytes] type. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteHibernateContent or
          ~azure.mgmt.compute.bulkaction.types.ExecuteHibernateContent or IO[bytes]
         :return: HibernateResourceOperationResponse. The HibernateResourceOperationResponse is
@@ -596,15 +579,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.StartResourceOperationResponse:
-        """BulkStart: Execute start operation for a batch of virtual machines, this operation is triggered
-        as soon as Computeschedule receives it.
+        """Start one or more virtual machines. Bulk Actions begins processing the request immediately and
+        returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to start and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteStartContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -625,15 +610,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.StartResourceOperationResponse:
-        """BulkStart: Execute start operation for a batch of virtual machines, this operation is triggered
-        as soon as Computeschedule receives it.
+        """Start one or more virtual machines. Bulk Actions begins processing the request immediately and
+        returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to start and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.types.ExecuteStartContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -654,15 +641,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.StartResourceOperationResponse:
-        """BulkStart: Execute start operation for a batch of virtual machines, this operation is triggered
-        as soon as Computeschedule receives it.
+        """Start one or more virtual machines. Bulk Actions begins processing the request immediately and
+        returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to start and the execution settings for the bulk
+         action. Required.
         :type request_body: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
@@ -681,16 +670,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         request_body: Union[_models.ExecuteStartContent, _types.ExecuteStartContent, IO[bytes]],
         **kwargs: Any
     ) -> _models.StartResourceOperationResponse:
-        """BulkStart: Execute start operation for a batch of virtual machines, this operation is triggered
-        as soon as Computeschedule receives it.
+        """Start one or more virtual machines. Bulk Actions begins processing the request immediately and
+        returns a Bulk Action Operation Id for each virtual machine. Use the returned IDs to get
+        operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Is either a ExecuteStartContent type or a IO[bytes]
-         type. Required.
+        :param request_body: The virtual machines to start and the execution settings for the bulk
+         action. Is either a ExecuteStartContent type or a IO[bytes] type. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteStartContent or
          ~azure.mgmt.compute.bulkaction.types.ExecuteStartContent or IO[bytes]
         :return: StartResourceOperationResponse. The StartResourceOperationResponse is compatible with
@@ -766,392 +756,6 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         return deserialized  # type: ignore
 
     @overload
-    async def bulk_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: _models.ExecuteCreateContent,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkCreate: Execute create operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteCreateContent
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: _types.ExecuteCreateContent,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkCreate: Execute create operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.types.ExecuteCreateContent
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkCreate: Execute create operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def bulk_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: Union[_models.ExecuteCreateContent, _types.ExecuteCreateContent, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkCreate: Execute create operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Is either a ExecuteCreateContent type or a IO[bytes]
-         type. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteCreateContent or
-         ~azure.mgmt.compute.bulkaction.types.ExecuteCreateContent or IO[bytes]
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.CreateResourceOperationResponse] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(request_body, (IOBase, bytes)):
-            _content = request_body
-        else:
-            _content = json.dumps(request_body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_virtual_machine_bulk_operations_bulk_create_operation_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.CreateResourceOperationResponse, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def bulk_vdi_flex_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: _models.ExecuteVdiCreateRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkVdiFlexCreate: Bulk create  operation for a batch of virtual machines, this operation
-        supports flex properties to give options on Sku and zone selection.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteVdiCreateRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_vdi_flex_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: _types.ExecuteVdiCreateRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkVdiFlexCreate: Bulk create  operation for a batch of virtual machines, this operation
-        supports flex properties to give options on Sku and zone selection.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.types.ExecuteVdiCreateRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_vdi_flex_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkVdiFlexCreate: Bulk create  operation for a batch of virtual machines, this operation
-        supports flex properties to give options on Sku and zone selection.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def bulk_vdi_flex_create_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: Union[_models.ExecuteVdiCreateRequest, _types.ExecuteVdiCreateRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.CreateResourceOperationResponse:
-        """BulkVdiFlexCreate: Bulk create  operation for a batch of virtual machines, this operation
-        supports flex properties to give options on Sku and zone selection.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Is either a ExecuteVdiCreateRequest type or a IO[bytes]
-         type. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteVdiCreateRequest or
-         ~azure.mgmt.compute.bulkaction.types.ExecuteVdiCreateRequest or IO[bytes]
-        :return: CreateResourceOperationResponse. The CreateResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.CreateResourceOperationResponse] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(request_body, (IOBase, bytes)):
-            _content = request_body
-        else:
-            _content = json.dumps(request_body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_virtual_machine_bulk_operations_bulk_vdi_flex_create_operation_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.CreateResourceOperationResponse, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
     async def bulk_delete_operation(
         self,
         resource_group_name: str,
@@ -1161,15 +765,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.DeleteResourceOperationResponse:
-        """BulkDelete: Execute delete operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Delete one or more virtual machines. This operation is destructive. Bulk Actions begins
+        processing the request immediately and returns a Bulk Action Operation Id for each virtual
+        machine. Use the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to delete and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteDeleteContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1190,15 +796,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.DeleteResourceOperationResponse:
-        """BulkDelete: Execute delete operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Delete one or more virtual machines. This operation is destructive. Bulk Actions begins
+        processing the request immediately and returns a Bulk Action Operation Id for each virtual
+        machine. Use the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to delete and the execution settings for the bulk
+         action. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.types.ExecuteDeleteContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1219,15 +827,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.DeleteResourceOperationResponse:
-        """BulkDelete: Execute delete operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Delete one or more virtual machines. This operation is destructive. Bulk Actions begins
+        processing the request immediately and returns a Bulk Action Operation Id for each virtual
+        machine. Use the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The virtual machines to delete and the execution settings for the bulk
+         action. Required.
         :type request_body: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
@@ -1246,16 +856,17 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         request_body: Union[_models.ExecuteDeleteContent, _types.ExecuteDeleteContent, IO[bytes]],
         **kwargs: Any
     ) -> _models.DeleteResourceOperationResponse:
-        """BulkDelete: Execute delete operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
+        """Delete one or more virtual machines. This operation is destructive. Bulk Actions begins
+        processing the request immediately and returns a Bulk Action Operation Id for each virtual
+        machine. Use the returned IDs to get operation status updates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Is either a ExecuteDeleteContent type or a IO[bytes]
-         type. Required.
+        :param request_body: The virtual machines to delete and the execution settings for the bulk
+         action. Is either a ExecuteDeleteContent type or a IO[bytes] type. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteDeleteContent or
          ~azure.mgmt.compute.bulkaction.types.ExecuteDeleteContent or IO[bytes]
         :return: DeleteResourceOperationResponse. The DeleteResourceOperationResponse is compatible
@@ -1340,15 +951,15 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.GetOperationStatusResponse:
-        """BulkGetOperationsStatus: Polling endpoint to read status of operations performed on virtual
-        machines.
+        """Get the current status of one or more operations identified by their Bulk Action Operation Ids.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations for which
+         current status should be returned. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.GetOperationStatusContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1369,15 +980,15 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.GetOperationStatusResponse:
-        """BulkGetOperationsStatus: Polling endpoint to read status of operations performed on virtual
-        machines.
+        """Get the current status of one or more operations identified by their Bulk Action Operation Ids.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations for which
+         current status should be returned. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.types.GetOperationStatusContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1398,15 +1009,15 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.GetOperationStatusResponse:
-        """BulkGetOperationsStatus: Polling endpoint to read status of operations performed on virtual
-        machines.
+        """Get the current status of one or more operations identified by their Bulk Action Operation Ids.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations for which
+         current status should be returned. Required.
         :type request_body: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
@@ -1425,16 +1036,16 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         request_body: Union[_models.GetOperationStatusContent, _types.GetOperationStatusContent, IO[bytes]],
         **kwargs: Any
     ) -> _models.GetOperationStatusResponse:
-        """BulkGetOperationsStatus: Polling endpoint to read status of operations performed on virtual
-        machines.
+        """Get the current status of one or more operations identified by their Bulk Action Operation Ids.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Is either a GetOperationStatusContent type or a
-         IO[bytes] type. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations for which
+         current status should be returned. Is either a GetOperationStatusContent type or a IO[bytes]
+         type. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.GetOperationStatusContent or
          ~azure.mgmt.compute.bulkaction.types.GetOperationStatusContent or IO[bytes]
         :return: GetOperationStatusResponse. The GetOperationStatusResponse is compatible with
@@ -1519,14 +1130,16 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.CancelOperationsResponse:
-        """BulkCancelOperations: Cancel a previously submitted (start/deallocate/hibernate) request.
+        """Cancel one or more Bulk Actions operations by Bulk Action Operation Ids. Cancellation is best
+        effort and work that has already completed is not reversed.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations to cancel.
+         Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.CancelOperationsContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1547,14 +1160,16 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.CancelOperationsResponse:
-        """BulkCancelOperations: Cancel a previously submitted (start/deallocate/hibernate) request.
+        """Cancel one or more Bulk Actions operations by Bulk Action Operation Ids. Cancellation is best
+        effort and work that has already completed is not reversed.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations to cancel.
+         Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.types.CancelOperationsContent
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
@@ -1575,14 +1190,16 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         content_type: str = "application/json",
         **kwargs: Any
     ) -> _models.CancelOperationsResponse:
-        """BulkCancelOperations: Cancel a previously submitted (start/deallocate/hibernate) request.
+        """Cancel one or more Bulk Actions operations by Bulk Action Operation Ids. Cancellation is best
+        effort and work that has already completed is not reversed.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations to cancel.
+         Required.
         :type request_body: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
@@ -1601,15 +1218,16 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
         request_body: Union[_models.CancelOperationsContent, _types.CancelOperationsContent, IO[bytes]],
         **kwargs: Any
     ) -> _models.CancelOperationsResponse:
-        """BulkCancelOperations: Cancel a previously submitted (start/deallocate/hibernate) request.
+        """Cancel one or more Bulk Actions operations by Bulk Action Operation Ids. Cancellation is best
+        effort and work that has already completed is not reversed.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
         :param location: The location name. Required.
         :type location: str
-        :param request_body: The request body. Is either a CancelOperationsContent type or a IO[bytes]
-         type. Required.
+        :param request_body: The Bulk Action Operation Ids that identify the operations to cancel. Is
+         either a CancelOperationsContent type or a IO[bytes] type. Required.
         :type request_body: ~azure.mgmt.compute.bulkaction.models.CancelOperationsContent or
          ~azure.mgmt.compute.bulkaction.types.CancelOperationsContent or IO[bytes]
         :return: CancelOperationsResponse. The CancelOperationsResponse is compatible with
@@ -1684,1649 +1302,6 @@ class VirtualMachineBulkOperationsOperations:  # pylint: disable=docstring-missi
 
         return deserialized  # type: ignore
 
-    @overload
-    async def bulk_reimage_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: _models.ExecuteReimageRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.ReimageResourceOperationResponse:
-        """BulkReimage: Execute reimage operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteReimageRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: ReimageResourceOperationResponse. The ReimageResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ReimageResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_reimage_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: _types.ExecuteReimageRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.ReimageResourceOperationResponse:
-        """BulkReimage: Execute reimage operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.types.ExecuteReimageRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: ReimageResourceOperationResponse. The ReimageResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ReimageResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_reimage_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.ReimageResourceOperationResponse:
-        """BulkReimage: Execute reimage operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Required.
-        :type request_body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: ReimageResourceOperationResponse. The ReimageResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ReimageResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def bulk_reimage_operation(
-        self,
-        resource_group_name: str,
-        location: str,
-        request_body: Union[_models.ExecuteReimageRequest, _types.ExecuteReimageRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.ReimageResourceOperationResponse:
-        """BulkReimage: Execute reimage operation for a batch of virtual machines, this operation is
-        triggered as soon as Computeschedule receives it.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param request_body: The request body. Is either a ExecuteReimageRequest type or a IO[bytes]
-         type. Required.
-        :type request_body: ~azure.mgmt.compute.bulkaction.models.ExecuteReimageRequest or
-         ~azure.mgmt.compute.bulkaction.types.ExecuteReimageRequest or IO[bytes]
-        :return: ReimageResourceOperationResponse. The ReimageResourceOperationResponse is compatible
-         with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ReimageResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ReimageResourceOperationResponse] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(request_body, (IOBase, bytes)):
-            _content = request_body
-        else:
-            _content = json.dumps(request_body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_virtual_machine_bulk_operations_bulk_reimage_operation_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.ReimageResourceOperationResponse, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "lookback_in_minutes",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def bulk_list_operation_errors(
-        self, resource_group_name: str, location: str, *, lookback_in_minutes: Optional[int] = None, **kwargs: Any
-    ) -> AsyncItemPaged["_models.ResourceOperation"]:
-        """BulkListOperationErrors: List bulk operation errors for a resource group.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :keyword lookback_in_minutes: The number of minutes to look back for errors. Default value is
-         None.
-        :paramtype lookback_in_minutes: int
-        :return: An iterator like instance of ResourceOperation
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.ResourceOperation]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.ResourceOperation]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_virtual_machine_bulk_operations_bulk_list_operation_errors_request(
-                    resource_group_name=resource_group_name,
-                    location=location,
-                    subscription_id=self._config.subscription_id,
-                    lookback_in_minutes=lookback_in_minutes,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.ResourceOperation],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @overload
-    async def bulk_acknowledge_operation_errors(
-        self,
-        resource_group_name: str,
-        location: str,
-        body: _models.AcknowledgeBulkOperationErrorsRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.AcknowledgeBulkOperationErrorsResponse:
-        """BulkAcknowledgeOperationErrors: Acknowledge bulk operation errors for a resource group.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param body: The list of operation ids to acknowledge. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: AcknowledgeBulkOperationErrorsResponse. The AcknowledgeBulkOperationErrorsResponse is
-         compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_acknowledge_operation_errors(
-        self,
-        resource_group_name: str,
-        location: str,
-        body: _types.AcknowledgeBulkOperationErrorsRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.AcknowledgeBulkOperationErrorsResponse:
-        """BulkAcknowledgeOperationErrors: Acknowledge bulk operation errors for a resource group.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param body: The list of operation ids to acknowledge. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.types.AcknowledgeBulkOperationErrorsRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: AcknowledgeBulkOperationErrorsResponse. The AcknowledgeBulkOperationErrorsResponse is
-         compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def bulk_acknowledge_operation_errors(
-        self,
-        resource_group_name: str,
-        location: str,
-        body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.AcknowledgeBulkOperationErrorsResponse:
-        """BulkAcknowledgeOperationErrors: Acknowledge bulk operation errors for a resource group.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param body: The list of operation ids to acknowledge. Required.
-        :type body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: AcknowledgeBulkOperationErrorsResponse. The AcknowledgeBulkOperationErrorsResponse is
-         compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def bulk_acknowledge_operation_errors(
-        self,
-        resource_group_name: str,
-        location: str,
-        body: Union[
-            _models.AcknowledgeBulkOperationErrorsRequest, _types.AcknowledgeBulkOperationErrorsRequest, IO[bytes]
-        ],
-        **kwargs: Any
-    ) -> _models.AcknowledgeBulkOperationErrorsResponse:
-        """BulkAcknowledgeOperationErrors: Acknowledge bulk operation errors for a resource group.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param body: The list of operation ids to acknowledge. Is either a
-         AcknowledgeBulkOperationErrorsRequest type or a IO[bytes] type. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsRequest or
-         ~azure.mgmt.compute.bulkaction.types.AcknowledgeBulkOperationErrorsRequest or IO[bytes]
-        :return: AcknowledgeBulkOperationErrorsResponse. The AcknowledgeBulkOperationErrorsResponse is
-         compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.AcknowledgeBulkOperationErrorsResponse] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(body, (IOBase, bytes)):
-            _content = body
-        else:
-            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_virtual_machine_bulk_operations_bulk_acknowledge_operation_errors_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.AcknowledgeBulkOperationErrorsResponse, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-
-class LaunchBulkInstancesOperationOperations:  # pylint: disable=docstring-missing-param
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.compute.bulkaction.aio.ComputeBulkActionsMgmtClient`'s
-        :attr:`launch_bulk_instances_operation` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ComputeBulkActionsMgmtClientConfiguration = (
-            input_args.pop(0) if input_args else kwargs.pop("config")
-        )
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def get(
-        self, resource_group_name: str, location: str, name: str, **kwargs: Any
-    ) -> _models.LocationBasedLaunchBulkInstancesOperation:
-        """Gets an instance of LaunchBulkInstancesOperations.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :return: LocationBasedLaunchBulkInstancesOperation. The
-         LocationBasedLaunchBulkInstancesOperation is compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[_models.LocationBasedLaunchBulkInstancesOperation] = kwargs.pop("cls", None)
-
-        _request = build_launch_bulk_instances_operation_get_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            name=name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.LocationBasedLaunchBulkInstancesOperation, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "location", "async_operation_id", "accept"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def get_operation_status(
-        self, location: str, async_operation_id: str, **kwargs: Any
-    ) -> _models.OperationStatusResult:
-        """Get the status of a LaunchBulkInstancesOperation.
-
-        :param location: The location name. Required.
-        :type location: str
-        :param async_operation_id: The async operation id. Required.
-        :type async_operation_id: str
-        :return: OperationStatusResult. The OperationStatusResult is compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.OperationStatusResult
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[_models.OperationStatusResult] = kwargs.pop("cls", None)
-
-        _request = build_launch_bulk_instances_operation_get_operation_status_request(
-            location=location,
-            async_operation_id=async_operation_id,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.OperationStatusResult, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _create_or_update_initial(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        resource: Union[
-            _models.LocationBasedLaunchBulkInstancesOperation,
-            _types.LocationBasedLaunchBulkInstancesOperation,
-            IO[bytes],
-        ],
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(resource, (IOBase, bytes)):
-            _content = resource
-        else:
-            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_launch_bulk_instances_operation_create_or_update_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            name=name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 201]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 201:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        resource: _models.LocationBasedLaunchBulkInstancesOperation,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.LocationBasedLaunchBulkInstancesOperation]:
-        """Creates or updates LaunchBulkInstancesOperations.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :param resource: Resource create parameters. Required.
-        :type resource: ~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns LocationBasedLaunchBulkInstancesOperation.
-         The LocationBasedLaunchBulkInstancesOperation is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        resource: _types.LocationBasedLaunchBulkInstancesOperation,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.LocationBasedLaunchBulkInstancesOperation]:
-        """Creates or updates LaunchBulkInstancesOperations.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :param resource: Resource create parameters. Required.
-        :type resource: ~azure.mgmt.compute.bulkaction.types.LocationBasedLaunchBulkInstancesOperation
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns LocationBasedLaunchBulkInstancesOperation.
-         The LocationBasedLaunchBulkInstancesOperation is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        resource: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.LocationBasedLaunchBulkInstancesOperation]:
-        """Creates or updates LaunchBulkInstancesOperations.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :param resource: Resource create parameters. Required.
-        :type resource: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns LocationBasedLaunchBulkInstancesOperation.
-         The LocationBasedLaunchBulkInstancesOperation is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        resource: Union[
-            _models.LocationBasedLaunchBulkInstancesOperation,
-            _types.LocationBasedLaunchBulkInstancesOperation,
-            IO[bytes],
-        ],
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.LocationBasedLaunchBulkInstancesOperation]:
-        """Creates or updates LaunchBulkInstancesOperations.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :param resource: Resource create parameters. Is either a
-         LocationBasedLaunchBulkInstancesOperation type or a IO[bytes] type. Required.
-        :type resource: ~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation
-         or ~azure.mgmt.compute.bulkaction.types.LocationBasedLaunchBulkInstancesOperation or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns LocationBasedLaunchBulkInstancesOperation.
-         The LocationBasedLaunchBulkInstancesOperation is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.LocationBasedLaunchBulkInstancesOperation] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._create_or_update_initial(
-                resource_group_name=resource_group_name,
-                location=location,
-                name=name,
-                resource=resource,
-                content_type=content_type,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):
-            response = pipeline_response.http_response
-            deserialized = _deserialize(_models.LocationBasedLaunchBulkInstancesOperation, response.json())
-            if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
-            return deserialized
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[_models.LocationBasedLaunchBulkInstancesOperation].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[_models.LocationBasedLaunchBulkInstancesOperation](
-            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
-        )
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "delete_instances",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _delete_initial(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        *,
-        delete_instances: Optional[bool] = None,
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_launch_bulk_instances_operation_delete_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            name=name,
-            subscription_id=self._config.subscription_id,
-            delete_instances=delete_instances,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [202, 204]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "delete_instances",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_delete(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        *,
-        delete_instances: Optional[bool] = None,
-        **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Deletes LaunchBulkInstancesOperations.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :keyword delete_instances: When true, deletes all virtual machines created by this BulkAction
-         Operation. Default value is None.
-        :paramtype delete_instances: bool
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._delete_initial(
-                resource_group_name=resource_group_name,
-                location=location,
-                name=name,
-                delete_instances=delete_instances,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "location", "name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _cancel_initial(
-        self, resource_group_name: str, location: str, name: str, **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_launch_bulk_instances_operation_cancel_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            name=name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-        response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "location", "name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_cancel(
-        self, resource_group_name: str, location: str, name: str, **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Cancels LaunchBulkInstancesOperation instances that have not yet launched.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._cancel_initial(
-                resource_group_name=resource_group_name,
-                location=location,
-                name=name,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "location", "accept"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_by_resource_group(
-        self, resource_group_name: str, location: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.LocationBasedLaunchBulkInstancesOperation"]:
-        """List LaunchBulkInstancesOperation resources by resource group.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :return: An iterator like instance of LocationBasedLaunchBulkInstancesOperation
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.LocationBasedLaunchBulkInstancesOperation]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_launch_bulk_instances_operation_list_by_resource_group_request(
-                    resource_group_name=resource_group_name,
-                    location=location,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.LocationBasedLaunchBulkInstancesOperation],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={"2026-07-06-preview": ["api_version", "subscription_id", "location", "accept"]},
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_by_subscription(
-        self, location: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.LocationBasedLaunchBulkInstancesOperation"]:
-        """List LaunchBulkInstancesOperation resources by subscriptionId.
-
-        :param location: The location name. Required.
-        :type location: str
-        :return: An iterator like instance of LocationBasedLaunchBulkInstancesOperation
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.LocationBasedLaunchBulkInstancesOperation]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_launch_bulk_instances_operation_list_by_subscription_request(
-                    location=location,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.LocationBasedLaunchBulkInstancesOperation],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "filter",
-                "skiptoken",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_virtual_machines(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        *,
-        filter: Optional[str] = None,
-        skiptoken: Optional[str] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged["_models.VirtualMachine"]:
-        """List VirtualMachine resources of a LaunchBulkInstancesOperation.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the LaunchBulkInstancesOperation. Required.
-        :type name: str
-        :keyword filter: Filter expression to filter the virtual machines. Default value is None.
-        :paramtype filter: str
-        :keyword skiptoken: Skip token for pagination. Uses the token from a previous response to fetch
-         the next page of results. Default value is None.
-        :paramtype skiptoken: str
-        :return: An iterator like instance of VirtualMachine
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.VirtualMachine]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.VirtualMachine]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_launch_bulk_instances_operation_list_virtual_machines_request(
-                    resource_group_name=resource_group_name,
-                    location=location,
-                    name=name,
-                    subscription_id=self._config.subscription_id,
-                    filter=filter,
-                    skiptoken=skiptoken,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.VirtualMachine],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
 
 class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
     """
@@ -3360,7 +1335,13 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=[
+            "2026-07-06-preview",
+            "2026-08-06-preview",
+            "2026-09-06-preview",
+            "2026-10-06-preview",
+            "2026-10-16",
+        ],
     )
     async def get(
         self, resource_group_name: str, location: str, name: str, **kwargs: Any
@@ -3443,7 +1424,13 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-07-06-preview": ["api_version", "subscription_id", "location", "async_operation_id", "accept"]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=[
+            "2026-07-06-preview",
+            "2026-08-06-preview",
+            "2026-09-06-preview",
+            "2026-10-06-preview",
+            "2026-10-16",
+        ],
     )
     async def get_async_operation_status(
         self, location: str, async_operation_id: str, **kwargs: Any
@@ -3528,9 +1515,15 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=[
+            "2026-07-06-preview",
+            "2026-08-06-preview",
+            "2026-09-06-preview",
+            "2026-10-06-preview",
+            "2026-10-16",
+        ],
     )
-    async def _create_or_update_initial(
+    async def _create_initial(
         self,
         resource_group_name: str,
         location: str,
@@ -3559,7 +1552,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         else:
             _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
 
-        _request = build_bulk_create_custom_create_or_update_request(
+        _request = build_bulk_create_custom_create_request(
             resource_group_name=resource_group_name,
             location=location,
             name=name,
@@ -3596,6 +1589,11 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
+        if response.status_code == 200:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+
         if response.status_code == 201:
             response_headers["Azure-AsyncOperation"] = self._deserialize(
                 "str", response.headers.get("Azure-AsyncOperation")
@@ -3610,7 +1608,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @overload
-    async def begin_create_or_update(
+    async def begin_create(
         self,
         resource_group_name: str,
         location: str,
@@ -3620,7 +1618,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.LocationBasedBulkCreateCustom]:
-        """Creates or updates BulkCreateCustoms.
+        """Creates virtual machines in bulk with custom settings.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -3642,7 +1640,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         """
 
     @overload
-    async def begin_create_or_update(
+    async def begin_create(
         self,
         resource_group_name: str,
         location: str,
@@ -3652,7 +1650,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.LocationBasedBulkCreateCustom]:
-        """Creates or updates BulkCreateCustoms.
+        """Creates virtual machines in bulk with custom settings.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -3674,7 +1672,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         """
 
     @overload
-    async def begin_create_or_update(
+    async def begin_create(
         self,
         resource_group_name: str,
         location: str,
@@ -3684,7 +1682,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         content_type: str = "application/json",
         **kwargs: Any
     ) -> AsyncLROPoller[_models.LocationBasedBulkCreateCustom]:
-        """Creates or updates BulkCreateCustoms.
+        """Creates virtual machines in bulk with custom settings.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -3719,9 +1717,15 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=[
+            "2026-07-06-preview",
+            "2026-08-06-preview",
+            "2026-09-06-preview",
+            "2026-10-06-preview",
+            "2026-10-16",
+        ],
     )
-    async def begin_create_or_update(
+    async def begin_create(
         self,
         resource_group_name: str,
         location: str,
@@ -3729,7 +1733,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         resource: Union[_models.LocationBasedBulkCreateCustom, _types.LocationBasedBulkCreateCustom, IO[bytes]],
         **kwargs: Any
     ) -> AsyncLROPoller[_models.LocationBasedBulkCreateCustom]:
-        """Creates or updates BulkCreateCustoms.
+        """Creates virtual machines in bulk with custom settings.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -3757,7 +1761,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
         cont_token: Optional[str] = kwargs.pop("continuation_token", None)
         if cont_token is None:
-            raw_result = await self._create_or_update_initial(
+            raw_result = await self._create_initial(
                 resource_group_name=resource_group_name,
                 location=location,
                 name=name,
@@ -3772,10 +1776,15 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
+            response_headers = {}
             response = pipeline_response.http_response
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+
             deserialized = _deserialize(_models.LocationBasedBulkCreateCustom, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
+                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -3801,313 +1810,7 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
             self._client, raw_result, get_long_running_output, polling_method  # type: ignore
         )
 
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "delete_instances",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _delete_initial(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        *,
-        delete_instances: Optional[bool] = None,
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_bulk_create_custom_delete_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            name=name,
-            subscription_id=self._config.subscription_id,
-            delete_instances=delete_instances,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [202, 204]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "location",
-                "name",
-                "delete_instances",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_delete(
-        self,
-        resource_group_name: str,
-        location: str,
-        name: str,
-        *,
-        delete_instances: Optional[bool] = None,
-        **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Deletes BulkCreateCustoms.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the BulkCreateCustom. The value must be an UUID. Required.
-        :type name: str
-        :keyword delete_instances: When true, deletes all virtual machines created by this BulkAction
-         Operation. Default value is None.
-        :paramtype delete_instances: bool
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._delete_initial(
-                resource_group_name=resource_group_name,
-                location=location,
-                name=name,
-                delete_instances=delete_instances,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "location", "name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _cancel_initial(
-        self, resource_group_name: str, location: str, name: str, **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_bulk_create_custom_cancel_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            name=name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-        response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "location", "name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_cancel(
-        self, resource_group_name: str, location: str, name: str, **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Cancels BulkCreateCustom instances that have not yet launched.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param location: The location name. Required.
-        :type location: str
-        :param name: The name of the BulkCreateCustom. The value must be an UUID. Required.
-        :type name: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._cancel_initial(
-                resource_group_name=resource_group_name,
-                location=location,
-                name=name,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @distributed_trace_async
+    @distributed_trace
     @api_version_validation(
         method_added_on="2026-08-06-preview",
         params_added_on={
@@ -4120,11 +1823,11 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-08-06-preview"],
+        api_versions_list=["2026-08-06-preview", "2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
     )
-    async def virtual_machines_get_operation_status(
+    def virtual_machines_get_operation_status(
         self, resource_group_name: str, location: str, name: str, **kwargs: Any
-    ) -> _models.GetOperationStatusResponse:
+    ) -> AsyncItemPaged["_models.ResourceOperation"]:
         """Gets the operation status for virtual machines in a BulkCreateCustom operation.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -4134,11 +1837,16 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         :type location: str
         :param name: The name of the BulkCreateCustom. The value must be an UUID. Required.
         :type name: str
-        :return: GetOperationStatusResponse. The GetOperationStatusResponse is compatible with
-         MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.GetOperationStatusResponse
+        :return: An iterator like instance of ResourceOperation
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.ResourceOperation]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.ResourceOperation]] = kwargs.pop("cls", None)
+
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
             404: ResourceNotFoundError,
@@ -4147,55 +1855,80 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         }
         error_map.update(kwargs.pop("error_map", {}) or {})
 
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
+        def prepare_request(next_link=None):
+            if not next_link:
 
-        cls: ClsType[_models.GetOperationStatusResponse] = kwargs.pop("cls", None)
+                _request = build_bulk_create_custom_virtual_machines_get_operation_status_request(
+                    resource_group_name=resource_group_name,
+                    location=location,
+                    name=name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
-        _request = build_bulk_create_custom_virtual_machines_get_operation_status_request(
-            resource_group_name=resource_group_name,
-            location=location,
-            name=name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
+            return _request
 
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.ResourceOperation],
+                deserialized.get("results", []),
             )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
 
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.GetOperationStatusResponse, response.json())
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
 
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
 
-        return deserialized  # type: ignore
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
 
     @distributed_trace
     @api_version_validation(
@@ -4203,7 +1936,13 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "location", "accept"]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=[
+            "2026-07-06-preview",
+            "2026-08-06-preview",
+            "2026-09-06-preview",
+            "2026-10-06-preview",
+            "2026-10-16",
+        ],
     )
     def list_by_resource_group(
         self, resource_group_name: str, location: str, **kwargs: Any
@@ -4311,7 +2050,13 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-07-06-preview",
         params_added_on={"2026-07-06-preview": ["api_version", "subscription_id", "location", "accept"]},
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=[
+            "2026-07-06-preview",
+            "2026-08-06-preview",
+            "2026-09-06-preview",
+            "2026-10-06-preview",
+            "2026-10-16",
+        ],
     )
     def list_by_subscription(
         self, location: str, **kwargs: Any
@@ -4412,14 +2157,14 @@ class BulkCreateCustomOperations:  # pylint: disable=docstring-missing-param
         return AsyncItemPaged(get_next, extract_data)
 
 
-class ScheduledActionsOperations:  # pylint: disable=docstring-missing-param,too-many-public-methods
+class BulkCreateOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
         :class:`~azure.mgmt.compute.bulkaction.aio.ComputeBulkActionsMgmtClient`'s
-        :attr:`scheduled_actions` attribute.
+        :attr:`bulk_create` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
@@ -4433,28 +2178,33 @@ class ScheduledActionsOperations:  # pylint: disable=docstring-missing-param,too
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-07-06-preview",
+        method_added_on="2026-09-06-preview",
         params_added_on={
-            "2026-07-06-preview": [
+            "2026-09-06-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
-                "scheduled_action_name",
+                "location",
+                "name",
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=["2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
     )
-    async def get(self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any) -> _models.ScheduledAction:
-        """Get a ScheduledAction.
+    async def get(
+        self, resource_group_name: str, location: str, name: str, **kwargs: Any
+    ) -> _models.LocationBasedBulkCreate:
+        """Gets an instance of BulkCreates.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :return: ScheduledAction. The ScheduledAction is compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ScheduledAction
+        :param location: The location name. Required.
+        :type location: str
+        :param name: The name of the BulkCreate. The value must be an UUID. Required.
+        :type name: str
+        :return: LocationBasedBulkCreate. The LocationBasedBulkCreate is compatible with MutableMapping
+        :rtype: ~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         error_map: MutableMapping = {
@@ -4468,11 +2218,12 @@ class ScheduledActionsOperations:  # pylint: disable=docstring-missing-param,too
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[_models.ScheduledAction] = kwargs.pop("cls", None)
+        cls: ClsType[_models.LocationBasedBulkCreate] = kwargs.pop("cls", None)
 
-        _request = build_scheduled_actions_get_request(
+        _request = build_bulk_create_get_request(
             resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
+            location=location,
+            name=name,
             subscription_id=self._config.subscription_id,
             api_version=self._config.api_version,
             headers=_headers,
@@ -4507,2580 +2258,30 @@ class ScheduledActionsOperations:  # pylint: disable=docstring-missing-param,too
         if _stream:
             deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
-            deserialized = _deserialize(_models.ScheduledAction, response.json())
+            deserialized = _deserialize(_models.LocationBasedBulkCreate, response.json())
 
         if cls:
             return cls(pipeline_response, deserialized, {})  # type: ignore
 
         return deserialized  # type: ignore
 
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _create_or_update_initial(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        resource: Union[_models.ScheduledAction, _types.ScheduledAction, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(resource, (IOBase, bytes)):
-            _content = resource
-        else:
-            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_scheduled_actions_create_or_update_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 201]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 201:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        resource: _models.ScheduledAction,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ScheduledAction]:
-        """Create a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param resource: Resource create parameters. Required.
-        :type resource: ~azure.mgmt.compute.bulkaction.models.ScheduledAction
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ScheduledAction. The ScheduledAction is
-         compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ScheduledAction]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        resource: _types.ScheduledAction,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ScheduledAction]:
-        """Create a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param resource: Resource create parameters. Required.
-        :type resource: ~azure.mgmt.compute.bulkaction.types.ScheduledAction
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ScheduledAction. The ScheduledAction is
-         compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ScheduledAction]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        resource: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ScheduledAction]:
-        """Create a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param resource: Resource create parameters. Required.
-        :type resource: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ScheduledAction. The ScheduledAction is
-         compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ScheduledAction]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-07-06-preview",
+        method_added_on="2026-09-06-preview",
         params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
+            "2026-09-06-preview": ["api_version", "subscription_id", "location", "async_operation_id", "accept"]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=["2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
     )
-    async def begin_create_or_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        resource: Union[_models.ScheduledAction, _types.ScheduledAction, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ScheduledAction]:
-        """Create a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param resource: Resource create parameters. Is either a ScheduledAction type or a IO[bytes]
-         type. Required.
-        :type resource: ~azure.mgmt.compute.bulkaction.models.ScheduledAction or
-         ~azure.mgmt.compute.bulkaction.types.ScheduledAction or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns ScheduledAction. The ScheduledAction is
-         compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ScheduledAction]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ScheduledAction] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._create_or_update_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                resource=resource,
-                content_type=content_type,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):
-            response = pipeline_response.http_response
-            deserialized = _deserialize(_models.ScheduledAction, response.json())
-            if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
-            return deserialized
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[_models.ScheduledAction].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[_models.ScheduledAction](
-            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
-        )
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _update_initial(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        properties: Union[_models.ScheduledActionUpdate, _types.ScheduledActionUpdate, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(properties, (IOBase, bytes)):
-            _content = properties
-        else:
-            _content = json.dumps(properties, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_scheduled_actions_update_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def begin_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        properties: _models.ScheduledActionUpdate,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Update a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param properties: The resource properties to be updated. Required.
-        :type properties: ~azure.mgmt.compute.bulkaction.models.ScheduledActionUpdate
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        properties: _types.ScheduledActionUpdate,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Update a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param properties: The resource properties to be updated. Required.
-        :type properties: ~azure.mgmt.compute.bulkaction.types.ScheduledActionUpdate
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        properties: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Update a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param properties: The resource properties to be updated. Required.
-        :type properties: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_update(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        properties: Union[_models.ScheduledActionUpdate, _types.ScheduledActionUpdate, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Update a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param properties: The resource properties to be updated. Is either a ScheduledActionUpdate
-         type or a IO[bytes] type. Required.
-        :type properties: ~azure.mgmt.compute.bulkaction.models.ScheduledActionUpdate or
-         ~azure.mgmt.compute.bulkaction.types.ScheduledActionUpdate or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._update_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                properties=properties,
-                content_type=content_type,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "scheduled_action_name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _delete_initial(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_scheduled_actions_delete_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [202, 204]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "scheduled_action_name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_delete(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Delete a ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._delete_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={"2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_by_resource_group(
-        self, resource_group_name: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.ScheduledAction"]:
-        """List ScheduledAction resources by resource group.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :return: An iterator like instance of ScheduledAction
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.ScheduledAction]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.ScheduledAction]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_scheduled_actions_list_by_resource_group_request(
-                    resource_group_name=resource_group_name,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.ScheduledAction],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={"2026-07-06-preview": ["api_version", "subscription_id", "accept"]},
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged["_models.ScheduledAction"]:
-        """List ScheduledAction resources by subscription ID.
-
-        :return: An iterator like instance of ScheduledAction
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.ScheduledAction]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.ScheduledAction]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_scheduled_actions_list_by_subscription_request(
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.ScheduledAction],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_resources(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.ScheduledActionResource"]:
-        """List resources attached to Scheduled Actions.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :return: An iterator like instance of ScheduledActionResource
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.ScheduledActionResource]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.ScheduledActionResource]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_scheduled_actions_list_resources_request(
-                    resource_group_name=resource_group_name,
-                    scheduled_action_name=scheduled_action_name,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.ScheduledActionResource],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _attach_resources_initial(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: Union[_models.ResourceAttachRequest, _types.ResourceAttachRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(body, (IOBase, bytes)):
-            _content = body
-        else:
-            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_scheduled_actions_attach_resources_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def begin_attach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _models.ResourceAttachRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Attach resources to the scheduled action so they are included in future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.ResourceAttachRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_attach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _types.ResourceAttachRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Attach resources to the scheduled action so they are included in future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.types.ResourceAttachRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_attach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Attach resources to the scheduled action so they are included in future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_attach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: Union[_models.ResourceAttachRequest, _types.ResourceAttachRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Attach resources to the scheduled action so they are included in future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Is either a ResourceAttachRequest type or a
-         IO[bytes] type. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.ResourceAttachRequest or
-         ~azure.mgmt.compute.bulkaction.types.ResourceAttachRequest or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ResourceOperationResponse] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._attach_resources_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                body=body,
-                content_type=content_type,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):
-            response = pipeline_response.http_response
-            deserialized = _deserialize(_models.ResourceOperationResponse, response.json())
-            if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
-            return deserialized
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[_models.ResourceOperationResponse].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[_models.ResourceOperationResponse](
-            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
-        )
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _detach_resources_initial(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: Union[_models.ResourceDetachRequest, _types.ResourceDetachRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(body, (IOBase, bytes)):
-            _content = body
-        else:
-            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_scheduled_actions_detach_resources_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def begin_detach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _models.ResourceDetachRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Detach resources from the scheduled action so they are excluded from future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.ResourceDetachRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_detach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _types.ResourceDetachRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Detach resources from the scheduled action so they are excluded from future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.types.ResourceDetachRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_detach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Detach resources from the scheduled action so they are excluded from future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_detach_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: Union[_models.ResourceDetachRequest, _types.ResourceDetachRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Detach resources from the scheduled action so they are excluded from future occurrences.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Is either a ResourceDetachRequest type or a
-         IO[bytes] type. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.ResourceDetachRequest or
-         ~azure.mgmt.compute.bulkaction.types.ResourceDetachRequest or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ResourceOperationResponse] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._detach_resources_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                body=body,
-                content_type=content_type,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):
-            response = pipeline_response.http_response
-            deserialized = _deserialize(_models.ResourceOperationResponse, response.json())
-            if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
-            return deserialized
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[_models.ResourceOperationResponse].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[_models.ResourceOperationResponse](
-            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
-        )
-
-    @overload
-    async def patch_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _models.ResourcePatchRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.ResourceOperationResponse:
-        """A synchronous resource action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.ResourcePatchRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: ResourceOperationResponse. The ResourceOperationResponse is compatible with
-         MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def patch_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _types.ResourcePatchRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.ResourceOperationResponse:
-        """A synchronous resource action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.types.ResourcePatchRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: ResourceOperationResponse. The ResourceOperationResponse is compatible with
-         MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def patch_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.ResourceOperationResponse:
-        """A synchronous resource action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: ResourceOperationResponse. The ResourceOperationResponse is compatible with
-         MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def patch_resources(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: Union[_models.ResourcePatchRequest, _types.ResourcePatchRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.ResourceOperationResponse:
-        """A synchronous resource action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Is either a ResourcePatchRequest type or a
-         IO[bytes] type. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.ResourcePatchRequest or
-         ~azure.mgmt.compute.bulkaction.types.ResourcePatchRequest or IO[bytes]
-        :return: ResourceOperationResponse. The ResourceOperationResponse is compatible with
-         MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ResourceOperationResponse] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(body, (IOBase, bytes)):
-            _content = body
-        else:
-            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_scheduled_actions_patch_resources_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.ResourceOperationResponse, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "scheduled_action_name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _disable_initial(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_scheduled_actions_disable_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        response_headers["Azure-AsyncOperation"] = self._deserialize(
-            "str", response.headers.get("Azure-AsyncOperation")
-        )
-        response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-        response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "scheduled_action_name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_disable(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Disable the scheduled action so its future occurrences do not run.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._disable_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "scheduled_action_name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _enable_initial(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_scheduled_actions_enable_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        response_headers["Azure-AsyncOperation"] = self._deserialize(
-            "str", response.headers.get("Azure-AsyncOperation")
-        )
-        response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-        response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "resource_group_name", "scheduled_action_name"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_enable(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncLROPoller[None]:
-        """Enable a previously disabled scheduled action so its future occurrences run.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._enable_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
-            if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _cancel_next_occurrence_initial(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: Union[_models.CancelOccurrenceRequest, _types.CancelOccurrenceRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(body, (IOBase, bytes)):
-            _content = body
-        else:
-            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_scheduled_actions_cancel_next_occurrence_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def begin_cancel_next_occurrence(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _models.CancelOccurrenceRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the next scheduled occurrence of the scheduled action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.CancelOccurrenceRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_cancel_next_occurrence(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: _types.CancelOccurrenceRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the next scheduled occurrence of the scheduled action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.types.CancelOccurrenceRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_cancel_next_occurrence(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the next scheduled occurrence of the scheduled action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Required.
-        :type body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_cancel_next_occurrence(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        body: Union[_models.CancelOccurrenceRequest, _types.CancelOccurrenceRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the next scheduled occurrence of the scheduled action.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param body: The content of the action request. Is either a CancelOccurrenceRequest type or a
-         IO[bytes] type. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.CancelOccurrenceRequest or
-         ~azure.mgmt.compute.bulkaction.types.CancelOccurrenceRequest or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ResourceOperationResponse] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._cancel_next_occurrence_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                body=body,
-                content_type=content_type,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):
-            response = pipeline_response.http_response
-            deserialized = _deserialize(_models.ResourceOperationResponse, response.json())
-            if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
-            return deserialized
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[_models.ResourceOperationResponse].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[_models.ResourceOperationResponse](
-            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
-        )
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _trigger_manual_occurrence_initial(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        _request = build_scheduled_actions_trigger_manual_occurrence_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
-            response_headers["Azure-AsyncOperation"] = self._deserialize(
-                "str", response.headers.get("Azure-AsyncOperation")
-            )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
-
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_trigger_manual_occurrence(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncLROPoller[_models.Occurrence]:
-        """Trigger a manual occurrence of the scheduled action immediately, outside its normal schedule.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :return: An instance of AsyncLROPoller that returns Occurrence. The Occurrence is compatible
-         with MutableMapping
-        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.Occurrence]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[_models.Occurrence] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._trigger_manual_occurrence_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):
-            response = pipeline_response.http_response
-            deserialized = _deserialize(_models.Occurrence, response.json())
-            if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
-            return deserialized
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[_models.Occurrence].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[_models.Occurrence](
-            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
-        )
-
-
-class ScheduledActionExtensionOperations:  # pylint: disable=docstring-missing-param
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.compute.bulkaction.aio.ComputeBulkActionsMgmtClient`'s
-        :attr:`scheduled_action_extension` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ComputeBulkActionsMgmtClientConfiguration = (
-            input_args.pop(0) if input_args else kwargs.pop("config")
-        )
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={"2026-07-06-preview": ["api_version", "resource_uri", "accept"]},
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_by_vms(self, resource_uri: str, **kwargs: Any) -> AsyncItemPaged["_models.ScheduledActionResources"]:
-        """List ScheduledActionResources resources by parent.
-
-        :param resource_uri: The fully qualified Azure Resource manager identifier of the resource.
-         Required.
-        :type resource_uri: str
-        :return: An iterator like instance of ScheduledActionResources
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.ScheduledActionResources]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.ScheduledActionResources]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_scheduled_action_extension_list_by_vms_request(
-                    resource_uri=resource_uri,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.ScheduledActionResources],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-
-class ScheduledActionOperationStatusOperations:  # pylint: disable=docstring-missing-param
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.compute.bulkaction.aio.ComputeBulkActionsMgmtClient`'s
-        :attr:`scheduled_action_operation_status` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ComputeBulkActionsMgmtClientConfiguration = (
-            input_args.pop(0) if input_args else kwargs.pop("config")
-        )
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": ["api_version", "subscription_id", "location", "operation_id", "accept"]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def get(self, location: str, operation_id: str, **kwargs: Any) -> _models.OperationStatusResult:
-        """Get the status of a ScheduledActions asynchronous operation. Both the ``Azure-AsyncOperation``
-        and ``Location`` headers returned by long-running operations point at this endpoint.
+    async def get_async_operation_status(
+        self, location: str, async_operation_id: str, **kwargs: Any
+    ) -> _models.OperationStatusResult:
+        """Get the status of an async operation of a BulkCreate.
 
         :param location: The location name. Required.
         :type location: str
-        :param operation_id: The operation id. Required.
-        :type operation_id: str
+        :param async_operation_id: The async operation id. Required.
+        :type async_operation_id: str
         :return: OperationStatusResult. The OperationStatusResult is compatible with MutableMapping
         :rtype: ~azure.mgmt.compute.bulkaction.models.OperationStatusResult
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -7098,9 +2299,9 @@ class ScheduledActionOperationStatusOperations:  # pylint: disable=docstring-mis
 
         cls: ClsType[_models.OperationStatusResult] = kwargs.pop("cls", None)
 
-        _request = build_scheduled_action_operation_status_get_request(
+        _request = build_bulk_create_get_async_operation_status_request(
             location=location,
-            operation_id=operation_id,
+            async_operation_id=async_operation_id,
             subscription_id=self._config.subscription_id,
             api_version=self._config.api_version,
             headers=_headers,
@@ -7142,372 +2343,27 @@ class ScheduledActionOperationStatusOperations:  # pylint: disable=docstring-mis
 
         return deserialized  # type: ignore
 
-
-class OccurrencesOperations:  # pylint: disable=docstring-missing-param
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.compute.bulkaction.aio.ComputeBulkActionsMgmtClient`'s
-        :attr:`occurrences` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ComputeBulkActionsMgmtClientConfiguration = (
-            input_args.pop(0) if input_args else kwargs.pop("config")
-        )
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
-    @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-07-06-preview",
+        method_added_on="2026-09-06-preview",
         params_added_on={
-            "2026-07-06-preview": [
+            "2026-09-06-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
-                "scheduled_action_name",
-                "occurrence_id",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def get(
-        self, resource_group_name: str, scheduled_action_name: str, occurrence_id: str, **kwargs: Any
-    ) -> _models.Occurrence:
-        """Get a Occurrence.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :return: Occurrence. The Occurrence is compatible with MutableMapping
-        :rtype: ~azure.mgmt.compute.bulkaction.models.Occurrence
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[_models.Occurrence] = kwargs.pop("cls", None)
-
-        _request = build_occurrences_get_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            occurrence_id=occurrence_id,
-            subscription_id=self._config.subscription_id,
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    await response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.Occurrence, response.json())
-
-        if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_by_scheduled_action(
-        self, resource_group_name: str, scheduled_action_name: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.Occurrence"]:
-        """List Occurrence resources by ScheduledAction.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :return: An iterator like instance of Occurrence
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.Occurrence]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.Occurrence]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_occurrences_list_by_scheduled_action_request(
-                    resource_group_name=resource_group_name,
-                    scheduled_action_name=scheduled_action_name,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.Occurrence],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @distributed_trace
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "occurrence_id",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    def list_resources(
-        self, resource_group_name: str, scheduled_action_name: str, occurrence_id: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.OccurrenceResource"]:
-        """List resources attached to Scheduled Actions for the given occurrence.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :return: An iterator like instance of OccurrenceResource
-        :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.OccurrenceResource]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[List[_models.OccurrenceResource]] = kwargs.pop("cls", None)
-
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        def prepare_request(next_link=None):
-            if not next_link:
-
-                _request = build_occurrences_list_resources_request(
-                    resource_group_name=resource_group_name,
-                    scheduled_action_name=scheduled_action_name,
-                    occurrence_id=occurrence_id,
-                    subscription_id=self._config.subscription_id,
-                    api_version=self._config.api_version,
-                    headers=_headers,
-                    params=_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            else:
-                # make call to next link with the client's api-version
-                _parsed_next_link = urllib.parse.urlparse(next_link)
-                _next_request_params = case_insensitive_dict(
-                    {
-                        key: [urllib.parse.quote(v) for v in value]
-                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
-                    }
-                )
-                _next_request_params["api-version"] = self._config.api_version
-                _request = HttpRequest(
-                    "GET",
-                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
-                    headers=_headers,
-                    params=_next_request_params,
-                )
-                path_format_arguments = {
-                    "endpoint": self._serialize.url(
-                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
-                    ),
-                }
-                _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-            return _request
-
-        async def extract_data(pipeline_response):
-            deserialized = pipeline_response.http_response.json()
-            list_of_elem = _deserialize(
-                List[_models.OccurrenceResource],
-                deserialized.get("value", []),
-            )
-            if cls:
-                list_of_elem = cls(list_of_elem)  # type: ignore
-            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
-
-        async def get_next(next_link=None):
-            _request = prepare_request(next_link)
-
-            _stream = False
-            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-                _request, stream=_stream, **kwargs
-            )
-            response = pipeline_response.http_response
-
-            if response.status_code not in [200]:
-                map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorResponse,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-            return pipeline_response
-
-        return AsyncItemPaged(get_next, extract_data)
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "occurrence_id",
+                "location",
+                "name",
                 "content_type",
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=["2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
     )
-    async def _cancel_initial(
+    async def _create_initial(
         self,
         resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: Union[_models.CancelOccurrenceRequest, _types.CancelOccurrenceRequest, IO[bytes]],
+        location: str,
+        name: str,
+        resource: Union[_models.LocationBasedBulkCreate, _types.LocationBasedBulkCreate, IO[bytes]],
         **kwargs: Any
     ) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -7526,15 +2382,15 @@ class OccurrencesOperations:  # pylint: disable=docstring-missing-param
 
         content_type = content_type or "application/json"
         _content = None
-        if isinstance(body, (IOBase, bytes)):
-            _content = body
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
         else:
-            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
 
-        _request = build_occurrences_cancel_request(
+        _request = build_bulk_create_create_request(
             resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            occurrence_id=occurrence_id,
+            location=location,
+            name=name,
             subscription_id=self._config.subscription_id,
             content_type=content_type,
             api_version=self._config.api_version,
@@ -7555,7 +2411,7 @@ class OccurrencesOperations:  # pylint: disable=docstring-missing-param
 
         response = pipeline_response.http_response
 
-        if response.status_code not in [200, 202]:
+        if response.status_code not in [200, 201]:
             try:
                 await response.read()  # Load the body in memory and close the socket
             except (StreamConsumedError, StreamClosedError):
@@ -7568,11 +2424,15 @@ class OccurrencesOperations:  # pylint: disable=docstring-missing-param
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
         response_headers = {}
-        if response.status_code == 202:
+        if response.status_code == 200:
             response_headers["Azure-AsyncOperation"] = self._deserialize(
                 "str", response.headers.get("Azure-AsyncOperation")
             )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
             response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
         deserialized = response.iter_bytes() if _decompress else response.iter_raw()
@@ -7583,158 +2443,158 @@ class OccurrencesOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @overload
-    async def begin_cancel(
+    async def begin_create(
         self,
         resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: _models.CancelOccurrenceRequest,
+        location: str,
+        name: str,
+        resource: _models.LocationBasedBulkCreate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the occurrence so its pending operations do not run.
+    ) -> AsyncLROPoller[_models.LocationBasedBulkCreate]:
+        """Creates virtual machines in bulk.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.CancelOccurrenceRequest
+        :param location: The location name. Required.
+        :type location: str
+        :param name: The name of the BulkCreate. The value must be an UUID. Required.
+        :type name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
+        :return: An instance of AsyncLROPoller that returns LocationBasedBulkCreate. The
+         LocationBasedBulkCreate is compatible with MutableMapping
         :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @overload
-    async def begin_cancel(
+    async def begin_create(
         self,
         resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: _types.CancelOccurrenceRequest,
+        location: str,
+        name: str,
+        resource: _types.LocationBasedBulkCreate,
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the occurrence so its pending operations do not run.
+    ) -> AsyncLROPoller[_models.LocationBasedBulkCreate]:
+        """Creates virtual machines in bulk.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.types.CancelOccurrenceRequest
+        :param location: The location name. Required.
+        :type location: str
+        :param name: The name of the BulkCreate. The value must be an UUID. Required.
+        :type name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.compute.bulkaction.types.LocationBasedBulkCreate
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
+        :return: An instance of AsyncLROPoller that returns LocationBasedBulkCreate. The
+         LocationBasedBulkCreate is compatible with MutableMapping
         :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @overload
-    async def begin_cancel(
+    async def begin_create(
         self,
         resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: IO[bytes],
+        location: str,
+        name: str,
+        resource: IO[bytes],
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the occurrence so its pending operations do not run.
+    ) -> AsyncLROPoller[_models.LocationBasedBulkCreate]:
+        """Creates virtual machines in bulk.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Required.
-        :type body: IO[bytes]
+        :param location: The location name. Required.
+        :type location: str
+        :param name: The name of the BulkCreate. The value must be an UUID. Required.
+        :type name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
+        :return: An instance of AsyncLROPoller that returns LocationBasedBulkCreate. The
+         LocationBasedBulkCreate is compatible with MutableMapping
         :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-07-06-preview",
+        method_added_on="2026-09-06-preview",
         params_added_on={
-            "2026-07-06-preview": [
+            "2026-09-06-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
-                "scheduled_action_name",
-                "occurrence_id",
+                "location",
+                "name",
                 "content_type",
                 "accept",
             ]
         },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        api_versions_list=["2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
     )
-    async def begin_cancel(
+    async def begin_create(
         self,
         resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: Union[_models.CancelOccurrenceRequest, _types.CancelOccurrenceRequest, IO[bytes]],
+        location: str,
+        name: str,
+        resource: Union[_models.LocationBasedBulkCreate, _types.LocationBasedBulkCreate, IO[bytes]],
         **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Cancel the occurrence so its pending operations do not run.
+    ) -> AsyncLROPoller[_models.LocationBasedBulkCreate]:
+        """Creates virtual machines in bulk.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
         :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Is either a CancelOccurrenceRequest type or a
+        :param location: The location name. Required.
+        :type location: str
+        :param name: The name of the BulkCreate. The value must be an UUID. Required.
+        :type name: str
+        :param resource: Resource create parameters. Is either a LocationBasedBulkCreate type or a
          IO[bytes] type. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.CancelOccurrenceRequest or
-         ~azure.mgmt.compute.bulkaction.types.CancelOccurrenceRequest or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
+        :type resource: ~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate or
+         ~azure.mgmt.compute.bulkaction.types.LocationBasedBulkCreate or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns LocationBasedBulkCreate. The
+         LocationBasedBulkCreate is compatible with MutableMapping
         :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
+         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ResourceOperationResponse] = kwargs.pop("cls", None)
+        cls: ClsType[_models.LocationBasedBulkCreate] = kwargs.pop("cls", None)
         polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
         lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
         cont_token: Optional[str] = kwargs.pop("continuation_token", None)
         if cont_token is None:
-            raw_result = await self._cancel_initial(
+            raw_result = await self._create_initial(
                 resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                occurrence_id=occurrence_id,
-                body=body,
+                location=location,
+                name=name,
+                resource=resource,
                 content_type=content_type,
                 cls=lambda x, y, z: x,
                 headers=_headers,
@@ -7745,297 +2605,15 @@ class OccurrencesOperations:  # pylint: disable=docstring-missing-param
         kwargs.pop("error_map", None)
 
         def get_long_running_output(pipeline_response):
+            response_headers = {}
             response = pipeline_response.http_response
-            deserialized = _deserialize(_models.ResourceOperationResponse, response.json())
-            if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
-            return deserialized
-
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-
-        if polling is True:
-            polling_method: AsyncPollingMethod = cast(
-                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
-            )
-        elif polling is False:
-            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
-        else:
-            polling_method = polling
-        if cont_token:
-            return AsyncLROPoller[_models.ResourceOperationResponse].from_continuation_token(
-                polling_method=polling_method,
-                continuation_token=cont_token,
-                client=self._client,
-                deserialization_callback=get_long_running_output,
-            )
-        return AsyncLROPoller[_models.ResourceOperationResponse](
-            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
-        )
-
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "occurrence_id",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def _delay_initial(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: Union[_models.DelayRequest, _types.DelayRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncIterator[bytes]:
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(body, (IOBase, bytes)):
-            _content = body
-        else:
-            _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_occurrences_delay_request(
-            resource_group_name=resource_group_name,
-            scheduled_action_name=scheduled_action_name,
-            occurrence_id=occurrence_id,
-            subscription_id=self._config.subscription_id,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _decompress = kwargs.pop("decompress", True)
-        _stream = True
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200, 202]:
-            try:
-                await response.read()  # Load the body in memory and close the socket
-            except (StreamConsumedError, StreamClosedError):
-                pass
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorResponse,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
-
-        response_headers = {}
-        if response.status_code == 202:
             response_headers["Azure-AsyncOperation"] = self._deserialize(
                 "str", response.headers.get("Azure-AsyncOperation")
             )
-            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
-            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
 
-        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-
-        if cls:
-            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
-
-        return deserialized  # type: ignore
-
-    @overload
-    async def begin_delay(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: _models.DelayRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Delay the occurrence to a later time.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.DelayRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_delay(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: _types.DelayRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Delay the occurrence to a later time.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.types.DelayRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def begin_delay(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Delay the occurrence to a later time.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Required.
-        :type body: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={
-            "2026-07-06-preview": [
-                "api_version",
-                "subscription_id",
-                "resource_group_name",
-                "scheduled_action_name",
-                "occurrence_id",
-                "content_type",
-                "accept",
-            ]
-        },
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
-    )
-    async def begin_delay(
-        self,
-        resource_group_name: str,
-        scheduled_action_name: str,
-        occurrence_id: str,
-        body: Union[_models.DelayRequest, _types.DelayRequest, IO[bytes]],
-        **kwargs: Any
-    ) -> AsyncLROPoller[_models.ResourceOperationResponse]:
-        """Delay the occurrence to a later time.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param scheduled_action_name: The name of the ScheduledAction. Required.
-        :type scheduled_action_name: str
-        :param occurrence_id: The name of the Occurrence. Required.
-        :type occurrence_id: str
-        :param body: The content of the action request. Is either a DelayRequest type or a IO[bytes]
-         type. Required.
-        :type body: ~azure.mgmt.compute.bulkaction.models.DelayRequest or
-         ~azure.mgmt.compute.bulkaction.types.DelayRequest or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns ResourceOperationResponse. The
-         ResourceOperationResponse is compatible with MutableMapping
-        :rtype:
-         ~azure.core.polling.AsyncLROPoller[~azure.mgmt.compute.bulkaction.models.ResourceOperationResponse]
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.ResourceOperationResponse] = kwargs.pop("cls", None)
-        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
-        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
-        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
-        if cont_token is None:
-            raw_result = await self._delay_initial(
-                resource_group_name=resource_group_name,
-                scheduled_action_name=scheduled_action_name,
-                occurrence_id=occurrence_id,
-                body=body,
-                content_type=content_type,
-                cls=lambda x, y, z: x,
-                headers=_headers,
-                params=_params,
-                **kwargs
-            )
-            await raw_result.http_response.read()  # type: ignore
-        kwargs.pop("error_map", None)
-
-        def get_long_running_output(pipeline_response):
-            response = pipeline_response.http_response
-            deserialized = _deserialize(_models.ResourceOperationResponse, response.json())
+            deserialized = _deserialize(_models.LocationBasedBulkCreate, response.json())
             if cls:
-                return cls(pipeline_response, deserialized, {})  # type: ignore
+                return cls(pipeline_response, deserialized, response_headers)  # type: ignore
             return deserialized
 
         path_format_arguments = {
@@ -8051,59 +2629,52 @@ class OccurrencesOperations:  # pylint: disable=docstring-missing-param
         else:
             polling_method = polling
         if cont_token:
-            return AsyncLROPoller[_models.ResourceOperationResponse].from_continuation_token(
+            return AsyncLROPoller[_models.LocationBasedBulkCreate].from_continuation_token(
                 polling_method=polling_method,
                 continuation_token=cont_token,
                 client=self._client,
                 deserialization_callback=get_long_running_output,
             )
-        return AsyncLROPoller[_models.ResourceOperationResponse](
+        return AsyncLROPoller[_models.LocationBasedBulkCreate](
             self._client, raw_result, get_long_running_output, polling_method  # type: ignore
         )
 
-
-class OccurrenceExtensionOperations:  # pylint: disable=docstring-missing-param
-    """
-    .. warning::
-        **DO NOT** instantiate this class directly.
-
-        Instead, you should access the following operations through
-        :class:`~azure.mgmt.compute.bulkaction.aio.ComputeBulkActionsMgmtClient`'s
-        :attr:`occurrence_extension` attribute.
-    """
-
-    def __init__(self, *args, **kwargs) -> None:
-        input_args = list(args)
-        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: ComputeBulkActionsMgmtClientConfiguration = (
-            input_args.pop(0) if input_args else kwargs.pop("config")
-        )
-        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
-        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
-
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-07-06-preview",
-        params_added_on={"2026-07-06-preview": ["api_version", "resource_uri", "accept"]},
-        api_versions_list=["2026-07-06-preview", "2026-08-06-preview"],
+        method_added_on="2026-09-06-preview",
+        params_added_on={
+            "2026-09-06-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "location",
+                "name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
     )
-    def list_occurrence_by_vms(
-        self, resource_uri: str, **kwargs: Any
-    ) -> AsyncItemPaged["_models.OccurrenceExtensionResource"]:
-        """List OccurrenceExtensionResource resources by parent.
+    def virtual_machines_get_operation_status(
+        self, resource_group_name: str, location: str, name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.ResourceOperation"]:
+        """Gets the operation status for virtual machines in a BulkCreate operation.
 
-        :param resource_uri: The fully qualified Azure Resource manager identifier of the resource.
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
-        :type resource_uri: str
-        :return: An iterator like instance of OccurrenceExtensionResource
+        :type resource_group_name: str
+        :param location: The location name. Required.
+        :type location: str
+        :param name: The name of the BulkCreate. The value must be an UUID. Required.
+        :type name: str
+        :return: An iterator like instance of ResourceOperation
         :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.OccurrenceExtensionResource]
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.ResourceOperation]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[List[_models.OccurrenceExtensionResource]] = kwargs.pop("cls", None)
+        cls: ClsType[List[_models.ResourceOperation]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -8116,8 +2687,11 @@ class OccurrenceExtensionOperations:  # pylint: disable=docstring-missing-param
         def prepare_request(next_link=None):
             if not next_link:
 
-                _request = build_occurrence_extension_list_occurrence_by_vms_request(
-                    resource_uri=resource_uri,
+                _request = build_bulk_create_virtual_machines_get_operation_status_request(
+                    resource_group_name=resource_group_name,
+                    location=location,
+                    name=name,
+                    subscription_id=self._config.subscription_id,
                     api_version=self._config.api_version,
                     headers=_headers,
                     params=_params,
@@ -8157,7 +2731,219 @@ class OccurrenceExtensionOperations:  # pylint: disable=docstring-missing-param
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
-                List[_models.OccurrenceExtensionResource],
+                List[_models.ResourceOperation],
+                deserialized.get("results", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-09-06-preview",
+        params_added_on={
+            "2026-09-06-preview": ["api_version", "subscription_id", "resource_group_name", "location", "accept"]
+        },
+        api_versions_list=["2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
+    )
+    def list_by_resource_group(
+        self, resource_group_name: str, location: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.LocationBasedBulkCreate"]:
+        """List BulkCreate resources by resource group.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param location: The location name. Required.
+        :type location: str
+        :return: An iterator like instance of LocationBasedBulkCreate
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.LocationBasedBulkCreate]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_bulk_create_list_by_resource_group_request(
+                    resource_group_name=resource_group_name,
+                    location=location,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.LocationBasedBulkCreate],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-09-06-preview",
+        params_added_on={"2026-09-06-preview": ["api_version", "subscription_id", "location", "accept"]},
+        api_versions_list=["2026-09-06-preview", "2026-10-06-preview", "2026-10-16"],
+    )
+    def list_by_subscription(self, location: str, **kwargs: Any) -> AsyncItemPaged["_models.LocationBasedBulkCreate"]:
+        """List BulkCreate resources by subscriptionId.
+
+        :param location: The location name. Required.
+        :type location: str
+        :return: An iterator like instance of LocationBasedBulkCreate
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.LocationBasedBulkCreate]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_bulk_create_list_by_subscription_request(
+                    location=location,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.LocationBasedBulkCreate],
                 deserialized.get("value", []),
             )
             if cls:

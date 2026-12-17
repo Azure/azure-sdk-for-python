@@ -13,7 +13,6 @@ import test_config
 from azure.cosmos import _retry_utility, PartitionKey, documents
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes, ResourceType
 from _fault_injection_transport import FaultInjectionTransport
-import os
 from azure.core.exceptions import ServiceResponseError, ServiceRequestError
 from azure.cosmos._health_check_retry_policy import HealthCheckRetryPolicy
 from azure.cosmos._constants import _Constants
@@ -156,6 +155,8 @@ class TestRetryPolicy(unittest.TestCase):
             _retry_utility.ExecuteFunction = self.original_execute_function
 
     def test_resource_throttle_retry_policy_query(self):
+        # Exercise callback-only throttling before an HTTP request is made.
+        # Transport-level query throttling is covered in test_retry_headers.
         connection_policy = TestRetryPolicy.connectionPolicy
         connection_policy.RetryOptions = retry_options.RetryOptions(5)
 
@@ -170,7 +171,7 @@ class TestRetryPolicy(unittest.TestCase):
         try:
             _retry_utility.ExecuteFunction = self._MockExecuteFunction
 
-            try:
+            with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
                 list(self.created_collection.query_items(
                     {
                         'query': 'SELECT * FROM root r WHERE r.id=@id',
@@ -178,14 +179,15 @@ class TestRetryPolicy(unittest.TestCase):
                             {'name': '@id', 'value': document_definition['id']}
                         ]
                     }))
-            except exceptions.CosmosHttpResponseError as e:
-                self.assertEqual(e.status_code, StatusCodes.TOO_MANY_REQUESTS)
-                self.assertEqual(connection_policy.RetryOptions.MaxRetryAttemptCount,
-                                 self.created_collection.client_connection.last_response_headers[
-                                     HttpHeaders.ThrottleRetryCount])
-                self.assertGreaterEqual(self.created_collection.client_connection.last_response_headers[
-                                            HttpHeaders.ThrottleRetryWaitTimeInMs],
-                                        connection_policy.RetryOptions.MaxRetryAttemptCount * self.retry_after_in_milliseconds)
+            self.assertEqual(raised.exception.status_code, StatusCodes.TOO_MANY_REQUESTS)
+            self.assertEqual(raised.exception.headers[HttpHeaders.ThrottleRetryCount],
+                             connection_policy.RetryOptions.MaxRetryAttemptCount)
+            self.assertEqual(connection_policy.RetryOptions.MaxRetryAttemptCount,
+                             self.created_collection.client_connection.last_response_headers[
+                                 HttpHeaders.ThrottleRetryCount])
+            self.assertGreaterEqual(self.created_collection.client_connection.last_response_headers[
+                                        HttpHeaders.ThrottleRetryWaitTimeInMs],
+                                    connection_policy.RetryOptions.MaxRetryAttemptCount * self.retry_after_in_milliseconds)
         finally:
             _retry_utility.ExecuteFunction = self.original_execute_function
 
@@ -489,10 +491,13 @@ class TestRetryPolicy(unittest.TestCase):
 
 
     def test_health_check_retry_policy(self):
-        os.environ['AZURE_COSMOS_HEALTH_CHECK_MAX_RETRIES'] = '5'
-        os.environ['AZURE_COSMOS_HEALTH_CHECK_RETRY_AFTER_MS'] = '2'
-        max_retries = int(os.environ['AZURE_COSMOS_HEALTH_CHECK_MAX_RETRIES'])
-        retry_after_ms = int(os.environ['AZURE_COSMOS_HEALTH_CHECK_RETRY_AFTER_MS'])
+        max_retries = 5
+        retry_after_ms = 2
+        previous_env = test_config.set_environment_variables(
+            AZURE_COSMOS_HEALTH_CHECK_MAX_RETRIES=str(max_retries),
+            AZURE_COSMOS_HEALTH_CHECK_RETRY_AFTER_MS=str(retry_after_ms),
+        )
+        self.addCleanup(test_config.restore_environment_variables, previous_env)
         self.original_execute_function = _retry_utility.ExecuteFunction
         mock_execute = self.MockExecuteFunctionHealthCheck(self.original_execute_function)
         _retry_utility.ExecuteFunction = mock_execute
@@ -508,8 +513,6 @@ class TestRetryPolicy(unittest.TestCase):
             policy = HealthCheckRetryPolicy(self.connectionPolicy)
             self.assertEqual(policy.retry_after_in_milliseconds, retry_after_ms)
         finally:
-            del os.environ["AZURE_COSMOS_HEALTH_CHECK_MAX_RETRIES"]
-            del os.environ["AZURE_COSMOS_HEALTH_CHECK_RETRY_AFTER_MS"]
             _retry_utility.ExecuteFunction = self.original_execute_function
 
     def test_health_check_retry_policy_defaults(self):

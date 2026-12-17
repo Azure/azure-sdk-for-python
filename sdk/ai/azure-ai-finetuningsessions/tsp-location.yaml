@@ -1,0 +1,8 @@
+directory: specification/ai-foundry/data-plane/Foundry/src/sdk-python-azure-ai-finetuningsessions
+commit: d105526adca22a7150cdfdf90a80b88b6a3e3cd7
+repo: Azure/azure-rest-api-specs
+additionalDirectories:
+- specification/ai-foundry/data-plane/Foundry/src/session-finetuning
+- specification/ai-foundry/data-plane/Foundry/src/common
+
+entrypointFile: client.tsp

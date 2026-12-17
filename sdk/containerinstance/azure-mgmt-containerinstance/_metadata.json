@@ -1,10 +1,11 @@
 {
-  "apiVersion": "2026-06-01-preview",
+  "apiVersion": "2026-07-01",
   "apiVersions": {
-    "Microsoft.ContainerInstance": "2026-06-01-preview"
+    "Microsoft.ContainerInstance": "2026-07-01"
   },
-  "commit": "f74fe1506285c80ec95fbd84aa670919d6091aab",
+  "commit": "ac758061bc8c72779ed8a52abc4dab6eb908ec60",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/containerinstance/resource-manager/Microsoft.ContainerInstance/ContainerInstance",
-  "emitterVersion": "0.62.1"
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

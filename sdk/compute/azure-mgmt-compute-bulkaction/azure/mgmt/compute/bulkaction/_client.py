@@ -1,4 +1,3 @@
-# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -22,13 +21,8 @@ from ._configuration import ComputeBulkActionsMgmtClientConfiguration
 from ._utils.serialization import Deserializer, Serializer
 from .operations import (
     BulkCreateCustomOperations,
-    LaunchBulkInstancesOperationOperations,
-    OccurrenceExtensionOperations,
-    OccurrencesOperations,
+    BulkCreateOperations,
     Operations,
-    ScheduledActionExtensionOperations,
-    ScheduledActionOperationStatusOperations,
-    ScheduledActionsOperations,
     VirtualMachineBulkOperationsOperations,
 )
 
@@ -42,7 +36,7 @@ if TYPE_CHECKING:
     from azure.core.credentials import TokenCredential
 
 
-class ComputeBulkActionsMgmtClient:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
+class ComputeBulkActionsMgmtClient:  # pylint: disable=docstring-keyword-should-match-keyword-only
     """ComputeBulkActionsMgmtClient.
 
     :ivar operations: Operations operations
@@ -50,25 +44,11 @@ class ComputeBulkActionsMgmtClient:  # pylint: disable=too-many-instance-attribu
     :ivar virtual_machine_bulk_operations: VirtualMachineBulkOperationsOperations operations
     :vartype virtual_machine_bulk_operations:
      azure.mgmt.compute.bulkaction.operations.VirtualMachineBulkOperationsOperations
-    :ivar launch_bulk_instances_operation: LaunchBulkInstancesOperationOperations operations
-    :vartype launch_bulk_instances_operation:
-     azure.mgmt.compute.bulkaction.operations.LaunchBulkInstancesOperationOperations
     :ivar bulk_create_custom: BulkCreateCustomOperations operations
     :vartype bulk_create_custom:
      azure.mgmt.compute.bulkaction.operations.BulkCreateCustomOperations
-    :ivar scheduled_actions: ScheduledActionsOperations operations
-    :vartype scheduled_actions: azure.mgmt.compute.bulkaction.operations.ScheduledActionsOperations
-    :ivar scheduled_action_extension: ScheduledActionExtensionOperations operations
-    :vartype scheduled_action_extension:
-     azure.mgmt.compute.bulkaction.operations.ScheduledActionExtensionOperations
-    :ivar scheduled_action_operation_status: ScheduledActionOperationStatusOperations operations
-    :vartype scheduled_action_operation_status:
-     azure.mgmt.compute.bulkaction.operations.ScheduledActionOperationStatusOperations
-    :ivar occurrences: OccurrencesOperations operations
-    :vartype occurrences: azure.mgmt.compute.bulkaction.operations.OccurrencesOperations
-    :ivar occurrence_extension: OccurrenceExtensionOperations operations
-    :vartype occurrence_extension:
-     azure.mgmt.compute.bulkaction.operations.OccurrenceExtensionOperations
+    :ivar bulk_create: BulkCreateOperations operations
+    :vartype bulk_create: azure.mgmt.compute.bulkaction.operations.BulkCreateOperations
     :param credential: Credential used to authenticate requests to the service. Required.
     :type credential: ~azure.core.credentials.TokenCredential
     :param subscription_id: The ID of the target subscription. The value must be an UUID. Required.
@@ -78,10 +58,9 @@ class ComputeBulkActionsMgmtClient:  # pylint: disable=too-many-instance-attribu
     :keyword cloud_setting: The cloud setting for which to get the ARM endpoint. Default value is
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
-    :keyword api_version: The API version to use for this operation. Known values are
-     "2026-08-06-preview" and None. Default value is None. If not set, the operation's default API
-     version will be used. Note that overriding this default value may result in unsupported
-     behavior.
+    :keyword api_version: The API version to use for this operation. Known values are "2026-10-16"
+     and None. Default value is None. If not set, the operation's default API version will be used.
+     Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     :keyword int polling_interval: Default waiting time between two polls for LRO operations if no
      Retry-After header is present.
@@ -138,25 +117,10 @@ class ComputeBulkActionsMgmtClient:  # pylint: disable=too-many-instance-attribu
         self.virtual_machine_bulk_operations = VirtualMachineBulkOperationsOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
-        self.launch_bulk_instances_operation = LaunchBulkInstancesOperationOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
         self.bulk_create_custom = BulkCreateCustomOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
-        self.scheduled_actions = ScheduledActionsOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
-        self.scheduled_action_extension = ScheduledActionExtensionOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
-        self.scheduled_action_operation_status = ScheduledActionOperationStatusOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
-        self.occurrences = OccurrencesOperations(self._client, self._config, self._serialize, self._deserialize)
-        self.occurrence_extension = OccurrenceExtensionOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
+        self.bulk_create = BulkCreateOperations(self._client, self._config, self._serialize, self._deserialize)
 
     def send_request(self, request: HttpRequest, *, stream: bool = False, **kwargs: Any) -> HttpResponse:
         """Runs the network request through the client's chained policies.

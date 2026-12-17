@@ -25,7 +25,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
         response = self.client.service_endpoint_policies.get(
             resource_group_name=resource_group.name,
             service_endpoint_policy_name="str",
-            api_version="2025-09-01",
+            api_version="2026-05-01",
         )
 
         # please add some check logic here by yourself
@@ -679,6 +679,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                     ],
                                                     "macAddress": "str",
                                                     "migrationPhase": "str",
+                                                    "networkAdapterIndex": 0,
                                                     "networkSecurityGroup": ...,
                                                     "nicType": "str",
                                                     "primary": bool,
@@ -727,6 +728,9 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                                     "id": "str",
                                                                     "name": "str",
                                                                     "properties": {
+                                                                        "approvalReference": {
+                                                                            "privateEndpointId": "str"
+                                                                        },
                                                                         "groupIds": ["str"],
                                                                         "privateLinkServiceConnectionState": {
                                                                             "actionsRequired": "str",
@@ -747,6 +751,9 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                                     "id": "str",
                                                                     "name": "str",
                                                                     "properties": {
+                                                                        "approvalReference": {
+                                                                            "privateEndpointId": "str"
+                                                                        },
                                                                         "groupIds": ["str"],
                                                                         "privateLinkServiceConnectionState": {
                                                                             "actionsRequired": "str",
@@ -971,6 +978,9 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                                                         "id": "str",
                                                                                         "name": "str",
                                                                                         "properties": {
+                                                                                            "approvalReference": {
+                                                                                                "privateEndpointId": "str"
+                                                                                            },
                                                                                             "groupIds": ["str"],
                                                                                             "privateLinkServiceConnectionState": {
                                                                                                 "actionsRequired": "str",
@@ -991,6 +1001,9 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                                                         "id": "str",
                                                                                         "name": "str",
                                                                                         "properties": {
+                                                                                            "approvalReference": {
+                                                                                                "privateEndpointId": "str"
+                                                                                            },
                                                                                             "groupIds": ["str"],
                                                                                             "privateLinkServiceConnectionState": {
                                                                                                 "actionsRequired": "str",
@@ -1541,6 +1554,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                     "id": "str",
                                                     "name": "str",
                                                     "properties": {
+                                                        "approvalReference": {"privateEndpointId": "str"},
                                                         "groupIds": ["str"],
                                                         "privateLinkServiceConnectionState": {
                                                             "actionsRequired": "str",
@@ -1980,6 +1994,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                         ],
                                                         "macAddress": "str",
                                                         "migrationPhase": "str",
+                                                        "networkAdapterIndex": 0,
                                                         "networkSecurityGroup": {
                                                             "etag": "str",
                                                             "id": "str",
@@ -2755,6 +2770,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                                                     "id": "str",
                                                     "name": "str",
                                                     "properties": {
+                                                        "approvalReference": {"privateEndpointId": "str"},
                                                         "groupIds": ["str"],
                                                         "privateLinkServiceConnectionState": {
                                                             "actionsRequired": "str",
@@ -2856,7 +2872,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
                 "tags": {"str": "str"},
                 "type": "str",
             },
-            api_version="2025-09-01",
+            api_version="2026-05-01",
         ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
@@ -2869,7 +2885,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
             resource_group_name=resource_group.name,
             service_endpoint_policy_name="str",
             parameters={"tags": {"str": "str"}},
-            api_version="2025-09-01",
+            api_version="2026-05-01",
         )
 
         # please add some check logic here by yourself
@@ -2881,7 +2897,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
         response = self.client.service_endpoint_policies.begin_delete(
             resource_group_name=resource_group.name,
             service_endpoint_policy_name="str",
-            api_version="2025-09-01",
+            api_version="2026-05-01",
         ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
@@ -2892,7 +2908,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
     def test_service_endpoint_policies_list_by_resource_group(self, resource_group):
         response = self.client.service_endpoint_policies.list_by_resource_group(
             resource_group_name=resource_group.name,
-            api_version="2025-09-01",
+            api_version="2026-05-01",
         )
         result = [r for r in response]
         # please add some check logic here by yourself
@@ -2902,7 +2918,7 @@ class TestNetworkManagementServiceEndpointPoliciesOperations(AzureMgmtRecordedTe
     @recorded_by_proxy
     def test_service_endpoint_policies_list(self, resource_group):
         response = self.client.service_endpoint_policies.list(
-            api_version="2025-09-01",
+            api_version="2026-05-01",
         )
         result = [r for r in response]
         # please add some check logic here by yourself

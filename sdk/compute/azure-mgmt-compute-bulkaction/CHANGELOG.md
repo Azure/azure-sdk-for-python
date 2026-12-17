@@ -1,5 +1,214 @@
 # Release History
 
+## 1.0.0 (2026-11-25)
+
+### Features Added
+
+  - Operation group `BulkCreateCustomOperations` added method `begin_create`
+  - Operation group `BulkCreateOperations` added method `begin_create`
+
+### Breaking Changes
+
+  - Deleted or renamed client operation group `ComputeBulkActionsMgmtClient.occurrence_extension`
+  - Deleted or renamed client operation group `ComputeBulkActionsMgmtClient.occurrences`
+  - Deleted or renamed client operation group `ComputeBulkActionsMgmtClient.scheduled_action_extension`
+  - Deleted or renamed client operation group `ComputeBulkActionsMgmtClient.scheduled_action_operation_status`
+  - Deleted or renamed client operation group `ComputeBulkActionsMgmtClient.scheduled_actions`
+  - Model `ExecuteDeallocateContent` deleted or renamed its instance variable `resources_with_context`
+  - `ExecuteDeallocateContent.resources` is now required.
+  - Model `ExecuteDeleteContent` deleted or renamed its instance variable `resources_with_context`
+  - `ExecuteDeleteContent.resources` is now required.
+  - Model `ExecuteHibernateContent` deleted or renamed its instance variable `resources_with_context`
+  - `ExecuteHibernateContent.resources` is now required.
+  - Model `ExecuteStartContent` deleted or renamed its instance variable `resources_with_context`
+  - `ExecuteStartContent.resources` is now required.
+  - Model `LocationBasedBulkCreate` deleted or renamed its instance variable `tags`
+  - Model `LocationBasedBulkCreateCustom` deleted or renamed its instance variable `tags`
+  - Deleted or renamed model `AcknowledgeBulkOperationErrorsRequest`
+  - Deleted or renamed model `AcknowledgeBulkOperationErrorsResponse`
+  - Deleted or renamed model `CancelOccurrenceRequest`
+  - Deleted or renamed model `DelayRequest`
+  - Deleted or renamed model `ExecuteReimageRequest`
+  - Deleted or renamed model `ExtensionResource`
+  - Deleted or renamed model `Language`
+  - Deleted or renamed model `Month`
+  - Deleted or renamed model `NotificationProperties`
+  - Deleted or renamed model `NotificationType`
+  - Deleted or renamed model `OSProfileProvisioningData`
+  - Deleted or renamed model `Occurrence`
+  - Deleted or renamed model `OccurrenceExtensionProperties`
+  - Deleted or renamed model `OccurrenceExtensionResource`
+  - Deleted or renamed model `OccurrenceProperties`
+  - Deleted or renamed model `OccurrenceResource`
+  - Deleted or renamed model `OccurrenceResourceProvisioningState`
+  - Deleted or renamed model `OccurrenceResultSummary`
+  - Deleted or renamed model `OccurrenceState`
+  - Deleted or renamed model `ReimagePayload`
+  - Deleted or renamed model `ReimageResourceOperationResponse`
+  - Deleted or renamed model `ReimageResourceOverride`
+  - Deleted or renamed model `ResourceAttachRequest`
+  - Deleted or renamed model `ResourceDetachRequest`
+  - Deleted or renamed model `ResourceOperationResponse`
+  - Deleted or renamed model `ResourceOperationStatus`
+  - Deleted or renamed model `ResourcePatchRequest`
+  - Deleted or renamed model `ResourceResultSummary`
+  - Deleted or renamed model `ResourceStatus`
+  - Deleted or renamed model `ResourceType`
+  - Deleted or renamed model `ResourceWithContext`
+  - Deleted or renamed model `ResourcesWithContext`
+  - Deleted or renamed model `ScheduledAction`
+  - Deleted or renamed model `ScheduledActionProperties`
+  - Deleted or renamed model `ScheduledActionResource`
+  - Deleted or renamed model `ScheduledActionResourceInput`
+  - Deleted or renamed model `ScheduledActionResources`
+  - Deleted or renamed model `ScheduledActionType`
+  - Deleted or renamed model `ScheduledActionUpdate`
+  - Deleted or renamed model `ScheduledActionUpdateProperties`
+  - Deleted or renamed model `ScheduledActionsDeadlineType`
+  - Deleted or renamed model `ScheduledActionsExecutionParameters`
+  - Deleted or renamed model `ScheduledActionsExtensionProperties`
+  - Deleted or renamed model `ScheduledActionsProvisioningState`
+  - Deleted or renamed model `ScheduledActionsResourceOperationType`
+  - Deleted or renamed model `ScheduledActionsRetryPolicy`
+  - Deleted or renamed model `ScheduledActionsSchedule`
+  - Deleted or renamed model `ScheduledActionsScheduleUpdate`
+  - Deleted or renamed model `TrackedResource`
+  - Deleted or renamed model `VirtualMachineReimageParameters`
+  - Deleted or renamed model `WeekDay`
+  - Deleted or renamed method `BulkCreateCustomOperations.begin_cancel`
+  - Deleted or renamed method `BulkCreateCustomOperations.begin_create_or_update`
+  - Deleted or renamed method `BulkCreateCustomOperations.begin_delete`
+  - Deleted or renamed method `BulkCreateOperations.begin_cancel`
+  - Deleted or renamed method `BulkCreateOperations.begin_create_or_update`
+  - Deleted or renamed method `BulkCreateOperations.begin_delete`
+  - Deleted or renamed method `VirtualMachineBulkOperationsOperations.bulk_acknowledge_operation_errors`
+  - Deleted or renamed method `VirtualMachineBulkOperationsOperations.bulk_list_operation_errors`
+  - Deleted or renamed method `VirtualMachineBulkOperationsOperations.bulk_reimage_operation`
+  - Deleted or renamed operation group `OccurrenceExtensionOperations`
+  - Deleted or renamed operation group `OccurrencesOperations`
+  - Deleted or renamed operation group `ScheduledActionExtensionOperations`
+  - Deleted or renamed operation group `ScheduledActionOperationStatusOperations`
+  - Deleted or renamed operation group `ScheduledActionsOperations`
+
+## 1.0.0b6 (2026-10-13)
+
+### Features Added
+
+  - Model `BulkCreateCustomOverride` added property `extended_location`
+  - Model `BulkCreateCustomOverride` added property `placement`
+  - Model `BulkCreateCustomOverride` added property `zone`
+  - Model `BulkactionVMProperties` added property `billing_profile`
+  - Model `BulkactionVMProperties` added property `eviction_policy`
+  - Model `BulkactionVMProperties` added property `priority`
+  - Model `LocationBasedBulkCreate` added property `extended_location`
+  - Model `LocationBasedBulkCreate` added property `placement`
+  - Model `LocationBasedBulkCreateCustom` added property `extended_location`
+  - Model `LocationBasedBulkCreateCustom` added property `placement`
+  - Added model `BillingProfile`
+  - Added model `ExtendedLocation`
+  - Added enum `ExtendedLocationType`
+  - Added model `Placement`
+  - Added enum `ZonePlacementPolicyType`
+
+### Breaking Changes
+
+  - Model `BulkCreateCustomProperties` deleted or renamed its instance variable `min_capacity`
+  - Model `BulkCreateCustomProperties` deleted or renamed its instance variable `partial_fulfillment_policy`
+  - Model `BulkCreateCustomProperties` deleted or renamed its instance variable `priority_profile`
+  - Model `BulkCreateProperties` deleted or renamed its instance variable `min_capacity`
+  - Model `BulkCreateProperties` deleted or renamed its instance variable `partial_fulfillment_policy`
+  - Model `BulkCreateProperties` deleted or renamed its instance variable `priority_profile`
+  - Deleted or renamed model `BulkCreateCustomPriorityProfile`
+  - Deleted or renamed model `PartialFulfillmentMode`
+  - Deleted or renamed model `PartialFulfillmentPolicy`
+  - Deleted or renamed model `PartialFulfillmentReason`
+  - Deleted or renamed model `PriorityProfile`
+
+## 1.0.0b5 (2026-09-29)
+
+### Features Added
+
+  - Model `ExecutionParameters` added property `additional_create_parameters`
+  - Added model `AcknowledgeBulkOperationErrorsRequest`
+  - Added model `AcknowledgeBulkOperationErrorsResponse`
+  - Operation group `VirtualMachineBulkOperationsOperations` added method `bulk_acknowledge_operation_errors`
+  - Operation group `VirtualMachineBulkOperationsOperations` added method `bulk_list_operation_errors`
+
+### Breaking Changes
+
+  - Model `BulkCreateCustomPriorityProfile` deleted or renamed its instance variable `allocation_strategy`
+  - Model `BulkCreateCustomProperties` deleted or renamed its instance variable `vm_sizes_profile`
+  - Model `BulkCreateCustomProperties` deleted or renamed its instance variable `zone_allocation_policy`
+  - Model `BulkCreateProperties` deleted or renamed its instance variable `vm_sizes_profile`
+  - Model `BulkCreateProperties` deleted or renamed its instance variable `zone_allocation_policy`
+  - Model `PriorityProfile` deleted or renamed its instance variable `allocation_strategy`
+
+### Other Changes
+
+  - Deleted model `AllocationStrategy`/`BulkCreateCustomAllocationStrategy`/`BulkCreateCustomDistributionStrategy`/`BulkCreateCustomOverrideBase`/`BulkCreateCustomVmSizeProfile`/`BulkCreateCustomZoneAllocationPolicy`/`BulkCreateVmSizeProfile`/`DistributionStrategy`/`ZoneAllocationPolicy`/`ZonePreference` which actually were not used by SDK users
+
+## 1.0.0b4 (2026-09-11)
+
+### Features Added
+
+  - Client `ComputeBulkActionsMgmtClient` added operation group `bulk_create`
+  - Enum `ScheduledActionsProvisioningState` added member `UPDATING`
+  - Model `VirtualMachineInfo` added property `name`
+  - Model `ZonePreference` added property `target_max_capacity`
+  - Added model `BulkCreateProperties`
+  - Added model `BulkCreateVmSizeProfile`
+  - Added model `LocationBasedBulkCreate`
+  - Added operation group `BulkCreateOperations`
+
+### Breaking Changes
+
+  - Deleted or renamed client operation group `ComputeBulkActionsMgmtClient.launch_bulk_instances_operation`
+  - Deleted or renamed enum value `DeadlineType.UNKNOWN`
+  - Model `ExecutionParameters` deleted or renamed its instance variable `optimization_preference`
+  - Deleted or renamed enum value `OperationState.PENDING_EXECUTION`
+  - Deleted or renamed enum value `OperationState.PENDING_SCHEDULING`
+  - Deleted or renamed enum value `OperationState.UNKNOWN`
+  - Deleted or renamed enum value `ResourceOperationType.GET_INSTANCE_VIEW`
+  - Deleted or renamed enum value `ResourceOperationType.UNKNOWN`
+  - Deleted or renamed enum value `ScheduledActionsDeadlineType.UNKNOWN`
+  - Model `ScheduledActionsExecutionParameters` deleted or renamed its instance variable `optimization_preference`
+  - Deleted or renamed enum value `ScheduledActionsResourceOperationType.UNKNOWN`
+  - Deleted or renamed model `AcceleratorManufacturer`
+  - Deleted or renamed model `AcceleratorType`
+  - Deleted or renamed model `AcknowledgeBulkOperationErrorsRequest`
+  - Deleted or renamed model `AcknowledgeBulkOperationErrorsResponse`
+  - Deleted or renamed model `ApiError`
+  - Deleted or renamed model `ApiErrorBase`
+  - Deleted or renamed model `ArchitectureType`
+  - Deleted or renamed model `BulkInstancesInnerError`
+  - Deleted or renamed model `CpuManufacturer`
+  - Deleted or renamed model `CreateResourceOperationResponse`
+  - Deleted or renamed model `ExecuteCreateContent`
+  - Deleted or renamed model `ExecuteVdiCreateRequest`
+  - Deleted or renamed model `FlexProperties`
+  - Deleted or renamed model `HyperVGeneration`
+  - Deleted or renamed model `LaunchBulkInstancesOperationProperties`
+  - Deleted or renamed model `LocalStorageDiskType`
+  - Deleted or renamed model `LocationBasedLaunchBulkInstancesOperation`
+  - Deleted or renamed model `OptimizationPreference`
+  - Deleted or renamed model `OsType`
+  - Deleted or renamed model `ResourceProvisionPayload`
+  - Deleted or renamed model `ResourceProvisionVdiPayload`
+  - Deleted or renamed model `VMAttributeMinMaxDouble`
+  - Deleted or renamed model `VMAttributeMinMaxInteger`
+  - Deleted or renamed model `VMAttributeSupport`
+  - Deleted or renamed model `VMAttributes`
+  - Deleted or renamed model `VMCategory`
+  - Deleted or renamed model `VMOperationStatus`
+  - Deleted or renamed model `VirtualMachine`
+  - Deleted or renamed model `VmSizeProfile`
+  - Deleted or renamed method `VirtualMachineBulkOperationsOperations.bulk_acknowledge_operation_errors`
+  - Deleted or renamed method `VirtualMachineBulkOperationsOperations.bulk_create_operation`
+  - Deleted or renamed method `VirtualMachineBulkOperationsOperations.bulk_list_operation_errors`
+  - Deleted or renamed method `VirtualMachineBulkOperationsOperations.bulk_vdi_flex_create_operation`
+  - Deleted or renamed operation group `LaunchBulkInstancesOperationOperations`
+  - Operation group `BulkCreateCustomOperations.virtual_machines_get_operation_status` changed return type from `GetOperationStatusResponse` to `ItemPaged[ResourceOperation]`
+
 ## 1.0.0b3 (2026-08-13)
 
 ### Features Added

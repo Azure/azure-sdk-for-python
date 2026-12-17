@@ -198,10 +198,10 @@ def generate_file_system_sas(
         issued to the user specified in this value.
     :keyword Dict[str, str] request_headers:
         Specifies a set of headers and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword Dict[str, str] request_query_params:
         Specifies a set of query parameters and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword sts_hook:
         For debugging purposes only. If provided, the hook is called with the string to sign
         that was used to generate the SAS.
@@ -328,10 +328,10 @@ def generate_directory_sas(
         issued to the user specified in this value.
     :keyword Dict[str, str] request_headers:
         Specifies a set of headers and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword Dict[str, str] request_query_params:
         Specifies a set of query parameters and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword sts_hook:
         For debugging purposes only. If provided, the hook is called with the string to sign
         that was used to generate the SAS.
@@ -340,11 +340,7 @@ def generate_directory_sas(
     :rtype: str
     """
     canonicalized_directory_name = directory_name.replace("\\", "/")
-    depth = (
-        0
-        if canonicalized_directory_name in ["", "/"]
-        else len(canonicalized_directory_name.strip("/").split("/"))
-    )
+    depth = 0 if canonicalized_directory_name in ["", "/"] else len(canonicalized_directory_name.strip("/").split("/"))
     return generate_blob_sas(
         account_name=account_name,
         container_name=file_system_name,
@@ -470,10 +466,10 @@ def generate_file_sas(
         issued to the user specified in this value.
     :keyword Dict[str, str] request_headers:
         Specifies a set of headers and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword Dict[str, str] request_query_params:
         Specifies a set of query parameters and their corresponding values that
-            must be present in the request when using this SAS.
+            must be present in the request when using this SAS. Only supported when using a user delegation key.
     :keyword sts_hook:
         For debugging purposes only. If provided, the hook is called with the string to sign
         that was used to generate the SAS.

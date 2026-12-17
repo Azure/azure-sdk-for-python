@@ -20,6 +20,7 @@ from devtools_testutils import (
     add_body_key_sanitizer,
     add_general_regex_sanitizer,
     add_general_string_sanitizer,
+    add_header_regex_sanitizer,
     add_remove_header_sanitizer,
     is_live,
     remove_batch_sanitizers,
@@ -92,6 +93,9 @@ def _query_param_regex(name, *, only_value=True) -> str:
 @pytest.fixture(scope="session", autouse=True)
 def add_sanitizers(test_proxy, fake_datastore_key):
     add_remove_header_sanitizer(headers="x-azureml-token,Log-URL,Authorization")
+    # The size of the first blob download request depends on the installed azure-storage-blob version.
+    # Normalize only that initial range so later ranges must still match exactly.
+    add_header_regex_sanitizer(key="x-ms-range", regex=r"^bytes=0-\d+$", value="bytes=0-initial")
     set_custom_default_matcher(
         compare_bodies=True,
         excluded_headers="x-ms-meta-name, x-ms-meta-version,x-ms-blob-type,If-None-Match,Content-Type,Content-MD5,Content-Length,Accept",
@@ -234,11 +238,14 @@ def mock_machinelearning_registry_client(mocker: MockFixture) -> MLClient:
         "azure.ai.ml._restclient.registry_discovery.operations._operations.RegistryManagementNonWorkspaceOperations.get_registry_management_non_workspace",
         return_value=mock_response,
     )
+    # MLClient sets the process-wide cloud; restore it when the test ends.
+    mocker.patch.dict(os.environ)
     yield MLClient(
         credential=Mock(spec_set=DefaultAzureCredential),
         subscription_id=Test_Subscription,
         resource_group_name=Test_Resource_Group,
         registry_name=Test_Registry_Name,
+        cloud="AzureCloud",
     )
 
 
@@ -1023,6 +1030,15 @@ def skip_sleep_in_lro_polling():
 
 
 def pytest_configure(config):
+    # Some shared test configs reference local paths outside of the spec root (e.g. automl pipeline datasets under
+    # ../../automl_job, or additional_includes fixtures copied to a temp dir away from their sibling assets), so
+    # allow local paths outside of the spec root.
+    # This is also needed at collection time, as some tests load specs in parametrize. Tests for the path
+    # containment validation remove this opt-in explicitly.
+    os.environ["AZUREML_ALLOW_EXTERNAL_ARTIFACT_PATHS"] = "true"
+    # Some recordings, such as test_command_job_local, were made in the Azure Machine Learning test environments, whose
+    # Execution Service URLs are only trusted for local runs with this opt-in. Tests of that check remove it explicitly.
+    os.environ["AZUREML_ALLOW_TEST_ENVIRONMENT_URLS"] = "true"
     # register customized pytest markers
     for marker, description in [
         ("e2etest", "marks tests as end to end tests, which involve requests to the server"),

@@ -31,13 +31,15 @@ from azure.ai.ml._utils._asset_utils import (
     get_ignore_file,
     get_object_hash,
 )
+from azure.ai.ml._utils._path_containment import upload_spec_root
 from azure.ai.ml._utils._storage_utils import (
     AzureMLDatastorePathUri,
     get_artifact_path_from_storage_url,
+    get_storage_account_url,
     get_storage_client,
 )
 from azure.ai.ml._utils.utils import is_mlflow_uri, is_url
-from azure.ai.ml.constants._common import SHORT_URI_FORMAT, STORAGE_ACCOUNT_URLS
+from azure.ai.ml.constants._common import SHORT_URI_FORMAT
 from azure.ai.ml.entities import Environment
 from azure.ai.ml.entities._assets._artifacts.artifact import Artifact, ArtifactStorageInfo
 from azure.ai.ml.entities._credentials import AadCredentialConfiguration, NoneCredentialConfiguration
@@ -101,9 +103,7 @@ def get_datastore_info(
     storage_endpoint = _get_storage_endpoint_from_metadata()
     datastore_info["storage_type"] = datastore.type
     datastore_info["storage_account"] = datastore.account_name
-    datastore_info["account_url"] = STORAGE_ACCOUNT_URLS[datastore.type].format(
-        datastore.account_name, storage_endpoint
-    )
+    datastore_info["account_url"] = get_storage_account_url(datastore.account_name, datastore.type, storage_endpoint)
 
     try:
         if isinstance(datastore.credentials, (NoneCredentialConfiguration, AadCredentialConfiguration)):
@@ -166,13 +166,15 @@ def list_logs_in_datastore(
         storage_type=ds_info["storage_type"],
     )
 
-    items = storage_client.list(starts_with=prefix + "/user_logs/")
+    prefix = prefix.rstrip("/")
+    log_prefix = prefix + "/" if prefix else ""
+    items = storage_client.list(starts_with=log_prefix + "user_logs/")
     # Append legacy log files if present
-    items.extend(storage_client.list(starts_with=prefix + legacy_log_folder_name))
+    items.extend(storage_client.list(starts_with=log_prefix + legacy_log_folder_name.lstrip("/")))
 
     log_dict = {}
     for item_name in items:
-        sub_name = item_name.split(prefix + "/")[1]
+        sub_name = item_name[len(log_prefix) :]
         if isinstance(storage_client, BlobStorageClient):
             token = generate_blob_sas(
                 account_name=ds_info["storage_account"],
@@ -183,10 +185,12 @@ def list_logs_in_datastore(
                 expiry=datetime.utcnow() + timedelta(minutes=30),
             )
         elif isinstance(storage_client, Gen2StorageClient):
-            token = generate_file_sas(  # pylint: disable=no-value-for-parameter
+            directory_name, _, file_name = item_name.rpartition("/")
+            token = generate_file_sas(
                 account_name=ds_info["storage_account"],
                 file_system_name=ds_info["container_name"],
-                file_name=item_name,
+                directory_name=directory_name,
+                file_name=file_name,
                 credential=ds_info["credential"],
                 permission=FileSasPermissions(read=True),
                 expiry=datetime.utcnow() + timedelta(minutes=30),
@@ -512,20 +516,21 @@ def _check_and_upload_path(
         )
         if not path.is_absolute():
             path = Path(artifact.base_path, path).resolve()
-        uploaded_artifact = _upload_to_datastore(
-            asset_operations._operation_scope,
-            asset_operations._datastore_operation,
-            path,
-            datastore_name=datastore_name,
-            asset_name=artifact.name,
-            asset_version=str(artifact.version),
-            asset_hash=getattr(artifact, "_upload_hash", None),
-            sas_uri=sas_uri,
-            artifact_type=artifact_type,
-            show_progress=show_progress,
-            ignore_file=getattr(artifact, "_ignore_file", None),
-            blob_uri=blob_uri,
-        )
+        with upload_spec_root(getattr(artifact, "_spec_root", None)):
+            uploaded_artifact = _upload_to_datastore(
+                asset_operations._operation_scope,
+                asset_operations._datastore_operation,
+                path,
+                datastore_name=datastore_name,
+                asset_name=artifact.name,
+                asset_version=str(artifact.version),
+                asset_hash=getattr(artifact, "_upload_hash", None),
+                sas_uri=sas_uri,
+                artifact_type=artifact_type,
+                show_progress=show_progress,
+                ignore_file=getattr(artifact, "_ignore_file", None),
+                blob_uri=blob_uri,
+            )
         indicator_file = uploaded_artifact.indicator_file  # reference to storage contents
         if artifact._is_anonymous:
             artifact.name, artifact.version = (
@@ -544,18 +549,20 @@ def _check_and_upload_env_build_context(
     show_progress: bool = True,
 ) -> Environment:
     if environment.path:
-        uploaded_artifact = _upload_to_datastore(
-            operations._operation_scope,
-            operations._datastore_operation,
-            environment.path,
-            asset_name=environment.name,
-            asset_version=str(environment.version),
-            asset_hash=environment._upload_hash,
-            sas_uri=sas_uri,
-            artifact_type=ErrorTarget.ENVIRONMENT,
-            datastore_name=environment.datastore,
-            show_progress=show_progress,
-        )
+        with upload_spec_root(getattr(environment, "_spec_root", None)):
+            uploaded_artifact = _upload_to_datastore(
+                operations._operation_scope,
+                operations._datastore_operation,
+                environment.path,
+                asset_name=environment.name,
+                asset_version=str(environment.version),
+                asset_hash=environment._upload_hash,
+                sas_uri=sas_uri,
+                artifact_type=ErrorTarget.ENVIRONMENT,
+                datastore_name=environment.datastore,
+                show_progress=show_progress,
+                ignore_file=getattr(environment, "_ignore_file", None),
+            )
         if environment.build is not None:
             # TODO: Depending on decision trailing "/" needs to stay or not. EMS requires it to be present
             environment.build.path = str(uploaded_artifact.full_storage_path) + "/"
@@ -597,6 +604,7 @@ def _get_snapshot_path_info(artifact) -> Optional[Tuple[Path, IgnoreFile, str]]:
     # is aligned with _check_and_upload_path. Current guess is that content_hash is what we used in blob, so we must
     # use it to retrieve the artifact.
     # TODO: Core SDK team to provide more information on this
-    asset_hash = get_content_hash(path, ignore_file)
+    with upload_spec_root(getattr(artifact, "_spec_root", None)):
+        asset_hash = get_content_hash(path, ignore_file)
 
     return path, ignore_file, asset_hash

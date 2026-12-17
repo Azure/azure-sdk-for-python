@@ -364,6 +364,13 @@ def GetHeaders(  # pylint: disable=too-many-statements,too-many-branches
     if options.get("enableCrossPartitionQuery"):
         headers[http_constants.HttpHeaders.EnableCrossPartitionQuery] = options["enableCrossPartitionQuery"]
 
+    query_range = options.get("_query_range")
+    if query_range is not None:
+        # A physical merge must not widen a streaming producer's logical scope.
+        headers[http_constants.HttpHeaders.StartEpkString] = query_range["minInclusive"]
+        headers[http_constants.HttpHeaders.EndEpkString] = query_range["maxExclusive"]
+        headers[http_constants.HttpHeaders.ReadFeedKeyType] = "EffectivePartitionKeyRange"
+
     if options.get("populateQueryMetrics"):
         headers[http_constants.HttpHeaders.PopulateQueryMetrics] = options["populateQueryMetrics"]
 
@@ -394,7 +401,12 @@ def GetHeaders(  # pylint: disable=too-many-statements,too-many-branches
             authorization = urllib_quote(authorization, "-_.!~*'()")
         headers[http_constants.HttpHeaders.Authorization] = authorization
 
-    if verb in ("post", "put"):
+    if verb == "patch":
+        if not headers.get(http_constants.HttpHeaders.ContentType):
+            headers[http_constants.HttpHeaders.ContentType] = (
+                _runtime_constants.MediaTypes.JsonPatch
+            )
+    elif verb in ("post", "put"):
         if not headers.get(http_constants.HttpHeaders.ContentType):
             headers[http_constants.HttpHeaders.ContentType] = _runtime_constants.MediaTypes.Json
 

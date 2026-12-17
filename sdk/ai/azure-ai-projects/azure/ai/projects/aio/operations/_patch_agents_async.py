@@ -11,25 +11,26 @@ Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python
 from typing import Union, Optional, Any, IO, cast, overload
 from azure.core.exceptions import HttpResponseError
 from azure.core.polling import AsyncNoPolling, AsyncPollingMethod
-from azure.core.polling.async_base_polling import AsyncLROBasePolling
 from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.core.utils import case_insensitive_dict
 from ._operations import (
     AgentsOperations as GeneratedAgentsOperations,
-    BetaAgentsOperations as BetaAgentsOperationsGenerated,
     JSON,
     _Unset,
 )
 from ... import models as _models
 from ..._utils.model_base import _deserialize
+from ..._utils.polling import AsyncAIProjectsLROBasePolling
 from ...models import AsyncAgentOptimizationLROPoller
 from ...operations._patch_agents import _compute_sha256_from_stream
 from ...models._patch import (
     _FOUNDRY_FEATURES_HEADER_NAME,
     _has_header_case_insensitive,
     _AGENT_OPERATION_FEATURE_HEADERS,
+    _CONNECTION_AUTHORIZATIONS_FEATURE_HEADER,
     _PREVIEW_FEATURE_REQUIRED_CODE,
     _PREVIEW_FEATURE_ADDED_ERROR_MESSAGE,
+    _merge_foundry_features_header,
 )
 
 
@@ -325,10 +326,6 @@ class AgentsOperations(GeneratedAgentsOperations):
                         raise new_exc from exc
             raise
 
-
-class BetaAgentsOperations(BetaAgentsOperationsGenerated):
-    """Custom async operations for beta agent optimization jobs."""
-
     @overload
     async def begin_create_optimization_job(
         self,
@@ -420,7 +417,7 @@ class BetaAgentsOperations(BetaAgentsOperationsGenerated):
         if polling is True:
             polling_method: AsyncPollingMethod = cast(
                 AsyncPollingMethod,
-                AsyncLROBasePolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs),
+                AsyncAIProjectsLROBasePolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs),
             )
         elif polling is False:
             polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
@@ -437,3 +434,84 @@ class BetaAgentsOperations(BetaAgentsOperationsGenerated):
         return AsyncAgentOptimizationLROPoller(  # type: ignore
             self._client, raw_result, get_long_running_output, polling_method
         )
+
+    @distributed_trace_async
+    async def get_authorization(
+        self, agent_name: str, connection: str, **kwargs: Any
+    ) -> _models.ConnectionAuthorization:
+        """Get a connection authorization.
+
+        Returns the calling user's authorization of a connection for the agent. Read-only; never
+        creates a link or a grant. While ``status`` is ``authorization_required``, the response carries
+        ``Retry-After``; poll no faster than that. Returns ``400`` (``connection_not_oauth2``) when the
+        connection's auth type isn't OAuth2, and ``404`` (``connection_not_found``) when the connection
+        doesn't exist or no version the agent endpoint routes to uses it.
+
+        This preview method sends the required ``Foundry-Features: ConnectionAuthorizations=V1Preview``
+        header, merged with any caller-supplied value. The service accepts only a user token issued for
+        the agent's Blueprint, whose client ID is ``AgentDetails.blueprint.client_id``.
+
+        :param agent_name: The name of the agent. Required.
+        :type agent_name: str
+        :param connection: The name of a project connection the agent uses. Required.
+        :type connection: str
+        :return: ConnectionAuthorization. The ConnectionAuthorization is compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.ConnectionAuthorization
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        kwargs["headers"] = _merge_foundry_features_header(
+            kwargs.pop("headers", None), _CONNECTION_AUTHORIZATIONS_FEATURE_HEADER
+        )
+        return await super().get_authorization(agent_name, connection, **kwargs)
+
+    @distributed_trace_async
+    async def grant_authorization(
+        self, agent_name: str, connection: str, **kwargs: Any
+    ) -> _models.ConnectionAuthorization:
+        """Grant a connection authorization.
+
+        Starts authorization of a connection for the agent. Returns a sign-in ``url`` when the user
+        must authorize. Each call can return a new link; use the latest. Returns ``400``
+        (``connection_not_oauth2``) and ``404`` (``connection_not_found``) under the same conditions as
+        get.
+
+        This preview method sends the required ``Foundry-Features: ConnectionAuthorizations=V1Preview``
+        header, merged with any caller-supplied value. The service accepts only a user token issued for
+        the agent's Blueprint, whose client ID is ``AgentDetails.blueprint.client_id``.
+
+        :param agent_name: The name of the agent. Required.
+        :type agent_name: str
+        :param connection: The name of a project connection the agent uses. Required.
+        :type connection: str
+        :return: ConnectionAuthorization. The ConnectionAuthorization is compatible with MutableMapping
+        :rtype: ~azure.ai.projects.models.ConnectionAuthorization
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        kwargs["headers"] = _merge_foundry_features_header(
+            kwargs.pop("headers", None), _CONNECTION_AUTHORIZATIONS_FEATURE_HEADER
+        )
+        return await super().grant_authorization(agent_name, connection, **kwargs)
+
+    @distributed_trace_async
+    async def revoke_authorization(self, agent_name: str, connection: str, **kwargs: Any) -> None:
+        """Revoke a connection authorization.
+
+        Revokes the calling user's authorization of a connection for the agent, so Foundry stops using
+        the credential. Succeeds when no authorization exists. The connection and the agent remain.
+
+        This preview method sends the required ``Foundry-Features: ConnectionAuthorizations=V1Preview``
+        header, merged with any caller-supplied value. The service accepts only a user token issued for
+        the agent's Blueprint, whose client ID is ``AgentDetails.blueprint.client_id``.
+
+        :param agent_name: The name of the agent. Required.
+        :type agent_name: str
+        :param connection: The name of a project connection the agent uses. Required.
+        :type connection: str
+        :return: None
+        :rtype: None
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        kwargs["headers"] = _merge_foundry_features_header(
+            kwargs.pop("headers", None), _CONNECTION_AUTHORIZATIONS_FEATURE_HEADER
+        )
+        return await super().revoke_authorization(agent_name, connection, **kwargs)

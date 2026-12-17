@@ -2,14 +2,9 @@
 namespace azure.mgmt.compute.bulkaction
 
     class azure.mgmt.compute.bulkaction.ComputeBulkActionsMgmtClient: implements ContextManager 
+        bulk_create: BulkCreateOperations
         bulk_create_custom: BulkCreateCustomOperations
-        launch_bulk_instances_operation: LaunchBulkInstancesOperationOperations
-        occurrence_extension: OccurrenceExtensionOperations
-        occurrences: OccurrencesOperations
         operations: Operations
-        scheduled_action_extension: ScheduledActionExtensionOperations
-        scheduled_action_operation_status: ScheduledActionOperationStatusOperations
-        scheduled_actions: ScheduledActionsOperations
         virtual_machine_bulk_operations: VirtualMachineBulkOperationsOperations
 
         def __init__(
@@ -38,14 +33,9 @@ namespace azure.mgmt.compute.bulkaction
 namespace azure.mgmt.compute.bulkaction.aio
 
     class azure.mgmt.compute.bulkaction.aio.ComputeBulkActionsMgmtClient: implements AsyncContextManager 
+        bulk_create: BulkCreateOperations
         bulk_create_custom: BulkCreateCustomOperations
-        launch_bulk_instances_operation: LaunchBulkInstancesOperationOperations
-        occurrence_extension: OccurrenceExtensionOperations
-        occurrences: OccurrencesOperations
         operations: Operations
-        scheduled_action_extension: ScheduledActionExtensionOperations
-        scheduled_action_operation_status: ScheduledActionOperationStatusOperations
-        scheduled_actions: ScheduledActionsOperations
         virtual_machine_bulk_operations: VirtualMachineBulkOperationsOperations
 
         def __init__(
@@ -81,18 +71,8 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
                 **kwargs
             ) -> None: ...
 
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
         @overload
-        async def begin_create_or_update(
+        async def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -104,7 +84,7 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> AsyncLROPoller[LocationBasedBulkCreateCustom]: ...
 
         @overload
-        async def begin_create_or_update(
+        async def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -116,7 +96,7 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> AsyncLROPoller[LocationBasedBulkCreateCustom]: ...
 
         @overload
-        async def begin_create_or_update(
+        async def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -128,19 +108,7 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> AsyncLROPoller[LocationBasedBulkCreateCustom]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'delete_instances']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                *, 
-                delete_instances: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -150,7 +118,7 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> LocationBasedBulkCreateCustom: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         async def get_async_operation_status(
                 self, 
                 location: str, 
@@ -159,7 +127,7 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -168,25 +136,25 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> AsyncItemPaged[LocationBasedBulkCreateCustom]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_subscription(
                 self, 
                 location: str, 
                 **kwargs: Any
             ) -> AsyncItemPaged[LocationBasedBulkCreateCustom]: ...
 
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-08-06-preview', params_added_on={'2026-08-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-08-06-preview'])
-        async def virtual_machines_get_operation_status(
+        @distributed_trace
+        @api_version_validation(method_added_on='2026-08-06-preview', params_added_on={'2026-08-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
+        def virtual_machines_get_operation_status(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
                 **kwargs: Any
-            ) -> GetOperationStatusResponse: ...
+            ) -> AsyncItemPaged[ResourceOperation]: ...
 
 
-    class azure.mgmt.compute.bulkaction.aio.operations.LaunchBulkInstancesOperationOperations:
+    class azure.mgmt.compute.bulkaction.aio.operations.BulkCreateOperations:
 
         def __init__(
                 self, 
@@ -194,42 +162,32 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
                 **kwargs
             ) -> None: ...
 
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
         @overload
-        async def begin_create_or_update(
+        async def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
-                resource: LocationBasedLaunchBulkInstancesOperation, 
+                resource: LocationBasedBulkCreate, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> AsyncLROPoller[LocationBasedBulkCreate]: ...
 
         @overload
-        async def begin_create_or_update(
+        async def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
-                resource: LocationBasedLaunchBulkInstancesOperation, 
+                resource: LocationBasedBulkCreate, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> AsyncLROPoller[LocationBasedBulkCreate]: ...
 
         @overload
-        async def begin_create_or_update(
+        async def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -238,33 +196,21 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> AsyncLROPoller[LocationBasedBulkCreate]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'delete_instances']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                *, 
-                delete_instances: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         async def get(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
                 **kwargs: Any
-            ) -> LocationBasedLaunchBulkInstancesOperation: ...
+            ) -> LocationBasedBulkCreate: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def get_operation_status(
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
+        async def get_async_operation_status(
                 self, 
                 location: str, 
                 async_operation_id: str, 
@@ -272,161 +218,31 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 **kwargs: Any
-            ) -> AsyncItemPaged[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> AsyncItemPaged[LocationBasedBulkCreate]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_subscription(
                 self, 
                 location: str, 
                 **kwargs: Any
-            ) -> AsyncItemPaged[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> AsyncItemPaged[LocationBasedBulkCreate]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'filter', 'skiptoken', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_virtual_machines(
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
+        def virtual_machines_get_operation_status(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
-                *, 
-                filter: Optional[str] = ..., 
-                skiptoken: Optional[str] = ..., 
                 **kwargs: Any
-            ) -> AsyncItemPaged[VirtualMachine]: ...
-
-
-    class azure.mgmt.compute.bulkaction.aio.operations.OccurrenceExtensionOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'resource_uri', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_occurrence_by_vms(
-                self, 
-                resource_uri: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[OccurrenceExtensionResource]: ...
-
-
-    class azure.mgmt.compute.bulkaction.aio.operations.OccurrencesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        async def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_delay(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: DelayRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_delay(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: DelayRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_delay(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'occurrence_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def get(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                **kwargs: Any
-            ) -> Occurrence: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_scheduled_action(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[Occurrence]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'occurrence_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[OccurrenceResource]: ...
+            ) -> AsyncItemPaged[ResourceOperation]: ...
 
 
     class azure.mgmt.compute.bulkaction.aio.operations.Operations:
@@ -441,314 +257,6 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
         def list(self, **kwargs: Any) -> AsyncItemPaged[Operation]: ...
 
 
-    class azure.mgmt.compute.bulkaction.aio.operations.ScheduledActionExtensionOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'resource_uri', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_vms(
-                self, 
-                resource_uri: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[ScheduledActionResources]: ...
-
-
-    class azure.mgmt.compute.bulkaction.aio.operations.ScheduledActionOperationStatusOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def get(
-                self, 
-                location: str, 
-                operation_id: str, 
-                **kwargs: Any
-            ) -> OperationStatusResult: ...
-
-
-    class azure.mgmt.compute.bulkaction.aio.operations.ScheduledActionsOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        async def begin_attach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceAttachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_attach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceAttachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_attach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_cancel_next_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_cancel_next_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_cancel_next_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_create_or_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                resource: ScheduledAction, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ScheduledAction]: ...
-
-        @overload
-        async def begin_create_or_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                resource: ScheduledAction, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ScheduledAction]: ...
-
-        @overload
-        async def begin_create_or_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                resource: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ScheduledAction]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @overload
-        async def begin_detach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceDetachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_detach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceDetachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        async def begin_detach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ResourceOperationResponse]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_disable(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_enable(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def begin_trigger_manual_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[Occurrence]: ...
-
-        @overload
-        async def begin_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                properties: ScheduledActionUpdate, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @overload
-        async def begin_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                properties: ScheduledActionUpdate, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @overload
-        async def begin_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                properties: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        async def get(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> ScheduledAction: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_resource_group(
-                self, 
-                resource_group_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[ScheduledAction]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[ScheduledAction]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[ScheduledActionResource]: ...
-
-        @overload
-        async def patch_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourcePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ResourceOperationResponse: ...
-
-        @overload
-        async def patch_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourcePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ResourceOperationResponse: ...
-
-        @overload
-        async def patch_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ResourceOperationResponse: ...
-
-
     class azure.mgmt.compute.bulkaction.aio.operations.VirtualMachineBulkOperationsOperations:
 
         def __init__(
@@ -758,39 +266,6 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
             ) -> None: ...
 
         @overload
-        async def bulk_acknowledge_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                body: AcknowledgeBulkOperationErrorsRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AcknowledgeBulkOperationErrorsResponse: ...
-
-        @overload
-        async def bulk_acknowledge_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                body: AcknowledgeBulkOperationErrorsRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AcknowledgeBulkOperationErrorsResponse: ...
-
-        @overload
-        async def bulk_acknowledge_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AcknowledgeBulkOperationErrorsResponse: ...
-
-        @overload
         async def bulk_cancel_operations(
                 self, 
                 resource_group_name: str, 
@@ -822,39 +297,6 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
                 content_type: str = "application/json", 
                 **kwargs: Any
             ) -> CancelOperationsResponse: ...
-
-        @overload
-        async def bulk_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteCreateContent, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        async def bulk_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteCreateContent, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        async def bulk_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
 
         @overload
         async def bulk_deallocate_operation(
@@ -988,50 +430,6 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
                 **kwargs: Any
             ) -> HibernateResourceOperationResponse: ...
 
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'lookback_in_minutes', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def bulk_list_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                *, 
-                lookback_in_minutes: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[ResourceOperation]: ...
-
-        @overload
-        async def bulk_reimage_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteReimageRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ReimageResourceOperationResponse: ...
-
-        @overload
-        async def bulk_reimage_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteReimageRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ReimageResourceOperationResponse: ...
-
-        @overload
-        async def bulk_reimage_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ReimageResourceOperationResponse: ...
-
         @overload
         async def bulk_start_operation(
                 self, 
@@ -1064,85 +462,9 @@ namespace azure.mgmt.compute.bulkaction.aio.operations
                 content_type: str = "application/json", 
                 **kwargs: Any
             ) -> StartResourceOperationResponse: ...
-
-        @overload
-        async def bulk_vdi_flex_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteVdiCreateRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        async def bulk_vdi_flex_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteVdiCreateRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        async def bulk_vdi_flex_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
 
 
 namespace azure.mgmt.compute.bulkaction.models
-
-    class azure.mgmt.compute.bulkaction.models.AcceleratorManufacturer(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        AMD = "AMD"
-        NVIDIA = "Nvidia"
-        XILINX = "Xilinx"
-
-
-    class azure.mgmt.compute.bulkaction.models.AcceleratorType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        FPGA = "FPGA"
-        GPU = "GPU"
-
-
-    class azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsRequest(_Model):
-        operation_ids: list[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                operation_ids: list[str]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.AcknowledgeBulkOperationErrorsResponse(_Model):
-        acknowledged: list[str]
-        not_found: list[str]
-        skipped: list[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                acknowledged: list[str], 
-                not_found: list[str], 
-                skipped: list[str]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
 
     class azure.mgmt.compute.bulkaction.models.ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         INTERNAL = "Internal"
@@ -1198,12 +520,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.AllocationStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CAPACITY_OPTIMIZED = "CapacityOptimized"
-        LOWEST_PRICE = "LowestPrice"
-        PRIORITIZED = "Prioritized"
-
-
     class azure.mgmt.compute.bulkaction.models.ApiEntityReference(_Model):
         id: Optional[str]
 
@@ -1212,46 +528,6 @@ namespace azure.mgmt.compute.bulkaction.models
                 self, 
                 *, 
                 id: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ApiError(_Model):
-        code: Optional[str]
-        details: Optional[list[ApiErrorBase]]
-        innererror: Optional[BulkInstancesInnerError]
-        message: Optional[str]
-        target: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                code: Optional[str] = ..., 
-                details: Optional[list[ApiErrorBase]] = ..., 
-                innererror: Optional[BulkInstancesInnerError] = ..., 
-                message: Optional[str] = ..., 
-                target: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ApiErrorBase(_Model):
-        code: Optional[str]
-        message: Optional[str]
-        target: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                code: Optional[str] = ..., 
-                message: Optional[str] = ..., 
-                target: Optional[str] = ...
             ) -> None: ...
 
         @overload
@@ -1272,9 +548,18 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.ArchitectureType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        ARM64 = "ARM64"
-        X64 = "X64"
+    class azure.mgmt.compute.bulkaction.models.BillingProfile(_Model):
+        max_price: Optional[float]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                max_price: Optional[float] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.compute.bulkaction.models.BootDiagnostics(_Model):
@@ -1327,57 +612,30 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.BulkCreateCustomAllocationStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        LOWEST_PRICE = "LowestPrice"
-        PRIORITIZED = "Prioritized"
-
-
-    class azure.mgmt.compute.bulkaction.models.BulkCreateCustomDistributionStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        BEST_EFFORT_BALANCED = "BestEffortBalanced"
-        BEST_EFFORT_SINGLE_ZONE = "BestEffortSingleZone"
-        PRIORITIZED = "Prioritized"
-
-
     class azure.mgmt.compute.bulkaction.models.BulkCreateCustomOverride(_Model):
+        extended_location: Optional[ExtendedLocation]
         extensions: Optional[list[BulkactionVMExtension]]
         identity: Optional[VirtualMachineIdentity]
+        placement: Optional[Placement]
         plan: Optional[Plan]
         tags: Optional[dict[str, str]]
         virtual_machine_name: Optional[str]
         virtual_machine_profile: Optional[BulkactionVMProperties]
+        zone: Optional[str]
 
         @overload
         def __init__(
                 self, 
                 *, 
+                extended_location: Optional[ExtendedLocation] = ..., 
                 extensions: Optional[list[BulkactionVMExtension]] = ..., 
                 identity: Optional[VirtualMachineIdentity] = ..., 
+                placement: Optional[Placement] = ..., 
                 plan: Optional[Plan] = ..., 
                 tags: Optional[dict[str, str]] = ..., 
                 virtual_machine_name: Optional[str] = ..., 
-                virtual_machine_profile: Optional[BulkactionVMProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.BulkCreateCustomOverrideBase(_Model):
-        extensions: Optional[list[BulkactionVMExtension]]
-        identity: Optional[VirtualMachineIdentity]
-        plan: Optional[Plan]
-        tags: Optional[dict[str, str]]
-        virtual_machine_profile: Optional[BulkactionVMProperties]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                extensions: Optional[list[BulkactionVMExtension]] = ..., 
-                identity: Optional[VirtualMachineIdentity] = ..., 
-                plan: Optional[Plan] = ..., 
-                tags: Optional[dict[str, str]] = ..., 
-                virtual_machine_profile: Optional[BulkactionVMProperties] = ...
+                virtual_machine_profile: Optional[BulkactionVMProperties] = ..., 
+                zone: Optional[str] = ...
             ) -> None: ...
 
         @overload
@@ -1400,40 +658,15 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.BulkCreateCustomPriorityProfile(_Model):
-        allocation_strategy: Optional[Union[str, BulkCreateCustomAllocationStrategy]]
-        eviction_policy: Optional[Union[str, EvictionPolicy]]
-        max_price_per_vm: Optional[float]
-        type: Optional[Union[str, PriorityType]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                allocation_strategy: Optional[Union[str, BulkCreateCustomAllocationStrategy]] = ..., 
-                eviction_policy: Optional[Union[str, EvictionPolicy]] = ..., 
-                max_price_per_vm: Optional[float] = ..., 
-                type: Optional[Union[str, PriorityType]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.compute.bulkaction.models.BulkCreateCustomProperties(_Model):
         capacity: int
         capacity_type: Optional[Union[str, CapacityType]]
         compute_profile: ComputeProfile
         created_time: Optional[datetime]
         execution_parameters: Optional[ExecutionParameters]
-        min_capacity: Optional[int]
         overrides_profile: Optional[BulkCreateCustomOverridesProfile]
-        partial_fulfillment_policy: Optional[PartialFulfillmentPolicy]
-        priority_profile: BulkCreateCustomPriorityProfile
         provisioning_state: Optional[Union[str, ProvisioningState]]
         resources: Optional[list[BulkCreateCustomResource]]
-        vm_sizes_profile: Optional[list[BulkCreateCustomVmSizeProfile]]
-        zone_allocation_policy: Optional[BulkCreateCustomZoneAllocationPolicy]
 
         @overload
         def __init__(
@@ -1443,12 +676,7 @@ namespace azure.mgmt.compute.bulkaction.models
                 capacity_type: Optional[Union[str, CapacityType]] = ..., 
                 compute_profile: ComputeProfile, 
                 execution_parameters: Optional[ExecutionParameters] = ..., 
-                min_capacity: Optional[int] = ..., 
-                overrides_profile: Optional[BulkCreateCustomOverridesProfile] = ..., 
-                partial_fulfillment_policy: Optional[PartialFulfillmentPolicy] = ..., 
-                priority_profile: BulkCreateCustomPriorityProfile, 
-                vm_sizes_profile: Optional[list[BulkCreateCustomVmSizeProfile]] = ..., 
-                zone_allocation_policy: Optional[BulkCreateCustomZoneAllocationPolicy] = ...
+                overrides_profile: Optional[BulkCreateCustomOverridesProfile] = ...
             ) -> None: ...
 
         @overload
@@ -1487,50 +715,22 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.BulkCreateCustomVmSizeProfile(_Model):
-        name: str
-        override: Optional[BulkCreateCustomOverrideBase]
-        rank: int
+    class azure.mgmt.compute.bulkaction.models.BulkCreateProperties(_Model):
+        capacity: int
+        capacity_type: Optional[Union[str, CapacityType]]
+        compute_profile: ComputeProfile
+        created_time: Optional[datetime]
+        execution_parameters: Optional[ExecutionParameters]
+        provisioning_state: Optional[Union[str, ProvisioningState]]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                name: str, 
-                override: Optional[BulkCreateCustomOverrideBase] = ..., 
-                rank: int
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.BulkCreateCustomZoneAllocationPolicy(_Model):
-        distribution_strategy: Optional[Union[str, BulkCreateCustomDistributionStrategy]]
-        zone_preferences: Optional[list[ZonePreference]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                distribution_strategy: Optional[Union[str, BulkCreateCustomDistributionStrategy]] = ..., 
-                zone_preferences: Optional[list[ZonePreference]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.BulkInstancesInnerError(_Model):
-        error_detail: Optional[str]
-        exception_type: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                error_detail: Optional[str] = ..., 
-                exception_type: Optional[str] = ...
+                capacity: int, 
+                capacity_type: Optional[Union[str, CapacityType]] = ..., 
+                compute_profile: ComputeProfile, 
+                execution_parameters: Optional[ExecutionParameters] = ...
             ) -> None: ...
 
         @overload
@@ -1556,13 +756,16 @@ namespace azure.mgmt.compute.bulkaction.models
     class azure.mgmt.compute.bulkaction.models.BulkactionVMProperties(_Model):
         additional_capabilities: Optional[AdditionalCapabilities]
         application_profile: Optional[ApplicationProfile]
+        billing_profile: Optional[BillingProfile]
         capacity_reservation: Optional[CapacityReservationProfile]
         diagnostics_profile: Optional[DiagnosticsProfile]
+        eviction_policy: Optional[Union[str, EvictionPolicy]]
         extensions_time_budget: Optional[str]
         hardware_profile: Optional[HardwareProfile]
         license_type: Optional[str]
         network_profile: Optional[NetworkProfile]
         os_profile: Optional[OSProfile]
+        priority: Optional[Union[str, PriorityType]]
         scheduled_events_policy: Optional[ScheduledEventsPolicy]
         scheduled_events_profile: Optional[ScheduledEventsProfile]
         security_profile: Optional[SecurityProfile]
@@ -1576,13 +779,16 @@ namespace azure.mgmt.compute.bulkaction.models
                 *, 
                 additional_capabilities: Optional[AdditionalCapabilities] = ..., 
                 application_profile: Optional[ApplicationProfile] = ..., 
+                billing_profile: Optional[BillingProfile] = ..., 
                 capacity_reservation: Optional[CapacityReservationProfile] = ..., 
                 diagnostics_profile: Optional[DiagnosticsProfile] = ..., 
+                eviction_policy: Optional[Union[str, EvictionPolicy]] = ..., 
                 extensions_time_budget: Optional[str] = ..., 
                 hardware_profile: Optional[HardwareProfile] = ..., 
                 license_type: Optional[str] = ..., 
                 network_profile: Optional[NetworkProfile] = ..., 
                 os_profile: Optional[OSProfile] = ..., 
+                priority: Optional[Union[str, PriorityType]] = ..., 
                 scheduled_events_policy: Optional[ScheduledEventsPolicy] = ..., 
                 scheduled_events_profile: Optional[ScheduledEventsProfile] = ..., 
                 security_profile: Optional[SecurityProfile] = ..., 
@@ -1599,20 +805,6 @@ namespace azure.mgmt.compute.bulkaction.models
         NONE = "None"
         READ_ONLY = "ReadOnly"
         READ_WRITE = "ReadWrite"
-
-
-    class azure.mgmt.compute.bulkaction.models.CancelOccurrenceRequest(_Model):
-        resource_ids: list[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                resource_ids: list[str]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.compute.bulkaction.models.CancelOperationsContent(_Model):
@@ -1783,33 +975,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.CpuManufacturer(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        AMD = "AMD"
-        AMPERE = "Ampere"
-        INTEL = "Intel"
-        MICROSOFT = "Microsoft"
-
-
-    class azure.mgmt.compute.bulkaction.models.CreateResourceOperationResponse(_Model):
-        description: str
-        location: str
-        results: Optional[list[ResourceOperation]]
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                description: str, 
-                location: str, 
-                results: Optional[list[ResourceOperation]] = ..., 
-                type: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.compute.bulkaction.models.CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         APPLICATION = "Application"
         KEY = "Key"
@@ -1858,7 +1023,6 @@ namespace azure.mgmt.compute.bulkaction.models
     class azure.mgmt.compute.bulkaction.models.DeadlineType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         COMPLETE_BY = "CompleteBy"
         INITIATE_AT = "InitiateAt"
-        UNKNOWN = "Unknown"
 
 
     class azure.mgmt.compute.bulkaction.models.DeallocateResourceOperationResponse(_Model):
@@ -1875,22 +1039,6 @@ namespace azure.mgmt.compute.bulkaction.models
                 location: str, 
                 results: Optional[list[ResourceOperation]] = ..., 
                 type: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.DelayRequest(_Model):
-        delay: datetime
-        resource_ids: list[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                delay: datetime, 
-                resource_ids: list[str]
             ) -> None: ...
 
         @overload
@@ -2016,13 +1164,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.DistributionStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        BEST_EFFORT_BALANCED = "BestEffortBalanced"
-        BEST_EFFORT_SINGLE_ZONE = "BestEffortSingleZone"
-        PRIORITIZED = "Prioritized"
-        STRICT_BALANCED = "StrictBalanced"
-
-
     class azure.mgmt.compute.bulkaction.models.DomainNameLabelScopeTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         NO_REUSE = "NoReuse"
         RESOURCE_GROUP_REUSE = "ResourceGroupReuse"
@@ -2092,34 +1233,16 @@ namespace azure.mgmt.compute.bulkaction.models
         DELETE = "Delete"
 
 
-    class azure.mgmt.compute.bulkaction.models.ExecuteCreateContent(_Model):
-        execution_parameters: ExecutionParameters
-        resource_config_parameters: ResourceProvisionPayload
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                execution_parameters: ExecutionParameters, 
-                resource_config_parameters: ResourceProvisionPayload
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.compute.bulkaction.models.ExecuteDeallocateContent(_Model):
         execution_parameters: ExecutionParameters
-        resources: Optional[Resources]
-        resources_with_context: Optional[ResourcesWithContext]
+        resources: Resources
 
         @overload
         def __init__(
                 self, 
                 *, 
                 execution_parameters: ExecutionParameters, 
-                resources: Optional[Resources] = ..., 
-                resources_with_context: Optional[ResourcesWithContext] = ...
+                resources: Resources
             ) -> None: ...
 
         @overload
@@ -2129,8 +1252,7 @@ namespace azure.mgmt.compute.bulkaction.models
     class azure.mgmt.compute.bulkaction.models.ExecuteDeleteContent(_Model):
         execution_parameters: ExecutionParameters
         force_deletion: Optional[bool]
-        resources: Optional[Resources]
-        resources_with_context: Optional[ResourcesWithContext]
+        resources: Resources
 
         @overload
         def __init__(
@@ -2138,8 +1260,7 @@ namespace azure.mgmt.compute.bulkaction.models
                 *, 
                 execution_parameters: ExecutionParameters, 
                 force_deletion: Optional[bool] = ..., 
-                resources: Optional[Resources] = ..., 
-                resources_with_context: Optional[ResourcesWithContext] = ...
+                resources: Resources
             ) -> None: ...
 
         @overload
@@ -2148,36 +1269,14 @@ namespace azure.mgmt.compute.bulkaction.models
 
     class azure.mgmt.compute.bulkaction.models.ExecuteHibernateContent(_Model):
         execution_parameters: ExecutionParameters
-        resources: Optional[Resources]
-        resources_with_context: Optional[ResourcesWithContext]
+        resources: Resources
 
         @overload
         def __init__(
                 self, 
                 *, 
                 execution_parameters: ExecutionParameters, 
-                resources: Optional[Resources] = ..., 
-                resources_with_context: Optional[ResourcesWithContext] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ExecuteReimageRequest(_Model):
-        execution_parameters: ExecutionParameters
-        reimage_parameters: Optional[ReimagePayload]
-        resources: Optional[Resources]
-        resources_with_context: Optional[ResourcesWithContext]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                execution_parameters: ExecutionParameters, 
-                reimage_parameters: Optional[ReimagePayload] = ..., 
-                resources: Optional[Resources] = ..., 
-                resources_with_context: Optional[ResourcesWithContext] = ...
+                resources: Resources
             ) -> None: ...
 
         @overload
@@ -2186,32 +1285,14 @@ namespace azure.mgmt.compute.bulkaction.models
 
     class azure.mgmt.compute.bulkaction.models.ExecuteStartContent(_Model):
         execution_parameters: ExecutionParameters
-        resources: Optional[Resources]
-        resources_with_context: Optional[ResourcesWithContext]
+        resources: Resources
 
         @overload
         def __init__(
                 self, 
                 *, 
                 execution_parameters: ExecutionParameters, 
-                resources: Optional[Resources] = ..., 
-                resources_with_context: Optional[ResourcesWithContext] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ExecuteVdiCreateRequest(_Model):
-        execution_parameters: ExecutionParameters
-        resource_config_parameters: ResourceProvisionVdiPayload
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                execution_parameters: ExecutionParameters, 
-                resource_config_parameters: ResourceProvisionVdiPayload
+                resources: Resources
             ) -> None: ...
 
         @overload
@@ -2219,8 +1300,8 @@ namespace azure.mgmt.compute.bulkaction.models
 
 
     class azure.mgmt.compute.bulkaction.models.ExecutionParameters(_Model):
+        additional_create_parameters: Optional[dict[str, Any]]
         capacity_recommendation_parameters: Optional[CapacityRecommendationParameters]
-        optimization_preference: Optional[Union[str, OptimizationPreference]]
         retry_policy: Optional[RetryPolicy]
         verify_vm_agent_health: Optional[bool]
 
@@ -2228,8 +1309,8 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(
                 self, 
                 *, 
+                additional_create_parameters: Optional[dict[str, Any]] = ..., 
                 capacity_recommendation_parameters: Optional[CapacityRecommendationParameters] = ..., 
-                optimization_preference: Optional[Union[str, OptimizationPreference]] = ..., 
                 retry_policy: Optional[RetryPolicy] = ..., 
                 verify_vm_agent_health: Optional[bool] = ...
             ) -> None: ...
@@ -2238,11 +1319,25 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.ExtensionResource(Resource):
-        id: str
+    class azure.mgmt.compute.bulkaction.models.ExtendedLocation(_Model):
         name: str
-        system_data: SystemData
-        type: str
+        type: Union[str, ExtendedLocationType]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                name: str, 
+                type: Union[str, ExtendedLocationType]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.compute.bulkaction.models.ExtendedLocationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CUSTOM_LOCATION = "CustomLocation"
+        EDGE_ZONE = "EdgeZone"
 
 
     class azure.mgmt.compute.bulkaction.models.FallbackOperationInfo(_Model):
@@ -2257,28 +1352,6 @@ namespace azure.mgmt.compute.bulkaction.models
                 error: Optional[ResourceOperationError] = ..., 
                 last_op_type: Union[str, ResourceOperationType], 
                 status: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.FlexProperties(_Model):
-        min_capacity: Optional[int]
-        os_type: Union[str, OsType]
-        priority_profile: PriorityProfile
-        vm_size_profiles: list[VmSizeProfile]
-        zone_allocation_policy: Optional[ZoneAllocationPolicy]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                min_capacity: Optional[int] = ..., 
-                os_type: Union[str, OsType], 
-                priority_profile: PriorityProfile, 
-                vm_size_profiles: list[VmSizeProfile], 
-                zone_allocation_policy: Optional[ZoneAllocationPolicy] = ...
             ) -> None: ...
 
         @overload
@@ -2365,11 +1438,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.HyperVGeneration(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        GEN1 = "Gen1"
-        GEN2 = "Gen2"
-
-
     class azure.mgmt.compute.bulkaction.models.IPVersions(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         I_PV4 = "IPv4"
         I_PV6 = "IPv6"
@@ -2427,40 +1495,6 @@ namespace azure.mgmt.compute.bulkaction.models
                 *, 
                 secret_url: str, 
                 source_vault: SubResource
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.Language(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        EN_US = "en-us"
-
-
-    class azure.mgmt.compute.bulkaction.models.LaunchBulkInstancesOperationProperties(_Model):
-        capacity: int
-        capacity_type: Optional[Union[str, CapacityType]]
-        compute_profile: ComputeProfile
-        created_time: Optional[datetime]
-        priority_profile: PriorityProfile
-        provisioning_state: Optional[Union[str, ProvisioningState]]
-        retry_policy: Optional[RetryPolicy]
-        vm_attributes: Optional[VMAttributes]
-        vm_sizes_profile: Optional[list[VmSizeProfile]]
-        zone_allocation_policy: Optional[ZoneAllocationPolicy]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                capacity: int, 
-                capacity_type: Optional[Union[str, CapacityType]] = ..., 
-                compute_profile: ComputeProfile, 
-                priority_profile: PriorityProfile, 
-                retry_policy: Optional[RetryPolicy] = ..., 
-                vm_attributes: Optional[VMAttributes] = ..., 
-                vm_sizes_profile: Optional[list[VmSizeProfile]] = ..., 
-                zone_allocation_policy: Optional[ZoneAllocationPolicy] = ...
             ) -> None: ...
 
         @overload
@@ -2540,19 +1574,15 @@ namespace azure.mgmt.compute.bulkaction.models
         IMAGE_DEFAULT = "ImageDefault"
 
 
-    class azure.mgmt.compute.bulkaction.models.LocalStorageDiskType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        HDD = "HDD"
-        SSD = "SSD"
-
-
-    class azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreateCustom(ProxyResource):
+    class azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreate(ProxyResource):
+        extended_location: Optional[ExtendedLocation]
         id: str
         identity: Optional[ManagedServiceIdentity]
         name: str
+        placement: Optional[Placement]
         plan: Optional[Plan]
-        properties: Optional[BulkCreateCustomProperties]
+        properties: Optional[BulkCreateProperties]
         system_data: SystemData
-        tags: Optional[dict[str, str]]
         type: str
         zones: Optional[list[str]]
 
@@ -2560,10 +1590,11 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(
                 self, 
                 *, 
+                extended_location: Optional[ExtendedLocation] = ..., 
                 identity: Optional[ManagedServiceIdentity] = ..., 
+                placement: Optional[Placement] = ..., 
                 plan: Optional[Plan] = ..., 
-                properties: Optional[BulkCreateCustomProperties] = ..., 
-                tags: Optional[dict[str, str]] = ..., 
+                properties: Optional[BulkCreateProperties] = ..., 
                 zones: Optional[list[str]] = ...
             ) -> None: ...
 
@@ -2571,14 +1602,15 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.LocationBasedLaunchBulkInstancesOperation(ProxyResource):
+    class azure.mgmt.compute.bulkaction.models.LocationBasedBulkCreateCustom(ProxyResource):
+        extended_location: Optional[ExtendedLocation]
         id: str
         identity: Optional[ManagedServiceIdentity]
         name: str
+        placement: Optional[Placement]
         plan: Optional[Plan]
-        properties: Optional[LaunchBulkInstancesOperationProperties]
+        properties: Optional[BulkCreateCustomProperties]
         system_data: SystemData
-        tags: Optional[dict[str, str]]
         type: str
         zones: Optional[list[str]]
 
@@ -2586,10 +1618,11 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(
                 self, 
                 *, 
+                extended_location: Optional[ExtendedLocation] = ..., 
                 identity: Optional[ManagedServiceIdentity] = ..., 
+                placement: Optional[Placement] = ..., 
                 plan: Optional[Plan] = ..., 
-                properties: Optional[LaunchBulkInstancesOperationProperties] = ..., 
-                tags: Optional[dict[str, str]] = ..., 
+                properties: Optional[BulkCreateCustomProperties] = ..., 
                 zones: Optional[list[str]] = ...
             ) -> None: ...
 
@@ -2651,22 +1684,6 @@ namespace azure.mgmt.compute.bulkaction.models
         AUDIT = "Audit"
         DISABLED = "Disabled"
         ENFORCE = "Enforce"
-
-
-    class azure.mgmt.compute.bulkaction.models.Month(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        ALL = "All"
-        APRIL = "April"
-        AUGUST = "August"
-        DECEMBER = "December"
-        FEBRUARY = "February"
-        JANUARY = "January"
-        JULY = "July"
-        JUNE = "June"
-        MARCH = "March"
-        MAY = "May"
-        NOVEMBER = "November"
-        OCTOBER = "October"
-        SEPTEMBER = "September"
 
 
     class azure.mgmt.compute.bulkaction.models.NetworkApiVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -2736,30 +1753,6 @@ namespace azure.mgmt.compute.bulkaction.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.NotificationProperties(_Model):
-        destination: str
-        disabled: Optional[bool]
-        language: Union[str, Language]
-        type: Union[str, NotificationType]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                destination: str, 
-                disabled: Optional[bool] = ..., 
-                language: Union[str, Language], 
-                type: Union[str, NotificationType]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.NotificationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        EMAIL = "Email"
 
 
     class azure.mgmt.compute.bulkaction.models.OSDisk(_Model):
@@ -2844,144 +1837,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.OSProfileProvisioningData(_Model):
-        admin_password: Optional[str]
-        custom_data: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                admin_password: Optional[str] = ..., 
-                custom_data: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.Occurrence(ProxyResource):
-        id: str
-        name: str
-        properties: Optional[OccurrenceProperties]
-        system_data: SystemData
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[OccurrenceProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.OccurrenceExtensionProperties(_Model):
-        error_details: Optional[ODataV4Format]
-        notification_settings: Optional[list[NotificationProperties]]
-        provisioning_state: Optional[Union[str, OccurrenceResourceProvisioningState]]
-        resource_id: str
-        scheduled_action_id: str
-        scheduled_time: datetime
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                notification_settings: Optional[list[NotificationProperties]] = ..., 
-                resource_id: str, 
-                scheduled_action_id: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.OccurrenceExtensionResource(ExtensionResource):
-        id: str
-        name: str
-        properties: Optional[OccurrenceExtensionProperties]
-        system_data: SystemData
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[OccurrenceExtensionProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.OccurrenceProperties(_Model):
-        provisioning_state: Optional[Union[str, OccurrenceState]]
-        result_summary: OccurrenceResultSummary
-        scheduled_time: datetime
-
-
-    class azure.mgmt.compute.bulkaction.models.OccurrenceResource(_Model):
-        error_details: Optional[ODataV4Format]
-        id: str
-        name: str
-        notification_settings: Optional[list[NotificationProperties]]
-        provisioning_state: Optional[Union[str, OccurrenceResourceProvisioningState]]
-        resource_id: str
-        scheduled_time: datetime
-        type: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                notification_settings: Optional[list[NotificationProperties]] = ..., 
-                resource_id: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.OccurrenceResourceProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CANCELED = "Canceled"
-        CANCELLING = "Cancelling"
-        CREATED = "Created"
-        FAILED = "Failed"
-        INVALID_STATE = "InvalidState"
-        RESCHEDULING = "Rescheduling"
-        SCHEDULED = "Scheduled"
-        SUCCEEDED = "Succeeded"
-
-
-    class azure.mgmt.compute.bulkaction.models.OccurrenceResultSummary(_Model):
-        statuses: list[ResourceResultSummary]
-        total: int
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                statuses: list[ResourceResultSummary], 
-                total: int
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.OccurrenceState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CANCELED = "Canceled"
-        CANCELLING = "Cancelling"
-        CREATED = "Created"
-        FAILED = "Failed"
-        RESCHEDULING = "Rescheduling"
-        SCHEDULED = "Scheduled"
-        SUCCEEDED = "Succeeded"
-
-
     class azure.mgmt.compute.bulkaction.models.OperatingSystemTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         LINUX = "Linux"
         WINDOWS = "Windows"
@@ -3017,11 +1872,8 @@ namespace azure.mgmt.compute.bulkaction.models
         CANCELLED = "Cancelled"
         EXECUTING = "Executing"
         FAILED = "Failed"
-        PENDING_EXECUTION = "PendingExecution"
-        PENDING_SCHEDULING = "PendingScheduling"
         SCHEDULED = "Scheduled"
         SUCCEEDED = "Succeeded"
-        UNKNOWN = "Unknown"
 
 
     class azure.mgmt.compute.bulkaction.models.OperationStatusResult(_Model):
@@ -3053,48 +1905,10 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.OptimizationPreference(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        AVAILABILITY = "Availability"
-        COST = "Cost"
-        COST_AVAILABILITY_BALANCED = "CostAvailabilityBalanced"
-
-
     class azure.mgmt.compute.bulkaction.models.Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         SYSTEM = "system"
         USER = "user"
         USER_SYSTEM = "user,system"
-
-
-    class azure.mgmt.compute.bulkaction.models.OsType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        LINUX = "Linux"
-        WINDOWS = "Windows"
-
-
-    class azure.mgmt.compute.bulkaction.models.PartialFulfillmentMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        DISABLED = "Disabled"
-        ENABLED = "Enabled"
-
-
-    class azure.mgmt.compute.bulkaction.models.PartialFulfillmentPolicy(_Model):
-        fulfilled_capacity: Optional[int]
-        mode: Optional[Union[str, PartialFulfillmentMode]]
-        reason: Optional[Union[str, PartialFulfillmentReason]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                mode: Optional[Union[str, PartialFulfillmentMode]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.PartialFulfillmentReason(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        INSUFFICIENT_CAPACITY = "InsufficientCapacity"
-        INSUFFICIENT_QUOTA = "InsufficientQuota"
-        NONE = "None"
 
 
     class azure.mgmt.compute.bulkaction.models.PatchSettings(_Model):
@@ -3117,6 +1931,24 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.compute.bulkaction.models.Placement(_Model):
+        exclude_zones: Optional[list[str]]
+        include_zones: Optional[list[str]]
+        zone_placement_policy: Optional[Union[str, ZonePlacementPolicyType]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                exclude_zones: Optional[list[str]] = ..., 
+                include_zones: Optional[list[str]] = ..., 
+                zone_placement_policy: Optional[Union[str, ZonePlacementPolicyType]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.compute.bulkaction.models.Plan(_Model):
         name: str
         product: str
@@ -3133,26 +1965,6 @@ namespace azure.mgmt.compute.bulkaction.models
                 promotion_code: Optional[str] = ..., 
                 publisher: str, 
                 version: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.PriorityProfile(_Model):
-        allocation_strategy: Optional[Union[str, AllocationStrategy]]
-        eviction_policy: Optional[Union[str, EvictionPolicy]]
-        max_price_per_vm: Optional[float]
-        type: Optional[Union[str, PriorityType]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                allocation_strategy: Optional[Union[str, AllocationStrategy]] = ..., 
-                eviction_policy: Optional[Union[str, EvictionPolicy]] = ..., 
-                max_price_per_vm: Optional[float] = ..., 
-                type: Optional[Union[str, PriorityType]] = ...
             ) -> None: ...
 
         @overload
@@ -3239,91 +2051,11 @@ namespace azure.mgmt.compute.bulkaction.models
         STATIC = "Static"
 
 
-    class azure.mgmt.compute.bulkaction.models.ReimagePayload(_Model):
-        base_profile: Optional[VirtualMachineReimageParameters]
-        resource_overrides: Optional[list[ReimageResourceOverride]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                base_profile: Optional[VirtualMachineReimageParameters] = ..., 
-                resource_overrides: Optional[list[ReimageResourceOverride]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ReimageResourceOperationResponse(_Model):
-        description: str
-        location: str
-        results: Optional[list[ResourceOperation]]
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                description: str, 
-                location: str, 
-                results: Optional[list[ResourceOperation]] = ..., 
-                type: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ReimageResourceOverride(_Model):
-        profile: VirtualMachineReimageParameters
-        resource_id: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                profile: VirtualMachineReimageParameters, 
-                resource_id: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.compute.bulkaction.models.Resource(_Model):
         id: Optional[str]
         name: Optional[str]
         system_data: Optional[SystemData]
         type: Optional[str]
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceAttachRequest(_Model):
-        resources: list[ScheduledActionResourceInput]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                resources: list[ScheduledActionResourceInput]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceDetachRequest(_Model):
-        resources: list[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                resources: list[str]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.compute.bulkaction.models.ResourceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -3425,148 +2157,12 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.ResourceOperationResponse(_Model):
-        resources_statuses: list[ResourceStatus]
-        total_resources: int
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                resources_statuses: list[ResourceStatus], 
-                total_resources: int
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceOperationStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        FAILED = "Failed"
-        SUCCEEDED = "Succeeded"
-
-
     class azure.mgmt.compute.bulkaction.models.ResourceOperationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         CREATE = "Create"
         DEALLOCATE = "Deallocate"
         DELETE = "Delete"
-        GET_INSTANCE_VIEW = "GetInstanceView"
         HIBERNATE = "Hibernate"
         START = "Start"
-        UNKNOWN = "Unknown"
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourcePatchRequest(_Model):
-        resources: list[ScheduledActionResourceInput]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                resources: list[ScheduledActionResourceInput]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceProvisionPayload(_Model):
-        base_profile: Optional[dict[str, Any]]
-        resource_count: int
-        resource_overrides: Optional[list[dict[str, Any]]]
-        resource_prefix: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                base_profile: Optional[dict[str, Any]] = ..., 
-                resource_count: int, 
-                resource_overrides: Optional[list[dict[str, Any]]] = ..., 
-                resource_prefix: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceProvisionVdiPayload(_Model):
-        base_profile: Optional[dict[str, Any]]
-        flex_properties: FlexProperties
-        resource_count: int
-        resource_overrides: Optional[list[dict[str, Any]]]
-        resource_prefix: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                base_profile: Optional[dict[str, Any]] = ..., 
-                flex_properties: FlexProperties, 
-                resource_count: int, 
-                resource_overrides: Optional[list[dict[str, Any]]] = ..., 
-                resource_prefix: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceResultSummary(_Model):
-        code: str
-        count: int
-        error_details: Optional[ODataV4Format]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                code: str, 
-                count: int, 
-                error_details: Optional[ODataV4Format] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceStatus(_Model):
-        error: Optional[ODataV4Format]
-        resource_id: str
-        status: Union[str, ResourceOperationStatus]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                error: Optional[ODataV4Format] = ..., 
-                resource_id: str, 
-                status: Union[str, ResourceOperationStatus]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        VIRTUAL_MACHINE = "VirtualMachine"
-        VIRTUAL_MACHINE_SCALE_SET = "VirtualMachineScaleSet"
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourceWithContext(_Model):
-        resource_context: str
-        resource_id: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                resource_context: str, 
-                resource_id: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.compute.bulkaction.models.Resources(_Model):
@@ -3577,20 +2173,6 @@ namespace azure.mgmt.compute.bulkaction.models
                 self, 
                 *, 
                 ids: list[str]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ResourcesWithContext(_Model):
-        resources: list[ResourceWithContext]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                resources: list[ResourceWithContext]
             ) -> None: ...
 
         @overload
@@ -3609,292 +2191,6 @@ namespace azure.mgmt.compute.bulkaction.models
                 on_failure_action: Optional[Union[str, ResourceOperationType]] = ..., 
                 retry_count: Optional[int] = ..., 
                 retry_window_in_minutes: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledAction(TrackedResource):
-        id: str
-        location: str
-        name: str
-        properties: Optional[ScheduledActionProperties]
-        system_data: SystemData
-        tags: dict[str, str]
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                location: str, 
-                properties: Optional[ScheduledActionProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionProperties(_Model):
-        action_type: Union[str, ScheduledActionType]
-        disabled: Optional[bool]
-        end_time: Optional[datetime]
-        notification_settings: list[NotificationProperties]
-        provisioning_state: Optional[Union[str, ScheduledActionsProvisioningState]]
-        resource_type: Union[str, ResourceType]
-        schedule: ScheduledActionsSchedule
-        start_time: datetime
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                action_type: Union[str, ScheduledActionType], 
-                disabled: Optional[bool] = ..., 
-                end_time: Optional[datetime] = ..., 
-                notification_settings: list[NotificationProperties], 
-                resource_type: Union[str, ResourceType], 
-                schedule: ScheduledActionsSchedule, 
-                start_time: datetime
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionResource(_Model):
-        id: str
-        name: str
-        notification_settings: Optional[list[NotificationProperties]]
-        resource_id: str
-        type: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                notification_settings: Optional[list[NotificationProperties]] = ..., 
-                resource_id: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionResourceInput(_Model):
-        notification_settings: Optional[list[NotificationProperties]]
-        resource_id: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                notification_settings: Optional[list[NotificationProperties]] = ..., 
-                resource_id: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionResources(ExtensionResource):
-        id: str
-        name: str
-        properties: Optional[ScheduledActionsExtensionProperties]
-        system_data: SystemData
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[ScheduledActionsExtensionProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        DEALLOCATE = "Deallocate"
-        HIBERNATE = "Hibernate"
-        START = "Start"
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionUpdate(_Model):
-        properties: Optional[ScheduledActionUpdateProperties]
-        tags: Optional[dict[str, str]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[ScheduledActionUpdateProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionUpdateProperties(_Model):
-        action_type: Optional[Union[str, ScheduledActionType]]
-        disabled: Optional[bool]
-        end_time: Optional[datetime]
-        notification_settings: Optional[list[NotificationProperties]]
-        resource_type: Optional[Union[str, ResourceType]]
-        schedule: Optional[ScheduledActionsScheduleUpdate]
-        start_time: Optional[datetime]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                action_type: Optional[Union[str, ScheduledActionType]] = ..., 
-                disabled: Optional[bool] = ..., 
-                end_time: Optional[datetime] = ..., 
-                notification_settings: Optional[list[NotificationProperties]] = ..., 
-                resource_type: Optional[Union[str, ResourceType]] = ..., 
-                schedule: Optional[ScheduledActionsScheduleUpdate] = ..., 
-                start_time: Optional[datetime] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsDeadlineType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        COMPLETE_BY = "CompleteBy"
-        INITIATE_AT = "InitiateAt"
-        UNKNOWN = "Unknown"
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsExecutionParameters(_Model):
-        optimization_preference: Optional[Union[str, OptimizationPreference]]
-        retry_policy: Optional[ScheduledActionsRetryPolicy]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                optimization_preference: Optional[Union[str, OptimizationPreference]] = ..., 
-                retry_policy: Optional[ScheduledActionsRetryPolicy] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsExtensionProperties(_Model):
-        action_type: Union[str, ScheduledActionType]
-        disabled: Optional[bool]
-        end_time: Optional[datetime]
-        notification_settings: list[NotificationProperties]
-        provisioning_state: Optional[Union[str, ScheduledActionsProvisioningState]]
-        resource_notification_settings: Optional[list[NotificationProperties]]
-        resource_type: Union[str, ResourceType]
-        schedule: ScheduledActionsSchedule
-        start_time: datetime
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                action_type: Union[str, ScheduledActionType], 
-                disabled: Optional[bool] = ..., 
-                end_time: Optional[datetime] = ..., 
-                notification_settings: list[NotificationProperties], 
-                resource_type: Union[str, ResourceType], 
-                schedule: ScheduledActionsSchedule, 
-                start_time: datetime
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CANCELED = "Canceled"
-        DELETING = "Deleting"
-        FAILED = "Failed"
-        SUCCEEDED = "Succeeded"
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsResourceOperationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CREATE = "Create"
-        DEALLOCATE = "Deallocate"
-        DELETE = "Delete"
-        HIBERNATE = "Hibernate"
-        START = "Start"
-        UNKNOWN = "Unknown"
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsRetryPolicy(_Model):
-        on_failure_action: Optional[Union[str, ScheduledActionsResourceOperationType]]
-        retry_count: Optional[int]
-        retry_window_in_minutes: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                on_failure_action: Optional[Union[str, ScheduledActionsResourceOperationType]] = ..., 
-                retry_count: Optional[int] = ..., 
-                retry_window_in_minutes: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsSchedule(_Model):
-        deadline_type: Optional[Union[str, ScheduledActionsDeadlineType]]
-        execution_parameters: Optional[ScheduledActionsExecutionParameters]
-        requested_days_of_the_month: Optional[list[int]]
-        requested_months: Optional[list[Union[str, Month]]]
-        requested_week_days: Optional[list[Union[str, WeekDay]]]
-        scheduled_time: time
-        time_zone: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                deadline_type: Optional[Union[str, ScheduledActionsDeadlineType]] = ..., 
-                execution_parameters: Optional[ScheduledActionsExecutionParameters] = ..., 
-                requested_days_of_the_month: Optional[list[int]] = ..., 
-                requested_months: Optional[list[Union[str, Month]]] = ..., 
-                requested_week_days: Optional[list[Union[str, WeekDay]]] = ..., 
-                scheduled_time: time, 
-                time_zone: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ScheduledActionsScheduleUpdate(_Model):
-        deadline_type: Optional[Union[str, ScheduledActionsDeadlineType]]
-        execution_parameters: Optional[ScheduledActionsExecutionParameters]
-        requested_days_of_the_month: Optional[list[int]]
-        requested_months: Optional[list[Union[str, Month]]]
-        requested_week_days: Optional[list[Union[str, WeekDay]]]
-        scheduled_time: Optional[time]
-        time_zone: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                deadline_type: Optional[Union[str, ScheduledActionsDeadlineType]] = ..., 
-                execution_parameters: Optional[ScheduledActionsExecutionParameters] = ..., 
-                requested_days_of_the_month: Optional[list[int]] = ..., 
-                requested_months: Optional[list[Union[str, Month]]] = ..., 
-                requested_week_days: Optional[list[Union[str, WeekDay]]] = ..., 
-                scheduled_time: Optional[time] = ..., 
-                time_zone: Optional[str] = ...
             ) -> None: ...
 
         @overload
@@ -4123,26 +2419,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.TrackedResource(Resource):
-        id: str
-        location: str
-        name: str
-        system_data: SystemData
-        tags: Optional[dict[str, str]]
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                location: str, 
-                tags: Optional[dict[str, str]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.compute.bulkaction.models.UefiSettings(_Model):
         secure_boot_enabled: Optional[bool]
         v_tpm_enabled: Optional[bool]
@@ -4197,110 +2473,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.VMAttributeMinMaxDouble(_Model):
-        max: Optional[float]
-        min: Optional[float]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                max: Optional[float] = ..., 
-                min: Optional[float] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.VMAttributeMinMaxInteger(_Model):
-        max: Optional[int]
-        min: Optional[int]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                max: Optional[int] = ..., 
-                min: Optional[int] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.VMAttributeSupport(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        EXCLUDED = "Excluded"
-        INCLUDED = "Included"
-        REQUIRED = "Required"
-
-
-    class azure.mgmt.compute.bulkaction.models.VMAttributes(_Model):
-        accelerator_count: Optional[VMAttributeMinMaxInteger]
-        accelerator_manufacturers: Optional[list[Union[str, AcceleratorManufacturer]]]
-        accelerator_support: Optional[Union[str, VMAttributeSupport]]
-        accelerator_types: Optional[list[Union[str, AcceleratorType]]]
-        allowed_vm_sizes: Optional[list[str]]
-        architecture_types: list[Union[str, ArchitectureType]]
-        burstable_support: Optional[Union[str, VMAttributeSupport]]
-        cpu_manufacturers: Optional[list[Union[str, CpuManufacturer]]]
-        data_disk_count: Optional[VMAttributeMinMaxInteger]
-        excluded_vm_sizes: Optional[list[str]]
-        hyper_v_generations: Optional[list[Union[str, HyperVGeneration]]]
-        local_storage_disk_types: Optional[list[Union[str, LocalStorageDiskType]]]
-        local_storage_in_gi_b: Optional[VMAttributeMinMaxDouble]
-        local_storage_support: Optional[Union[str, VMAttributeSupport]]
-        memory_in_gi_b: VMAttributeMinMaxDouble
-        memory_in_gi_b_per_v_cpu: Optional[VMAttributeMinMaxDouble]
-        network_bandwidth_in_mbps: Optional[VMAttributeMinMaxDouble]
-        network_interface_count: Optional[VMAttributeMinMaxInteger]
-        rdma_network_interface_count: Optional[VMAttributeMinMaxInteger]
-        rdma_support: Optional[Union[str, VMAttributeSupport]]
-        v_cpu_count: VMAttributeMinMaxInteger
-        vm_categories: Optional[list[Union[str, VMCategory]]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                accelerator_count: Optional[VMAttributeMinMaxInteger] = ..., 
-                accelerator_manufacturers: Optional[list[Union[str, AcceleratorManufacturer]]] = ..., 
-                accelerator_support: Optional[Union[str, VMAttributeSupport]] = ..., 
-                accelerator_types: Optional[list[Union[str, AcceleratorType]]] = ..., 
-                allowed_vm_sizes: Optional[list[str]] = ..., 
-                architecture_types: list[Union[str, ArchitectureType]], 
-                burstable_support: Optional[Union[str, VMAttributeSupport]] = ..., 
-                cpu_manufacturers: Optional[list[Union[str, CpuManufacturer]]] = ..., 
-                data_disk_count: Optional[VMAttributeMinMaxInteger] = ..., 
-                excluded_vm_sizes: Optional[list[str]] = ..., 
-                hyper_v_generations: Optional[list[Union[str, HyperVGeneration]]] = ..., 
-                local_storage_disk_types: Optional[list[Union[str, LocalStorageDiskType]]] = ..., 
-                local_storage_in_gi_b: Optional[VMAttributeMinMaxDouble] = ..., 
-                local_storage_support: Optional[Union[str, VMAttributeSupport]] = ..., 
-                memory_in_gi_b: VMAttributeMinMaxDouble, 
-                memory_in_gi_b_per_v_cpu: Optional[VMAttributeMinMaxDouble] = ..., 
-                network_bandwidth_in_mbps: Optional[VMAttributeMinMaxDouble] = ..., 
-                network_interface_count: Optional[VMAttributeMinMaxInteger] = ..., 
-                rdma_network_interface_count: Optional[VMAttributeMinMaxInteger] = ..., 
-                rdma_support: Optional[Union[str, VMAttributeSupport]] = ..., 
-                v_cpu_count: VMAttributeMinMaxInteger, 
-                vm_categories: Optional[list[Union[str, VMCategory]]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.VMCategory(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        COMPUTE_OPTIMIZED = "ComputeOptimized"
-        FPGA_ACCELERATED = "FpgaAccelerated"
-        GENERAL_PURPOSE = "GeneralPurpose"
-        GPU_ACCELERATED = "GpuAccelerated"
-        HIGH_PERFORMANCE_COMPUTE = "HighPerformanceCompute"
-        MEMORY_OPTIMIZED = "MemoryOptimized"
-        STORAGE_OPTIMIZED = "StorageOptimized"
-
-
     class azure.mgmt.compute.bulkaction.models.VMDiskSecurityProfile(_Model):
         disk_encryption_set: Optional[DiskEncryptionSetParametersContent]
         security_encryption_type: Optional[Union[str, SecurityEncryptionTypes]]
@@ -4339,16 +2511,6 @@ namespace azure.mgmt.compute.bulkaction.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.VMOperationStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CANCELED = "Canceled"
-        CANCELLING = "Cancelling"
-        CANCEL_FAILED_STATUS_UNKNOWN = "CancelFailedStatusUnknown"
-        CREATING = "Creating"
-        DELETING = "Deleting"
-        FAILED = "Failed"
-        SUCCEEDED = "Succeeded"
 
 
     class azure.mgmt.compute.bulkaction.models.VaultCertificate(_Model):
@@ -4397,14 +2559,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.VirtualMachine(_Model):
-        error: Optional[ApiError]
-        id: str
-        name: str
-        operation_status: Union[str, VMOperationStatus]
-        type: Optional[str]
-
-
     class azure.mgmt.compute.bulkaction.models.VirtualMachineIdentity(_Model):
         principal_id: Optional[str]
         tenant_id: Optional[str]
@@ -4424,6 +2578,7 @@ namespace azure.mgmt.compute.bulkaction.models
 
 
     class azure.mgmt.compute.bulkaction.models.VirtualMachineInfo(_Model):
+        name: str
         vm_size: Optional[str]
         zone: Optional[str]
 
@@ -4431,6 +2586,7 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(
                 self, 
                 *, 
+                name: str, 
                 vm_size: Optional[str] = ..., 
                 zone: Optional[str] = ...
             ) -> None: ...
@@ -4627,40 +2783,6 @@ namespace azure.mgmt.compute.bulkaction.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.compute.bulkaction.models.VirtualMachineReimageParameters(_Model):
-        exact_version: Optional[str]
-        os_profile: Optional[OSProfileProvisioningData]
-        temp_disk: Optional[bool]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                exact_version: Optional[str] = ..., 
-                os_profile: Optional[OSProfileProvisioningData] = ..., 
-                temp_disk: Optional[bool] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.VmSizeProfile(_Model):
-        name: str
-        rank: int
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                name: str, 
-                rank: int
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.compute.bulkaction.models.VmSizeProperties(_Model):
         v_cpus_available: Optional[int]
         v_cpus_per_core: Optional[int]
@@ -4675,17 +2797,6 @@ namespace azure.mgmt.compute.bulkaction.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.WeekDay(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        ALL = "All"
-        FRIDAY = "Friday"
-        MONDAY = "Monday"
-        SATURDAY = "Saturday"
-        SUNDAY = "Sunday"
-        THURSDAY = "Thursday"
-        TUESDAY = "Tuesday"
-        WEDNESDAY = "Wednesday"
 
 
     class azure.mgmt.compute.bulkaction.models.WinRMConfiguration(_Model):
@@ -4776,36 +2887,9 @@ namespace azure.mgmt.compute.bulkaction.models
         MANUAL = "Manual"
 
 
-    class azure.mgmt.compute.bulkaction.models.ZoneAllocationPolicy(_Model):
-        distribution_strategy: Optional[Union[str, DistributionStrategy]]
-        zone_preferences: Optional[list[ZonePreference]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                distribution_strategy: Optional[Union[str, DistributionStrategy]] = ..., 
-                zone_preferences: Optional[list[ZonePreference]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.compute.bulkaction.models.ZonePreference(_Model):
-        rank: int
-        zone: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                rank: int, 
-                zone: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+    class azure.mgmt.compute.bulkaction.models.ZonePlacementPolicyType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        ANY = "Any"
+        AUTO = "Auto"
 
 
 namespace azure.mgmt.compute.bulkaction.operations
@@ -4818,18 +2902,8 @@ namespace azure.mgmt.compute.bulkaction.operations
                 **kwargs
             ) -> None: ...
 
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
         @overload
-        def begin_create_or_update(
+        def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -4841,7 +2915,7 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> LROPoller[LocationBasedBulkCreateCustom]: ...
 
         @overload
-        def begin_create_or_update(
+        def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -4853,7 +2927,7 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> LROPoller[LocationBasedBulkCreateCustom]: ...
 
         @overload
-        def begin_create_or_update(
+        def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -4865,19 +2939,7 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> LROPoller[LocationBasedBulkCreateCustom]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'delete_instances']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                *, 
-                delete_instances: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -4887,7 +2949,7 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> LocationBasedBulkCreateCustom: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def get_async_operation_status(
                 self, 
                 location: str, 
@@ -4896,7 +2958,7 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -4905,7 +2967,7 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> ItemPaged[LocationBasedBulkCreateCustom]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_subscription(
                 self, 
                 location: str, 
@@ -4913,17 +2975,17 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> ItemPaged[LocationBasedBulkCreateCustom]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-08-06-preview', params_added_on={'2026-08-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-08-06-preview', params_added_on={'2026-08-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-08-06-preview', '2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def virtual_machines_get_operation_status(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
                 **kwargs: Any
-            ) -> GetOperationStatusResponse: ...
+            ) -> ItemPaged[ResourceOperation]: ...
 
 
-    class azure.mgmt.compute.bulkaction.operations.LaunchBulkInstancesOperationOperations:
+    class azure.mgmt.compute.bulkaction.operations.BulkCreateOperations:
 
         def __init__(
                 self, 
@@ -4931,42 +2993,32 @@ namespace azure.mgmt.compute.bulkaction.operations
                 **kwargs
             ) -> None: ...
 
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
         @overload
-        def begin_create_or_update(
+        def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
-                resource: LocationBasedLaunchBulkInstancesOperation, 
+                resource: LocationBasedBulkCreate, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> LROPoller[LocationBasedBulkCreate]: ...
 
         @overload
-        def begin_create_or_update(
+        def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
-                resource: LocationBasedLaunchBulkInstancesOperation, 
+                resource: LocationBasedBulkCreate, 
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> LROPoller[LocationBasedBulkCreate]: ...
 
         @overload
-        def begin_create_or_update(
+        def begin_create(
                 self, 
                 resource_group_name: str, 
                 location: str, 
@@ -4975,33 +3027,21 @@ namespace azure.mgmt.compute.bulkaction.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> LROPoller[LocationBasedBulkCreate]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'delete_instances']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                name: str, 
-                *, 
-                delete_instances: Optional[bool] = ..., 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def get(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
                 **kwargs: Any
-            ) -> LocationBasedLaunchBulkInstancesOperation: ...
+            ) -> LocationBasedBulkCreate: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def get_operation_status(
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'location', 'async_operation_id', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
+        def get_async_operation_status(
                 self, 
                 location: str, 
                 async_operation_id: str, 
@@ -5009,161 +3049,31 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> OperationStatusResult: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 **kwargs: Any
-            ) -> ItemPaged[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> ItemPaged[LocationBasedBulkCreate]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'location', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
         def list_by_subscription(
                 self, 
                 location: str, 
                 **kwargs: Any
-            ) -> ItemPaged[LocationBasedLaunchBulkInstancesOperation]: ...
+            ) -> ItemPaged[LocationBasedBulkCreate]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'filter', 'skiptoken', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_virtual_machines(
+        @api_version_validation(method_added_on='2026-09-06-preview', params_added_on={'2026-09-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'name', 'accept']}, api_versions_list=['2026-09-06-preview', '2026-10-06-preview', '2026-10-16'])
+        def virtual_machines_get_operation_status(
                 self, 
                 resource_group_name: str, 
                 location: str, 
                 name: str, 
-                *, 
-                filter: Optional[str] = ..., 
-                skiptoken: Optional[str] = ..., 
                 **kwargs: Any
-            ) -> ItemPaged[VirtualMachine]: ...
-
-
-    class azure.mgmt.compute.bulkaction.operations.OccurrenceExtensionOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'resource_uri', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_occurrence_by_vms(
-                self, 
-                resource_uri: str, 
-                **kwargs: Any
-            ) -> ItemPaged[OccurrenceExtensionResource]: ...
-
-
-    class azure.mgmt.compute.bulkaction.operations.OccurrencesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_cancel(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_delay(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: DelayRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_delay(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: DelayRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_delay(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'occurrence_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def get(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                **kwargs: Any
-            ) -> Occurrence: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_scheduled_action(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[Occurrence]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'occurrence_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                occurrence_id: str, 
-                **kwargs: Any
-            ) -> ItemPaged[OccurrenceResource]: ...
+            ) -> ItemPaged[ResourceOperation]: ...
 
 
     class azure.mgmt.compute.bulkaction.operations.Operations:
@@ -5178,314 +3088,6 @@ namespace azure.mgmt.compute.bulkaction.operations
         def list(self, **kwargs: Any) -> ItemPaged[Operation]: ...
 
 
-    class azure.mgmt.compute.bulkaction.operations.ScheduledActionExtensionOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'resource_uri', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_vms(
-                self, 
-                resource_uri: str, 
-                **kwargs: Any
-            ) -> ItemPaged[ScheduledActionResources]: ...
-
-
-    class azure.mgmt.compute.bulkaction.operations.ScheduledActionOperationStatusOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'location', 'operation_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def get(
-                self, 
-                location: str, 
-                operation_id: str, 
-                **kwargs: Any
-            ) -> OperationStatusResult: ...
-
-
-    class azure.mgmt.compute.bulkaction.operations.ScheduledActionsOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        def begin_attach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceAttachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_attach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceAttachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_attach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_cancel_next_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_cancel_next_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: CancelOccurrenceRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_cancel_next_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_create_or_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                resource: ScheduledAction, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ScheduledAction]: ...
-
-        @overload
-        def begin_create_or_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                resource: ScheduledAction, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ScheduledAction]: ...
-
-        @overload
-        def begin_create_or_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                resource: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ScheduledAction]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @overload
-        def begin_detach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceDetachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_detach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourceDetachRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @overload
-        def begin_detach_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ResourceOperationResponse]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_disable(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_enable(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def begin_trigger_manual_occurrence(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[Occurrence]: ...
-
-        @overload
-        def begin_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                properties: ScheduledActionUpdate, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @overload
-        def begin_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                properties: ScheduledActionUpdate, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @overload
-        def begin_update(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                properties: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def get(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> ScheduledAction: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_resource_group(
-                self, 
-                resource_group_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[ScheduledAction]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_by_subscription(self, **kwargs: Any) -> ItemPaged[ScheduledAction]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'scheduled_action_name', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def list_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[ScheduledActionResource]: ...
-
-        @overload
-        def patch_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourcePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ResourceOperationResponse: ...
-
-        @overload
-        def patch_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: ResourcePatchRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ResourceOperationResponse: ...
-
-        @overload
-        def patch_resources(
-                self, 
-                resource_group_name: str, 
-                scheduled_action_name: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ResourceOperationResponse: ...
-
-
     class azure.mgmt.compute.bulkaction.operations.VirtualMachineBulkOperationsOperations:
 
         def __init__(
@@ -5495,39 +3097,6 @@ namespace azure.mgmt.compute.bulkaction.operations
             ) -> None: ...
 
         @overload
-        def bulk_acknowledge_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                body: AcknowledgeBulkOperationErrorsRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AcknowledgeBulkOperationErrorsResponse: ...
-
-        @overload
-        def bulk_acknowledge_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                body: AcknowledgeBulkOperationErrorsRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AcknowledgeBulkOperationErrorsResponse: ...
-
-        @overload
-        def bulk_acknowledge_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AcknowledgeBulkOperationErrorsResponse: ...
-
-        @overload
         def bulk_cancel_operations(
                 self, 
                 resource_group_name: str, 
@@ -5559,39 +3128,6 @@ namespace azure.mgmt.compute.bulkaction.operations
                 content_type: str = "application/json", 
                 **kwargs: Any
             ) -> CancelOperationsResponse: ...
-
-        @overload
-        def bulk_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteCreateContent, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        def bulk_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteCreateContent, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        def bulk_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
 
         @overload
         def bulk_deallocate_operation(
@@ -5725,50 +3261,6 @@ namespace azure.mgmt.compute.bulkaction.operations
                 **kwargs: Any
             ) -> HibernateResourceOperationResponse: ...
 
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-07-06-preview', params_added_on={'2026-07-06-preview': ['api_version', 'subscription_id', 'resource_group_name', 'location', 'lookback_in_minutes', 'accept']}, api_versions_list=['2026-07-06-preview', '2026-08-06-preview'])
-        def bulk_list_operation_errors(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                *, 
-                lookback_in_minutes: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[ResourceOperation]: ...
-
-        @overload
-        def bulk_reimage_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteReimageRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ReimageResourceOperationResponse: ...
-
-        @overload
-        def bulk_reimage_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteReimageRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ReimageResourceOperationResponse: ...
-
-        @overload
-        def bulk_reimage_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> ReimageResourceOperationResponse: ...
-
         @overload
         def bulk_start_operation(
                 self, 
@@ -5801,47 +3293,9 @@ namespace azure.mgmt.compute.bulkaction.operations
                 content_type: str = "application/json", 
                 **kwargs: Any
             ) -> StartResourceOperationResponse: ...
-
-        @overload
-        def bulk_vdi_flex_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteVdiCreateRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        def bulk_vdi_flex_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: ExecuteVdiCreateRequest, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
-
-        @overload
-        def bulk_vdi_flex_create_operation(
-                self, 
-                resource_group_name: str, 
-                location: str, 
-                request_body: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> CreateResourceOperationResponse: ...
 
 
 namespace azure.mgmt.compute.bulkaction.types
-
-    class azure.mgmt.compute.bulkaction.types.AcknowledgeBulkOperationErrorsRequest(TypedDict, total=False):
-        key "operationIds": Required[list[str]]
-        operationIds: list[str]
-
 
     class azure.mgmt.compute.bulkaction.types.AdditionalCapabilities(TypedDict, total=False):
         key "hibernationEnabled": bool
@@ -5875,6 +3329,11 @@ namespace azure.mgmt.compute.bulkaction.types
         galleryApplications: list[VMGalleryApplication]
 
 
+    class azure.mgmt.compute.bulkaction.types.BillingProfile(TypedDict, total=False):
+        key "maxPrice": float
+        maxPrice: float
+
+
     class azure.mgmt.compute.bulkaction.types.BootDiagnostics(TypedDict, total=False):
         key "enabled": bool
         key "storageUri": str
@@ -5905,27 +3364,22 @@ namespace azure.mgmt.compute.bulkaction.types
 
 
     class azure.mgmt.compute.bulkaction.types.BulkCreateCustomOverride(TypedDict, total=False):
+        key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "identity": ForwardRef('VirtualMachineIdentity', module='types')
+        key "placement": ForwardRef('Placement', module='types')
         key "plan": ForwardRef('Plan', module='types')
         key "virtualMachineName": str
         key "virtualMachineProfile": ForwardRef('BulkactionVMProperties', module='types')
+        key "zone": str
+        extendedLocation: ExtendedLocation
         extensions: list[BulkactionVMExtension]
         identity: VirtualMachineIdentity
+        placement: Placement
         plan: Plan
         tags: dict[str, str]
         virtualMachineName: str
         virtualMachineProfile: BulkactionVMProperties
-
-
-    class azure.mgmt.compute.bulkaction.types.BulkCreateCustomOverrideBase(TypedDict, total=False):
-        key "identity": ForwardRef('VirtualMachineIdentity', module='types')
-        key "plan": ForwardRef('Plan', module='types')
-        key "virtualMachineProfile": ForwardRef('BulkactionVMProperties', module='types')
-        extensions: list[BulkactionVMExtension]
-        identity: VirtualMachineIdentity
-        plan: Plan
-        tags: dict[str, str]
-        virtualMachineProfile: BulkactionVMProperties
+        zone: str
 
 
     class azure.mgmt.compute.bulkaction.types.BulkCreateCustomOverridesProfile(TypedDict, total=False):
@@ -5934,42 +3388,22 @@ namespace azure.mgmt.compute.bulkaction.types
         virtualMachineNamePrefix: str
 
 
-    class azure.mgmt.compute.bulkaction.types.BulkCreateCustomPriorityProfile(TypedDict, total=False):
-        key "allocationStrategy": Union[str, BulkCreateCustomAllocationStrategy]
-        key "evictionPolicy": Union[str, EvictionPolicy]
-        key "maxPricePerVM": float
-        key "type": Union[str, PriorityType]
-        allocationStrategy: Union[str, BulkCreateCustomAllocationStrategy]
-        evictionPolicy: Union[str, EvictionPolicy]
-        maxPricePerVM: float
-        type: Union[str, PriorityType]
-
-
     class azure.mgmt.compute.bulkaction.types.BulkCreateCustomProperties(TypedDict, total=False):
         key "capacity": Required[int]
         key "capacityType": Union[str, CapacityType]
         key "computeProfile": Required[ComputeProfile]
         key "createdTime": str
         key "executionParameters": ForwardRef('ExecutionParameters', module='types')
-        key "minCapacity": int
         key "overridesProfile": ForwardRef('BulkCreateCustomOverridesProfile', module='types')
-        key "partialFulfillmentPolicy": ForwardRef('PartialFulfillmentPolicy', module='types')
-        key "priorityProfile": Required[BulkCreateCustomPriorityProfile]
         key "provisioningState": Union[str, ProvisioningState]
-        key "zoneAllocationPolicy": ForwardRef('BulkCreateCustomZoneAllocationPolicy', module='types')
         capacity: int
         capacityType: Union[str, CapacityType]
         computeProfile: ComputeProfile
         createdTime: str
         executionParameters: ExecutionParameters
-        minCapacity: int
         overridesProfile: BulkCreateCustomOverridesProfile
-        partialFulfillmentPolicy: PartialFulfillmentPolicy
-        priorityProfile: BulkCreateCustomPriorityProfile
         provisioningState: Union[str, ProvisioningState]
         resources: list[BulkCreateCustomResource]
-        vmSizesProfile: list[BulkCreateCustomVmSizeProfile]
-        zoneAllocationPolicy: BulkCreateCustomZoneAllocationPolicy
 
 
     class azure.mgmt.compute.bulkaction.types.BulkCreateCustomResource(TypedDict, total=False):
@@ -5986,19 +3420,19 @@ namespace azure.mgmt.compute.bulkaction.types
         zone: str
 
 
-    class azure.mgmt.compute.bulkaction.types.BulkCreateCustomVmSizeProfile(TypedDict, total=False):
-        key "name": Required[str]
-        key "override": ForwardRef('BulkCreateCustomOverrideBase', module='types')
-        key "rank": Required[int]
-        name: str
-        override: BulkCreateCustomOverrideBase
-        rank: int
-
-
-    class azure.mgmt.compute.bulkaction.types.BulkCreateCustomZoneAllocationPolicy(TypedDict, total=False):
-        key "distributionStrategy": Union[str, BulkCreateCustomDistributionStrategy]
-        distributionStrategy: Union[str, BulkCreateCustomDistributionStrategy]
-        zonePreferences: list[ZonePreference]
+    class azure.mgmt.compute.bulkaction.types.BulkCreateProperties(TypedDict, total=False):
+        key "capacity": Required[int]
+        key "capacityType": Union[str, CapacityType]
+        key "computeProfile": Required[ComputeProfile]
+        key "createdTime": str
+        key "executionParameters": ForwardRef('ExecutionParameters', module='types')
+        key "provisioningState": Union[str, ProvisioningState]
+        capacity: int
+        capacityType: Union[str, CapacityType]
+        computeProfile: ComputeProfile
+        createdTime: str
+        executionParameters: ExecutionParameters
+        provisioningState: Union[str, ProvisioningState]
 
 
     class azure.mgmt.compute.bulkaction.types.BulkactionVMExtension(TypedDict, total=False):
@@ -6011,13 +3445,16 @@ namespace azure.mgmt.compute.bulkaction.types
     class azure.mgmt.compute.bulkaction.types.BulkactionVMProperties(TypedDict, total=False):
         key "additionalCapabilities": ForwardRef('AdditionalCapabilities', module='types')
         key "applicationProfile": ForwardRef('ApplicationProfile', module='types')
+        key "billingProfile": ForwardRef('BillingProfile', module='types')
         key "capacityReservation": ForwardRef('CapacityReservationProfile', module='types')
         key "diagnosticsProfile": ForwardRef('DiagnosticsProfile', module='types')
+        key "evictionPolicy": Union[str, EvictionPolicy]
         key "extensionsTimeBudget": str
         key "hardwareProfile": ForwardRef('HardwareProfile', module='types')
         key "licenseType": str
         key "networkProfile": ForwardRef('NetworkProfile', module='types')
         key "osProfile": ForwardRef('OSProfile', module='types')
+        key "priority": Union[str, PriorityType]
         key "scheduledEventsPolicy": ForwardRef('ScheduledEventsPolicy', module='types')
         key "scheduledEventsProfile": ForwardRef('ScheduledEventsProfile', module='types')
         key "securityProfile": ForwardRef('SecurityProfile', module='types')
@@ -6025,24 +3462,22 @@ namespace azure.mgmt.compute.bulkaction.types
         key "userData": str
         additionalCapabilities: AdditionalCapabilities
         applicationProfile: ApplicationProfile
+        billingProfile: BillingProfile
         capacityReservation: CapacityReservationProfile
         diagnosticsProfile: DiagnosticsProfile
+        evictionPolicy: Union[str, EvictionPolicy]
         extensionsTimeBudget: str
         hardwareProfile: HardwareProfile
         licenseType: str
         networkProfile: NetworkProfile
         osProfile: OSProfile
+        priority: Union[str, PriorityType]
         scheduledEventsPolicy: ScheduledEventsPolicy
         scheduledEventsProfile: ScheduledEventsProfile
         securityProfile: SecurityProfile
         storageProfile: StorageProfile
         userData: str
         vmExtensions: list[BulkactionVMExtension]
-
-
-    class azure.mgmt.compute.bulkaction.types.CancelOccurrenceRequest(TypedDict, total=False):
-        key "resourceIds": Required[list[str]]
-        resourceIds: list[str]
 
 
     class azure.mgmt.compute.bulkaction.types.CancelOperationsContent(TypedDict, total=False):
@@ -6099,13 +3534,6 @@ namespace azure.mgmt.compute.bulkaction.types
         writeAcceleratorEnabled: bool
 
 
-    class azure.mgmt.compute.bulkaction.types.DelayRequest(TypedDict, total=False):
-        key "delay": Required[str]
-        key "resourceIds": Required[list[str]]
-        delay: str
-        resourceIds: list[str]
-
-
     class azure.mgmt.compute.bulkaction.types.DiagnosticsProfile(TypedDict, total=False):
         key "bootDiagnostics": ForwardRef('BootDiagnostics', module='types')
         bootDiagnostics: BootDiagnostics
@@ -6144,91 +3572,51 @@ namespace azure.mgmt.compute.bulkaction.types
         scheduledEventsApiVersion: str
 
 
-    class azure.mgmt.compute.bulkaction.types.ExecuteCreateContent(TypedDict, total=False):
-        key "executionParameters": Required[ExecutionParameters]
-        key "resourceConfigParameters": Required[ResourceProvisionPayload]
-        executionParameters: ExecutionParameters
-        resourceConfigParameters: ResourceProvisionPayload
-
-
     class azure.mgmt.compute.bulkaction.types.ExecuteDeallocateContent(TypedDict, total=False):
         key "executionParameters": Required[ExecutionParameters]
-        key "resources": ForwardRef('Resources', module='types')
-        key "resourcesWithContext": ForwardRef('ResourcesWithContext', module='types')
+        key "resources": Required[Resources]
         executionParameters: ExecutionParameters
         resources: Resources
-        resourcesWithContext: ResourcesWithContext
 
 
     class azure.mgmt.compute.bulkaction.types.ExecuteDeleteContent(TypedDict, total=False):
         key "executionParameters": Required[ExecutionParameters]
         key "forceDeletion": bool
-        key "resources": ForwardRef('Resources', module='types')
-        key "resourcesWithContext": ForwardRef('ResourcesWithContext', module='types')
+        key "resources": Required[Resources]
         executionParameters: ExecutionParameters
         forceDeletion: bool
         resources: Resources
-        resourcesWithContext: ResourcesWithContext
 
 
     class azure.mgmt.compute.bulkaction.types.ExecuteHibernateContent(TypedDict, total=False):
         key "executionParameters": Required[ExecutionParameters]
-        key "resources": ForwardRef('Resources', module='types')
-        key "resourcesWithContext": ForwardRef('ResourcesWithContext', module='types')
+        key "resources": Required[Resources]
         executionParameters: ExecutionParameters
         resources: Resources
-        resourcesWithContext: ResourcesWithContext
-
-
-    class azure.mgmt.compute.bulkaction.types.ExecuteReimageRequest(TypedDict, total=False):
-        key "executionParameters": Required[ExecutionParameters]
-        key "reimageParameters": ForwardRef('ReimagePayload', module='types')
-        key "resources": ForwardRef('Resources', module='types')
-        key "resourcesWithContext": ForwardRef('ResourcesWithContext', module='types')
-        executionParameters: ExecutionParameters
-        reimageParameters: ReimagePayload
-        resources: Resources
-        resourcesWithContext: ResourcesWithContext
 
 
     class azure.mgmt.compute.bulkaction.types.ExecuteStartContent(TypedDict, total=False):
         key "executionParameters": Required[ExecutionParameters]
-        key "resources": ForwardRef('Resources', module='types')
-        key "resourcesWithContext": ForwardRef('ResourcesWithContext', module='types')
+        key "resources": Required[Resources]
         executionParameters: ExecutionParameters
         resources: Resources
-        resourcesWithContext: ResourcesWithContext
-
-
-    class azure.mgmt.compute.bulkaction.types.ExecuteVdiCreateRequest(TypedDict, total=False):
-        key "executionParameters": Required[ExecutionParameters]
-        key "resourceConfigParameters": Required[ResourceProvisionVdiPayload]
-        executionParameters: ExecutionParameters
-        resourceConfigParameters: ResourceProvisionVdiPayload
 
 
     class azure.mgmt.compute.bulkaction.types.ExecutionParameters(TypedDict, total=False):
         key "capacityRecommendationParameters": ForwardRef('CapacityRecommendationParameters', module='types')
-        key "optimizationPreference": Union[str, OptimizationPreference]
         key "retryPolicy": ForwardRef('RetryPolicy', module='types')
         key "verifyVmAgentHealth": bool
+        additionalCreateParameters: dict[str, Any]
         capacityRecommendationParameters: CapacityRecommendationParameters
-        optimizationPreference: Union[str, OptimizationPreference]
         retryPolicy: RetryPolicy
         verifyVmAgentHealth: bool
 
 
-    class azure.mgmt.compute.bulkaction.types.FlexProperties(TypedDict, total=False):
-        key "minCapacity": int
-        key "osType": Required[Union[str, OsType]]
-        key "priorityProfile": Required[PriorityProfile]
-        key "vmSizeProfiles": Required[list[VmSizeProfile]]
-        key "zoneAllocationPolicy": ForwardRef('ZoneAllocationPolicy', module='types')
-        minCapacity: int
-        osType: Union[str, OsType]
-        priorityProfile: PriorityProfile
-        vmSizeProfiles: list[VmSizeProfile]
-        zoneAllocationPolicy: ZoneAllocationPolicy
+    class azure.mgmt.compute.bulkaction.types.ExtendedLocation(TypedDict, total=False):
+        key "name": Required[str]
+        key "type": Required[Union[str, ExtendedLocationType]]
+        name: str
+        type: Union[str, ExtendedLocationType]
 
 
     class azure.mgmt.compute.bulkaction.types.GetOperationStatusContent(TypedDict, total=False):
@@ -6281,28 +3669,6 @@ namespace azure.mgmt.compute.bulkaction.types
         sourceVault: SubResource
 
 
-    class azure.mgmt.compute.bulkaction.types.LaunchBulkInstancesOperationProperties(TypedDict, total=False):
-        key "capacity": Required[int]
-        key "capacityType": Union[str, CapacityType]
-        key "computeProfile": Required[ComputeProfile]
-        key "createdTime": str
-        key "priorityProfile": Required[PriorityProfile]
-        key "provisioningState": Union[str, ProvisioningState]
-        key "retryPolicy": ForwardRef('RetryPolicy', module='types')
-        key "vmAttributes": ForwardRef('VMAttributes', module='types')
-        key "zoneAllocationPolicy": ForwardRef('ZoneAllocationPolicy', module='types')
-        capacity: int
-        capacityType: Union[str, CapacityType]
-        computeProfile: ComputeProfile
-        createdTime: str
-        priorityProfile: PriorityProfile
-        provisioningState: Union[str, ProvisioningState]
-        retryPolicy: RetryPolicy
-        vmAttributes: VMAttributes
-        vmSizesProfile: list[VmSizeProfile]
-        zoneAllocationPolicy: ZoneAllocationPolicy
-
-
     class azure.mgmt.compute.bulkaction.types.LinuxConfiguration(TypedDict, total=False):
         key "disablePasswordAuthentication": bool
         key "enableVMAgentPlatformUpdates": bool
@@ -6332,40 +3698,46 @@ namespace azure.mgmt.compute.bulkaction.types
         rebootSetting: Union[str, LinuxVMGuestPatchAutomaticByPlatformRebootSetting]
 
 
-    class azure.mgmt.compute.bulkaction.types.LocationBasedBulkCreateCustom(ProxyResource):
+    class azure.mgmt.compute.bulkaction.types.LocationBasedBulkCreate(ProxyResource):
+        key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "name": str
+        key "placement": ForwardRef('Placement', module='types')
         key "plan": ForwardRef('Plan', module='types')
-        key "properties": ForwardRef('BulkCreateCustomProperties', module='types')
+        key "properties": ForwardRef('BulkCreateProperties', module='types')
         key "systemData": ForwardRef('SystemData', module='types')
         key "type": str
+        extendedLocation: ExtendedLocation
         id: str
         identity: ManagedServiceIdentity
         name: str
+        placement: Placement
         plan: Plan
-        properties: BulkCreateCustomProperties
+        properties: BulkCreateProperties
         systemData: SystemData
-        tags: dict[str, str]
         type: str
         zones: list[str]
 
 
-    class azure.mgmt.compute.bulkaction.types.LocationBasedLaunchBulkInstancesOperation(ProxyResource):
+    class azure.mgmt.compute.bulkaction.types.LocationBasedBulkCreateCustom(ProxyResource):
+        key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "name": str
+        key "placement": ForwardRef('Placement', module='types')
         key "plan": ForwardRef('Plan', module='types')
-        key "properties": ForwardRef('LaunchBulkInstancesOperationProperties', module='types')
+        key "properties": ForwardRef('BulkCreateCustomProperties', module='types')
         key "systemData": ForwardRef('SystemData', module='types')
         key "type": str
+        extendedLocation: ExtendedLocation
         id: str
         identity: ManagedServiceIdentity
         name: str
+        placement: Placement
         plan: Plan
-        properties: LaunchBulkInstancesOperationProperties
+        properties: BulkCreateCustomProperties
         systemData: SystemData
-        tags: dict[str, str]
         type: str
         zones: list[str]
 
@@ -6410,17 +3782,6 @@ namespace azure.mgmt.compute.bulkaction.types
         networkApiVersion: Union[str, NetworkApiVersion]
         networkInterfaceConfigurations: list[VirtualMachineNetworkInterfaceConfiguration]
         networkInterfaces: list[NetworkInterfaceReference]
-
-
-    class azure.mgmt.compute.bulkaction.types.NotificationProperties(TypedDict, total=False):
-        key "destination": Required[str]
-        key "disabled": bool
-        key "language": Required[Union[str, Language]]
-        key "type": Required[Union[str, NotificationType]]
-        destination: str
-        disabled: bool
-        language: Union[str, Language]
-        type: Union[str, NotificationType]
 
 
     class azure.mgmt.compute.bulkaction.types.OSDisk(TypedDict, total=False):
@@ -6477,22 +3838,6 @@ namespace azure.mgmt.compute.bulkaction.types
         windowsConfiguration: WindowsConfiguration
 
 
-    class azure.mgmt.compute.bulkaction.types.OSProfileProvisioningData(TypedDict, total=False):
-        key "adminPassword": str
-        key "customData": str
-        adminPassword: str
-        customData: str
-
-
-    class azure.mgmt.compute.bulkaction.types.PartialFulfillmentPolicy(TypedDict, total=False):
-        key "fulfilledCapacity": int
-        key "mode": Union[str, PartialFulfillmentMode]
-        key "reason": Union[str, PartialFulfillmentReason]
-        fulfilledCapacity: int
-        mode: Union[str, PartialFulfillmentMode]
-        reason: Union[str, PartialFulfillmentReason]
-
-
     class azure.mgmt.compute.bulkaction.types.PatchSettings(TypedDict, total=False):
         key "assessmentMode": Union[str, WindowsPatchAssessmentMode]
         key "automaticByPlatformSettings": ForwardRef('WindowsVMGuestPatchAutomaticByPlatformSettings', module='types')
@@ -6502,6 +3847,13 @@ namespace azure.mgmt.compute.bulkaction.types
         automaticByPlatformSettings: WindowsVMGuestPatchAutomaticByPlatformSettings
         enableHotpatching: bool
         patchMode: Union[str, WindowsVMGuestPatchMode]
+
+
+    class azure.mgmt.compute.bulkaction.types.Placement(TypedDict, total=False):
+        key "zonePlacementPolicy": Union[str, ZonePlacementPolicyType]
+        excludeZones: list[str]
+        includeZones: list[str]
+        zonePlacementPolicy: Union[str, ZonePlacementPolicyType]
 
 
     class azure.mgmt.compute.bulkaction.types.Plan(TypedDict, total=False):
@@ -6515,17 +3867,6 @@ namespace azure.mgmt.compute.bulkaction.types
         promotionCode: str
         publisher: str
         version: str
-
-
-    class azure.mgmt.compute.bulkaction.types.PriorityProfile(TypedDict, total=False):
-        key "allocationStrategy": Union[str, AllocationStrategy]
-        key "evictionPolicy": Union[str, EvictionPolicy]
-        key "maxPricePerVM": float
-        key "type": Union[str, PriorityType]
-        allocationStrategy: Union[str, AllocationStrategy]
-        evictionPolicy: Union[str, EvictionPolicy]
-        maxPricePerVM: float
-        type: Union[str, PriorityType]
 
 
     class azure.mgmt.compute.bulkaction.types.ProxyAgentSettings(TypedDict, total=False):
@@ -6561,19 +3902,6 @@ namespace azure.mgmt.compute.bulkaction.types
         tier: Union[str, PublicIPAddressSkuTier]
 
 
-    class azure.mgmt.compute.bulkaction.types.ReimagePayload(TypedDict, total=False):
-        key "baseProfile": ForwardRef('VirtualMachineReimageParameters', module='types')
-        baseProfile: VirtualMachineReimageParameters
-        resourceOverrides: list[ReimageResourceOverride]
-
-
-    class azure.mgmt.compute.bulkaction.types.ReimageResourceOverride(TypedDict, total=False):
-        key "profile": Required[VirtualMachineReimageParameters]
-        key "resourceId": Required[str]
-        profile: VirtualMachineReimageParameters
-        resourceId: str
-
-
     class azure.mgmt.compute.bulkaction.types.Resource(TypedDict, total=False):
         key "id": str
         key "name": str
@@ -6585,56 +3913,9 @@ namespace azure.mgmt.compute.bulkaction.types
         type: str
 
 
-    class azure.mgmt.compute.bulkaction.types.ResourceAttachRequest(TypedDict, total=False):
-        key "resources": Required[list[ScheduledActionResourceInput]]
-        resources: list[ScheduledActionResourceInput]
-
-
-    class azure.mgmt.compute.bulkaction.types.ResourceDetachRequest(TypedDict, total=False):
-        key "resources": Required[list[str]]
-        resources: list[str]
-
-
-    class azure.mgmt.compute.bulkaction.types.ResourcePatchRequest(TypedDict, total=False):
-        key "resources": Required[list[ScheduledActionResourceInput]]
-        resources: list[ScheduledActionResourceInput]
-
-
-    class azure.mgmt.compute.bulkaction.types.ResourceProvisionPayload(TypedDict, total=False):
-        key "resourceCount": Required[int]
-        key "resourcePrefix": str
-        baseProfile: dict[str, Any]
-        resourceCount: int
-        resourceOverrides: list[dict[str, Any]]
-        resourcePrefix: str
-
-
-    class azure.mgmt.compute.bulkaction.types.ResourceProvisionVdiPayload(TypedDict, total=False):
-        key "flexProperties": Required[FlexProperties]
-        key "resourceCount": Required[int]
-        key "resourcePrefix": str
-        baseProfile: dict[str, Any]
-        flexProperties: FlexProperties
-        resourceCount: int
-        resourceOverrides: list[dict[str, Any]]
-        resourcePrefix: str
-
-
-    class azure.mgmt.compute.bulkaction.types.ResourceWithContext(TypedDict, total=False):
-        key "resourceContext": Required[str]
-        key "resourceId": Required[str]
-        resourceContext: str
-        resourceId: str
-
-
     class azure.mgmt.compute.bulkaction.types.Resources(TypedDict, total=False):
         key "ids": Required[list[str]]
         ids: list[str]
-
-
-    class azure.mgmt.compute.bulkaction.types.ResourcesWithContext(TypedDict, total=False):
-        key "resources": Required[list[ResourceWithContext]]
-        resources: list[ResourceWithContext]
 
 
     class azure.mgmt.compute.bulkaction.types.RetryPolicy(TypedDict, total=False):
@@ -6644,113 +3925,6 @@ namespace azure.mgmt.compute.bulkaction.types
         onFailureAction: Union[str, ResourceOperationType]
         retryCount: int
         retryWindowInMinutes: int
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledAction(TrackedResource):
-        key "id": str
-        key "location": Required[str]
-        key "name": str
-        key "properties": ForwardRef('ScheduledActionProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        location: str
-        name: str
-        properties: ScheduledActionProperties
-        systemData: SystemData
-        tags: dict[str, str]
-        type: str
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionProperties(TypedDict, total=False):
-        key "actionType": Required[Union[str, ScheduledActionType]]
-        key "disabled": bool
-        key "endTime": str
-        key "notificationSettings": Required[list[NotificationProperties]]
-        key "provisioningState": Union[str, ScheduledActionsProvisioningState]
-        key "resourceType": Required[Union[str, ResourceType]]
-        key "schedule": Required[ScheduledActionsSchedule]
-        key "startTime": Required[str]
-        actionType: Union[str, ScheduledActionType]
-        disabled: bool
-        endTime: str
-        notificationSettings: list[NotificationProperties]
-        provisioningState: Union[str, ScheduledActionsProvisioningState]
-        resourceType: Union[str, ResourceType]
-        schedule: ScheduledActionsSchedule
-        startTime: str
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionResourceInput(TypedDict, total=False):
-        key "resourceId": Required[str]
-        notificationSettings: list[NotificationProperties]
-        resourceId: str
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionUpdate(TypedDict, total=False):
-        key "properties": ForwardRef('ScheduledActionUpdateProperties', module='types')
-        properties: ScheduledActionUpdateProperties
-        tags: dict[str, str]
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionUpdateProperties(TypedDict, total=False):
-        key "actionType": Union[str, ScheduledActionType]
-        key "disabled": bool
-        key "endTime": str
-        key "resourceType": Union[str, ResourceType]
-        key "schedule": ForwardRef('ScheduledActionsScheduleUpdate', module='types')
-        key "startTime": str
-        actionType: Union[str, ScheduledActionType]
-        disabled: bool
-        endTime: str
-        notificationSettings: list[NotificationProperties]
-        resourceType: Union[str, ResourceType]
-        schedule: ScheduledActionsScheduleUpdate
-        startTime: str
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionsExecutionParameters(TypedDict, total=False):
-        key "optimizationPreference": Union[str, OptimizationPreference]
-        key "retryPolicy": ForwardRef('ScheduledActionsRetryPolicy', module='types')
-        optimizationPreference: Union[str, OptimizationPreference]
-        retryPolicy: ScheduledActionsRetryPolicy
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionsRetryPolicy(TypedDict, total=False):
-        key "onFailureAction": Union[str, ScheduledActionsResourceOperationType]
-        key "retryCount": int
-        key "retryWindowInMinutes": int
-        onFailureAction: Union[str, ScheduledActionsResourceOperationType]
-        retryCount: int
-        retryWindowInMinutes: int
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionsSchedule(TypedDict, total=False):
-        key "deadlineType": Union[str, ScheduledActionsDeadlineType]
-        key "executionParameters": ForwardRef('ScheduledActionsExecutionParameters', module='types')
-        key "scheduledTime": Required[str]
-        key "timeZone": Required[str]
-        deadlineType: Union[str, ScheduledActionsDeadlineType]
-        executionParameters: ScheduledActionsExecutionParameters
-        requestedDaysOfTheMonth: list[int]
-        requestedMonths: list[Union[str, Month]]
-        requestedWeekDays: list[Union[str, WeekDay]]
-        scheduledTime: str
-        timeZone: str
-
-
-    class azure.mgmt.compute.bulkaction.types.ScheduledActionsScheduleUpdate(TypedDict, total=False):
-        key "deadlineType": Union[str, ScheduledActionsDeadlineType]
-        key "executionParameters": ForwardRef('ScheduledActionsExecutionParameters', module='types')
-        key "scheduledTime": str
-        key "timeZone": str
-        deadlineType: Union[str, ScheduledActionsDeadlineType]
-        executionParameters: ScheduledActionsExecutionParameters
-        requestedDaysOfTheMonth: list[int]
-        requestedMonths: list[Union[str, Month]]
-        requestedWeekDays: list[Union[str, WeekDay]]
-        scheduledTime: str
-        timeZone: str
 
 
     class azure.mgmt.compute.bulkaction.types.ScheduledEventsAdditionalPublishingTargets(TypedDict, total=False):
@@ -6837,20 +4011,6 @@ namespace azure.mgmt.compute.bulkaction.types
         notBeforeTimeout: str
 
 
-    class azure.mgmt.compute.bulkaction.types.TrackedResource(Resource):
-        key "id": str
-        key "location": Required[str]
-        key "name": str
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        location: str
-        name: str
-        systemData: SystemData
-        tags: dict[str, str]
-        type: str
-
-
     class azure.mgmt.compute.bulkaction.types.UefiSettings(TypedDict, total=False):
         key "secureBootEnabled": bool
         key "vTpmEnabled": bool
@@ -6880,59 +4040,6 @@ namespace azure.mgmt.compute.bulkaction.types
     class azure.mgmt.compute.bulkaction.types.UserInitiatedRedeploy(TypedDict, total=False):
         key "automaticallyApprove": bool
         automaticallyApprove: bool
-
-
-    class azure.mgmt.compute.bulkaction.types.VMAttributeMinMaxDouble(TypedDict, total=False):
-        key "max": float
-        key "min": float
-        max: float
-        min: float
-
-
-    class azure.mgmt.compute.bulkaction.types.VMAttributeMinMaxInteger(TypedDict, total=False):
-        key "max": int
-        key "min": int
-        max: int
-        min: int
-
-
-    class azure.mgmt.compute.bulkaction.types.VMAttributes(TypedDict, total=False):
-        key "acceleratorCount": ForwardRef('VMAttributeMinMaxInteger', module='types')
-        key "acceleratorSupport": Union[str, VMAttributeSupport]
-        key "architectureTypes": Required[list[Union[str, ArchitectureType]]]
-        key "burstableSupport": Union[str, VMAttributeSupport]
-        key "dataDiskCount": ForwardRef('VMAttributeMinMaxInteger', module='types')
-        key "localStorageInGiB": ForwardRef('VMAttributeMinMaxDouble', module='types')
-        key "localStorageSupport": Union[str, VMAttributeSupport]
-        key "memoryInGiB": Required[VMAttributeMinMaxDouble]
-        key "memoryInGiBPerVCpu": ForwardRef('VMAttributeMinMaxDouble', module='types')
-        key "networkBandwidthInMbps": ForwardRef('VMAttributeMinMaxDouble', module='types')
-        key "networkInterfaceCount": ForwardRef('VMAttributeMinMaxInteger', module='types')
-        key "rdmaNetworkInterfaceCount": ForwardRef('VMAttributeMinMaxInteger', module='types')
-        key "rdmaSupport": Union[str, VMAttributeSupport]
-        key "vCpuCount": Required[VMAttributeMinMaxInteger]
-        acceleratorCount: VMAttributeMinMaxInteger
-        acceleratorManufacturers: list[Union[str, AcceleratorManufacturer]]
-        acceleratorSupport: Union[str, VMAttributeSupport]
-        acceleratorTypes: list[Union[str, AcceleratorType]]
-        allowedVMSizes: list[str]
-        architectureTypes: list[Union[str, ArchitectureType]]
-        burstableSupport: Union[str, VMAttributeSupport]
-        cpuManufacturers: list[Union[str, CpuManufacturer]]
-        dataDiskCount: VMAttributeMinMaxInteger
-        excludedVMSizes: list[str]
-        hyperVGenerations: list[Union[str, HyperVGeneration]]
-        localStorageDiskTypes: list[Union[str, LocalStorageDiskType]]
-        localStorageInGiB: VMAttributeMinMaxDouble
-        localStorageSupport: Union[str, VMAttributeSupport]
-        memoryInGiB: VMAttributeMinMaxDouble
-        memoryInGiBPerVCpu: VMAttributeMinMaxDouble
-        networkBandwidthInMbps: VMAttributeMinMaxDouble
-        networkInterfaceCount: VMAttributeMinMaxInteger
-        rdmaNetworkInterfaceCount: VMAttributeMinMaxInteger
-        rdmaSupport: Union[str, VMAttributeSupport]
-        vCpuCount: VMAttributeMinMaxInteger
-        vmCategories: list[Union[str, VMCategory]]
 
 
     class azure.mgmt.compute.bulkaction.types.VMDiskSecurityProfile(TypedDict, total=False):
@@ -7085,22 +4192,6 @@ namespace azure.mgmt.compute.bulkaction.types
         domainNameLabelScope: Union[str, DomainNameLabelScopeTypes]
 
 
-    class azure.mgmt.compute.bulkaction.types.VirtualMachineReimageParameters(TypedDict, total=False):
-        key "exactVersion": str
-        key "osProfile": ForwardRef('OSProfileProvisioningData', module='types')
-        key "tempDisk": bool
-        exactVersion: str
-        osProfile: OSProfileProvisioningData
-        tempDisk: bool
-
-
-    class azure.mgmt.compute.bulkaction.types.VmSizeProfile(TypedDict, total=False):
-        key "name": Required[str]
-        key "rank": Required[int]
-        name: str
-        rank: int
-
-
     class azure.mgmt.compute.bulkaction.types.VmSizeProperties(TypedDict, total=False):
         key "vCpusAvailable": int
         key "vCpusPerCore": int
@@ -7138,19 +4229,6 @@ namespace azure.mgmt.compute.bulkaction.types
         key "rebootSetting": Union[str, WindowsVMGuestPatchAutomaticByPlatformRebootSetting]
         bypassPlatformSafetyChecksOnUserSchedule: bool
         rebootSetting: Union[str, WindowsVMGuestPatchAutomaticByPlatformRebootSetting]
-
-
-    class azure.mgmt.compute.bulkaction.types.ZoneAllocationPolicy(TypedDict, total=False):
-        key "distributionStrategy": Union[str, DistributionStrategy]
-        distributionStrategy: Union[str, DistributionStrategy]
-        zonePreferences: list[ZonePreference]
-
-
-    class azure.mgmt.compute.bulkaction.types.ZonePreference(TypedDict, total=False):
-        key "rank": Required[int]
-        key "zone": Required[str]
-        rank: int
-        zone: str
 
 
 ```

@@ -2,15 +2,10 @@
 namespace azure.mgmt.containerregistry
 
     class azure.mgmt.containerregistry.ContainerRegistryManagementClient: implements ContextManager 
-        archive_versions: ArchiveVersionsOperations
-        archives: ArchivesOperations
         cache_rules: CacheRulesOperations
         connected_registries: ConnectedRegistriesOperations
         credential_sets: CredentialSetsOperations
-        export_pipelines: ExportPipelinesOperations
-        import_pipelines: ImportPipelinesOperations
         operations: Operations
-        pipeline_runs: PipelineRunsOperations
         private_endpoint_connections: PrivateEndpointConnectionsOperations
         registries: RegistriesOperations
         replications: ReplicationsOperations
@@ -44,15 +39,10 @@ namespace azure.mgmt.containerregistry
 namespace azure.mgmt.containerregistry.aio
 
     class azure.mgmt.containerregistry.aio.ContainerRegistryManagementClient: implements AsyncContextManager 
-        archive_versions: ArchiveVersionsOperations
-        archives: ArchivesOperations
         cache_rules: CacheRulesOperations
         connected_registries: ConnectedRegistriesOperations
         credential_sets: CredentialSetsOperations
-        export_pipelines: ExportPipelinesOperations
-        import_pipelines: ImportPipelinesOperations
         operations: Operations
-        pipeline_runs: PipelineRunsOperations
         private_endpoint_connections: PrivateEndpointConnectionsOperations
         registries: RegistriesOperations
         replications: ReplicationsOperations
@@ -84,181 +74,6 @@ namespace azure.mgmt.containerregistry.aio
 
 
 namespace azure.mgmt.containerregistry.aio.operations
-
-    class azure.mgmt.containerregistry.aio.operations.ArchiveVersionsOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'archive_version_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_version_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ArchiveVersion]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'archive_version_name']}, api_versions_list=['2026-03-01-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_version_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'archive_version_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        async def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_version_name: str, 
-                **kwargs: Any
-            ) -> ArchiveVersion: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[ArchiveVersion]: ...
-
-
-    class azure.mgmt.containerregistry.aio.operations.ArchivesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_create_parameters: Archive, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[Archive]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_create_parameters: Archive, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[Archive]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[Archive]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name']}, api_versions_list=['2026-03-01-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        async def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                **kwargs: Any
-            ) -> Archive: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[Archive]: ...
-
-        @overload
-        async def update(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_update_parameters: ArchiveUpdateParameters, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> Archive: ...
-
-        @overload
-        async def update(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_update_parameters: ArchiveUpdateParameters, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> Archive: ...
-
-        @overload
-        async def update(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_update_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> Archive: ...
-
 
     class azure.mgmt.containerregistry.aio.operations.CacheRulesOperations:
 
@@ -484,16 +299,6 @@ namespace azure.mgmt.containerregistry.aio.operations
                 **kwargs: Any
             ) -> AsyncItemPaged[ConnectedRegistry]: ...
 
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'connected_registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        async def resync(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                connected_registry_name: str, 
-                **kwargs: Any
-            ) -> ConnectedRegistry: ...
-
 
     class azure.mgmt.containerregistry.aio.operations.CredentialSetsOperations:
 
@@ -602,154 +407,6 @@ namespace azure.mgmt.containerregistry.aio.operations
             ) -> AsyncItemPaged[CredentialSet]: ...
 
 
-    class azure.mgmt.containerregistry.aio.operations.ExportPipelinesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                export_pipeline_create_parameters: ExportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ExportPipeline]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                export_pipeline_create_parameters: ExportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ExportPipeline]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                export_pipeline_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ExportPipeline]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'export_pipeline_name']}, api_versions_list=['2026-03-01-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'export_pipeline_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        async def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                **kwargs: Any
-            ) -> ExportPipeline: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[ExportPipeline]: ...
-
-
-    class azure.mgmt.containerregistry.aio.operations.ImportPipelinesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                import_pipeline_create_parameters: ImportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ImportPipeline]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                import_pipeline_create_parameters: ImportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ImportPipeline]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                import_pipeline_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[ImportPipeline]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'import_pipeline_name']}, api_versions_list=['2026-03-01-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'import_pipeline_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        async def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                **kwargs: Any
-            ) -> ImportPipeline: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[ImportPipeline]: ...
-
-
     class azure.mgmt.containerregistry.aio.operations.Operations:
 
         def __init__(
@@ -760,80 +417,6 @@ namespace azure.mgmt.containerregistry.aio.operations
 
         @distributed_trace
         def list(self, **kwargs: Any) -> AsyncItemPaged[OperationDefinition]: ...
-
-
-    class azure.mgmt.containerregistry.aio.operations.PipelineRunsOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                pipeline_run_create_parameters: PipelineRun, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[PipelineRun]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                pipeline_run_create_parameters: PipelineRun, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[PipelineRun]: ...
-
-        @overload
-        async def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                pipeline_run_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> AsyncLROPoller[PipelineRun]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'pipeline_run_name']}, api_versions_list=['2026-03-01-preview'])
-        async def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
-
-        @distributed_trace_async
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'pipeline_run_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        async def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                **kwargs: Any
-            ) -> PipelineRun: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                **kwargs: Any
-            ) -> AsyncItemPaged[PipelineRun]: ...
 
 
     class azure.mgmt.containerregistry.aio.operations.PrivateEndpointConnectionsOperations:
@@ -1656,163 +1239,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.containerregistry.models.AdditionalAuthenticationProperties(_Model):
-        authentication_type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                authentication_type: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.AdditionalAuthenticationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        GOOGLE_ARTIFACT_REGISTRY = "GoogleArtifactRegistry"
-
-
-    class azure.mgmt.containerregistry.models.Archive(ProxyResource):
-        id: str
-        name: str
-        properties: Optional[ArchiveProperties]
-        system_data: SystemData
-        type: str
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[ArchiveProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ArchivePackageSourceProperties(_Model):
-        type: Optional[Union[str, PackageSourceType]]
-        url: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                type: Optional[Union[str, PackageSourceType]] = ..., 
-                url: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ArchiveProperties(_Model):
-        package_source: Optional[ArchivePackageSourceProperties]
-        provisioning_state: Optional[Union[str, ProvisioningState]]
-        published_version: Optional[str]
-        repository_endpoint: Optional[str]
-        repository_endpoint_prefix: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                package_source: Optional[ArchivePackageSourceProperties] = ..., 
-                published_version: Optional[str] = ..., 
-                repository_endpoint_prefix: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ArchiveUpdateParameters(_Model):
-        properties: Optional[ArchiveUpdateProperties]
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[ArchiveUpdateProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ArchiveUpdateProperties(_Model):
-        published_version: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                published_version: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ArchiveVersion(ProxyResource):
-        id: str
-        name: str
-        properties: Optional[ArchiveVersionProperties]
-        system_data: SystemData
-        type: str
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[ArchiveVersionProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ArchiveVersionProperties(_Model):
-        archive_version_error_message: Optional[str]
-        provisioning_state: Optional[Union[str, ProvisioningState]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                archive_version_error_message: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.containerregistry.models.AuditLogStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DISABLED = "Disabled"
         ENABLED = "Enabled"
@@ -1837,14 +1263,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.containerregistry.models.AutoGeneratedDomainNameLabelScope(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        NO_REUSE = "NoReuse"
-        RESOURCE_GROUP_REUSE = "ResourceGroupReuse"
-        SUBSCRIPTION_REUSE = "SubscriptionReuse"
-        TENANT_REUSE = "TenantReuse"
-        UNSECURE = "Unsecure"
-
-
     class azure.mgmt.containerregistry.models.AzureADAuthenticationAsArmPolicy(_Model):
         status: Optional[Union[str, AzureADAuthenticationAsArmPolicyStatus]]
 
@@ -1866,7 +1284,6 @@ namespace azure.mgmt.containerregistry.models
 
     class azure.mgmt.containerregistry.models.CacheRule(ProxyResource):
         id: str
-        identity: Optional[IdentityProperties]
         name: str
         properties: Optional[CacheRuleProperties]
         system_data: SystemData
@@ -1878,7 +1295,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(
                 self, 
                 *, 
-                identity: Optional[IdentityProperties] = ..., 
                 properties: Optional[CacheRuleProperties] = ...
             ) -> None: ...
 
@@ -1893,7 +1309,6 @@ namespace azure.mgmt.containerregistry.models
 
 
     class azure.mgmt.containerregistry.models.CacheRuleProperties(_Model):
-        additional_authentication_properties: Optional[AdditionalAuthenticationProperties]
         creation_date: Optional[datetime]
         credential_set_resource_id: Optional[str]
         provisioning_state: Optional[Union[str, ProvisioningState]]
@@ -1904,7 +1319,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(
                 self, 
                 *, 
-                additional_authentication_properties: Optional[AdditionalAuthenticationProperties] = ..., 
                 credential_set_resource_id: Optional[str] = ..., 
                 source_repository: Optional[str] = ..., 
                 target_repository: Optional[str] = ...
@@ -1915,7 +1329,6 @@ namespace azure.mgmt.containerregistry.models
 
 
     class azure.mgmt.containerregistry.models.CacheRuleUpdateParameters(_Model):
-        identity: Optional[IdentityProperties]
         properties: Optional[CacheRuleUpdateProperties]
 
         def __getattr__(self, name: str) -> Any: ...
@@ -1924,7 +1337,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(
                 self, 
                 *, 
-                identity: Optional[IdentityProperties] = ..., 
                 properties: Optional[CacheRuleUpdateProperties] = ...
             ) -> None: ...
 
@@ -1939,14 +1351,12 @@ namespace azure.mgmt.containerregistry.models
 
 
     class azure.mgmt.containerregistry.models.CacheRuleUpdateProperties(_Model):
-        additional_authentication_properties: Optional[AdditionalAuthenticationProperties]
         credential_set_resource_id: Optional[str]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                additional_authentication_properties: Optional[AdditionalAuthenticationProperties] = ..., 
                 credential_set_resource_id: Optional[str] = ...
             ) -> None: ...
 
@@ -2019,7 +1429,6 @@ namespace azure.mgmt.containerregistry.models
         notifications_list: Optional[list[str]]
         parent: ParentProperties
         provisioning_state: Optional[Union[str, ProvisioningState]]
-        registry_sync_result: Optional[RegistrySyncResult]
         status_details: Optional[list[StatusDetailProperties]]
         version: Optional[str]
 
@@ -2033,8 +1442,7 @@ namespace azure.mgmt.containerregistry.models
                 login_server: Optional[LoginServerProperties] = ..., 
                 mode: Union[str, ConnectedRegistryMode], 
                 notifications_list: Optional[list[str]] = ..., 
-                parent: ParentProperties, 
-                registry_sync_result: Optional[RegistrySyncResult] = ...
+                parent: ParentProperties
             ) -> None: ...
 
         @overload
@@ -2381,73 +1789,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.containerregistry.models.ExportPipeline(ProxyResource):
-        id: str
-        identity: Optional[IdentityProperties]
-        location: Optional[str]
-        name: str
-        properties: Optional[ExportPipelineProperties]
-        system_data: SystemData
-        type: str
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                identity: Optional[IdentityProperties] = ..., 
-                location: Optional[str] = ..., 
-                properties: Optional[ExportPipelineProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ExportPipelineProperties(_Model):
-        options: Optional[list[Union[str, PipelineOptions]]]
-        provisioning_state: Optional[Union[str, ProvisioningState]]
-        target: ExportPipelineTargetProperties
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                options: Optional[list[Union[str, PipelineOptions]]] = ..., 
-                target: ExportPipelineTargetProperties
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ExportPipelineTargetProperties(_Model):
-        key_vault_uri: Optional[str]
-        storage_access_mode: Optional[Union[str, StorageAccessMode]]
-        type: Optional[str]
-        uri: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                key_vault_uri: Optional[str] = ..., 
-                storage_access_mode: Optional[Union[str, StorageAccessMode]] = ..., 
-                type: Optional[str] = ..., 
-                uri: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.containerregistry.models.ExportPolicy(_Model):
         status: Optional[Union[str, ExportPolicyStatus]]
 
@@ -2465,25 +1806,6 @@ namespace azure.mgmt.containerregistry.models
     class azure.mgmt.containerregistry.models.ExportPolicyStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DISABLED = "disabled"
         ENABLED = "enabled"
-
-
-    class azure.mgmt.containerregistry.models.GarAuthenticationProperties(AdditionalAuthenticationProperties, discriminator='GoogleArtifactRegistry'):
-        authentication_type: Literal[AdditionalAuthenticationType.GOOGLE_ARTIFACT_REGISTRY]
-        project_number: str
-        workload_identity_pool: str
-        workload_identity_provider: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                project_number: str, 
-                workload_identity_pool: str, 
-                workload_identity_provider: str
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.containerregistry.models.GarbageCollectionProperties(_Model):
@@ -2595,75 +1917,6 @@ namespace azure.mgmt.containerregistry.models
         NO_FORCE = "NoForce"
 
 
-    class azure.mgmt.containerregistry.models.ImportPipeline(ProxyResource):
-        id: str
-        identity: Optional[IdentityProperties]
-        location: Optional[str]
-        name: str
-        properties: Optional[ImportPipelineProperties]
-        system_data: SystemData
-        type: str
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                identity: Optional[IdentityProperties] = ..., 
-                location: Optional[str] = ..., 
-                properties: Optional[ImportPipelineProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ImportPipelineProperties(_Model):
-        options: Optional[list[Union[str, PipelineOptions]]]
-        provisioning_state: Optional[Union[str, ProvisioningState]]
-        source: ImportPipelineSourceProperties
-        trigger: Optional[PipelineTriggerProperties]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                options: Optional[list[Union[str, PipelineOptions]]] = ..., 
-                source: ImportPipelineSourceProperties, 
-                trigger: Optional[PipelineTriggerProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.ImportPipelineSourceProperties(_Model):
-        key_vault_uri: Optional[str]
-        storage_access_mode: Optional[Union[str, StorageAccessMode]]
-        type: Optional[Union[str, PipelineSourceType]]
-        uri: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                key_vault_uri: Optional[str] = ..., 
-                storage_access_mode: Optional[Union[str, StorageAccessMode]] = ..., 
-                type: Optional[Union[str, PipelineSourceType]] = ..., 
-                uri: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.containerregistry.models.ImportSource(_Model):
         credentials: Optional[ImportSourceCredentials]
         registry_uri: Optional[str]
@@ -2746,11 +1999,6 @@ namespace azure.mgmt.containerregistry.models
     class azure.mgmt.containerregistry.models.LoginServerProperties(_Model):
         host: Optional[str]
         tls: Optional[TlsProperties]
-
-
-    class azure.mgmt.containerregistry.models.MetadataSearch(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        DISABLED = "Disabled"
-        ENABLED = "Enabled"
 
 
     class azure.mgmt.containerregistry.models.NetworkRuleBypassOptions(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -2898,10 +2146,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.containerregistry.models.PackageSourceType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        REMOTE = "remote"
-
-
     class azure.mgmt.containerregistry.models.ParentProperties(_Model):
         id: Optional[str]
         sync_properties: SyncProperties
@@ -2923,217 +2167,11 @@ namespace azure.mgmt.containerregistry.models
         PASSWORD2 = "password2"
 
 
-    class azure.mgmt.containerregistry.models.PipelineOptions(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        CONTINUE_ON_ERRORS = "ContinueOnErrors"
-        DELETE_SOURCE_BLOB_ON_SUCCESS = "DeleteSourceBlobOnSuccess"
-        OVERWRITE_BLOBS = "OverwriteBlobs"
-        OVERWRITE_TAGS = "OverwriteTags"
-
-
-    class azure.mgmt.containerregistry.models.PipelineRun(ProxyResource):
-        id: str
-        name: str
-        properties: Optional[PipelineRunProperties]
-        system_data: SystemData
-        type: str
-
-        def __getattr__(self, name: str) -> Any: ...
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[PipelineRunProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-        def __setattr__(
-                self, 
-                key: str, 
-                value: Any
-            ) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineRunProperties(_Model):
-        force_update_tag: Optional[str]
-        provisioning_state: Optional[Union[str, ProvisioningState]]
-        request: Optional[PipelineRunRequest]
-        response: Optional[PipelineRunResponse]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                force_update_tag: Optional[str] = ..., 
-                request: Optional[PipelineRunRequest] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineRunRequest(_Model):
-        artifacts: Optional[list[str]]
-        catalog_digest: Optional[str]
-        pipeline_resource_id: Optional[str]
-        source: Optional[PipelineRunSourceProperties]
-        target: Optional[PipelineRunTargetProperties]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                artifacts: Optional[list[str]] = ..., 
-                catalog_digest: Optional[str] = ..., 
-                pipeline_resource_id: Optional[str] = ..., 
-                source: Optional[PipelineRunSourceProperties] = ..., 
-                target: Optional[PipelineRunTargetProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineRunResponse(_Model):
-        catalog_digest: Optional[str]
-        finish_time: Optional[datetime]
-        imported_artifacts: Optional[list[str]]
-        pipeline_run_error_message: Optional[str]
-        progress: Optional[ProgressProperties]
-        source: Optional[ImportPipelineSourceProperties]
-        start_time: Optional[datetime]
-        status: Optional[str]
-        target: Optional[ExportPipelineTargetProperties]
-        trigger: Optional[PipelineTriggerDescriptor]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                catalog_digest: Optional[str] = ..., 
-                finish_time: Optional[datetime] = ..., 
-                imported_artifacts: Optional[list[str]] = ..., 
-                pipeline_run_error_message: Optional[str] = ..., 
-                progress: Optional[ProgressProperties] = ..., 
-                source: Optional[ImportPipelineSourceProperties] = ..., 
-                start_time: Optional[datetime] = ..., 
-                status: Optional[str] = ..., 
-                target: Optional[ExportPipelineTargetProperties] = ..., 
-                trigger: Optional[PipelineTriggerDescriptor] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineRunSourceProperties(_Model):
-        name: Optional[str]
-        type: Optional[Union[str, PipelineRunSourceType]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                name: Optional[str] = ..., 
-                type: Optional[Union[str, PipelineRunSourceType]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineRunSourceType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        AZURE_STORAGE_BLOB = "AzureStorageBlob"
-
-
-    class azure.mgmt.containerregistry.models.PipelineRunTargetProperties(_Model):
-        name: Optional[str]
-        type: Optional[Union[str, PipelineRunTargetType]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                name: Optional[str] = ..., 
-                type: Optional[Union[str, PipelineRunTargetType]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineRunTargetType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        AZURE_STORAGE_BLOB = "AzureStorageBlob"
-
-
-    class azure.mgmt.containerregistry.models.PipelineSourceTriggerDescriptor(_Model):
-        timestamp: Optional[datetime]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                timestamp: Optional[datetime] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineSourceTriggerProperties(_Model):
-        status: Union[str, TriggerStatus]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                status: Union[str, TriggerStatus]
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineSourceType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        AZURE_STORAGE_BLOB_CONTAINER = "AzureStorageBlobContainer"
-
-
-    class azure.mgmt.containerregistry.models.PipelineTriggerDescriptor(_Model):
-        source_trigger: Optional[PipelineSourceTriggerDescriptor]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                source_trigger: Optional[PipelineSourceTriggerDescriptor] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.PipelineTriggerProperties(_Model):
-        source_trigger: Optional[PipelineSourceTriggerProperties]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                source_trigger: Optional[PipelineSourceTriggerProperties] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.containerregistry.models.Policies(_Model):
         azure_ad_authentication_as_arm_policy: Optional[AzureADAuthenticationAsArmPolicy]
         export_policy: Optional[ExportPolicy]
         quarantine_policy: Optional[QuarantinePolicy]
         retention_policy: Optional[RetentionPolicy]
-        soft_delete_policy: Optional[SoftDeletePolicy]
         trust_policy: Optional[TrustPolicy]
 
         @overload
@@ -3144,7 +2182,6 @@ namespace azure.mgmt.containerregistry.models
                 export_policy: Optional[ExportPolicy] = ..., 
                 quarantine_policy: Optional[QuarantinePolicy] = ..., 
                 retention_policy: Optional[RetentionPolicy] = ..., 
-                soft_delete_policy: Optional[SoftDeletePolicy] = ..., 
                 trust_policy: Optional[TrustPolicy] = ...
             ) -> None: ...
 
@@ -3274,20 +2311,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.containerregistry.models.ProgressProperties(_Model):
-        percentage: Optional[str]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                percentage: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.containerregistry.models.ProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         CANCELED = "Canceled"
         CREATING = "Creating"
@@ -3393,18 +2416,14 @@ namespace azure.mgmt.containerregistry.models
 
 
     class azure.mgmt.containerregistry.models.RegistryNameCheckRequest(_Model):
-        auto_generated_domain_name_label_scope: Optional[Union[str, AutoGeneratedDomainNameLabelScope]]
         name: str
-        resource_group_name: Optional[str]
         type: Union[str, ContainerRegistryResourceType]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                auto_generated_domain_name_label_scope: Optional[Union[str, AutoGeneratedDomainNameLabelScope]] = ..., 
                 name: str, 
-                resource_group_name: Optional[str] = ..., 
                 type: Union[str, ContainerRegistryResourceType]
             ) -> None: ...
 
@@ -3413,7 +2432,6 @@ namespace azure.mgmt.containerregistry.models
 
 
     class azure.mgmt.containerregistry.models.RegistryNameStatus(_Model):
-        available_login_server_name: Optional[str]
         message: Optional[str]
         name_available: Optional[bool]
         reason: Optional[str]
@@ -3422,7 +2440,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(
                 self, 
                 *, 
-                available_login_server_name: Optional[str] = ..., 
                 message: Optional[str] = ..., 
                 name_available: Optional[bool] = ..., 
                 reason: Optional[str] = ...
@@ -3451,14 +2468,12 @@ namespace azure.mgmt.containerregistry.models
     class azure.mgmt.containerregistry.models.RegistryProperties(_Model):
         admin_user_enabled: Optional[bool]
         anonymous_pull_enabled: Optional[bool]
-        auto_generated_domain_name_label_scope: Optional[Union[str, AutoGeneratedDomainNameLabelScope]]
         creation_date: Optional[datetime]
         data_endpoint_enabled: Optional[bool]
         data_endpoint_host_names: Optional[list[str]]
         encryption: Optional[EncryptionProperty]
         endpoint_protocol: Optional[Union[str, EndpointProtocol]]
         login_server: Optional[str]
-        metadata_search: Optional[Union[str, MetadataSearch]]
         network_rule_bypass_allowed_for_tasks: Optional[bool]
         network_rule_bypass_options: Optional[Union[str, NetworkRuleBypassOptions]]
         network_rule_set: Optional[NetworkRuleSet]
@@ -3470,7 +2485,6 @@ namespace azure.mgmt.containerregistry.models
         regional_endpoints: Optional[Union[str, RegionalEndpoints]]
         role_assignment_mode: Optional[Union[str, RoleAssignmentMode]]
         status: Optional[Status]
-        writable_cache_repos: Optional[Union[str, WritableCacheRepos]]
         zone_redundancy: Optional[Union[str, ZoneRedundancy]]
 
         @overload
@@ -3479,11 +2493,9 @@ namespace azure.mgmt.containerregistry.models
                 *, 
                 admin_user_enabled: Optional[bool] = ..., 
                 anonymous_pull_enabled: Optional[bool] = ..., 
-                auto_generated_domain_name_label_scope: Optional[Union[str, AutoGeneratedDomainNameLabelScope]] = ..., 
                 data_endpoint_enabled: Optional[bool] = ..., 
                 encryption: Optional[EncryptionProperty] = ..., 
                 endpoint_protocol: Optional[Union[str, EndpointProtocol]] = ..., 
-                metadata_search: Optional[Union[str, MetadataSearch]] = ..., 
                 network_rule_bypass_allowed_for_tasks: Optional[bool] = ..., 
                 network_rule_bypass_options: Optional[Union[str, NetworkRuleBypassOptions]] = ..., 
                 network_rule_set: Optional[NetworkRuleSet] = ..., 
@@ -3491,7 +2503,6 @@ namespace azure.mgmt.containerregistry.models
                 public_network_access: Optional[Union[str, PublicNetworkAccess]] = ..., 
                 regional_endpoints: Optional[Union[str, RegionalEndpoints]] = ..., 
                 role_assignment_mode: Optional[Union[str, RoleAssignmentMode]] = ..., 
-                writable_cache_repos: Optional[Union[str, WritableCacheRepos]] = ..., 
                 zone_redundancy: Optional[Union[str, ZoneRedundancy]] = ...
             ) -> None: ...
 
@@ -3505,7 +2516,6 @@ namespace azure.mgmt.containerregistry.models
         data_endpoint_enabled: Optional[bool]
         encryption: Optional[EncryptionProperty]
         endpoint_protocol: Optional[Union[str, EndpointProtocol]]
-        metadata_search: Optional[Union[str, MetadataSearch]]
         network_rule_bypass_allowed_for_tasks: Optional[bool]
         network_rule_bypass_options: Optional[Union[str, NetworkRuleBypassOptions]]
         network_rule_set: Optional[NetworkRuleSet]
@@ -3513,7 +2523,6 @@ namespace azure.mgmt.containerregistry.models
         public_network_access: Optional[Union[str, PublicNetworkAccess]]
         regional_endpoints: Optional[Union[str, RegionalEndpoints]]
         role_assignment_mode: Optional[Union[str, RoleAssignmentMode]]
-        writable_cache_repos: Optional[Union[str, WritableCacheRepos]]
 
         @overload
         def __init__(
@@ -3524,35 +2533,13 @@ namespace azure.mgmt.containerregistry.models
                 data_endpoint_enabled: Optional[bool] = ..., 
                 encryption: Optional[EncryptionProperty] = ..., 
                 endpoint_protocol: Optional[Union[str, EndpointProtocol]] = ..., 
-                metadata_search: Optional[Union[str, MetadataSearch]] = ..., 
                 network_rule_bypass_allowed_for_tasks: Optional[bool] = ..., 
                 network_rule_bypass_options: Optional[Union[str, NetworkRuleBypassOptions]] = ..., 
                 network_rule_set: Optional[NetworkRuleSet] = ..., 
                 policies: Optional[Policies] = ..., 
                 public_network_access: Optional[Union[str, PublicNetworkAccess]] = ..., 
                 regional_endpoints: Optional[Union[str, RegionalEndpoints]] = ..., 
-                role_assignment_mode: Optional[Union[str, RoleAssignmentMode]] = ..., 
-                writable_cache_repos: Optional[Union[str, WritableCacheRepos]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.RegistrySyncResult(_Model):
-        last_successful_sync_end_time: Optional[datetime]
-        last_sync_end_time: Optional[datetime]
-        last_sync_start_time: Optional[datetime]
-        sync_state: Union[str, SyncState]
-        sync_trigger: Union[str, SyncTrigger]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                last_successful_sync_end_time: Optional[datetime] = ..., 
-                last_sync_end_time: Optional[datetime] = ..., 
-                last_sync_start_time: Optional[datetime] = ...
+                role_assignment_mode: Optional[Union[str, RoleAssignmentMode]] = ...
             ) -> None: ...
 
         @overload
@@ -3882,23 +2869,6 @@ namespace azure.mgmt.containerregistry.models
         STANDARD = "Standard"
 
 
-    class azure.mgmt.containerregistry.models.SoftDeletePolicy(_Model):
-        last_updated_time: Optional[datetime]
-        retention_days: Optional[int]
-        status: Optional[Union[str, PolicyStatus]]
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                retention_days: Optional[int] = ..., 
-                status: Optional[Union[str, PolicyStatus]] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
     class azure.mgmt.containerregistry.models.Source(_Model):
         addr: Optional[str]
         instance_id: Optional[str]
@@ -3929,18 +2899,13 @@ namespace azure.mgmt.containerregistry.models
         type: Optional[str]
 
 
-    class azure.mgmt.containerregistry.models.StorageAccessMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        MANAGED_IDENTITY = "ManagedIdentity"
-        SAS_TOKEN = "SasToken"
-
-
     class azure.mgmt.containerregistry.models.SyncProperties(_Model):
         gateway_endpoint: Optional[str]
         last_sync_time: Optional[datetime]
         message_ttl: timedelta
         schedule: Optional[str]
         sync_window: Optional[timedelta]
-        token_id: str
+        token_id: Optional[str]
 
         @overload
         def __init__(
@@ -3949,27 +2914,11 @@ namespace azure.mgmt.containerregistry.models
                 message_ttl: timedelta, 
                 schedule: Optional[str] = ..., 
                 sync_window: Optional[timedelta] = ..., 
-                token_id: str
+                token_id: Optional[str] = ...
             ) -> None: ...
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.containerregistry.models.SyncState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        FAILED = "Failed"
-        NOT_ACTIVATED = "NotActivated"
-        PENDING = "Pending"
-        SUCCEEDED = "Succeeded"
-        SYNCING = "Syncing"
-        TIMED_OUT = "TimedOut"
-
-
-    class azure.mgmt.containerregistry.models.SyncTrigger(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        INITIAL_SYNC = "InitialSync"
-        MANUAL_RESYNC = "ManualResync"
-        RECOVERY_SERVICE = "RecoveryService"
-        SYNC_TOKEN_UPDATE = "SyncTokenUpdate"
 
 
     class azure.mgmt.containerregistry.models.SyncUpdateProperties(_Model):
@@ -4235,11 +3184,6 @@ namespace azure.mgmt.containerregistry.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.containerregistry.models.TriggerStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        DISABLED = "Disabled"
-        ENABLED = "Enabled"
-
-
     class azure.mgmt.containerregistry.models.TrustPolicy(_Model):
         status: Optional[Union[str, PolicyStatus]]
         type: Optional[Union[str, TrustPolicyType]]
@@ -4437,192 +3381,12 @@ namespace azure.mgmt.containerregistry.models
             ) -> None: ...
 
 
-    class azure.mgmt.containerregistry.models.WritableCacheRepos(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        DISABLED = "Disabled"
-        ENABLED = "Enabled"
-
-
     class azure.mgmt.containerregistry.models.ZoneRedundancy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         DISABLED = "Disabled"
         ENABLED = "Enabled"
 
 
 namespace azure.mgmt.containerregistry.operations
-
-    class azure.mgmt.containerregistry.operations.ArchiveVersionsOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'archive_version_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_version_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[ArchiveVersion]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'archive_version_name']}, api_versions_list=['2026-03-01-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_version_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'archive_version_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_version_name: str, 
-                **kwargs: Any
-            ) -> ArchiveVersion: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[ArchiveVersion]: ...
-
-
-    class azure.mgmt.containerregistry.operations.ArchivesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_create_parameters: Archive, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[Archive]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_create_parameters: Archive, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[Archive]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[Archive]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name']}, api_versions_list=['2026-03-01-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'archive_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                **kwargs: Any
-            ) -> Archive: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'package_type', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                **kwargs: Any
-            ) -> ItemPaged[Archive]: ...
-
-        @overload
-        def update(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_update_parameters: ArchiveUpdateParameters, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> Archive: ...
-
-        @overload
-        def update(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_update_parameters: ArchiveUpdateParameters, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> Archive: ...
-
-        @overload
-        def update(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                package_type: str, 
-                archive_name: str, 
-                archive_update_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> Archive: ...
-
 
     class azure.mgmt.containerregistry.operations.CacheRulesOperations:
 
@@ -4848,16 +3612,6 @@ namespace azure.mgmt.containerregistry.operations
                 **kwargs: Any
             ) -> ItemPaged[ConnectedRegistry]: ...
 
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'connected_registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def resync(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                connected_registry_name: str, 
-                **kwargs: Any
-            ) -> ConnectedRegistry: ...
-
 
     class azure.mgmt.containerregistry.operations.CredentialSetsOperations:
 
@@ -4966,154 +3720,6 @@ namespace azure.mgmt.containerregistry.operations
             ) -> ItemPaged[CredentialSet]: ...
 
 
-    class azure.mgmt.containerregistry.operations.ExportPipelinesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                export_pipeline_create_parameters: ExportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ExportPipeline]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                export_pipeline_create_parameters: ExportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ExportPipeline]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                export_pipeline_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ExportPipeline]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'export_pipeline_name']}, api_versions_list=['2026-03-01-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'export_pipeline_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                export_pipeline_name: str, 
-                **kwargs: Any
-            ) -> ExportPipeline: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[ExportPipeline]: ...
-
-
-    class azure.mgmt.containerregistry.operations.ImportPipelinesOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                import_pipeline_create_parameters: ImportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ImportPipeline]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                import_pipeline_create_parameters: ImportPipeline, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ImportPipeline]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                import_pipeline_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[ImportPipeline]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'import_pipeline_name']}, api_versions_list=['2026-03-01-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'import_pipeline_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                import_pipeline_name: str, 
-                **kwargs: Any
-            ) -> ImportPipeline: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[ImportPipeline]: ...
-
-
     class azure.mgmt.containerregistry.operations.Operations:
 
         def __init__(
@@ -5124,80 +3730,6 @@ namespace azure.mgmt.containerregistry.operations
 
         @distributed_trace
         def list(self, **kwargs: Any) -> ItemPaged[OperationDefinition]: ...
-
-
-    class azure.mgmt.containerregistry.operations.PipelineRunsOperations:
-
-        def __init__(
-                self, 
-                *args, 
-                **kwargs
-            ) -> None: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                pipeline_run_create_parameters: PipelineRun, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[PipelineRun]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                pipeline_run_create_parameters: PipelineRun, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[PipelineRun]: ...
-
-        @overload
-        def begin_create(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                pipeline_run_create_parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> LROPoller[PipelineRun]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'pipeline_run_name']}, api_versions_list=['2026-03-01-preview'])
-        def begin_delete(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                **kwargs: Any
-            ) -> LROPoller[None]: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'pipeline_run_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def get(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                pipeline_run_name: str, 
-                **kwargs: Any
-            ) -> PipelineRun: ...
-
-        @distributed_trace
-        @api_version_validation(method_added_on='2026-03-01-preview', params_added_on={'2026-03-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'registry_name', 'accept']}, api_versions_list=['2026-03-01-preview'])
-        def list(
-                self, 
-                resource_group_name: str, 
-                registry_name: str, 
-                **kwargs: Any
-            ) -> ItemPaged[PipelineRun]: ...
 
 
     class azure.mgmt.containerregistry.operations.PrivateEndpointConnectionsOperations:
@@ -5993,98 +4525,15 @@ namespace azure.mgmt.containerregistry.types
         status: Union[str, ActivationStatus]
 
 
-    class azure.mgmt.containerregistry.types.Actor(TypedDict, total=False):
-        key "name": str
-        name: str
-
-
-    class azure.mgmt.containerregistry.types.AdditionalAuthenticationProperties(TypedDict, total=False):
-        key "authenticationType": Required[Literal[AdditionalAuthenticationType.GOOGLE_ARTIFACT_REGISTRY]]
-        key "projectNumber": Required[str]
-        key "workloadIdentityPool": Required[str]
-        key "workloadIdentityProvider": Required[str]
-        authentication_type: Literal[AdditionalAuthenticationType.GOOGLE_ARTIFACT_REGISTRY]
-        project_number: str
-        workload_identity_pool: str
-        workload_identity_provider: str
-
-
-    class azure.mgmt.containerregistry.types.AdditionalAuthenticationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        GOOGLE_ARTIFACT_REGISTRY = "GoogleArtifactRegistry"
-
-
-    class azure.mgmt.containerregistry.types.Archive(ProxyResource):
-        key "id": str
-        key "name": str
-        key "properties": ForwardRef('ArchiveProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        name: str
-        properties: ArchiveProperties
-        system_data: SystemData
-        type: str
-
-
-    class azure.mgmt.containerregistry.types.ArchivePackageSourceProperties(TypedDict, total=False):
-        key "type": Union[str, PackageSourceType]
-        key "url": str
-        type: Union[str, PackageSourceType]
-        url: str
-
-
-    class azure.mgmt.containerregistry.types.ArchiveProperties(TypedDict, total=False):
-        key "packageSource": ForwardRef('ArchivePackageSourceProperties', module='types')
-        key "provisioningState": Union[str, ProvisioningState]
-        key "publishedVersion": str
-        key "repositoryEndpoint": str
-        key "repositoryEndpointPrefix": str
-        package_source: ArchivePackageSourceProperties
-        provisioning_state: Union[str, ProvisioningState]
-        published_version: str
-        repository_endpoint: str
-        repository_endpoint_prefix: str
-
-
-    class azure.mgmt.containerregistry.types.ArchiveUpdateParameters(TypedDict, total=False):
-        key "properties": ForwardRef('ArchiveUpdateProperties', module='types')
-        properties: ArchiveUpdateProperties
-
-
-    class azure.mgmt.containerregistry.types.ArchiveUpdateProperties(TypedDict, total=False):
-        key "publishedVersion": str
-        published_version: str
-
-
-    class azure.mgmt.containerregistry.types.ArchiveVersion(ProxyResource):
-        key "id": str
-        key "name": str
-        key "properties": ForwardRef('ArchiveVersionProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        name: str
-        properties: ArchiveVersionProperties
-        system_data: SystemData
-        type: str
-
-
-    class azure.mgmt.containerregistry.types.ArchiveVersionProperties(TypedDict, total=False):
-        key "archiveVersionErrorMessage": str
-        key "provisioningState": Union[str, ProvisioningState]
-        archive_version_error_message: str
-        provisioning_state: Union[str, ProvisioningState]
-
-
     class azure.mgmt.containerregistry.types.AuthCredential(TypedDict, total=False):
         key "credentialHealth": ForwardRef('CredentialHealth', module='types')
         key "name": Union[str, CredentialName]
         key "passwordSecretIdentifier": str
         key "usernameSecretIdentifier": str
-        credential_health: CredentialHealth
+        credentialHealth: CredentialHealth
         name: Union[str, CredentialName]
-        password_secret_identifier: str
-        username_secret_identifier: str
+        passwordSecretIdentifier: str
+        usernameSecretIdentifier: str
 
 
     class azure.mgmt.containerregistry.types.AzureADAuthenticationAsArmPolicy(TypedDict, total=False):
@@ -6094,53 +4543,38 @@ namespace azure.mgmt.containerregistry.types
 
     class azure.mgmt.containerregistry.types.CacheRule(ProxyResource):
         key "id": str
-        key "identity": ForwardRef('IdentityProperties', module='types')
         key "name": str
         key "properties": ForwardRef('CacheRuleProperties', module='types')
         key "systemData": ForwardRef('SystemData', module='types')
         key "type": str
         id: str
-        identity: IdentityProperties
         name: str
         properties: CacheRuleProperties
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
     class azure.mgmt.containerregistry.types.CacheRuleProperties(TypedDict, total=False):
-        key "additionalAuthenticationProperties": ForwardRef('AdditionalAuthenticationProperties', module='types')
         key "creationDate": str
         key "credentialSetResourceId": str
         key "provisioningState": Union[str, ProvisioningState]
         key "sourceRepository": str
         key "targetRepository": str
-        additional_authentication_properties: AdditionalAuthenticationProperties
-        creation_date: str
-        credential_set_resource_id: str
-        provisioning_state: Union[str, ProvisioningState]
-        source_repository: str
-        target_repository: str
+        creationDate: str
+        credentialSetResourceId: str
+        provisioningState: Union[str, ProvisioningState]
+        sourceRepository: str
+        targetRepository: str
 
 
     class azure.mgmt.containerregistry.types.CacheRuleUpdateParameters(TypedDict, total=False):
-        key "identity": ForwardRef('IdentityProperties', module='types')
         key "properties": ForwardRef('CacheRuleUpdateProperties', module='types')
-        identity: IdentityProperties
         properties: CacheRuleUpdateProperties
 
 
     class azure.mgmt.containerregistry.types.CacheRuleUpdateProperties(TypedDict, total=False):
-        key "additionalAuthenticationProperties": ForwardRef('AdditionalAuthenticationProperties', module='types')
         key "credentialSetResourceId": str
-        additional_authentication_properties: AdditionalAuthenticationProperties
-        credential_set_resource_id: str
-
-
-    class azure.mgmt.containerregistry.types.CallbackConfig(TypedDict, total=False):
-        key "serviceUri": Required[str]
-        customHeaders: dict[str, str]
-        custom_headers: dict[str, str]
-        service_uri: str
+        credentialSetResourceId: str
 
 
     class azure.mgmt.containerregistry.types.ConnectedRegistry(ProxyResource):
@@ -6152,7 +4586,7 @@ namespace azure.mgmt.containerregistry.types
         id: str
         name: str
         properties: ConnectedRegistryProperties
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -6166,24 +4600,19 @@ namespace azure.mgmt.containerregistry.types
         key "mode": Required[Union[str, ConnectedRegistryMode]]
         key "parent": Required[ParentProperties]
         key "provisioningState": Union[str, ProvisioningState]
-        key "registrySyncResult": ForwardRef('RegistrySyncResult', module='types')
         key "version": str
         activation: ActivationProperties
         clientTokenIds: list[str]
-        client_token_ids: list[str]
-        connection_state: Union[str, ConnectionState]
-        garbage_collection: GarbageCollectionProperties
-        last_activity_time: str
+        connectionState: Union[str, ConnectionState]
+        garbageCollection: GarbageCollectionProperties
+        lastActivityTime: str
         logging: LoggingProperties
-        login_server: LoginServerProperties
+        loginServer: LoginServerProperties
         mode: Union[str, ConnectedRegistryMode]
         notificationsList: list[str]
-        notifications_list: list[str]
         parent: ParentProperties
-        provisioning_state: Union[str, ProvisioningState]
-        registry_sync_result: RegistrySyncResult
+        provisioningState: Union[str, ProvisioningState]
         statusDetails: list[StatusDetailProperties]
-        status_details: list[StatusDetailProperties]
         version: str
 
 
@@ -6197,20 +4626,18 @@ namespace azure.mgmt.containerregistry.types
         key "logging": ForwardRef('LoggingProperties', module='types')
         key "syncProperties": ForwardRef('SyncUpdateProperties', module='types')
         clientTokenIds: list[str]
-        client_token_ids: list[str]
-        garbage_collection: GarbageCollectionProperties
+        garbageCollection: GarbageCollectionProperties
         logging: LoggingProperties
         notificationsList: list[str]
-        notifications_list: list[str]
-        sync_properties: SyncUpdateProperties
+        syncProperties: SyncUpdateProperties
 
 
     class azure.mgmt.containerregistry.types.CredentialHealth(TypedDict, total=False):
         key "errorCode": str
         key "errorMessage": str
         key "status": Union[str, CredentialHealthStatus]
-        error_code: str
-        error_message: str
+        errorCode: str
+        errorMessage: str
         status: Union[str, CredentialHealthStatus]
 
 
@@ -6225,7 +4652,7 @@ namespace azure.mgmt.containerregistry.types
         identity: IdentityProperties
         name: str
         properties: CredentialSetProperties
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -6234,10 +4661,9 @@ namespace azure.mgmt.containerregistry.types
         key "loginServer": str
         key "provisioningState": Union[str, ProvisioningState]
         authCredentials: list[AuthCredential]
-        auth_credentials: list[AuthCredential]
-        creation_date: str
-        login_server: str
-        provisioning_state: Union[str, ProvisioningState]
+        creationDate: str
+        loginServer: str
+        provisioningState: Union[str, ProvisioningState]
 
 
     class azure.mgmt.containerregistry.types.CredentialSetUpdateParameters(TypedDict, total=False):
@@ -6249,145 +4675,18 @@ namespace azure.mgmt.containerregistry.types
 
     class azure.mgmt.containerregistry.types.CredentialSetUpdateProperties(TypedDict, total=False):
         authCredentials: list[AuthCredential]
-        auth_credentials: list[AuthCredential]
 
 
     class azure.mgmt.containerregistry.types.EncryptionProperty(TypedDict, total=False):
         key "keyVaultProperties": ForwardRef('KeyVaultProperties', module='types')
         key "status": Union[str, EncryptionStatus]
-        key_vault_properties: KeyVaultProperties
+        keyVaultProperties: KeyVaultProperties
         status: Union[str, EncryptionStatus]
-
-
-    class azure.mgmt.containerregistry.types.ErrorAdditionalInfo(TypedDict, total=False):
-        key "info": Any
-        key "type": str
-        info: Any
-        type: str
-
-
-    class azure.mgmt.containerregistry.types.ErrorDetail(TypedDict, total=False):
-        key "code": str
-        key "message": str
-        key "target": str
-        additionalInfo: list[ErrorAdditionalInfo]
-        additional_info: list[ErrorAdditionalInfo]
-        code: str
-        details: list[ErrorDetail]
-        message: str
-        target: str
-
-
-    class azure.mgmt.containerregistry.types.ErrorResponse(TypedDict, total=False):
-        key "error": ForwardRef('ErrorDetail', module='types')
-        error: ErrorDetail
-
-
-    class azure.mgmt.containerregistry.types.Event(EventInfo):
-        key "eventRequestMessage": ForwardRef('EventRequestMessage', module='types')
-        key "eventResponseMessage": ForwardRef('EventResponseMessage', module='types')
-        key "id": str
-        event_request_message: EventRequestMessage
-        event_response_message: EventResponseMessage
-        id: str
-
-
-    class azure.mgmt.containerregistry.types.EventContent(TypedDict, total=False):
-        key "action": str
-        key "actor": ForwardRef('Actor', module='types')
-        key "id": str
-        key "request": ForwardRef('Request', module='types')
-        key "source": ForwardRef('Source', module='types')
-        key "target": ForwardRef('Target', module='types')
-        key "timestamp": str
-        action: str
-        actor: Actor
-        id: str
-        request: Request
-        source: Source
-        target: Target
-        timestamp: str
-
-
-    class azure.mgmt.containerregistry.types.EventInfo(TypedDict, total=False):
-        key "id": str
-        id: str
-
-
-    class azure.mgmt.containerregistry.types.EventRequestMessage(TypedDict, total=False):
-        key "content": ForwardRef('EventContent', module='types')
-        key "method": str
-        key "requestUri": str
-        key "version": str
-        content: EventContent
-        headers: dict[str, str]
-        method: str
-        request_uri: str
-        version: str
-
-
-    class azure.mgmt.containerregistry.types.EventResponseMessage(TypedDict, total=False):
-        key "content": str
-        key "reasonPhrase": str
-        key "statusCode": str
-        key "version": str
-        content: str
-        headers: dict[str, str]
-        reason_phrase: str
-        status_code: str
-        version: str
-
-
-    class azure.mgmt.containerregistry.types.ExportPipeline(ProxyResource):
-        key "id": str
-        key "identity": ForwardRef('IdentityProperties', module='types')
-        key "location": str
-        key "name": str
-        key "properties": ForwardRef('ExportPipelineProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        identity: IdentityProperties
-        location: str
-        name: str
-        properties: ExportPipelineProperties
-        system_data: SystemData
-        type: str
-
-
-    class azure.mgmt.containerregistry.types.ExportPipelineProperties(TypedDict, total=False):
-        key "provisioningState": Union[str, ProvisioningState]
-        key "target": Required[ExportPipelineTargetProperties]
-        options: list[Union[str, PipelineOptions]]
-        provisioning_state: Union[str, ProvisioningState]
-        target: ExportPipelineTargetProperties
-
-
-    class azure.mgmt.containerregistry.types.ExportPipelineTargetProperties(TypedDict, total=False):
-        key "keyVaultUri": str
-        key "storageAccessMode": Union[str, StorageAccessMode]
-        key "type": str
-        key "uri": str
-        key_vault_uri: str
-        storage_access_mode: Union[str, StorageAccessMode]
-        type: str
-        uri: str
 
 
     class azure.mgmt.containerregistry.types.ExportPolicy(TypedDict, total=False):
         key "status": Union[str, ExportPolicyStatus]
         status: Union[str, ExportPolicyStatus]
-
-
-    class azure.mgmt.containerregistry.types.GarAuthenticationProperties(TypedDict, total=False):
-        key "authenticationType": Required[Literal[AdditionalAuthenticationType.GOOGLE_ARTIFACT_REGISTRY]]
-        key "projectNumber": Required[str]
-        key "workloadIdentityPool": Required[str]
-        key "workloadIdentityProvider": Required[str]
-        authentication_type: Literal[AdditionalAuthenticationType.GOOGLE_ARTIFACT_REGISTRY]
-        project_number: str
-        workload_identity_pool: str
-        workload_identity_provider: str
 
 
     class azure.mgmt.containerregistry.types.GarbageCollectionProperties(TypedDict, total=False):
@@ -6403,31 +4702,24 @@ namespace azure.mgmt.containerregistry.types
         key "tokenId": str
         expiry: str
         name: Union[str, TokenPasswordName]
-        token_id: str
-
-
-    class azure.mgmt.containerregistry.types.GenerateCredentialsResult(TypedDict, total=False):
-        key "username": str
-        passwords: list[TokenPassword]
-        username: str
+        tokenId: str
 
 
     class azure.mgmt.containerregistry.types.IPRule(TypedDict, total=False):
         key "action": Union[str, Action]
         key "value": Required[str]
         action: Union[str, Action]
-        ip_address_or_range: str
+        value: str
 
 
     class azure.mgmt.containerregistry.types.IdentityProperties(TypedDict, total=False):
         key "principalId": str
         key "tenantId": str
         key "type": Union[str, ResourceIdentityType]
-        principal_id: str
-        tenant_id: str
+        principalId: str
+        tenantId: str
         type: Union[str, ResourceIdentityType]
         userAssignedIdentities: dict[str, UserIdentityProperties]
-        user_assigned_identities: dict[str, UserIdentityProperties]
 
 
     class azure.mgmt.containerregistry.types.ImportImageParameters(TypedDict, total=False):
@@ -6436,47 +4728,7 @@ namespace azure.mgmt.containerregistry.types
         mode: Union[str, ImportMode]
         source: ImportSource
         targetTags: list[str]
-        target_tags: list[str]
         untaggedTargetRepositories: list[str]
-        untagged_target_repositories: list[str]
-
-
-    class azure.mgmt.containerregistry.types.ImportPipeline(ProxyResource):
-        key "id": str
-        key "identity": ForwardRef('IdentityProperties', module='types')
-        key "location": str
-        key "name": str
-        key "properties": ForwardRef('ImportPipelineProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        identity: IdentityProperties
-        location: str
-        name: str
-        properties: ImportPipelineProperties
-        system_data: SystemData
-        type: str
-
-
-    class azure.mgmt.containerregistry.types.ImportPipelineProperties(TypedDict, total=False):
-        key "provisioningState": Union[str, ProvisioningState]
-        key "source": Required[ImportPipelineSourceProperties]
-        key "trigger": ForwardRef('PipelineTriggerProperties', module='types')
-        options: list[Union[str, PipelineOptions]]
-        provisioning_state: Union[str, ProvisioningState]
-        source: ImportPipelineSourceProperties
-        trigger: PipelineTriggerProperties
-
-
-    class azure.mgmt.containerregistry.types.ImportPipelineSourceProperties(TypedDict, total=False):
-        key "keyVaultUri": str
-        key "storageAccessMode": Union[str, StorageAccessMode]
-        key "type": Union[str, PipelineSourceType]
-        key "uri": str
-        key_vault_uri: str
-        storage_access_mode: Union[str, StorageAccessMode]
-        type: Union[str, PipelineSourceType]
-        uri: str
 
 
     class azure.mgmt.containerregistry.types.ImportSource(TypedDict, total=False):
@@ -6485,9 +4737,9 @@ namespace azure.mgmt.containerregistry.types
         key "resourceId": str
         key "sourceImage": Required[str]
         credentials: ImportSourceCredentials
-        registry_uri: str
-        resource_id: str
-        source_image: str
+        registryUri: str
+        resourceId: str
+        sourceImage: str
 
 
     class azure.mgmt.containerregistry.types.ImportSourceCredentials(TypedDict, total=False):
@@ -6504,17 +4756,17 @@ namespace azure.mgmt.containerregistry.types
         key "lastKeyRotationTimestamp": str
         key "versionedKeyIdentifier": str
         identity: str
-        key_identifier: str
-        key_rotation_enabled: bool
-        last_key_rotation_timestamp: str
-        versioned_key_identifier: str
+        keyIdentifier: str
+        keyRotationEnabled: bool
+        lastKeyRotationTimestamp: str
+        versionedKeyIdentifier: str
 
 
     class azure.mgmt.containerregistry.types.LoggingProperties(TypedDict, total=False):
         key "auditLogStatus": Union[str, AuditLogStatus]
         key "logLevel": Union[str, LogLevel]
-        audit_log_status: Union[str, AuditLogStatus]
-        log_level: Union[str, LogLevel]
+        auditLogStatus: Union[str, AuditLogStatus]
+        logLevel: Union[str, LogLevel]
 
 
     class azure.mgmt.containerregistry.types.LoginServerProperties(TypedDict, total=False):
@@ -6526,171 +4778,16 @@ namespace azure.mgmt.containerregistry.types
 
     class azure.mgmt.containerregistry.types.NetworkRuleSet(TypedDict, total=False):
         key "defaultAction": Required[Union[str, DefaultAction]]
-        default_action: Union[str, DefaultAction]
+        defaultAction: Union[str, DefaultAction]
         ipRules: list[IPRule]
-        ip_rules: list[IPRule]
         virtualNetworkRules: list[VirtualNetworkRule]
-        virtual_network_rules: list[VirtualNetworkRule]
-
-
-    class azure.mgmt.containerregistry.types.OperationDefinition(TypedDict, total=False):
-        key "display": ForwardRef('OperationDisplayDefinition', module='types')
-        key "isDataAction": bool
-        key "name": str
-        key "origin": str
-        key "properties": ForwardRef('OperationPropertiesDefinition', module='types')
-        display: OperationDisplayDefinition
-        is_data_action: bool
-        name: str
-        origin: str
-        properties: OperationPropertiesDefinition
-
-
-    class azure.mgmt.containerregistry.types.OperationDisplayDefinition(TypedDict, total=False):
-        key "description": str
-        key "operation": str
-        key "provider": str
-        key "resource": str
-        description: str
-        operation: str
-        provider: str
-        resource: str
-
-
-    class azure.mgmt.containerregistry.types.OperationLogSpecificationDefinition(TypedDict, total=False):
-        key "blobDuration": str
-        key "displayName": str
-        key "name": str
-        blob_duration: str
-        display_name: str
-        name: str
-
-
-    class azure.mgmt.containerregistry.types.OperationMetricSpecificationDefinition(TypedDict, total=False):
-        key "aggregationType": str
-        key "displayDescription": str
-        key "displayName": str
-        key "internalMetricName": str
-        key "name": str
-        key "unit": str
-        aggregation_type: str
-        display_description: str
-        display_name: str
-        internal_metric_name: str
-        name: str
-        unit: str
-
-
-    class azure.mgmt.containerregistry.types.OperationPropertiesDefinition(TypedDict, total=False):
-        key "serviceSpecification": ForwardRef('OperationServiceSpecificationDefinition', module='types')
-        service_specification: OperationServiceSpecificationDefinition
-
-
-    class azure.mgmt.containerregistry.types.OperationServiceSpecificationDefinition(TypedDict, total=False):
-        logSpecifications: list[OperationLogSpecificationDefinition]
-        log_specifications: list[OperationLogSpecificationDefinition]
-        metricSpecifications: list[OperationMetricSpecificationDefinition]
-        metric_specifications: list[OperationMetricSpecificationDefinition]
 
 
     class azure.mgmt.containerregistry.types.ParentProperties(TypedDict, total=False):
         key "id": str
         key "syncProperties": Required[SyncProperties]
         id: str
-        sync_properties: SyncProperties
-
-
-    class azure.mgmt.containerregistry.types.PipelineRun(ProxyResource):
-        key "id": str
-        key "name": str
-        key "properties": ForwardRef('PipelineRunProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        name: str
-        properties: PipelineRunProperties
-        system_data: SystemData
-        type: str
-
-
-    class azure.mgmt.containerregistry.types.PipelineRunProperties(TypedDict, total=False):
-        key "forceUpdateTag": str
-        key "provisioningState": Union[str, ProvisioningState]
-        key "request": ForwardRef('PipelineRunRequest', module='types')
-        key "response": ForwardRef('PipelineRunResponse', module='types')
-        force_update_tag: str
-        provisioning_state: Union[str, ProvisioningState]
-        request: PipelineRunRequest
-        response: PipelineRunResponse
-
-
-    class azure.mgmt.containerregistry.types.PipelineRunRequest(TypedDict, total=False):
-        key "catalogDigest": str
-        key "pipelineResourceId": str
-        key "source": ForwardRef('PipelineRunSourceProperties', module='types')
-        key "target": ForwardRef('PipelineRunTargetProperties', module='types')
-        artifacts: list[str]
-        catalog_digest: str
-        pipeline_resource_id: str
-        source: PipelineRunSourceProperties
-        target: PipelineRunTargetProperties
-
-
-    class azure.mgmt.containerregistry.types.PipelineRunResponse(TypedDict, total=False):
-        key "catalogDigest": str
-        key "finishTime": str
-        key "pipelineRunErrorMessage": str
-        key "progress": ForwardRef('ProgressProperties', module='types')
-        key "source": ForwardRef('ImportPipelineSourceProperties', module='types')
-        key "startTime": str
-        key "status": str
-        key "target": ForwardRef('ExportPipelineTargetProperties', module='types')
-        key "trigger": ForwardRef('PipelineTriggerDescriptor', module='types')
-        catalog_digest: str
-        finish_time: str
-        importedArtifacts: list[str]
-        imported_artifacts: list[str]
-        pipeline_run_error_message: str
-        progress: ProgressProperties
-        source: ImportPipelineSourceProperties
-        start_time: str
-        status: str
-        target: ExportPipelineTargetProperties
-        trigger: PipelineTriggerDescriptor
-
-
-    class azure.mgmt.containerregistry.types.PipelineRunSourceProperties(TypedDict, total=False):
-        key "name": str
-        key "type": Union[str, PipelineRunSourceType]
-        name: str
-        type: Union[str, PipelineRunSourceType]
-
-
-    class azure.mgmt.containerregistry.types.PipelineRunTargetProperties(TypedDict, total=False):
-        key "name": str
-        key "type": Union[str, PipelineRunTargetType]
-        name: str
-        type: Union[str, PipelineRunTargetType]
-
-
-    class azure.mgmt.containerregistry.types.PipelineSourceTriggerDescriptor(TypedDict, total=False):
-        key "timestamp": str
-        timestamp: str
-
-
-    class azure.mgmt.containerregistry.types.PipelineSourceTriggerProperties(TypedDict, total=False):
-        key "status": Required[Union[str, TriggerStatus]]
-        status: Union[str, TriggerStatus]
-
-
-    class azure.mgmt.containerregistry.types.PipelineTriggerDescriptor(TypedDict, total=False):
-        key "sourceTrigger": ForwardRef('PipelineSourceTriggerDescriptor', module='types')
-        source_trigger: PipelineSourceTriggerDescriptor
-
-
-    class azure.mgmt.containerregistry.types.PipelineTriggerProperties(TypedDict, total=False):
-        key "sourceTrigger": ForwardRef('PipelineSourceTriggerProperties', module='types')
-        source_trigger: PipelineSourceTriggerProperties
+        syncProperties: SyncProperties
 
 
     class azure.mgmt.containerregistry.types.Policies(TypedDict, total=False):
@@ -6698,14 +4795,12 @@ namespace azure.mgmt.containerregistry.types
         key "exportPolicy": ForwardRef('ExportPolicy', module='types')
         key "quarantinePolicy": ForwardRef('QuarantinePolicy', module='types')
         key "retentionPolicy": ForwardRef('RetentionPolicy', module='types')
-        key "softDeletePolicy": ForwardRef('SoftDeletePolicy', module='types')
         key "trustPolicy": ForwardRef('TrustPolicy', module='types')
-        azure_ad_authentication_as_arm_policy: AzureADAuthenticationAsArmPolicy
-        export_policy: ExportPolicy
-        quarantine_policy: QuarantinePolicy
-        retention_policy: RetentionPolicy
-        soft_delete_policy: SoftDeletePolicy
-        trust_policy: TrustPolicy
+        azureADAuthenticationAsArmPolicy: AzureADAuthenticationAsArmPolicy
+        exportPolicy: ExportPolicy
+        quarantinePolicy: QuarantinePolicy
+        retentionPolicy: RetentionPolicy
+        trustPolicy: TrustPolicy
 
 
     class azure.mgmt.containerregistry.types.PrivateEndpoint(TypedDict, total=False):
@@ -6722,7 +4817,7 @@ namespace azure.mgmt.containerregistry.types
         id: str
         name: str
         properties: PrivateEndpointConnectionProperties
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -6730,45 +4825,18 @@ namespace azure.mgmt.containerregistry.types
         key "privateEndpoint": ForwardRef('PrivateEndpoint', module='types')
         key "privateLinkServiceConnectionState": ForwardRef('PrivateLinkServiceConnectionState', module='types')
         key "provisioningState": Union[str, ProvisioningState]
-        private_endpoint: PrivateEndpoint
-        private_link_service_connection_state: PrivateLinkServiceConnectionState
-        provisioning_state: Union[str, ProvisioningState]
-
-
-    class azure.mgmt.containerregistry.types.PrivateLinkResource(Resource):
-        key "id": str
-        key "name": str
-        key "properties": ForwardRef('PrivateLinkResourceProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        name: str
-        properties: PrivateLinkResourceProperties
-        system_data: SystemData
-        type: str
-
-
-    class azure.mgmt.containerregistry.types.PrivateLinkResourceProperties(TypedDict, total=False):
-        key "groupId": str
-        group_id: str
-        requiredMembers: list[str]
-        requiredZoneNames: list[str]
-        required_members: list[str]
-        required_zone_names: list[str]
+        privateEndpoint: PrivateEndpoint
+        privateLinkServiceConnectionState: PrivateLinkServiceConnectionState
+        provisioningState: Union[str, ProvisioningState]
 
 
     class azure.mgmt.containerregistry.types.PrivateLinkServiceConnectionState(TypedDict, total=False):
         key "actionsRequired": Union[str, ActionsRequired]
         key "description": str
         key "status": Union[str, ConnectionStatus]
-        actions_required: Union[str, ActionsRequired]
+        actionsRequired: Union[str, ActionsRequired]
         description: str
         status: Union[str, ConnectionStatus]
-
-
-    class azure.mgmt.containerregistry.types.ProgressProperties(TypedDict, total=False):
-        key "percentage": str
-        percentage: str
 
 
     class azure.mgmt.containerregistry.types.ProxyResource(Resource):
@@ -6778,7 +4846,7 @@ namespace azure.mgmt.containerregistry.types
         key "type": str
         id: str
         name: str
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -6807,56 +4875,26 @@ namespace azure.mgmt.containerregistry.types
         name: str
         properties: RegistryProperties
         sku: Sku
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
 
 
-    class azure.mgmt.containerregistry.types.RegistryListCredentialsResult(TypedDict, total=False):
-        key "username": str
-        passwords: list[RegistryPassword]
-        username: str
-
-
     class azure.mgmt.containerregistry.types.RegistryNameCheckRequest(TypedDict, total=False):
-        key "autoGeneratedDomainNameLabelScope": Union[str, AutoGeneratedDomainNameLabelScope]
         key "name": Required[str]
-        key "resourceGroupName": str
         key "type": Required[Union[str, ContainerRegistryResourceType]]
-        auto_generated_domain_name_label_scope: Union[str, AutoGeneratedDomainNameLabelScope]
         name: str
-        resource_group_name: str
         type: Union[str, ContainerRegistryResourceType]
-
-
-    class azure.mgmt.containerregistry.types.RegistryNameStatus(TypedDict, total=False):
-        key "availableLoginServerName": str
-        key "message": str
-        key "nameAvailable": bool
-        key "reason": str
-        available_login_server_name: str
-        message: str
-        name_available: bool
-        reason: str
-
-
-    class azure.mgmt.containerregistry.types.RegistryPassword(TypedDict, total=False):
-        key "name": Union[str, PasswordName]
-        key "value": str
-        name: Union[str, PasswordName]
-        value: str
 
 
     class azure.mgmt.containerregistry.types.RegistryProperties(TypedDict, total=False):
         key "adminUserEnabled": bool
         key "anonymousPullEnabled": bool
-        key "autoGeneratedDomainNameLabelScope": Union[str, AutoGeneratedDomainNameLabelScope]
         key "creationDate": str
         key "dataEndpointEnabled": bool
         key "encryption": ForwardRef('EncryptionProperty', module='types')
         key "endpointProtocol": Union[str, EndpointProtocol]
         key "loginServer": str
-        key "metadataSearch": Union[str, MetadataSearch]
         key "networkRuleBypassAllowedForTasks": bool
         key "networkRuleBypassOptions": Union[str, NetworkRuleBypassOptions]
         key "networkRuleSet": ForwardRef('NetworkRuleSet', module='types')
@@ -6866,34 +4904,27 @@ namespace azure.mgmt.containerregistry.types
         key "regionalEndpoints": Union[str, RegionalEndpoints]
         key "roleAssignmentMode": Union[str, RoleAssignmentMode]
         key "status": ForwardRef('Status', module='types')
-        key "writableCacheRepos": Union[str, WritableCacheRepos]
         key "zoneRedundancy": Union[str, ZoneRedundancy]
-        admin_user_enabled: bool
-        anonymous_pull_enabled: bool
-        auto_generated_domain_name_label_scope: Union[str, AutoGeneratedDomainNameLabelScope]
-        creation_date: str
+        adminUserEnabled: bool
+        anonymousPullEnabled: bool
+        creationDate: str
+        dataEndpointEnabled: bool
         dataEndpointHostNames: list[str]
-        data_endpoint_enabled: bool
-        data_endpoint_host_names: list[str]
         encryption: EncryptionProperty
-        endpoint_protocol: Union[str, EndpointProtocol]
-        login_server: str
-        metadata_search: Union[str, MetadataSearch]
-        network_rule_bypass_allowed_for_tasks: bool
-        network_rule_bypass_options: Union[str, NetworkRuleBypassOptions]
-        network_rule_set: NetworkRuleSet
+        endpointProtocol: Union[str, EndpointProtocol]
+        loginServer: str
+        networkRuleBypassAllowedForTasks: bool
+        networkRuleBypassOptions: Union[str, NetworkRuleBypassOptions]
+        networkRuleSet: NetworkRuleSet
         policies: Policies
         privateEndpointConnections: list[PrivateEndpointConnection]
-        private_endpoint_connections: list[PrivateEndpointConnection]
-        provisioning_state: Union[str, ProvisioningState]
-        public_network_access: Union[str, PublicNetworkAccess]
+        provisioningState: Union[str, ProvisioningState]
+        publicNetworkAccess: Union[str, PublicNetworkAccess]
         regionalEndpointHostNames: list[str]
-        regional_endpoint_host_names: list[str]
-        regional_endpoints: Union[str, RegionalEndpoints]
-        role_assignment_mode: Union[str, RoleAssignmentMode]
+        regionalEndpoints: Union[str, RegionalEndpoints]
+        roleAssignmentMode: Union[str, RoleAssignmentMode]
         status: Status
-        writable_cache_repos: Union[str, WritableCacheRepos]
-        zone_redundancy: Union[str, ZoneRedundancy]
+        zoneRedundancy: Union[str, ZoneRedundancy]
 
 
     class azure.mgmt.containerregistry.types.RegistryPropertiesUpdateParameters(TypedDict, total=False):
@@ -6902,7 +4933,6 @@ namespace azure.mgmt.containerregistry.types
         key "dataEndpointEnabled": bool
         key "encryption": ForwardRef('EncryptionProperty', module='types')
         key "endpointProtocol": Union[str, EndpointProtocol]
-        key "metadataSearch": Union[str, MetadataSearch]
         key "networkRuleBypassAllowedForTasks": bool
         key "networkRuleBypassOptions": Union[str, NetworkRuleBypassOptions]
         key "networkRuleSet": ForwardRef('NetworkRuleSet', module='types')
@@ -6910,34 +4940,18 @@ namespace azure.mgmt.containerregistry.types
         key "publicNetworkAccess": Union[str, PublicNetworkAccess]
         key "regionalEndpoints": Union[str, RegionalEndpoints]
         key "roleAssignmentMode": Union[str, RoleAssignmentMode]
-        key "writableCacheRepos": Union[str, WritableCacheRepos]
-        admin_user_enabled: bool
-        anonymous_pull_enabled: bool
-        data_endpoint_enabled: bool
+        adminUserEnabled: bool
+        anonymousPullEnabled: bool
+        dataEndpointEnabled: bool
         encryption: EncryptionProperty
-        endpoint_protocol: Union[str, EndpointProtocol]
-        metadata_search: Union[str, MetadataSearch]
-        network_rule_bypass_allowed_for_tasks: bool
-        network_rule_bypass_options: Union[str, NetworkRuleBypassOptions]
-        network_rule_set: NetworkRuleSet
+        endpointProtocol: Union[str, EndpointProtocol]
+        networkRuleBypassAllowedForTasks: bool
+        networkRuleBypassOptions: Union[str, NetworkRuleBypassOptions]
+        networkRuleSet: NetworkRuleSet
         policies: Policies
-        public_network_access: Union[str, PublicNetworkAccess]
-        regional_endpoints: Union[str, RegionalEndpoints]
-        role_assignment_mode: Union[str, RoleAssignmentMode]
-        writable_cache_repos: Union[str, WritableCacheRepos]
-
-
-    class azure.mgmt.containerregistry.types.RegistrySyncResult(TypedDict, total=False):
-        key "lastSuccessfulSyncEndTime": str
-        key "lastSyncEndTime": str
-        key "lastSyncStartTime": str
-        key "syncState": Required[Union[str, SyncState]]
-        key "syncTrigger": Required[Union[str, SyncTrigger]]
-        last_successful_sync_end_time: str
-        last_sync_end_time: str
-        last_sync_start_time: str
-        sync_state: Union[str, SyncState]
-        sync_trigger: Union[str, SyncTrigger]
+        publicNetworkAccess: Union[str, PublicNetworkAccess]
+        regionalEndpoints: Union[str, RegionalEndpoints]
+        roleAssignmentMode: Union[str, RoleAssignmentMode]
 
 
     class azure.mgmt.containerregistry.types.RegistryUpdateParameters(TypedDict, total=False):
@@ -6948,21 +4962,6 @@ namespace azure.mgmt.containerregistry.types
         properties: RegistryPropertiesUpdateParameters
         sku: Sku
         tags: dict[str, str]
-
-
-    class azure.mgmt.containerregistry.types.RegistryUsage(TypedDict, total=False):
-        key "currentValue": int
-        key "limit": int
-        key "name": str
-        key "unit": Union[str, RegistryUsageUnit]
-        current_value: int
-        limit: int
-        name: str
-        unit: Union[str, RegistryUsageUnit]
-
-
-    class azure.mgmt.containerregistry.types.RegistryUsageListResult(TypedDict, total=False):
-        value: list[RegistryUsage]
 
 
     class azure.mgmt.containerregistry.types.Replication(TrackedResource):
@@ -6976,7 +4975,7 @@ namespace azure.mgmt.containerregistry.types
         location: str
         name: str
         properties: ReplicationProperties
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
 
@@ -6986,10 +4985,10 @@ namespace azure.mgmt.containerregistry.types
         key "regionEndpointEnabled": bool
         key "status": ForwardRef('Status', module='types')
         key "zoneRedundancy": Union[str, ZoneRedundancy]
-        provisioning_state: Union[str, ProvisioningState]
-        region_endpoint_enabled: bool
+        provisioningState: Union[str, ProvisioningState]
+        regionEndpointEnabled: bool
         status: Status
-        zone_redundancy: Union[str, ZoneRedundancy]
+        zoneRedundancy: Union[str, ZoneRedundancy]
 
 
     class azure.mgmt.containerregistry.types.ReplicationUpdateParameters(TypedDict, total=False):
@@ -7000,20 +4999,7 @@ namespace azure.mgmt.containerregistry.types
 
     class azure.mgmt.containerregistry.types.ReplicationUpdateParametersProperties(TypedDict, total=False):
         key "regionEndpointEnabled": bool
-        region_endpoint_enabled: bool
-
-
-    class azure.mgmt.containerregistry.types.Request(TypedDict, total=False):
-        key "addr": str
-        key "host": str
-        key "id": str
-        key "method": str
-        key "useragent": str
-        addr: str
-        host: str
-        id: str
-        method: str
-        useragent: str
+        regionEndpointEnabled: bool
 
 
     class azure.mgmt.containerregistry.types.Resource(TypedDict, total=False):
@@ -7023,7 +5009,7 @@ namespace azure.mgmt.containerregistry.types
         key "type": str
         id: str
         name: str
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -7032,7 +5018,7 @@ namespace azure.mgmt.containerregistry.types
         key "lastUpdatedTime": str
         key "status": Union[str, PolicyStatus]
         days: int
-        last_updated_time: str
+        lastUpdatedTime: str
         status: Union[str, PolicyStatus]
 
 
@@ -7045,7 +5031,7 @@ namespace azure.mgmt.containerregistry.types
         id: str
         name: str
         properties: ScopeMapProperties
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -7056,9 +5042,9 @@ namespace azure.mgmt.containerregistry.types
         key "provisioningState": Union[str, ProvisioningState]
         key "type": str
         actions: list[str]
-        creation_date: str
+        creationDate: str
         description: str
-        provisioning_state: Union[str, ProvisioningState]
+        provisioningState: Union[str, ProvisioningState]
         type: str
 
 
@@ -7080,27 +5066,11 @@ namespace azure.mgmt.containerregistry.types
         tier: Union[str, SkuTier]
 
 
-    class azure.mgmt.containerregistry.types.SoftDeletePolicy(TypedDict, total=False):
-        key "lastUpdatedTime": str
-        key "retentionDays": int
-        key "status": Union[str, PolicyStatus]
-        last_updated_time: str
-        retention_days: int
-        status: Union[str, PolicyStatus]
-
-
-    class azure.mgmt.containerregistry.types.Source(TypedDict, total=False):
-        key "addr": str
-        key "instanceID": str
-        addr: str
-        instance_id: str
-
-
     class azure.mgmt.containerregistry.types.Status(TypedDict, total=False):
         key "displayStatus": str
         key "message": str
         key "timestamp": str
-        display_status: str
+        displayStatus: str
         message: str
         timestamp: str
 
@@ -7112,7 +5082,7 @@ namespace azure.mgmt.containerregistry.types
         key "timestamp": str
         key "type": str
         code: str
-        correlation_id: str
+        correlationId: str
         description: str
         timestamp: str
         type: str
@@ -7124,22 +5094,22 @@ namespace azure.mgmt.containerregistry.types
         key "messageTtl": Required[str]
         key "schedule": str
         key "syncWindow": str
-        key "tokenId": Required[str]
-        gateway_endpoint: str
-        last_sync_time: str
-        message_ttl: str
+        key "tokenId": str
+        gatewayEndpoint: str
+        lastSyncTime: str
+        messageTtl: str
         schedule: str
-        sync_window: str
-        token_id: str
+        syncWindow: str
+        tokenId: str
 
 
     class azure.mgmt.containerregistry.types.SyncUpdateProperties(TypedDict, total=False):
         key "messageTtl": str
         key "schedule": str
         key "syncWindow": str
-        message_ttl: str
+        messageTtl: str
         schedule: str
-        sync_window: str
+        syncWindow: str
 
 
     class azure.mgmt.containerregistry.types.SystemData(TypedDict, total=False):
@@ -7149,33 +5119,12 @@ namespace azure.mgmt.containerregistry.types
         key "lastModifiedAt": str
         key "lastModifiedBy": str
         key "lastModifiedByType": Union[str, CreatedByType]
-        created_at: str
-        created_by: str
-        created_by_type: Union[str, CreatedByType]
-        last_modified_at: str
-        last_modified_by: str
-        last_modified_by_type: Union[str, CreatedByType]
-
-
-    class azure.mgmt.containerregistry.types.Target(TypedDict, total=False):
-        key "digest": str
-        key "length": int
-        key "mediaType": str
-        key "name": str
-        key "repository": str
-        key "size": int
-        key "tag": str
-        key "url": str
-        key "version": str
-        digest: str
-        length: int
-        media_type: str
-        name: str
-        repository: str
-        size: int
-        tag: str
-        url: str
-        version: str
+        createdAt: str
+        createdBy: str
+        createdByType: Union[str, CreatedByType]
+        lastModifiedAt: str
+        lastModifiedBy: str
+        lastModifiedByType: Union[str, CreatedByType]
 
 
     class azure.mgmt.containerregistry.types.TlsCertificateProperties(TypedDict, total=False):
@@ -7201,7 +5150,7 @@ namespace azure.mgmt.containerregistry.types
         id: str
         name: str
         properties: TokenProperties
-        system_data: SystemData
+        systemData: SystemData
         type: str
 
 
@@ -7210,7 +5159,7 @@ namespace azure.mgmt.containerregistry.types
         key "expiry": str
         key "name": Union[str, TokenCertificateName]
         key "thumbprint": str
-        encoded_pem_certificate: str
+        encodedPemCertificate: str
         expiry: str
         name: Union[str, TokenCertificateName]
         thumbprint: str
@@ -7226,7 +5175,7 @@ namespace azure.mgmt.containerregistry.types
         key "expiry": str
         key "name": Union[str, TokenPasswordName]
         key "value": str
-        creation_time: str
+        creationTime: str
         expiry: str
         name: Union[str, TokenPasswordName]
         value: str
@@ -7238,10 +5187,10 @@ namespace azure.mgmt.containerregistry.types
         key "provisioningState": Union[str, ProvisioningState]
         key "scopeMapId": str
         key "status": Union[str, TokenStatus]
-        creation_date: str
+        creationDate: str
         credentials: TokenCredentialsProperties
-        provisioning_state: Union[str, ProvisioningState]
-        scope_map_id: str
+        provisioningState: Union[str, ProvisioningState]
+        scopeMapId: str
         status: Union[str, TokenStatus]
 
 
@@ -7255,7 +5204,7 @@ namespace azure.mgmt.containerregistry.types
         key "scopeMapId": str
         key "status": Union[str, TokenStatus]
         credentials: TokenCredentialsProperties
-        scope_map_id: str
+        scopeMapId: str
         status: Union[str, TokenStatus]
 
 
@@ -7268,7 +5217,7 @@ namespace azure.mgmt.containerregistry.types
         id: str
         location: str
         name: str
-        system_data: SystemData
+        systemData: SystemData
         tags: dict[str, str]
         type: str
 
@@ -7283,31 +5232,15 @@ namespace azure.mgmt.containerregistry.types
     class azure.mgmt.containerregistry.types.UserIdentityProperties(TypedDict, total=False):
         key "clientId": str
         key "principalId": str
-        client_id: str
-        principal_id: str
+        clientId: str
+        principalId: str
 
 
     class azure.mgmt.containerregistry.types.VirtualNetworkRule(TypedDict, total=False):
         key "action": Union[str, Action]
         key "virtualNetworkSubnetResourceId": Required[str]
         action: Union[str, Action]
-        virtual_network_subnet_resource_id: str
-
-
-    class azure.mgmt.containerregistry.types.Webhook(TrackedResource):
-        key "id": str
-        key "location": Required[str]
-        key "name": str
-        key "properties": ForwardRef('WebhookProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        location: str
-        name: str
-        properties: WebhookProperties
-        system_data: SystemData
-        tags: dict[str, str]
-        type: str
+        virtualNetworkSubnetResourceId: str
 
 
     class azure.mgmt.containerregistry.types.WebhookCreateParameters(TypedDict, total=False):
@@ -7318,17 +5251,6 @@ namespace azure.mgmt.containerregistry.types
         tags: dict[str, str]
 
 
-    class azure.mgmt.containerregistry.types.WebhookProperties(TypedDict, total=False):
-        key "actions": Required[list[Union[str, WebhookAction]]]
-        key "provisioningState": Union[str, ProvisioningState]
-        key "scope": str
-        key "status": Union[str, WebhookStatus]
-        actions: list[Union[str, WebhookAction]]
-        provisioning_state: Union[str, ProvisioningState]
-        scope: str
-        status: Union[str, WebhookStatus]
-
-
     class azure.mgmt.containerregistry.types.WebhookPropertiesCreateParameters(TypedDict, total=False):
         key "actions": Required[list[Union[str, WebhookAction]]]
         key "scope": str
@@ -7336,9 +5258,8 @@ namespace azure.mgmt.containerregistry.types
         key "status": Union[str, WebhookStatus]
         actions: list[Union[str, WebhookAction]]
         customHeaders: dict[str, str]
-        custom_headers: dict[str, str]
         scope: str
-        service_uri: str
+        serviceUri: str
         status: Union[str, WebhookStatus]
 
 
@@ -7348,9 +5269,8 @@ namespace azure.mgmt.containerregistry.types
         key "status": Union[str, WebhookStatus]
         actions: list[Union[str, WebhookAction]]
         customHeaders: dict[str, str]
-        custom_headers: dict[str, str]
         scope: str
-        service_uri: str
+        serviceUri: str
         status: Union[str, WebhookStatus]
 
 

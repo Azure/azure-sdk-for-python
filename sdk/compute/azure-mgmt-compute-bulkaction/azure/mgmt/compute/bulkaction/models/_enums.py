@@ -10,74 +10,13 @@ from enum import Enum
 from azure.core import CaseInsensitiveEnumMeta
 
 
-class AcceleratorManufacturer(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Accelerator manufacturers supported by Azure VMs."""
-
-    AMD = "AMD"
-    """AMD GpuType."""
-    NVIDIA = "Nvidia"
-    """Nvidia GpuType."""
-    XILINX = "Xilinx"
-    """Xilinx GpuType."""
-
-
-class AcceleratorType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Accelerator types supported by Azure VMs."""
-
-    GPU = "GPU"
-    """GPU Accelerator."""
-    FPGA = "FPGA"
-    """FPGA Accelerator."""
-
-
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
     INTERNAL = "Internal"
     """Actions are for internal-only APIs."""
-
-
-class AllocationStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The allocation strategy for VM size selection."""
-
-    LOWEST_PRICE = "LowestPrice"
-    """Platform prioritizes VM sizes with the lowest hourly cost."""
-    PRIORITIZED = "Prioritized"
-    """Customer specifies a rank for each VM size, platform uses VM sizes in rank order."""
-    CAPACITY_OPTIMIZED = "CapacityOptimized"
-    """Platform prioritizes VM sizes with the highest available capacity first."""
-
-
-class ArchitectureType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Architecture types supported by Azure VMs."""
-
-    ARM64 = "ARM64"
-    """ARM64 Architecture."""
-    X64 = "X64"
-    """X64 Architecture."""
-
-
-class BulkCreateCustomAllocationStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The allocation strategy for VM size selection in BulkCreateCustom."""
-
-    LOWEST_PRICE = "LowestPrice"
-    """Platform prioritizes VM sizes with the lowest hourly cost."""
-    PRIORITIZED = "Prioritized"
-    """Customer specifies a rank for each VM size, platform uses VM sizes in rank order."""
-
-
-class BulkCreateCustomDistributionStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The distribution strategy for zone allocation in BulkCreateCustom."""
-
-    BEST_EFFORT_SINGLE_ZONE = "BestEffortSingleZone"
-    """Platform attempts to place as many VMs as possible in a single zone, falls back to multiple
-    zones if needed."""
-    PRIORITIZED = "Prioritized"
-    """Platform uses customer-provided zone rankings to allocate VMs."""
-    BEST_EFFORT_BALANCED = "BestEffortBalanced"
-    """Platform attempts to evenly distribute VMs across all available zones with best effort."""
 
 
 class CachingTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -118,19 +57,6 @@ class CapacityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     VCpus will be overprovisioned by default."""
 
 
-class CpuManufacturer(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Cpu Manufacturers supported by Azure VMs."""
-
-    INTEL = "Intel"
-    """Intel CPU."""
-    AMD = "AMD"
-    """AMD CPU."""
-    MICROSOFT = "Microsoft"
-    """Microsoft CPU."""
-    AMPERE = "Ampere"
-    """Ampere CPU."""
-
-
 class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The kind of entity that created the resource."""
 
@@ -145,14 +71,12 @@ class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 
 class DeadlineType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The types of deadlines supported by Bulkactions."""
+    """The deadline behavior for a bulk action."""
 
-    UNKNOWN = "Unknown"
-    """Default value of Unknown."""
     INITIATE_AT = "InitiateAt"
-    """Initiate the operation at the given deadline."""
+    """Bulk Actions attempts to start the operation at the specified deadline."""
     COMPLETE_BY = "CompleteBy"
-    """Complete the operation by the given deadline."""
+    """Bulk Actions attempts to complete the operation by the specified deadline."""
 
 
 class DeleteOptions(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -262,21 +186,6 @@ class DiskDetachOptionTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """ForceDetach the disk."""
 
 
-class DistributionStrategy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The distribution strategy for zone allocation."""
-
-    BEST_EFFORT_SINGLE_ZONE = "BestEffortSingleZone"
-    """Platform attempts to place as many VMs as possible in a single zone, falls back to multiple
-    zones if needed."""
-    PRIORITIZED = "Prioritized"
-    """Platform uses customer-provided zone rankings to allocate VMs."""
-    BEST_EFFORT_BALANCED = "BestEffortBalanced"
-    """Platform attempts to evenly distribute VMs across all available zones with best effort."""
-    STRICT_BALANCED = "StrictBalanced"
-    """Platform must evenly distribute VMs across zones, request is rejected if exact balance cannot
-    be achieved."""
-
-
 class DomainNameLabelScopeTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The Domain name label scope.The concatenation of the hashed domain name label that generated
     according to the policy from domain name label scope and vm index will be the domain name
@@ -303,13 +212,13 @@ class EvictionPolicy(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """When evicted, the Spot VM will be deallocated/stopped."""
 
 
-class HyperVGeneration(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """HyperVGenerations supported by Azure VMs."""
+class ExtendedLocationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The supported ExtendedLocation types."""
 
-    GEN1 = "Gen1"
-    """Gen1 hyperV."""
-    GEN2 = "Gen2"
-    """Gen2 hyperV."""
+    EDGE_ZONE = "EdgeZone"
+    """Azure Edge Zones location type."""
+    CUSTOM_LOCATION = "CustomLocation"
+    """Azure Custom Locations type."""
 
 
 class IPVersions(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -322,13 +231,6 @@ class IPVersions(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """IPv4 version."""
     I_PV6 = "IPv6"
     """IPv6 version."""
-
-
-class Language(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The notification languages currently supported."""
-
-    EN_US = "en-us"
-    """American english language."""
 
 
 class LinuxPatchAssessmentMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -371,15 +273,6 @@ class LinuxVMGuestPatchMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """ImageDefault linux VM guest patch mode."""
     AUTOMATIC_BY_PLATFORM = "AutomaticByPlatform"
     """AutomaticByPlatform linux VM guest patch mode."""
-
-
-class LocalStorageDiskType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Local storage disk types supported by Azure VMs."""
-
-    HDD = "HDD"
-    """HDD DiskType."""
-    SSD = "SSD"
-    """SSD DiskType."""
 
 
 class ManagedServiceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -425,37 +318,6 @@ class Modes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Disabled mode."""
 
 
-class Month(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Representation of the months available selection in a gregorian calendar."""
-
-    JANUARY = "January"
-    """The January month."""
-    FEBRUARY = "February"
-    """The February month."""
-    MARCH = "March"
-    """The March month."""
-    APRIL = "April"
-    """The April month."""
-    MAY = "May"
-    """The May month."""
-    JUNE = "June"
-    """The June month."""
-    JULY = "July"
-    """The July month."""
-    AUGUST = "August"
-    """The August month."""
-    SEPTEMBER = "September"
-    """The September month."""
-    OCTOBER = "October"
-    """The October month."""
-    NOVEMBER = "November"
-    """The November month."""
-    DECEMBER = "December"
-    """The December month."""
-    ALL = "All"
-    """All months."""
-
-
 class NetworkApiVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Specifies the Microsoft.Network API version used when creating networking resources in the
     Network Interface Configurations.
@@ -493,53 +355,6 @@ class NetworkInterfaceAuxiliarySku(str, Enum, metaclass=CaseInsensitiveEnumMeta)
     """A8 sku."""
 
 
-class NotificationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The type of notification supported."""
-
-    EMAIL = "Email"
-    """Notify through e-mail."""
-
-
-class OccurrenceResourceProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The provisioning state of a scheduled-action resource within an occurrence."""
-
-    SUCCEEDED = "Succeeded"
-    """Resource has been created."""
-    FAILED = "Failed"
-    """Resource creation failed."""
-    CANCELED = "Canceled"
-    """Resource creation was canceled."""
-    CREATED = "Created"
-    """The resource has been created."""
-    SCHEDULED = "Scheduled"
-    """The resource has been scheduled."""
-    CANCELLING = "Cancelling"
-    """The resource is going through cancellation."""
-    RESCHEDULING = "Rescheduling"
-    """The resource is being rescheduled."""
-    INVALID_STATE = "InvalidState"
-    """The resource is in an invalid state."""
-
-
-class OccurrenceState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The state the occurrence is at a given time."""
-
-    CREATED = "Created"
-    """The occurrence was created."""
-    RESCHEDULING = "Rescheduling"
-    """The occurrence is being rescheduled."""
-    SCHEDULED = "Scheduled"
-    """The occurrence has been scheduled."""
-    SUCCEEDED = "Succeeded"
-    """The occurrence has successfully ran."""
-    FAILED = "Failed"
-    """The occurrence has failed during its scheduling."""
-    CANCELLING = "Cancelling"
-    """The occurrence is going through cancellation."""
-    CANCELED = "Canceled"
-    """The occurrence has been canceled."""
-
-
 class OperatingSystemTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """This property allows you to specify the supported type of the OS that application is built for.
     Possible values are: **Windows,** **Linux.**.
@@ -552,42 +367,25 @@ class OperatingSystemTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 
 class OperationState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Values that define the states of operations in Bulkactions."""
+    """The current state of a bulk action."""
 
-    UNKNOWN = "Unknown"
-    """The default value for the operation state enum."""
-    PENDING_SCHEDULING = "PendingScheduling"
-    """Operations that are pending scheduling."""
     SCHEDULED = "Scheduled"
-    """Operations that have been scheduled."""
-    PENDING_EXECUTION = "PendingExecution"
-    """Operations that are waiting to be executed."""
+    """The operation has been scheduled."""
     EXECUTING = "Executing"
-    """Operations that are in the process of being executed."""
+    """The operation is in progress."""
     SUCCEEDED = "Succeeded"
-    """Operations that succeeded."""
+    """The operation completed successfully."""
     FAILED = "Failed"
-    """Operations that have failed."""
+    """The operation failed."""
     CANCELLED = "Cancelled"
-    """Operations that have been Cancelled by the user."""
+    """The operation was canceled by the caller."""
     BLOCKED = "Blocked"
-    """Operations that are blocked."""
-
-
-class OptimizationPreference(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The preferences customers can select to optimize their requests to ScheduledActions."""
-
-    COST = "Cost"
-    """Optimize while considering cost savings."""
-    AVAILABILITY = "Availability"
-    """Optimize while considering availability of resources."""
-    COST_AVAILABILITY_BALANCED = "CostAvailabilityBalanced"
-    """Optimize while considering a balance of cost and availability."""
+    """The operation cannot currently make progress."""
 
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"
@@ -598,45 +396,13 @@ class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Indicates the operation is initiated by a user or system."""
 
 
-class OsType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The supported operating system types for flex VM creation."""
-
-    WINDOWS = "Windows"
-    """Windows operating system."""
-    LINUX = "Linux"
-    """Linux operating system."""
-
-
-class PartialFulfillmentMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Whether the service may launch fewer instances than requested when the full capacity cannot be
-    satisfied.
-    """
-
-    ENABLED = "Enabled"
-    """Partial fulfillment is allowed."""
-    DISABLED = "Disabled"
-    """Partial fulfillment is not allowed."""
-
-
-class PartialFulfillmentReason(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The reason the requested capacity could only be partially fulfilled."""
-
-    INSUFFICIENT_CAPACITY = "InsufficientCapacity"
-    """The requested capacity could not be fully satisfied due to insufficient capacity in the region."""
-    INSUFFICIENT_QUOTA = "InsufficientQuota"
-    """The requested capacity could not be fully satisfied due to insufficient quota in the
-    subscription."""
-    NONE = "None"
-    """The requested capacity was successfully satisfied without any partial fulfillment."""
-
-
 class PriorityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The priority type for VM allocation."""
+    """The priority type for virtual machine allocation."""
 
     REGULAR = "Regular"
-    """Regular priority VMs."""
+    """Regular, non-Spot virtual machines."""
     SPOT = "Spot"
-    """Spot priority VMs."""
+    """Azure Spot Virtual Machines."""
 
 
 class ProtocolTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -706,94 +472,19 @@ class ResourceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """NONE."""
 
 
-class ResourceOperationStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The state the resource is on after the resource operation is applied."""
-
-    SUCCEEDED = "Succeeded"
-    """The resource operation was successful."""
-    FAILED = "Failed"
-    """The resource operation has failed."""
-
-
 class ResourceOperationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The kind of bulk operation that can be performed on resources using Bulkactions API."""
+    """The type of operation performed by Bulk Actions."""
 
-    UNKNOWN = "Unknown"
-    """The default value for this enum type."""
     START = "Start"
-    """Start operations on the resources."""
+    """Starts the specified virtual machines."""
     DEALLOCATE = "Deallocate"
-    """Deallocate operations on the resources."""
+    """Deallocates the specified virtual machines."""
     HIBERNATE = "Hibernate"
-    """Hibernate operations on the resources."""
+    """Hibernates the specified virtual machines."""
     CREATE = "Create"
-    """Create operations on the resources."""
+    """Creates the specified virtual machines."""
     DELETE = "Delete"
-    """Delete operations on the resources."""
-    GET_INSTANCE_VIEW = "GetInstanceView"
-    """Post-Start VM agent health-check sub-operation; surfaced when the customer opts into
-    verifyVmAgentHealth on a Start request."""
-
-
-class ResourceType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The type of resource being targeted."""
-
-    VIRTUAL_MACHINE = "VirtualMachine"
-    """Resources defined are Virtual Machines."""
-    VIRTUAL_MACHINE_SCALE_SET = "VirtualMachineScaleSet"
-    """Resources defined are Virtual Machines Scale Sets."""
-
-
-class ScheduledActionsDeadlineType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The type of deadline the scheduled action follows for its schedule."""
-
-    UNKNOWN = "Unknown"
-    """Default value of Unknown."""
-    INITIATE_AT = "InitiateAt"
-    """Initiate the operation at the given deadline."""
-    COMPLETE_BY = "CompleteBy"
-    """Complete the operation by the given deadline."""
-
-
-class ScheduledActionsProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Provisioning state of the scheduled action resource."""
-
-    SUCCEEDED = "Succeeded"
-    """Resource has been created."""
-    FAILED = "Failed"
-    """Resource creation failed."""
-    CANCELED = "Canceled"
-    """Resource creation was canceled."""
-    DELETING = "Deleting"
-    """Resource is being deleted."""
-
-
-class ScheduledActionsResourceOperationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """The resource operation to take on a scheduled-action failure."""
-
-    UNKNOWN = "Unknown"
-    """The default value for this enum type."""
-    START = "Start"
-    """Start operations on the resources."""
-    DEALLOCATE = "Deallocate"
-    """Deallocate operations on the resources."""
-    HIBERNATE = "Hibernate"
-    """Hibernate operations on the resources."""
-    CREATE = "Create"
-    """Create operations on the resources."""
-    DELETE = "Delete"
-    """Delete operations on the resources."""
-
-
-class ScheduledActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Specify which action user wants to be performed on the resources."""
-
-    START = "Start"
-    """Perform a start action on the specified resources."""
-    DEALLOCATE = "Deallocate"
-    """Perform a deallocate action on the specified resources."""
-    HIBERNATE = "Hibernate"
-    """Perform hibernate and deallocate on the specified resources."""
+    """Deletes the specified virtual machines."""
 
 
 class SecurityEncryptionTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -863,87 +554,6 @@ class StorageAccountTypes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """PremiumV2_LRS storage account type."""
 
 
-class VMAttributeSupport(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """VMSizes supported by Azure VMs. Included is a union of Excluded and Required."""
-
-    EXCLUDED = "Excluded"
-    """All VMSizes having the feature support will be excluded."""
-    INCLUDED = "Included"
-    """VMSizes that have the feature support and that do not have the feature support will be used.
-    Included is a union of Excluded and Required."""
-    REQUIRED = "Required"
-    """Only the VMSizes having the feature support will be used."""
-
-
-class VMCategory(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """VMCategories defined for Azure VMs."""
-
-    GENERAL_PURPOSE = "GeneralPurpose"
-    """General purpose VM sizes provide balanced CPU-to-memory ratio. Ideal for testing and
-    development, small to medium databases, and low to medium traffic web servers."""
-    COMPUTE_OPTIMIZED = "ComputeOptimized"
-    """Compute optimized VM sizes have a high CPU-to-memory ratio. These sizes are good for medium
-    traffic web servers, network appliances, batch processes, and application servers."""
-    MEMORY_OPTIMIZED = "MemoryOptimized"
-    """Memory optimized VM sizes offer a high memory-to-CPU ratio that is great for relational
-    database servers, medium to large caches, and in-memory analytics."""
-    STORAGE_OPTIMIZED = "StorageOptimized"
-    """Storage optimized virtual machine (VM) sizes offer high disk throughput and IO, and are ideal
-    for Big Data, SQL, NoSQL databases, data warehousing, and large transactional databases."""
-    GPU_ACCELERATED = "GpuAccelerated"
-    """GPU optimized VM sizes are specialized virtual machines available with single, multiple, or
-    fractional GPUs."""
-    FPGA_ACCELERATED = "FpgaAccelerated"
-    """FPGA optimized VM sizes are specialized virtual machines available with single or multiple
-    FPGA."""
-    HIGH_PERFORMANCE_COMPUTE = "HighPerformanceCompute"
-    """Azure High Performance Compute VMs are optimized for various HPC workloads such as CFD, FEA,
-    EDA, rendering, molecular dynamics, weather simulation, and financial risk analysis."""
-
-
-class VMOperationStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Virtual Machine operation status values."""
-
-    CREATING = "Creating"
-    """Indicates that the virtual machine is either in the process of being created or is scheduled to
-    be created."""
-    CANCELED = "Canceled"
-    """Indicates that the cancellation request was successful because the virtual machine had not been
-    created yet."""
-    CANCEL_FAILED_STATUS_UNKNOWN = "CancelFailedStatusUnknown"
-    """Indicates that the cancellation request could not be applied because the virtual machine had
-    already been created."""
-    FAILED = "Failed"
-    """Indicates that the virtual machine operation failed."""
-    SUCCEEDED = "Succeeded"
-    """Indicates that the virtual machine operation completed successfully."""
-    DELETING = "Deleting"
-    """Indicates that the virtual machine is being deleted."""
-    CANCELLING = "Cancelling"
-    """Indicates that the virtual machine operation is being cancelled."""
-
-
-class WeekDay(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Representation of the possible selection of days in a week in a gregorian calendar."""
-
-    MONDAY = "Monday"
-    """Monday weekday."""
-    TUESDAY = "Tuesday"
-    """Tuesday weekday."""
-    WEDNESDAY = "Wednesday"
-    """Wednesday weekday."""
-    THURSDAY = "Thursday"
-    """Thursday weekday."""
-    FRIDAY = "Friday"
-    """Friday weekday."""
-    SATURDAY = "Saturday"
-    """Saturday weekday."""
-    SUNDAY = "Sunday"
-    """Sunday weekday."""
-    ALL = "All"
-    """All week days."""
-
-
 class WindowsPatchAssessmentMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Specifies the mode of VM Guest patch assessment for the IaaS virtual machine.<br /><br />
     Possible values are:<br /><br /> **ImageDefault** - You control the timing of patch assessments
@@ -990,3 +600,12 @@ class WindowsVMGuestPatchMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """AutomaticByOS VM guest patch mode."""
     AUTOMATIC_BY_PLATFORM = "AutomaticByPlatform"
     """AutomaticByPlatform VM guest patch mode."""
+
+
+class ZonePlacementPolicyType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The policy used to select an availability zone for the virtual machine."""
+
+    ANY = "Any"
+    """ANY."""
+    AUTO = "Auto"
+    """Bulk Actions automatically selects an availability zone based on the request."""

@@ -1,10 +1,11 @@
 {
-  "apiVersion": "2025-08-01-preview",
+  "apiVersion": "2026-11-01",
   "apiVersions": {
-    "Microsoft.AppLink": "2025-08-01-preview"
+    "Microsoft.AppLink": "2026-11-01"
   },
-  "commit": "bf394b468f3f3cf9d0c678282d7efdf9b3411132",
+  "commit": "9415872e86ea456b39f3dc9b8b1352bee55697f2",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/applink/AppLink.Management",
-  "emitterVersion": "0.61.0"
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

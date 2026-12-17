@@ -1,7 +1,7 @@
 # ---------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
-"""Typed event relay over the existing Invocations WebSocket transport."""
+"""Typed event relay over standalone CE or legacy Invocations WebSocket transport."""
 
 from __future__ import annotations
 
@@ -23,29 +23,33 @@ from opentelemetry import (
 )
 from opentelemetry.propagators.textmap import Getter
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+from starlette.middleware import Middleware
 from starlette.routing import Host, Match, Mount, Router, WebSocketRoute
 from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from azure.ai.agentserver.core import (
     FoundryAgentRequestContext,
+    FoundryOriginalSubject,
     configure_observability as _CORE_CONFIGURE_OBSERVABILITY,
     experimental,
     set_request_context,
 )
+from azure.ai.agentserver.core._middleware import _task_access_middleware
 from azure.ai.agentserver.core._platform_headers import (  # pylint: disable=import-error,no-name-in-module
     FOUNDRY_CALL_ID,
     REQUEST_ID,
     SERVER_VERSION,
+    SESSION_ID,
     USER_ID,
 )
+from azure.ai.agentserver.core.tasks import resilient_tasks_enabled
 
 from .._constants import InvocationsWSConstants, _classify_websocket_close_code
 from .._invocation import InvocationAgentServerHost
 from . import _session as _session_transport
 from ._codec import MAX_FRAME_BYTES, VoiceProtocolError, decode_inbound_message
 from ._models import (
-    BargeIn,
     InboundVoiceMessage,
     ResponseAccepted,
     ResponseCancelled,
@@ -54,6 +58,7 @@ from ._models import (
     SessionDisconnected,
     SessionEnd,
     SessionStart,
+    UserBargeIn,
     UserMessage,
     UserNoInput,
     UserSpeechStarted,
@@ -71,7 +76,7 @@ SessionStartCallback = Callable[[Session, SessionStart], Awaitable[None]]
 UserMessageCallback = Callable[[Session, UserMessage], Awaitable[None]]
 UserNoInputCallback = Callable[[Session, UserNoInput], Awaitable[None]]
 UserSpeechStartedCallback = Callable[[Session, UserSpeechStarted], Awaitable[None]]
-BargeInCallback = Callable[[Session, BargeIn], Awaitable[None]]
+UserBargeInCallback = Callable[[Session, UserBargeIn], Awaitable[None]]
 ResponseAcceptedCallback = Callable[[Session, ResponseAccepted], Awaitable[None]]
 ResponseDroppedCallback = Callable[[Session, ResponseDropped], Awaitable[None]]
 ResponseCancelledCallback = Callable[[Session, ResponseCancelled], Awaitable[None]]
@@ -129,7 +134,7 @@ _VOICE_DISCONNECT_EVENT = _session_transport._VOICE_DISCONNECT_EVENT_SCOPE_KEY  
 _VOICE_TERMINATION_DEADLINE = "azure.ai.agentserver.invocations.voice.termination_deadline"
 _VOICE_CONNECTION_TRACE = "azure.ai.agentserver.invocations.voice.connection_trace"
 _VOICE_CONNECTION_CONTEXT = "azure.ai.agentserver.invocations.voice.connection_context"
-_VOICE_ROUTE_CONFLICT = "VoiceAgentServerHost cannot own /invocations_ws because the route is already registered"
+_VOICE_ROUTE_CONFLICT = "VoiceAgentServerHost cannot own {path} because the route is already registered"
 _VOICE_TRACE_PROPAGATOR = _get_voice_trace_propagator()
 _VOICE_BAGGAGE_KEYS = frozenset(
     {
@@ -184,10 +189,30 @@ def _is_async_callable(callback: Callable[..., Any]) -> bool:
 
 
 class _VoiceWebSocketRoute(WebSocketRoute):
-    """Reserved Voice route that preserves matching Host and Mount authority."""
+    """Reserved Voice route that preserves matching Host and Mount authority.
 
-    def __init__(self, endpoint: Callable[..., Any], *, router: Router) -> None:
-        super().__init__(InvocationsWSConstants.ROUTE_PATH, endpoint, name="invocations_ws")
+    :param endpoint: The typed Voice WebSocket endpoint.
+    :type endpoint: Callable[..., Any]
+    :keyword router: Router whose Host and Mount authority must be preserved.
+    :paramtype router: ~starlette.routing.Router
+    :keyword path: The typed Voice WebSocket route path.
+    :paramtype path: str
+    :keyword name: The typed Voice WebSocket route name.
+    :paramtype name: str
+    :keyword middleware: Middleware applied to the Voice endpoint.
+    :paramtype middleware: list[~starlette.middleware.Middleware] | None
+    """
+
+    def __init__(
+        self,
+        endpoint: Callable[..., Any],
+        *,
+        router: Router,
+        path: str = InvocationsWSConstants.ROUTE_PATH,
+        name: str = "invocations_ws",
+        middleware: list[Middleware] | None = None,
+    ) -> None:
+        super().__init__(path, endpoint, name=name, middleware=middleware)
         self._router = router
 
     def matches(self, scope: Scope) -> tuple[Match, Scope]:
@@ -311,6 +336,125 @@ def _has_valid_tracestate(raw_headers: list[tuple[bytes, bytes]]) -> bool:
             return False
         keys.add(match.group(1))
     return True
+
+
+_VOICE_SESSION_BAGGAGE_KEY = "azure.ai.agentserver.session_id"
+
+
+def _raw_voice_headers(websocket: WebSocket) -> list[tuple[bytes, bytes]]:
+    scope = getattr(websocket, "scope", None)
+    if isinstance(scope, MutableMapping):
+        raw_headers = scope.get("headers")
+        if isinstance(raw_headers, list):
+            return raw_headers
+    return []
+
+
+def _voice_header_session_id(raw_headers: list[tuple[bytes, bytes]]) -> str | None:
+    try:
+        values = _VOICE_HEADER_GETTER.get(raw_headers, SESSION_ID)
+    except BaseException:  # pylint: disable=broad-exception-caught
+        return None
+    if values and len(values) == 1:
+        candidate = values[0]
+        if isinstance(candidate, str) and _is_valid_voice_correlation_id(_VOICE_SESSION_BAGGAGE_KEY, candidate):
+            return candidate
+    return None
+
+
+def _voice_baggage_session_id(context: Any) -> str | None:
+    if context is None:
+        return None
+    try:
+        value = _otel_baggage.get_baggage(_VOICE_SESSION_BAGGAGE_KEY, context=context)
+    except BaseException:  # pylint: disable=broad-exception-caught
+        return None
+    if isinstance(value, str) and _is_valid_voice_correlation_id(_VOICE_SESSION_BAGGAGE_KEY, value):
+        return value
+    return None
+
+
+def _voice_provisional_platform_session_id(
+    raw_headers: list[tuple[bytes, bytes]],
+    header_session_id: str | None,
+) -> str | None:
+    if header_session_id is not None:
+        return header_session_id
+    try:
+        base_context = _new_voice_context()
+        if base_context is not None:
+            baggage_context, _ = _copy_voice_baggage(raw_headers, base_context)
+            return _voice_baggage_session_id(baggage_context)
+    except BaseException:  # pylint: disable=broad-exception-caught
+        pass
+    return None
+
+
+def _attach_voice_session_baggage(validated_session_id: str | None) -> Any:
+    try:
+        current = _otel_context.get_current()
+        if validated_session_id is not None:
+            sanitized = _otel_baggage.set_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                validated_session_id,
+                context=current,
+            )
+        elif _otel_baggage.get_baggage(_VOICE_SESSION_BAGGAGE_KEY, context=current) is not None:
+            sanitized = _otel_baggage.remove_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                context=current,
+            )
+        else:
+            return None
+    except BaseException:  # pylint: disable=broad-exception-caught
+        return None
+    return _attach_context(sanitized)
+
+
+def _prepare_voice_session_context(
+    raw_headers: list[tuple[bytes, bytes]],
+    header_session_id: str | None,
+    fallback: str,
+) -> tuple[str, Any]:
+    validated_session_id = _voice_provisional_platform_session_id(raw_headers, header_session_id)
+    attachment = _attach_voice_session_baggage(validated_session_id)
+    return validated_session_id or fallback, attachment
+
+
+def _overlay_voice_session_context(extracted_context: Any, header_session_id: str | None) -> Any:
+    if extracted_context is not None and header_session_id is not None:
+        try:
+            return _otel_baggage.set_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                header_session_id,
+                context=extracted_context,
+            )
+        except BaseException:  # pylint: disable=broad-exception-caught
+            pass
+    return extracted_context
+
+
+def _start_voice_connection_trace(
+    extracted_context: Any,
+    telemetry_session_id: str,
+) -> tuple[Any, _SpanScope]:
+    parent_attachment = _attach_context(extracted_context)
+    if parent_attachment is None:
+        return None, _SpanScope()
+    try:
+        connection_attributes: dict[str, Any] = {"network.protocol.name": "websocket"}
+        if _is_valid_voice_correlation_id(_VOICE_SESSION_BAGGAGE_KEY, telemetry_session_id):
+            connection_attributes[InvocationsWSConstants.ATTR_SPAN_SESSION_ID] = telemetry_session_id
+        connection_trace = _SpanScope.start(
+            "agentserver.connection",
+            kind=_otel_trace.SpanKind.SERVER,
+            parent_context=extracted_context,
+            attributes=connection_attributes,
+        )
+        return parent_attachment, connection_trace
+    except BaseException:
+        _reset_context(parent_attachment)
+        raise
 
 
 def _extract_voice_websocket_context(websocket: WebSocket) -> Any:
@@ -547,16 +691,23 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
     Agent code owns IDs, application tasks, response lifecycle, terminal-event
     correlation, cancellation, history, and reconnect restoration.
 
+    Both ``/invocations_ws`` and ``/voice_conversation_engine`` expose the same typed
+    event relay. The legacy route and message handshake version ``1.0`` are
+    unchanged. Hosted agent protocol declarations are configured separately.
+
     Default Voice observability enables sensitive Agent Framework
     instrumentation only when
     ``OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT`` is explicitly set to
     ``true`` or ``1``. Pass a custom ``configure_observability`` callable in
     ``kwargs`` to use a different policy.
 
-    :param openapi_spec: Optional OpenAPI document inherited from Invocations.
-    :param asyncapi_spec_json: Optional AsyncAPI JSON document.
-    :param asyncapi_spec_yaml: Optional AsyncAPI YAML document.
-    :param kwargs: Remaining :class:`InvocationAgentServerHost` options.
+    :keyword openapi_spec: Optional OpenAPI document inherited from Invocations.
+    :paramtype openapi_spec: dict[str, Any] or None
+    :keyword asyncapi_spec_json: Optional AsyncAPI JSON document.
+    :paramtype asyncapi_spec_json: dict[str, Any] or None
+    :keyword asyncapi_spec_yaml: Optional AsyncAPI YAML document.
+    :paramtype asyncapi_spec_yaml: str or None
+    :keyword dict[str, Any] ``**kwargs``: Remaining :class:`InvocationAgentServerHost` options.
     """
 
     def __init__(
@@ -570,6 +721,7 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
         self._voice_callbacks: dict[str, _VoiceCallback] = {}
         self._connection_terminating_callback: ConnectionTerminatingCallback | None = None
         self._voice_route: _VoiceWebSocketRoute | None = None
+        self._conversation_engine_route: _VoiceWebSocketRoute | None = None
         if "configure_observability" not in kwargs:
             kwargs["configure_observability"] = _configure_voice_observability
         super().__init__(
@@ -589,39 +741,99 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
     def _ensure_ws_route_registered(self) -> None:
         voice_route = self._voice_route
         if voice_route is None:
-            voice_route = _VoiceWebSocketRoute(self._ws_endpoint, router=self.router)
+            voice_route = _VoiceWebSocketRoute(
+                self._ws_endpoint,
+                router=self.router,
+                middleware=_task_access_middleware(self, resilient_tasks_enabled),
+            )
             self._voice_route = voice_route
+        ce_route = self._conversation_engine_route
+        if ce_route is None:
+            ce_route = _VoiceWebSocketRoute(
+                self._ws_endpoint,
+                router=self.router,
+                path="/voice_conversation_engine",
+                name="voice_conversation_engine",
+                middleware=_task_access_middleware(self, resilient_tasks_enabled),
+            )
+            self._conversation_engine_route = ce_route
         routes = self.router.routes
-        for route in routes:
-            if (
-                route is not voice_route
-                and isinstance(route, WebSocketRoute)
-                and getattr(route, "path", None) == InvocationsWSConstants.ROUTE_PATH
-            ):
-                raise RuntimeError(_VOICE_ROUTE_CONFLICT)
-        if voice_route in routes:
-            routes.remove(voice_route)
-        routes.insert(0, voice_route)
+        for reserved_route in (voice_route, ce_route):
+            for route in routes:
+                if (
+                    route is not reserved_route
+                    and isinstance(route, WebSocketRoute)
+                    and getattr(route, "path", None) == reserved_route.path
+                ):
+                    raise RuntimeError(_VOICE_ROUTE_CONFLICT.format(path=reserved_route.path))
+        for reserved_route in (ce_route, voice_route):
+            if reserved_route in routes:
+                routes.remove(reserved_route)
+            routes.insert(0, reserved_route)
 
     async def _ws_endpoint(self, websocket: WebSocket) -> None:
         session_id = self.config.session_id or str(uuid.uuid4())
         start_ns = time.monotonic_ns()
+        session_attachment = None
         parent_attachment = None
         connection_trace = _SpanScope()
         scope = getattr(websocket, "scope", None)
+        header_session_id = _voice_header_session_id(_raw_voice_headers(websocket))
         try:
-            extracted_context = _extract_voice_websocket_context(websocket)
-            parent_attachment = _attach_context(extracted_context)
-            if parent_attachment is not None:
-                connection_attributes: dict[str, Any] = {"network.protocol.name": "websocket"}
-                if _is_valid_voice_correlation_id("azure.ai.agentserver.session_id", session_id):
-                    connection_attributes[InvocationsWSConstants.ATTR_SPAN_SESSION_ID] = session_id
-                connection_trace = _SpanScope.start(
-                    "agentserver.connection",
-                    kind=_otel_trace.SpanKind.SERVER,
-                    parent_context=extracted_context,
-                    attributes=connection_attributes,
-                )
+            telemetry_session_id, session_attachment = _prepare_voice_session_context(
+                _raw_voice_headers(websocket),
+                header_session_id,
+                session_id,
+            )
+            try:
+                original_subject = FoundryOriginalSubject.from_headers(websocket.headers)
+            except ValueError:
+                logger.warning("Voice WebSocket rejected: invalid original-subject platform header.")
+                error_code = "invalid_original_subject"
+                try:
+                    # Accept before closing so the peer receives 1011, not an HTTP handshake rejection.
+                    accept_error = await self._accept_voice_websocket(websocket)
+                    error_code = "accept_failed" if accept_error is not None else "invalid_original_subject"
+                    if websocket.application_state == WebSocketState.CONNECTED:
+                        try:
+                            close_attempt = _session_transport._start_close_attempt(
+                                asyncio.Lock(),
+                                websocket,
+                                InvocationsWSConstants.CLOSE_INTERNAL_ERROR,
+                                "Internal server error",
+                            )
+                            await Session._wait_close(close_attempt, _selected_voice_termination_deadline(websocket))
+                        except Exception:  # pylint: disable=broad-exception-caught
+                            logger.debug("Voice WebSocket close failed")
+                    await _raise_pending_cancellation()
+                    if accept_error is not None:
+                        self._report_voice_accept_failure(
+                            telemetry_session_id,
+                            start_ns,
+                            emit_event=False,
+                            connection_trace=connection_trace,
+                        )
+                except asyncio.CancelledError:
+                    error_code = "cancelled"
+                    raise
+                finally:
+                    self._emit_voice_close_event(
+                        session_id=telemetry_session_id,
+                        start_ns=start_ns,
+                        close_code=InvocationsWSConstants.CLOSE_INTERNAL_ERROR,
+                        error_code=error_code,
+                        connection_trace=connection_trace,
+                    )
+                return
+            extracted_context = _overlay_voice_session_context(
+                _extract_voice_websocket_context(websocket),
+                header_session_id,
+            )
+            telemetry_session_id = header_session_id or _voice_baggage_session_id(extracted_context) or session_id
+            parent_attachment, connection_trace = _start_voice_connection_trace(
+                extracted_context,
+                telemetry_session_id,
+            )
             if isinstance(scope, MutableMapping):
                 scope[_VOICE_CONNECTION_TRACE] = connection_trace
                 scope[_VOICE_CONNECTION_CONTEXT] = connection_trace.context if connection_trace.is_active else None
@@ -630,10 +842,11 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
                     call_id=websocket.headers.get(FOUNDRY_CALL_ID) or None,
                     user_id=websocket.headers.get(USER_ID) or None,
                     session_id=session_id,
+                    original_subject=original_subject,
                 )
             )
             try:
-                await self._run_voice_endpoint(websocket, session_id, start_ns, connection_trace)
+                await self._run_voice_endpoint(websocket, telemetry_session_id, start_ns, connection_trace)
             finally:
                 platform_token.var.reset(platform_token)
         finally:
@@ -644,6 +857,7 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
                 connection_trace.complete_connection("internal_error", InvocationsWSConstants.CLOSE_INTERNAL_ERROR)
             connection_trace.close()
             _reset_context(parent_attachment)
+            _reset_context(session_attachment)
 
     async def _run_voice_endpoint(
         self,
@@ -1089,15 +1303,15 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
         """
         return self._register_voice_callback(UserSpeechStarted.type, callback)
 
-    def on_barge_in(self, callback: BargeInCallback) -> BargeInCallback:
-        """Register the ``barge_in`` callback.
+    def on_user_barge_in(self, callback: UserBargeInCallback) -> UserBargeInCallback:
+        """Register the ``user.barge_in`` callback.
 
         :param callback: Async callback receiving the thin Session and event.
-        :type callback: BargeInCallback
+        :type callback: UserBargeInCallback
         :return: The callback, unchanged.
-        :rtype: BargeInCallback
+        :rtype: UserBargeInCallback
         """
-        return self._register_voice_callback(BargeIn.type, callback)
+        return self._register_voice_callback(UserBargeIn.type, callback)
 
     def on_response_accepted(self, callback: ResponseAcceptedCallback) -> ResponseAcceptedCallback:
         """Register the ``response.accepted`` callback.

@@ -26,7 +26,7 @@ class AbsoluteMarker(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
@@ -50,6 +50,15 @@ class AlertsState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """ENABLED."""
     DISABLED = "Disabled"
     """DISABLED."""
+
+
+class BackupSolutionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Backup solution types for PostgreSQL Flexible Server."""
+
+    LOGICAL_BACKUP = "LogicalBackup"
+    """Logical backup type."""
+    PHYSICAL_BACKUP = "PhysicalBackup"
+    """Physical backup type."""
 
 
 class BCDRSecurityLevel(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -256,6 +265,15 @@ class ImmutabilityState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """LOCKED."""
 
 
+class ImmutabilityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Type of immutability configuration."""
+
+    AS_PER_POLICY = "AsPerPolicy"
+    """Immutability is enforced as per the backup policy retention."""
+    TIME_BASED = "TimeBased"
+    """Time-based immutability with a configurable duration window."""
+
+
 class InfrastructureEncryptionState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Enabling/Disabling the Double Encryption state."""
 
@@ -296,7 +314,7 @@ class Month(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"

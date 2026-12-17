@@ -1,11 +1,11 @@
 {
-  "apiVersion": "2026-04-30",
+  "apiVersion": "2027-01-01",
   "apiVersions": {
-    "Microsoft.AzureStackHCI": "2026-04-30"
+    "Microsoft.AzureStackHCI": "2027-01-01"
   },
-  "commit": "52872c1f699ca9dfbf721c79b6e50fed8b041335",
+  "commit": "2ea33d127dbe7087a9bda65fa81242e0071a3798",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/azurestackhci/resource-manager/Microsoft.AzureStackHCI/StackHCI",
-  "emitterVersion": "0.63.3",
-  "httpClientPythonVersion": "^0.34.2"
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

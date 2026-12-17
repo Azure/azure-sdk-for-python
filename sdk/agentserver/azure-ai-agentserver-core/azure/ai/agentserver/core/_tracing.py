@@ -33,17 +33,23 @@ tracing exporters, and span operations:
 OpenTelemetry is a required dependency — these functions always create
 real spans.  Azure Monitor export is optional (auto-configured by the distro).
 """
-from collections.abc import AsyncIterable, AsyncIterator  # pylint: disable=import-error
+import asyncio  # pylint: disable=do-not-import-asyncio
+from collections.abc import AsyncIterable, AsyncIterator, Iterator  # pylint: disable=import-error
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 import logging
 import os
+import re
 import threading
 from typing import Any, Optional
 
+from anyio import CancelScope
 from opentelemetry import baggage as _otel_baggage, context as _otel_context, trace
 
 from . import _config
 from ._constants import Constants
+from ._experimental import experimental
+from ._platform_headers import SESSION_ID as _HEADER_SESSION_ID
 from ._types import StreamContent
 
 # GenAI semantic convention attribute keys
@@ -60,6 +66,7 @@ _ATTR_GEN_AI_OPERATION_NAME = "gen_ai.operation.name"
 _ATTR_GEN_AI_CONVERSATION_ID = "gen_ai.conversation.id"
 _ATTR_FOUNDRY_PROJECT_ID = "microsoft.foundry.project.id"
 _ATTR_SESSION_ID = "microsoft.session.id"
+_ATTR_MICROSOFT_FOUNDRY = "microsoft.foundry"
 
 # Baggage keys consumed by tracing.
 # Currently, the invocations package sets the session-id baggage key.
@@ -70,11 +77,41 @@ _BAGGAGE_SESSION_ID = "azure.ai.agentserver.session_id"
 _BAGGAGE_CONVERSATION_ID = "azure.ai.agentserver.conversation_id"
 _BAGGAGE_INVOCATION_ID = "azure.ai.agentserver.invocation_id"
 
+_VALID_SESSION_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,256}")
+
+
+def _valid_session_id(value: Any) -> Optional[str]:
+    """Return *value* if it is a valid platform session identifier, else ``None``.
+
+    :param value: Candidate session identifier.
+    :type value: Any
+    :return: The validated session identifier, or ``None`` if invalid.
+    :rtype: str or None
+    """
+    if isinstance(value, str) and _VALID_SESSION_ID_RE.fullmatch(value):
+        return value
+    return None
+
+
+def _telemetry_session_id(context: Any = None) -> Optional[str]:
+    """Return the validated session ID from OTel baggage in *context* (or current).
+
+    :param context: Optional OpenTelemetry context to inspect. Defaults to current.
+    :type context: Any
+    :return: The validated session identifier from baggage, or ``None``.
+    :rtype: str or None
+    """
+    ctx = context if context is not None else _otel_context.get_current()
+    return _valid_session_id(_otel_baggage.get_baggage(_BAGGAGE_SESSION_ID, context=ctx))
+
+
 _ATTR_INVOCATION_ID = "azure.ai.agentserver.invocations.invocation_id"
+_A2A_INSTRUMENTATION_SCOPE = "Azure.AI.AgentServer.A2A"
 
 _SERVICE_NAME_VALUE = "azure.ai.agentserver"
 _GEN_AI_SYSTEM_VALUE = "azure.ai.agentserver"
 _GEN_AI_PROVIDER_NAME_VALUE = "AzureAI Hosted Agents"
+_MICROSOFT_FOUNDRY_VALUE = "True"
 
 logger = logging.getLogger("azure.ai.agentserver")
 
@@ -103,6 +140,27 @@ _OTLP_ENV_VARS = (
 _DISTRO_OTLP_SUPPRESSION_LOCK = threading.RLock()
 _DISTRO_OTLP_SUPPRESSION_STATE = threading.local()
 _DISABLED_INSTRUMENTATIONS = ("azure_sdk", "httpx", "requests", "urllib", "urllib3")
+_configured_sensitive_data_capture: Optional[bool] = None
+_sensitive_data_capture: ContextVar[Optional[bool]] = ContextVar("agentserver_sensitive_data_capture", default=None)
+
+
+def _is_sensitive_data_enabled() -> bool:
+    scoped = _sensitive_data_capture.get()
+    if scoped is not None:
+        return scoped
+    if _configured_sensitive_data_capture is not None:
+        return _configured_sensitive_data_capture
+    value = os.environ.get(Constants.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT, "true")
+    return value.lower() not in ("false", "0")
+
+
+@contextmanager
+def _sensitive_data_capture_scope(enabled: bool) -> Iterator[None]:
+    token = _sensitive_data_capture.set(enabled)
+    try:
+        yield
+    finally:
+        _sensitive_data_capture.reset(token)
 
 
 # ======================================================================
@@ -144,7 +202,8 @@ def configure_observability(
     :paramtype log_level: str or None
     :keyword enable_sensitive_data: Enable sensitive data recording
         (prompts, tool arguments, results) for Agent Framework SDK
-        instrumentation. Defaults to False.
+        instrumentation and SDK exception spans. HTTP invocation error logs
+        follow the same policy. Defaults to False.
     :paramtype enable_sensitive_data: bool
     :keyword instrumentation_options: Per-library OpenTelemetry instrumentation
         options. Azure SDK, HTTPX, Requests, urllib, and urllib3 instrumentation
@@ -152,8 +211,14 @@ def configure_observability(
         to enable it.
     :paramtype instrumentation_options: dict[str, dict[str, Any]] or None
     """
-    # Console logging on the root logger so user logs are also visible.
+    global _configured_sensitive_data_capture  # pylint: disable=global-statement
     resolved_level = _config.resolve_log_level(log_level)
+    _configured_sensitive_data_capture = enable_sensitive_data
+    if _sensitive_data_capture.get() is not None:
+        # Capture explicit overrides made by a host's observability callback.
+        _sensitive_data_capture.set(enable_sensitive_data)
+
+    # Console logging on the root logger so user logs are also visible.
     root = logging.getLogger()
     root.setLevel(resolved_level)
     # Only add a console handler if root doesn't already have one.
@@ -507,36 +572,87 @@ class TraceContextMiddleware:
         self.app = app
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
+        scope_type = scope["type"]
+        if scope_type == "http":
+            raw_headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in raw_headers}
+
+            # Use the global propagator to extract trace context + baggage
+            from opentelemetry.propagate import extract  # pylint: disable=import-outside-toplevel
+
+            ctx = extract(carrier=headers)
+
+            # Add x-request-id as baggage for downstream propagation
+            x_request_id = headers.get("x-request-id")
+            if x_request_id:
+                ctx = _otel_baggage.set_baggage(
+                    "x_request_id",
+                    x_request_id,
+                    context=ctx,
+                )
+
+            # Platform x-agent-session-id header overrides incoming session baggage
+            session_id = _valid_session_id(headers.get(_HEADER_SESSION_ID))
+            if session_id is not None:
+                ctx = _otel_baggage.set_baggage(
+                    _BAGGAGE_SESSION_ID,
+                    session_id,
+                    context=ctx,
+                )
+
+            token = _otel_context.attach(ctx)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _otel_context.detach(token)
             return
 
-        # Build a simple dict of headers for the propagators
-        raw_headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
-        headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in raw_headers}
+        if scope_type == "websocket":
+            raw_ws_headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
+            ws_headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in raw_ws_headers}
+            ws_session_id = _valid_session_id(ws_headers.get(_HEADER_SESSION_ID))
+            if ws_session_id is None:
+                raw_baggage_values = [
+                    v.decode("latin-1")
+                    for k, v in raw_ws_headers
+                    if k.decode("latin-1").lower() == "baggage" and v
+                ]
+                if raw_baggage_values:
+                    try:
+                        from opentelemetry.baggage.propagation import (  # pylint: disable=import-outside-toplevel
+                            W3CBaggagePropagator,
+                        )
 
-        # Use the global propagator to extract trace context + baggage
-        from opentelemetry.propagate import extract  # pylint: disable=import-outside-toplevel
+                        baggage_ctx = W3CBaggagePropagator().extract(
+                            carrier={"baggage": ",".join(raw_baggage_values)},
+                            context=_otel_context.Context(),
+                        )
+                        ws_session_id = _telemetry_session_id(baggage_ctx)
+                    except Exception:  # pylint: disable=broad-exception-caught
+                        ws_session_id = None
 
-        ctx = extract(carrier=headers)
+            if ws_session_id is None:
+                await self.app(scope, receive, send)
+                return
 
-        # Add x-request-id as baggage for downstream propagation
-        x_request_id = headers.get("x-request-id")
-        if x_request_id:
-            ctx = _otel_baggage.set_baggage(
-                "x_request_id",
-                x_request_id,
-                context=ctx,
-            )
-
-        token = _otel_context.attach(ctx)
-        try:
-            await self.app(scope, receive, send)
-        finally:
+            ws_token: Any = None
             try:
-                _otel_context.detach(token)
-            except ValueError:
-                pass
+                ws_ctx = _otel_baggage.set_baggage(
+                    _BAGGAGE_SESSION_ID,
+                    ws_session_id,
+                    context=_otel_context.get_current(),
+                )
+                ws_token = _otel_context.attach(ws_ctx)
+            except Exception:  # pylint: disable=broad-exception-caught
+                ws_token = None
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                if ws_token is not None:
+                    _otel_context.detach(ws_token)
+            return
+
+        await self.app(scope, receive, send)
 
 
 def end_span(span: Any, exc: Optional[BaseException] = None) -> None:
@@ -583,11 +699,127 @@ def flush_spans(timeout_millis: int = 5000) -> None:
             logger.debug("TracerProvider.force_flush() failed", exc_info=True)
 
 
+# A single coalesced background flush runs at a time.  ``force_flush`` drains
+# the provider *globally*, so concurrent per-request flushes would be redundant
+# work.  Instead of spawning one task per request (which lets ``_bg_flush_task``
+# / the executor queue grow without bound under load), requests that arrive
+# while a flush is in flight set ``_bg_flush_pending``; the running task then
+# performs exactly one follow-up flush afterwards to capture spans produced
+# during the active flush.  This bounds in-flight background work to a single
+# task regardless of request rate.  The module-level reference also keeps the
+# task alive (asyncio only holds weak references to tasks).  Access is confined
+# to the event-loop thread, so no lock is required.
+_bg_flush_task: "Optional[asyncio.Task[None]]" = None
+_bg_flush_pending: bool = False
+# Aggregate timeout (ms) for the coalesced follow-up pass: the maximum
+# ``timeout_millis`` requested by any caller that coalesced while a flush was in
+# flight, so a small-timeout caller cannot shrink a concurrent caller's bound.
+_bg_flush_pending_timeout_millis: int = 0
+
+
+@experimental
+async def flush_spans_async(timeout_millis: int = 5000) -> None:
+    """Non-blocking variant of :func:`flush_spans`.
+
+    ``TracerProvider.force_flush`` blocks the calling thread until the exporter
+    drains its queue.  On the request hot path -- which runs inside an ``async``
+    handler -- that blocks the asyncio event loop, serialising every concurrent
+    request behind a single export (head-of-line blocking).  Offload the
+    blocking call to the default thread pool so the event loop stays free to
+    send the response and service other requests concurrently.
+
+    Cancellation is deferred until the flush completes, including when the
+    worker is still queued. Exporter failures are handled by :func:`flush_spans`.
+
+    No-op when the OTel SDK is not installed or the provider does not support
+    ``force_flush``.
+
+    :param timeout_millis: Maximum time to wait for the flush, in milliseconds.
+        Defaults to 5000 (5 seconds).
+    :type timeout_millis: int
+    """
+    cancellation: Optional[asyncio.CancelledError] = None
+    try:
+        with CancelScope(shield=True):
+            loop = asyncio.get_running_loop()
+            flush_future = loop.run_in_executor(None, flush_spans, timeout_millis)
+            while not flush_future.done():
+                try:
+                    await asyncio.shield(flush_future)
+                except asyncio.CancelledError as exc:
+                    cancellation = exc
+            flush_future.result()
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.debug("TracerProvider.force_flush() (async) failed", exc_info=True)
+    if cancellation is not None:
+        raise cancellation
+
+
+async def _coalesced_flush(timeout_millis: int) -> None:
+    """Run a background flush, then one more pass per pending coalesced request.
+
+    Because ``force_flush`` drains the provider globally, a single trailing
+    flush captures the spans of every request that arrived while a flush was
+    already running -- no need for a task (or export) per request. Each
+    follow-up pass uses the largest ``timeout_millis`` requested by the callers
+    that coalesced into it, so a small-timeout caller never shrinks another
+    caller's requested bound.
+
+    :param timeout_millis: Maximum time to wait for the initial flush, in
+        milliseconds.
+    :type timeout_millis: int
+    """
+    global _bg_flush_pending, _bg_flush_pending_timeout_millis  # pylint: disable=global-statement
+    await flush_spans_async(timeout_millis)
+    while _bg_flush_pending:
+        _bg_flush_pending = False
+        pending_timeout_millis = _bg_flush_pending_timeout_millis
+        _bg_flush_pending_timeout_millis = 0
+        await flush_spans_async(pending_timeout_millis)
+
+
+@experimental
+def schedule_flush_spans(timeout_millis: int = 5000) -> None:
+    """Schedule a coalesced background span flush and return immediately.
+
+    Unlike :func:`flush_spans` / :func:`flush_spans_async`, this does not delay
+    the caller (i.e. the HTTP response) by the export duration.  At most one
+    background flush task runs at a time: calls made while a flush is in flight
+    are coalesced into a single follow-up flush rather than spawning a task per
+    request, so neither the retained task reference nor the executor queue grows
+    with the request rate.  Falls back to a synchronous flush when no event loop
+    is running.
+
+    .. note::
+       Only safe when the hosting platform guarantees a brief drain window
+       before it suspends/freezes the process after sending a response;
+       otherwise the final request's spans may be lost.
+
+    :param timeout_millis: Maximum time to wait for the flush, in milliseconds.
+        Defaults to 5000 (5 seconds).
+    :type timeout_millis: int
+    """
+    global _bg_flush_task, _bg_flush_pending, _bg_flush_pending_timeout_millis  # pylint: disable=global-statement
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        flush_spans(timeout_millis)
+        return
+    if _bg_flush_task is not None and not _bg_flush_task.done():
+        # A flush is already draining the provider globally; record that more
+        # spans arrived so the running task performs one more pass afterwards.
+        # Keep the largest requested timeout so this caller's bound is honoured.
+        _bg_flush_pending = True
+        _bg_flush_pending_timeout_millis = max(_bg_flush_pending_timeout_millis, timeout_millis)
+        return
+    _bg_flush_task = loop.create_task(_coalesced_flush(timeout_millis))
+
+
 def record_error(span: Any, exc: BaseException) -> None:
     """Record an exception and ERROR status on a span.
 
-    Sets ``error.type`` and ``otel.status.description`` per OTel
-    semantic conventions.
+    Always sets ``error.type``. Exception messages and tracebacks are recorded
+    only when sensitive-data capture is enabled.
 
     :param span: The OTel span, or ``None``.
     :type span: any
@@ -595,9 +827,12 @@ def record_error(span: Any, exc: BaseException) -> None:
     :type exc: BaseException
     """
     if span is not None:
-        span.set_status(trace.StatusCode.ERROR, str(exc))
+        if _is_sensitive_data_enabled():
+            span.set_status(trace.StatusCode.ERROR, str(exc))
+            span.record_exception(exc)
+        else:
+            span.set_status(trace.StatusCode.ERROR)
         span.set_attribute("error.type", type(exc).__name__)
-        span.record_exception(exc)
 
 
 def set_current_span(span: Any) -> Any:
@@ -693,6 +928,7 @@ class _FoundryEnrichmentSpanProcessor:
         self.agent_tenant_id = agent_tenant_id
 
     def on_start(self, span: Any, parent_context: Any = None) -> None:
+        span.set_attribute(_ATTR_MICROSOFT_FOUNDRY, _MICROSOFT_FOUNDRY_VALUE)
         if self.project_id:
             span.set_attribute(_ATTR_FOUNDRY_PROJECT_ID, self.project_id)
 
@@ -710,8 +946,9 @@ class _FoundryEnrichmentSpanProcessor:
             span.set_attribute(_ATTR_INVOCATION_ID, invocation_id)
 
     def _on_ending(self, span: Any) -> None:
-        # Set agent identity attributes at span end so they cannot be
-        # overwritten by underlying frameworks (e.g. LangChain, Semantic Kernel).
+        # Set the microsoft.foundry marker and agent identity attributes at span
+        # end so they cannot be overwritten by underlying frameworks (e.g.
+        # LangChain, Semantic Kernel).
         #
         # Workaround: opentelemetry-sdk sets _end_time before calling
         # _on_ending, which causes set_attribute() to silently no-op despite the
@@ -728,10 +965,15 @@ class _FoundryEnrichmentSpanProcessor:
             return
         try:
             target = getattr(attrs, "_dict", attrs)
+            target[_ATTR_MICROSOFT_FOUNDRY] = _MICROSOFT_FOUNDRY_VALUE
+            scope = getattr(span, "instrumentation_scope", None)
+            preserve_agent_card_metadata = getattr(scope, "name", "") == _A2A_INSTRUMENTATION_SCOPE
             if self.agent_name:
-                target[_ATTR_GEN_AI_AGENT_NAME] = self.agent_name
+                if not preserve_agent_card_metadata or _ATTR_GEN_AI_AGENT_NAME not in target:
+                    target[_ATTR_GEN_AI_AGENT_NAME] = self.agent_name
             if self.agent_version:
-                target[_ATTR_GEN_AI_AGENT_VERSION] = self.agent_version
+                if not preserve_agent_card_metadata or _ATTR_GEN_AI_AGENT_VERSION not in target:
+                    target[_ATTR_GEN_AI_AGENT_VERSION] = self.agent_version
             if self.agent_id:
                 target[_ATTR_GEN_AI_AGENT_ID] = self.agent_id
             if self.agent_blueprint_id:
@@ -752,7 +994,7 @@ class _FoundryEnrichmentSpanProcessor:
 
 
 class _BaggageLogRecordProcessor:
-    """OTel log record processor that copies W3C Baggage entries into log attributes.
+    """Enrich OTel log records with Foundry identity and W3C Baggage.
 
     Per container-image-spec §6.1, all baggage key-value pairs from the
     current span context should appear as attributes on every log record
@@ -780,6 +1022,8 @@ class _BaggageLogRecordProcessor:
             if not hasattr(log_data, "log_record") or not log_data.log_record:
                 return
 
+            if log_data.log_record.attributes is None:
+                log_data.log_record.attributes = {}
             attrs = log_data.log_record.attributes  # type: ignore[assignment]
 
             ctx = _otel_context.get_current()
@@ -788,13 +1032,18 @@ class _BaggageLogRecordProcessor:
                 for key, value in entries.items():
                     attrs[key] = value  # type: ignore[index]
 
+            attrs[_ATTR_MICROSOFT_FOUNDRY] = _MICROSOFT_FOUNDRY_VALUE
             if self.agent_name and _ATTR_GEN_AI_AGENT_NAME not in attrs:
                 attrs[_ATTR_GEN_AI_AGENT_NAME] = self.agent_name
             if self.agent_version and _ATTR_GEN_AI_AGENT_VERSION not in attrs:
                 attrs[_ATTR_GEN_AI_AGENT_VERSION] = self.agent_version
 
             bag_session = _otel_baggage.get_baggage(_BAGGAGE_SESSION_ID, context=ctx)
-            resolved_session = bag_session or self.session_id
+            resolved_session = (
+                bag_session
+                or _config.resolve_session_id()
+                or self.session_id
+            )
             if resolved_session and _ATTR_SESSION_ID not in attrs:
                 attrs[_ATTR_SESSION_ID] = resolved_session
         except Exception:  # pylint: disable=broad-except

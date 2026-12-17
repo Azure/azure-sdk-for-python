@@ -1,16 +1,48 @@
 # Release History
 
-## 1.8.10 (Unreleased)
+## 1.8.14 (Unreleased)
+
+### Features Added
+
+### Breaking Changes
+
+### Bugs Fixed
+
+### Other Changes
+
+## 1.8.13 (2026-12-14)
+
+### Bugs Fixed
+
+- Normalize `OTEL_TRACES_SAMPLER` values to lowercase and trim surrounding whitespace
+- Accept the OpenTelemetry specification sampler names `traceidratio` and `parentbased_traceidratio` for
+  `OTEL_TRACES_SAMPLER`. Previously they were rejected and tracing fell back to the Rate Limited sampler at
+  5.0 traces per second.
+  ([#50170](https://github.com/Azure/azure-sdk-for-python/pull/50170))
+- With `enable_trace_based_sampling_for_logs=True`, retained logs now carry the matching span's sampling rate so
+  Application Insights reports the correct `ItemCount`. A 5% span rate counts as 20 items per retained log.
+  Without a usable rate from a matching span, each log still counts as one, regardless of the configured trace
+  sampling ratio. This fix does not change which logs are exported.
+  ([#50089](https://github.com/Azure/azure-sdk-for-python/pull/50089))
+
+## 1.8.12 (2026-11-05)
+
+### Other Changes
+- Bump exporter minimum version to 1.0.0b59
+
+## 1.8.11 (2026-10-07)
+
+### Other Changes
+- Corrected the package metadata to require Python 3.10 or later, matching the existing support policy
+  ([#49200](https://github.com/Azure/azure-sdk-for-python/pull/49200))
+
+## 1.8.10 (2026-09-09)
 
 ### Features Added
 - Add support for the `httpx2` OpenTelemetry instrumentation entry point
   ([#48899](https://github.com/Azure/azure-sdk-for-python/pull/48899))
 - Add httpx instrumentation support
   ([#47953](https://github.com/Azure/azure-sdk-for-python/pull/47953))
-
-### Breaking Changes
-
-### Bugs Fixed
 
 ### Other Changes
 - Contribute distro profile information (`component="dst"` and distro version) to the OneSettings control plane during `configure_azure_monitor`

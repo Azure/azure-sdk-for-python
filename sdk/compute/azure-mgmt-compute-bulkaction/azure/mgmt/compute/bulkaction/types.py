@@ -12,15 +12,8 @@ from typing_extensions import Required, TypedDict
 
 if TYPE_CHECKING:
     from .models import (
-        AcceleratorManufacturer,
-        AcceleratorType,
-        AllocationStrategy,
-        ArchitectureType,
-        BulkCreateCustomAllocationStrategy,
-        BulkCreateCustomDistributionStrategy,
         CachingTypes,
         CapacityType,
-        CpuManufacturer,
         CreatedByType,
         DeleteOptions,
         DiffDiskOptions,
@@ -29,29 +22,20 @@ if TYPE_CHECKING:
         DiskCreateOptionTypes,
         DiskDeleteOptionTypes,
         DiskDetachOptionTypes,
-        DistributionStrategy,
         DomainNameLabelScopeTypes,
         EvictionPolicy,
-        HyperVGeneration,
+        ExtendedLocationType,
         IPVersions,
-        Language,
         LinuxPatchAssessmentMode,
         LinuxVMGuestPatchAutomaticByPlatformRebootSetting,
         LinuxVMGuestPatchMode,
-        LocalStorageDiskType,
         ManagedServiceIdentityType,
         Mode,
         Modes,
-        Month,
         NetworkApiVersion,
         NetworkInterfaceAuxiliaryMode,
         NetworkInterfaceAuxiliarySku,
-        NotificationType,
         OperatingSystemTypes,
-        OptimizationPreference,
-        OsType,
-        PartialFulfillmentMode,
-        PartialFulfillmentReason,
         PriorityType,
         ProtocolTypes,
         ProvisioningState,
@@ -60,33 +44,15 @@ if TYPE_CHECKING:
         PublicIPAllocationMethod,
         ResourceIdentityType,
         ResourceOperationType,
-        ResourceType,
-        ScheduledActionType,
-        ScheduledActionsDeadlineType,
-        ScheduledActionsProvisioningState,
-        ScheduledActionsResourceOperationType,
         SecurityEncryptionTypes,
         SecurityTypes,
         SettingNames,
         StorageAccountTypes,
-        VMAttributeSupport,
-        VMCategory,
-        WeekDay,
         WindowsPatchAssessmentMode,
         WindowsVMGuestPatchAutomaticByPlatformRebootSetting,
         WindowsVMGuestPatchMode,
+        ZonePlacementPolicyType,
     )
-
-
-class AcknowledgeBulkOperationErrorsRequest(TypedDict, total=False):
-    """The request to acknowledge bulk operation errors.
-
-    :ivar operationIds: The set of operation ids to acknowledge. Required.
-    :vartype operationIds: list[str]
-    """
-
-    operationIds: Required[list[str]]
-    """The set of operation ids to acknowledge. Required."""
 
 
 class AdditionalCapabilities(TypedDict, total=False):
@@ -182,6 +148,29 @@ class ApplicationProfile(TypedDict, total=False):
 
     galleryApplications: list["VMGalleryApplication"]
     """Specifies the gallery applications that should be made available to the VM."""
+
+
+class BillingProfile(TypedDict, total=False):
+    """Specifies the billing related details of the Azure Spot virtual machines.
+
+    :ivar maxPrice: Specifies the maximum price, in US Dollars, you are willing to pay per hour for
+     each Azure Spot virtual machine. This price is compared with the current Azure Spot price for
+     the virtual machine size at create time, and the operation only succeeds if maxPrice is greater
+     than the current Azure Spot price. It is also used to evict a virtual machine if the current
+     Azure Spot price rises above it after creation. Possible values are any decimal value greater
+     than zero, or -1 to indicate the default price is up-to on-demand and the virtual machine
+     should not be evicted for price reasons. The default is -1 when not provided.
+    :vartype maxPrice: float
+    """
+
+    maxPrice: float
+    """Specifies the maximum price, in US Dollars, you are willing to pay per hour for each Azure Spot
+     virtual machine. This price is compared with the current Azure Spot price for the virtual
+     machine size at create time, and the operation only succeeds if maxPrice is greater than the
+     current Azure Spot price. It is also used to evict a virtual machine if the current Azure Spot
+     price rises above it after creation. Possible values are any decimal value greater than zero,
+     or -1 to indicate the default price is up-to on-demand and the virtual machine should not be
+     evicted for price reasons. The default is -1 when not provided."""
 
 
 class BootDiagnostics(TypedDict, total=False):
@@ -338,6 +327,18 @@ class BulkactionVMProperties(TypedDict, total=False):
     :vartype applicationProfile: "ApplicationProfile"
     :ivar vmExtensions: Virtual Machine Extensions Array to be applied to the Virtual Machines.
     :vartype vmExtensions: list["BulkactionVMExtension"]
+    :ivar priority: Specifies the priority for the virtual machines. Mirrors the priority property
+     on Microsoft.Compute/virtualMachines. Known values are: "Regular" and "Spot".
+    :vartype priority: Union[str, "PriorityType"]
+    :ivar billingProfile: Specifies the billing related details of the Azure Spot virtual machines.
+     Mirrors the billingProfile property on Microsoft.Compute/virtualMachines. Only applies when
+     priority is Spot.
+    :vartype billingProfile: "BillingProfile"
+    :ivar evictionPolicy: Specifies the eviction policy for the Azure Spot virtual machines. Both
+     Deallocate and Delete are supported. Mirrors the evictionPolicy property on
+     Microsoft.Compute/virtualMachines. Only applies when priority is Spot. Known values are:
+     "Delete" and "Deallocate".
+    :vartype evictionPolicy: Union[str, "EvictionPolicy"]
     """
 
     scheduledEventsPolicy: "ScheduledEventsPolicy"
@@ -384,6 +385,17 @@ class BulkactionVMProperties(TypedDict, total=False):
     """Specifies the gallery applications that should be made available to the VM."""
     vmExtensions: list["BulkactionVMExtension"]
     """Virtual Machine Extensions Array to be applied to the Virtual Machines."""
+    priority: Union[str, "PriorityType"]
+    """Specifies the priority for the virtual machines. Mirrors the priority property on
+     Microsoft.Compute/virtualMachines. Known values are: \"Regular\" and \"Spot\"."""
+    billingProfile: "BillingProfile"
+    """Specifies the billing related details of the Azure Spot virtual machines. Mirrors the
+     billingProfile property on Microsoft.Compute/virtualMachines. Only applies when priority is
+     Spot."""
+    evictionPolicy: Union[str, "EvictionPolicy"]
+    """Specifies the eviction policy for the Azure Spot virtual machines. Both Deallocate and Delete
+     are supported. Mirrors the evictionPolicy property on Microsoft.Compute/virtualMachines. Only
+     applies when priority is Spot. Known values are: \"Delete\" and \"Deallocate\"."""
 
 
 class BulkCreateCustomOverride(TypedDict, total=False):
@@ -392,6 +404,17 @@ class BulkCreateCustomOverride(TypedDict, total=False):
     :ivar virtualMachineName: ARM VM name for this VM. Optional; when omitted the name is generated
      from the prefix as {prefix}_{index}.
     :vartype virtualMachineName: str
+    :ivar zone: The availability zone this VM is created in. Overrides the operation-level zones
+     for this VM only. A null value does not override, so the VM is placed using the operation-level
+     zones; an empty value does override and deploys this VM as a regional (non-zonal) VM.
+    :vartype zone: str
+    :ivar extendedLocation: The extended location this VM is created in. Overrides the
+     operation-level extendedLocation for this VM only; when omitted the VM inherits the
+     operation-level extendedLocation.
+    :vartype extendedLocation: "ExtendedLocation"
+    :ivar placement: The placement constraints applied to this VM. Overrides the operation-level
+     placement for this VM only; when omitted the VM inherits the operation-level placement.
+    :vartype placement: "Placement"
     :ivar virtualMachineProfile: VM profile, the same shape as operation-level
      ComputeProfile.virtualMachineProfile. Overrides the operation-level VM profile.
     :vartype virtualMachineProfile: "BulkactionVMProperties"
@@ -409,39 +432,16 @@ class BulkCreateCustomOverride(TypedDict, total=False):
     virtualMachineName: str
     """ARM VM name for this VM. Optional; when omitted the name is generated from the prefix as
      {prefix}_{index}."""
-    virtualMachineProfile: "BulkactionVMProperties"
-    """VM profile, the same shape as operation-level ComputeProfile.virtualMachineProfile. Overrides
-     the operation-level VM profile."""
-    tags: dict[str, str]
-    """Tags overriding the operation-level tags."""
-    identity: "VirtualMachineIdentity"
-    """Identity overriding the operation-level identity."""
-    plan: "Plan"
-    """Plan overriding the operation-level plan."""
-    extensions: list["BulkactionVMExtension"]
-    """Extensions. When non-empty they replace the operation-level extensions; when omitted the
-     operation-level extensions are inherited."""
-
-
-class BulkCreateCustomOverrideBase(TypedDict, total=False):
-    """Override fields shared by per-VM and per-VM-size overrides. Each set field takes precedence
-    over the operation-level value. VM size, zone, priority, eviction policy, and billing are owned
-    by the service and cannot be set here.
-
-    :ivar virtualMachineProfile: VM profile, the same shape as operation-level
-     ComputeProfile.virtualMachineProfile. Overrides the operation-level VM profile.
-    :vartype virtualMachineProfile: "BulkactionVMProperties"
-    :ivar tags: Tags overriding the operation-level tags.
-    :vartype tags: dict[str, str]
-    :ivar identity: Identity overriding the operation-level identity.
-    :vartype identity: "VirtualMachineIdentity"
-    :ivar plan: Plan overriding the operation-level plan.
-    :vartype plan: "Plan"
-    :ivar extensions: Extensions. When non-empty they replace the operation-level extensions; when
-     omitted the operation-level extensions are inherited.
-    :vartype extensions: list["BulkactionVMExtension"]
-    """
-
+    zone: str
+    """The availability zone this VM is created in. Overrides the operation-level zones for this VM
+     only. A null value does not override, so the VM is placed using the operation-level zones; an
+     empty value does override and deploys this VM as a regional (non-zonal) VM."""
+    extendedLocation: "ExtendedLocation"
+    """The extended location this VM is created in. Overrides the operation-level extendedLocation for
+     this VM only; when omitted the VM inherits the operation-level extendedLocation."""
+    placement: "Placement"
+    """The placement constraints applied to this VM. Overrides the operation-level placement for this
+     VM only; when omitted the VM inherits the operation-level placement."""
     virtualMachineProfile: "BulkactionVMProperties"
     """VM profile, the same shape as operation-level ComputeProfile.virtualMachineProfile. Overrides
      the operation-level VM profile."""
@@ -478,33 +478,6 @@ class BulkCreateCustomOverridesProfile(TypedDict, total=False):
      index i."""
 
 
-class BulkCreateCustomPriorityProfile(TypedDict, total=False):
-    """Configuration options for Regular or Spot instances in BulkCreateCustom.
-
-    :ivar type: The priority type for VM allocation. Known values are: "Regular" and "Spot".
-    :vartype type: Union[str, "PriorityType"]
-    :ivar maxPricePerVM: Price per hour of each Spot VM will never exceed this.
-    :vartype maxPricePerVM: float
-    :ivar evictionPolicy: Eviction Policy to follow when evicting Spot VMs. Known values are:
-     "Delete" and "Deallocate".
-    :vartype evictionPolicy: Union[str, "EvictionPolicy"]
-    :ivar allocationStrategy: The allocation strategy for VM size selection. Known values are:
-     "LowestPrice" and "Prioritized".
-    :vartype allocationStrategy: Union[str, "BulkCreateCustomAllocationStrategy"]
-    """
-
-    type: Union[str, "PriorityType"]
-    """The priority type for VM allocation. Known values are: \"Regular\" and \"Spot\"."""
-    maxPricePerVM: float
-    """Price per hour of each Spot VM will never exceed this."""
-    evictionPolicy: Union[str, "EvictionPolicy"]
-    """Eviction Policy to follow when evicting Spot VMs. Known values are: \"Delete\" and
-     \"Deallocate\"."""
-    allocationStrategy: Union[str, "BulkCreateCustomAllocationStrategy"]
-    """The allocation strategy for VM size selection. Known values are: \"LowestPrice\" and
-     \"Prioritized\"."""
-
-
 class BulkCreateCustomProperties(TypedDict, total=False):
     """Details of the BulkCreateCustom.
 
@@ -518,29 +491,10 @@ class BulkCreateCustomProperties(TypedDict, total=False):
     :ivar capacityType: Specifies capacity type for launching instances. It can be in terms of VMs
      or vCPUs. Known values are: "VM" and "VCpu".
     :vartype capacityType: Union[str, "CapacityType"]
-    :ivar minCapacity: The minimum capacity, expressed in units specified by capacityType, that
-     Azure must be able to allocate for the request to proceed. If Azure cannot allocate at least
-     this capacity with high confidence, the request is rejected with 409 Conflict
-     (InsufficientCapacity) and no VMs are created. Otherwise, Azure allocates as much capacity as
-     possible, up to the requested capacity. Must be greater than 0, less than capacity, and
-     requires partialFulfillmentPolicy.mode to be Enabled.
-    :vartype minCapacity: int
-    :ivar partialFulfillmentPolicy: Controls how partial fulfillment is handled for a
-     BulkCreateCustom request. When enabled, Azure creates only the VMs or vCPUs it has high
-     confidence can be successfully allocated, instead of attempting the entire request and
-     potentially returning allocation failures.
-    :vartype partialFulfillmentPolicy: "PartialFulfillmentPolicy"
     :ivar resources: The virtual machine resources resolved for the operation.
     :vartype resources: list["BulkCreateCustomResource"]
-    :ivar priorityProfile: Configuration Options for Regular or Spot instances in BulkCreateCustom.
-     Required.
-    :vartype priorityProfile: "BulkCreateCustomPriorityProfile"
-    :ivar vmSizesProfile: List of VM sizes supported for BulkCreateCustom.
-    :vartype vmSizesProfile: list["BulkCreateCustomVmSizeProfile"]
     :ivar computeProfile: Compute Profile to configure the Virtual Machines. Required.
     :vartype computeProfile: "ComputeProfile"
-    :ivar zoneAllocationPolicy: Zone Allocation Policy for launching instances.
-    :vartype zoneAllocationPolicy: "BulkCreateCustomZoneAllocationPolicy"
     :ivar overridesProfile: Per-VM overrides and the shared name prefix, specified when the
      operation is created.
     :vartype overridesProfile: "BulkCreateCustomOverridesProfile"
@@ -559,27 +513,10 @@ class BulkCreateCustomProperties(TypedDict, total=False):
     capacityType: Union[str, "CapacityType"]
     """Specifies capacity type for launching instances. It can be in terms of VMs or vCPUs. Known
      values are: \"VM\" and \"VCpu\"."""
-    minCapacity: int
-    """The minimum capacity, expressed in units specified by capacityType, that Azure must be able to
-     allocate for the request to proceed. If Azure cannot allocate at least this capacity with high
-     confidence, the request is rejected with 409 Conflict (InsufficientCapacity) and no VMs are
-     created. Otherwise, Azure allocates as much capacity as possible, up to the requested capacity.
-     Must be greater than 0, less than capacity, and requires partialFulfillmentPolicy.mode to be
-     Enabled."""
-    partialFulfillmentPolicy: "PartialFulfillmentPolicy"
-    """Controls how partial fulfillment is handled for a BulkCreateCustom request. When enabled, Azure
-     creates only the VMs or vCPUs it has high confidence can be successfully allocated, instead of
-     attempting the entire request and potentially returning allocation failures."""
     resources: list["BulkCreateCustomResource"]
     """The virtual machine resources resolved for the operation."""
-    priorityProfile: Required["BulkCreateCustomPriorityProfile"]
-    """Configuration Options for Regular or Spot instances in BulkCreateCustom. Required."""
-    vmSizesProfile: list["BulkCreateCustomVmSizeProfile"]
-    """List of VM sizes supported for BulkCreateCustom."""
     computeProfile: Required["ComputeProfile"]
     """Compute Profile to configure the Virtual Machines. Required."""
-    zoneAllocationPolicy: "BulkCreateCustomZoneAllocationPolicy"
-    """Zone Allocation Policy for launching instances."""
     overridesProfile: "BulkCreateCustomOverridesProfile"
     """Per-VM overrides and the shared name prefix, specified when the operation is created."""
     executionParameters: "ExecutionParameters"
@@ -617,74 +554,54 @@ class BulkCreateCustomVirtualMachineInfo(TypedDict, total=False):
     """The subscription-relative logical availability zone selected for the virtual machine."""
 
 
-class BulkCreateCustomVmSizeProfile(TypedDict, total=False):
-    """A VM size profile entry that may additionally carry an optional per-VM-size profile override.
-    Every VM that the service assigns to this size inherits the override, layered on top of the
-    operation-level base profile and beneath any per-VM override. Present only on the
-    bulkCreateCustom endpoint; the uniform endpoint rejects a non-null override.
+class BulkCreateProperties(TypedDict, total=False):
+    """Details of the BulkCreate.
 
-    :ivar name: The name of the VM size, eg Standard_D2ads_v5. Required.
-    :vartype name: str
-    :ivar rank: The rank of this VM size in the priority order. Required.
-    :vartype rank: int
-    :ivar override: Optional per-VM-size profile override applied to every VM the service assigns
-     to this size. A size maps to many VMs, so virtualMachineName is not part of this shape.
-     virtualMachineProfile is layered beneath any per-VM override; tags, identity, and plan are
-     merged with the per-VM override, with the per-VM value winning.
-    :vartype override: "BulkCreateCustomOverrideBase"
+    :ivar createdTime: The UTC time the BulkCreate resource was created.
+    :vartype createdTime: str
+    :ivar provisioningState: The status of the last operation. Known values are: "Creating",
+     "Succeeded", "Failed", "Deleting", and "Canceled".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar capacity: Total capacity to achieve. It can be in terms of VMs or vCPUs. Required.
+    :vartype capacity: int
+    :ivar capacityType: Specifies capacity type for launching instances. It can be in terms of VMs
+     or vCPUs. Known values are: "VM" and "VCpu".
+    :vartype capacityType: Union[str, "CapacityType"]
+    :ivar computeProfile: Compute Profile to configure the Virtual Machines. Applied uniformly to
+     every virtual machine created by the operation. Required.
+    :vartype computeProfile: "ComputeProfile"
+    :ivar executionParameters: Extra parameters that control how the request is executed, including
+     the retry policy.
+    :vartype executionParameters: "ExecutionParameters"
     """
 
-    name: Required[str]
-    """The name of the VM size, eg Standard_D2ads_v5. Required."""
-    rank: Required[int]
-    """The rank of this VM size in the priority order. Required."""
-    override: "BulkCreateCustomOverrideBase"
-    """Optional per-VM-size profile override applied to every VM the service assigns to this size. A
-     size maps to many VMs, so virtualMachineName is not part of this shape. virtualMachineProfile
-     is layered beneath any per-VM override; tags, identity, and plan are merged with the per-VM
-     override, with the per-VM value winning."""
-
-
-class BulkCreateCustomZoneAllocationPolicy(TypedDict, total=False):
-    """The zone allocation policy for distributing VMs across availability zones in BulkCreateCustom.
-
-    :ivar distributionStrategy: The distribution strategy for zone allocation. Defaults to
-     BestEffortBalanced. Known values are: "BestEffortSingleZone", "Prioritized", and
-     "BestEffortBalanced".
-    :vartype distributionStrategy: Union[str, "BulkCreateCustomDistributionStrategy"]
-    :ivar zonePreferences: The zone preferences for allocation priority.
-    :vartype zonePreferences: list["ZonePreference"]
-    """
-
-    distributionStrategy: Union[str, "BulkCreateCustomDistributionStrategy"]
-    """The distribution strategy for zone allocation. Defaults to BestEffortBalanced. Known values
-     are: \"BestEffortSingleZone\", \"Prioritized\", and \"BestEffortBalanced\"."""
-    zonePreferences: list["ZonePreference"]
-    """The zone preferences for allocation priority."""
-
-
-class CancelOccurrenceRequest(TypedDict, total=False):
-    """The request to cancel an occurrence.
-
-    :ivar resourceIds: The resources the cancellation should act on. If no resource is passed in
-     the list, Scheduled Action will cancel the occurrence for all resources. Required.
-    :vartype resourceIds: list[str]
-    """
-
-    resourceIds: Required[list[str]]
-    """The resources the cancellation should act on. If no resource is passed in the list, Scheduled
-     Action will cancel the occurrence for all resources. Required."""
+    createdTime: str
+    """The UTC time the BulkCreate resource was created."""
+    provisioningState: Union[str, "ProvisioningState"]
+    """The status of the last operation. Known values are: \"Creating\", \"Succeeded\", \"Failed\",
+     \"Deleting\", and \"Canceled\"."""
+    capacity: Required[int]
+    """Total capacity to achieve. It can be in terms of VMs or vCPUs. Required."""
+    capacityType: Union[str, "CapacityType"]
+    """Specifies capacity type for launching instances. It can be in terms of VMs or vCPUs. Known
+     values are: \"VM\" and \"VCpu\"."""
+    computeProfile: Required["ComputeProfile"]
+    """Compute Profile to configure the Virtual Machines. Applied uniformly to every virtual machine
+     created by the operation. Required."""
+    executionParameters: "ExecutionParameters"
+    """Extra parameters that control how the request is executed, including the retry policy."""
 
 
 class CancelOperationsContent(TypedDict, total=False):
-    """This is the request to cancel running operations in scheduled actions using the operation ids.
+    """The eligible operations to cancel.
 
-    :ivar operationIds: The list of operation ids to cancel operations on. Required.
+    :ivar operationIds: The Bulk Action Operation Ids that identify the operations to cancel.
+     Required.
     :vartype operationIds: list[str]
     """
 
     operationIds: Required[list[str]]
-    """The list of operation ids to cancel operations on. Required."""
+    """The Bulk Action Operation Ids that identify the operations to cancel. Required."""
 
 
 class CapacityRecommendationParameters(TypedDict, total=False):
@@ -850,24 +767,6 @@ class DataDisk(TypedDict, total=False):
      \"Detach\"."""
 
 
-class DelayRequest(TypedDict, total=False):
-    """Request to ask for a delay in an occurrence, delay should be set to client local time eg (PST)
-    2025-05-30T06:35:00-07:00.
-
-    :ivar delay: The exact time to delay the operations to. Required.
-    :vartype delay: str
-    :ivar resourceIds: The resources that should be delayed. If empty, the delay will apply to the
-     all resources in the occurrence. Required.
-    :vartype resourceIds: list[str]
-    """
-
-    delay: Required[str]
-    """The exact time to delay the operations to. Required."""
-    resourceIds: Required[list[str]]
-    """The resources that should be delayed. If empty, the delay will apply to the all resources in
-     the occurrence. Required."""
-
-
 class DiagnosticsProfile(TypedDict, total=False):
     """Specifies the boot diagnostic settings state. Minimum compute api-version: 2015-06-15.
 
@@ -909,14 +808,14 @@ class DiffDiskSettings(TypedDict, total=False):
 
 
 class SubResource(TypedDict, total=False):
-    """Describes a reference to a sub-resource.
+    """A reference to an Azure resource.
 
-    :ivar id: The ID of the sub-resource.
+    :ivar id: The Azure resource ID.
     :vartype id: str
     """
 
     id: str
-    """The ID of the sub-resource."""
+    """The Azure resource ID."""
 
 
 class DiskEncryptionSetParametersContent(SubResource):
@@ -925,7 +824,7 @@ class DiskEncryptionSetParametersContent(SubResource):
     managed disk. Please refer `https://aka.ms/mdssewithcmkoverview
     <https://aka.ms/mdssewithcmkoverview>`_ for more details.
 
-    :ivar id: The ID of the sub-resource.
+    :ivar id: The Azure resource ID.
     :vartype id: str
     """
 
@@ -981,252 +880,131 @@ class EventGridAndResourceGraph(TypedDict, total=False):
      be delivered."""
 
 
-class ExecuteCreateContent(TypedDict, total=False):
-    """The ExecuteCreateRequest request for create operations.
-
-    :ivar resourceConfigParameters: resource creation payload. Required.
-    :vartype resourceConfigParameters: "ResourceProvisionPayload"
-    :ivar executionParameters: The execution parameters for the request. Required.
-    :vartype executionParameters: "ExecutionParameters"
-    """
-
-    resourceConfigParameters: Required["ResourceProvisionPayload"]
-    """resource creation payload. Required."""
-    executionParameters: Required["ExecutionParameters"]
-    """The execution parameters for the request. Required."""
-
-
 class ExecuteDeallocateContent(TypedDict, total=False):
-    """The ExecuteDeallocateRequest request for executeDeallocate operations.
+    """The virtual machines and execution settings for a bulk deallocate action.
 
-    :ivar executionParameters: The execution parameters for the request. Required.
+    :ivar executionParameters: The execution settings for the bulk action. Required.
     :vartype executionParameters: "ExecutionParameters"
-    :ivar resources: The resources for the request.
+    :ivar resources: The target virtual machines. Required.
     :vartype resources: "Resources"
-    :ivar resourcesWithContext: The resources for the request with resource context information.
-     Cannot be provided together with ``resources`` - exactly one must be specified.
-    :vartype resourcesWithContext: "ResourcesWithContext"
     """
 
     executionParameters: Required["ExecutionParameters"]
-    """The execution parameters for the request. Required."""
-    resources: "Resources"
-    """The resources for the request."""
-    resourcesWithContext: "ResourcesWithContext"
-    """The resources for the request with resource context information. Cannot be provided together
-     with ``resources`` - exactly one must be specified."""
+    """The execution settings for the bulk action. Required."""
+    resources: Required["Resources"]
+    """The target virtual machines. Required."""
 
 
 class ExecuteDeleteContent(TypedDict, total=False):
-    """The ExecuteDeleteRequest for delete VM operation.
+    """The virtual machines and execution settings for a bulk delete action.
 
-    :ivar executionParameters: The execution parameters for the request. Required.
+    :ivar executionParameters: The execution settings for the bulk action. Required.
     :vartype executionParameters: "ExecutionParameters"
-    :ivar resources: The resources for the request.
+    :ivar resources: The target virtual machines. Required.
     :vartype resources: "Resources"
-    :ivar resourcesWithContext: The resources for the request with resource context information.
-     Cannot be provided together with ``resources`` - exactly one must be specified.
-    :vartype resourcesWithContext: "ResourcesWithContext"
-    :ivar forceDeletion: Forced delete resource item.
+    :ivar forceDeletion: Indicates whether Bulk Actions uses forced deletion for the target virtual
+     machines.
     :vartype forceDeletion: bool
     """
 
     executionParameters: Required["ExecutionParameters"]
-    """The execution parameters for the request. Required."""
-    resources: "Resources"
-    """The resources for the request."""
-    resourcesWithContext: "ResourcesWithContext"
-    """The resources for the request with resource context information. Cannot be provided together
-     with ``resources`` - exactly one must be specified."""
+    """The execution settings for the bulk action. Required."""
+    resources: Required["Resources"]
+    """The target virtual machines. Required."""
     forceDeletion: bool
-    """Forced delete resource item."""
+    """Indicates whether Bulk Actions uses forced deletion for the target virtual machines."""
 
 
 class ExecuteHibernateContent(TypedDict, total=False):
-    """The ExecuteHibernateRequest request for executeHibernate operations.
+    """The virtual machines and execution settings for a bulk hibernate action.
 
-    :ivar executionParameters: The execution parameters for the request. Required.
+    :ivar executionParameters: The execution settings for the bulk action. Required.
     :vartype executionParameters: "ExecutionParameters"
-    :ivar resources: The resources for the request.
+    :ivar resources: The target virtual machines. Required.
     :vartype resources: "Resources"
-    :ivar resourcesWithContext: The resources for the request with resource context information.
-     Cannot be provided together with ``resources`` - exactly one must be specified.
-    :vartype resourcesWithContext: "ResourcesWithContext"
     """
 
     executionParameters: Required["ExecutionParameters"]
-    """The execution parameters for the request. Required."""
-    resources: "Resources"
-    """The resources for the request."""
-    resourcesWithContext: "ResourcesWithContext"
-    """The resources for the request with resource context information. Cannot be provided together
-     with ``resources`` - exactly one must be specified."""
-
-
-class ExecuteReimageRequest(TypedDict, total=False):
-    """The ExecuteReimageRequest request for reimage operations.
-
-    :ivar executionParameters: The execution parameters for the request. Required.
-    :vartype executionParameters: "ExecutionParameters"
-    :ivar resources: The resources for the request.
-    :vartype resources: "Resources"
-    :ivar resourcesWithContext: The resources for the request with resource context information.
-     Cannot be provided together with ``resources`` - exactly one must be specified.
-    :vartype resourcesWithContext: "ResourcesWithContext"
-    :ivar reimageParameters: Reimage parameters including base profile and per-resource overrides.
-    :vartype reimageParameters: "ReimagePayload"
-    """
-
-    executionParameters: Required["ExecutionParameters"]
-    """The execution parameters for the request. Required."""
-    resources: "Resources"
-    """The resources for the request."""
-    resourcesWithContext: "ResourcesWithContext"
-    """The resources for the request with resource context information. Cannot be provided together
-     with ``resources`` - exactly one must be specified."""
-    reimageParameters: "ReimagePayload"
-    """Reimage parameters including base profile and per-resource overrides."""
+    """The execution settings for the bulk action. Required."""
+    resources: Required["Resources"]
+    """The target virtual machines. Required."""
 
 
 class ExecuteStartContent(TypedDict, total=False):
-    """The ExecuteStartRequest request for executeStart operations.
+    """The virtual machines and execution settings for a bulk start action.
 
-    :ivar executionParameters: The execution parameters for the request. Required.
+    :ivar executionParameters: The execution settings for the bulk action. Required.
     :vartype executionParameters: "ExecutionParameters"
-    :ivar resources: The resources for the request.
+    :ivar resources: The target virtual machines. Required.
     :vartype resources: "Resources"
-    :ivar resourcesWithContext: The resources for the request with resource context information.
-     Cannot be provided together with ``resources`` - exactly one must be specified.
-    :vartype resourcesWithContext: "ResourcesWithContext"
     """
 
     executionParameters: Required["ExecutionParameters"]
-    """The execution parameters for the request. Required."""
-    resources: "Resources"
-    """The resources for the request."""
-    resourcesWithContext: "ResourcesWithContext"
-    """The resources for the request with resource context information. Cannot be provided together
-     with ``resources`` - exactly one must be specified."""
-
-
-class ExecuteVdiCreateRequest(TypedDict, total=False):
-    """The VdiCreateRequest request for create operations.
-
-    :ivar resourceConfigParameters: resource creation payload. Required.
-    :vartype resourceConfigParameters: "ResourceProvisionVdiPayload"
-    :ivar executionParameters: The execution parameters for the request. Required.
-    :vartype executionParameters: "ExecutionParameters"
-    """
-
-    resourceConfigParameters: Required["ResourceProvisionVdiPayload"]
-    """resource creation payload. Required."""
-    executionParameters: Required["ExecutionParameters"]
-    """The execution parameters for the request. Required."""
+    """The execution settings for the bulk action. Required."""
+    resources: Required["Resources"]
+    """The target virtual machines. Required."""
 
 
 class ExecutionParameters(TypedDict, total=False):
-    """Extra details needed to run the user's request.
+    """The execution settings for a bulk action.
 
-    :ivar optimizationPreference: Details that could optimize the user's request. Known values are:
-     "Cost", "Availability", and "CostAvailabilityBalanced".
-    :vartype optimizationPreference: Union[str, "OptimizationPreference"]
-    :ivar retryPolicy: Retry policy the user can pass.
+    :ivar retryPolicy: The retry settings for the bulk action.
     :vartype retryPolicy: "RetryPolicy"
-    :ivar verifyVmAgentHealth: When true on an executeStart request, run a post-Start VM agent
-     health check and engage the fallback chain if the guest agent does not report Ready. Ignored
-     for non-Start operations.
+    :ivar verifyVmAgentHealth: If true, Bulk Actions verifies the virtual machine guest agent
+     health after a start operation. Setting this property to true for any other operation causes
+     the request to fail.
     :vartype verifyVmAgentHealth: bool
     :ivar capacityRecommendationParameters: Capacity recommendation parameters for the request.
      When provided on an executeStart request, the service computes placement recommendations only
      if the VM fails to start due to an allocation failure; the recommendations for the desired
      sizes and locations are then surfaced in the operation's capacityRecommendation response.
     :vartype capacityRecommendationParameters: "CapacityRecommendationParameters"
+    :ivar additionalCreateParameters: Additional configuration for Create.
+    :vartype additionalCreateParameters: dict[str, Any]
     """
 
-    optimizationPreference: Union[str, "OptimizationPreference"]
-    """Details that could optimize the user's request. Known values are: \"Cost\", \"Availability\",
-     and \"CostAvailabilityBalanced\"."""
     retryPolicy: "RetryPolicy"
-    """Retry policy the user can pass."""
+    """The retry settings for the bulk action."""
     verifyVmAgentHealth: bool
-    """When true on an executeStart request, run a post-Start VM agent health check and engage the
-     fallback chain if the guest agent does not report Ready. Ignored for non-Start operations."""
+    """If true, Bulk Actions verifies the virtual machine guest agent health after a start operation.
+     Setting this property to true for any other operation causes the request to fail."""
     capacityRecommendationParameters: "CapacityRecommendationParameters"
     """Capacity recommendation parameters for the request. When provided on an executeStart request,
      the service computes placement recommendations only if the VM fails to start due to an
      allocation failure; the recommendations for the desired sizes and locations are then surfaced
      in the operation's capacityRecommendation response."""
+    additionalCreateParameters: dict[str, Any]
+    """Additional configuration for Create."""
 
 
-class Resource(TypedDict, total=False):
-    """Resource.
+class ExtendedLocation(TypedDict, total=False):
+    """The complex type of the extended location.
 
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
+    :ivar name: The name of the extended location. Required.
     :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
+    :ivar type: The type of the extended location. Required. Known values are: "EdgeZone" and
+     "CustomLocation".
+    :vartype type: Union[str, "ExtendedLocationType"]
     """
 
-    id: str
-    """Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
-    name: str
-    """The name of the resource."""
-    type: str
-    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
-     \"Microsoft.Storage/storageAccounts\"."""
-    systemData: "SystemData"
-    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
-
-
-class FlexProperties(TypedDict, total=False):
-    """The flex properties for flexible VM creation.
-
-    :ivar vmSizeProfiles: The list of VM size profiles to use for flex creation. Required.
-    :vartype vmSizeProfiles: list["VmSizeProfile"]
-    :ivar osType: The operating system type for the VMs. Required. Known values are: "Windows" and
-     "Linux".
-    :vartype osType: Union[str, "OsType"]
-    :ivar priorityProfile: The priority profile for VM allocation. Required.
-    :vartype priorityProfile: "PriorityProfile"
-    :ivar zoneAllocationPolicy: The zone allocation policy for distributing VMs across availability
-     zones.
-    :vartype zoneAllocationPolicy: "ZoneAllocationPolicy"
-    :ivar minCapacity: The minimum number of VMs that must be successfully created for the request
-     to proceed. If fewer than this number can be allocated, the entire request is automatically
-     rejected.
-    :vartype minCapacity: int
-    """
-
-    vmSizeProfiles: Required[list["VmSizeProfile"]]
-    """The list of VM size profiles to use for flex creation. Required."""
-    osType: Required[Union[str, "OsType"]]
-    """The operating system type for the VMs. Required. Known values are: \"Windows\" and \"Linux\"."""
-    priorityProfile: Required["PriorityProfile"]
-    """The priority profile for VM allocation. Required."""
-    zoneAllocationPolicy: "ZoneAllocationPolicy"
-    """The zone allocation policy for distributing VMs across availability zones."""
-    minCapacity: int
-    """The minimum number of VMs that must be successfully created for the request to proceed. If
-     fewer than this number can be allocated, the entire request is automatically rejected."""
+    name: Required[str]
+    """The name of the extended location. Required."""
+    type: Required[Union[str, "ExtendedLocationType"]]
+    """The type of the extended location. Required. Known values are: \"EdgeZone\" and
+     \"CustomLocation\"."""
 
 
 class GetOperationStatusContent(TypedDict, total=False):
-    """This is the request to get operation status using operationids.
+    """The operation for which current status should be returned.
 
-    :ivar operationIds: The list of operation ids to get the status of. Required.
+    :ivar operationIds: The Bulk Action Operation Ids that identify the operations for which
+     current status should be returned. Required.
     :vartype operationIds: list[str]
     """
 
     operationIds: Required[list[str]]
-    """The list of operation ids to get the status of. Required."""
+    """The Bulk Action Operation Ids that identify the operations for which current status should be
+     returned. Required."""
 
 
 class HardwareProfile(TypedDict, total=False):
@@ -1304,7 +1082,7 @@ class ImageReference(SubResource):
     creation operations. NOTE: Image reference publisher and offer can only be set when you create
     the scale set.
 
-    :ivar id: The ID of the sub-resource.
+    :ivar id: The Azure resource ID.
     :vartype id: str
     :ivar publisher: The image publisher.
     :vartype publisher: str
@@ -1372,70 +1150,18 @@ class KeyVaultKeyReference(TypedDict, total=False):
 
 
 class KeyVaultSecretReference(TypedDict, total=False):
-    """Describes a reference to Key Vault Secret.
+    """A reference to a secret stored in Azure Key Vault.
 
-    :ivar secretUrl: The URL referencing a secret in a Key Vault. Required.
+    :ivar secretUrl: The URL of the secret in Azure Key Vault. Required.
     :vartype secretUrl: str
-    :ivar sourceVault: The relative URL of the Key Vault containing the secret. Required.
+    :ivar sourceVault: The Azure resource ID of the Key Vault that contains the secret. Required.
     :vartype sourceVault: "SubResource"
     """
 
     secretUrl: Required[str]
-    """The URL referencing a secret in a Key Vault. Required."""
+    """The URL of the secret in Azure Key Vault. Required."""
     sourceVault: Required["SubResource"]
-    """The relative URL of the Key Vault containing the secret. Required."""
-
-
-class LaunchBulkInstancesOperationProperties(TypedDict, total=False):
-    """Details of the LaunchBulkInstancesOperation.
-
-    :ivar createdTime: The UTC time the LaunchBulkInstancesOperation resource was created.
-    :vartype createdTime: str
-    :ivar provisioningState: The status of the last operation. Known values are: "Creating",
-     "Succeeded", "Failed", "Deleting", and "Canceled".
-    :vartype provisioningState: Union[str, "ProvisioningState"]
-    :ivar capacity: Total capacity to achieve. It can be in terms of VMs or vCPUs. Required.
-    :vartype capacity: int
-    :ivar capacityType: Specifies capacity type for launching instances. It can be in terms of VMs
-     or vCPUs. Known values are: "VM" and "VCpu".
-    :vartype capacityType: Union[str, "CapacityType"]
-    :ivar priorityProfile: Configuration Options for Regular or Spot instances in
-     LaunchBulkInstancesOperation. Required.
-    :vartype priorityProfile: "PriorityProfile"
-    :ivar vmSizesProfile: List of VM sizes supported for LaunchBulkInstancesOperation.
-    :vartype vmSizesProfile: list["VmSizeProfile"]
-    :ivar vmAttributes: Attributes to launch instances.
-    :vartype vmAttributes: "VMAttributes"
-    :ivar computeProfile: Compute Profile to configure the Virtual Machines. Required.
-    :vartype computeProfile: "ComputeProfile"
-    :ivar zoneAllocationPolicy: Zone Allocation Policy for launching instances.
-    :vartype zoneAllocationPolicy: "ZoneAllocationPolicy"
-    :ivar retryPolicy: Retry policy the user can pass.
-    :vartype retryPolicy: "RetryPolicy"
-    """
-
-    createdTime: str
-    """The UTC time the LaunchBulkInstancesOperation resource was created."""
-    provisioningState: Union[str, "ProvisioningState"]
-    """The status of the last operation. Known values are: \"Creating\", \"Succeeded\", \"Failed\",
-     \"Deleting\", and \"Canceled\"."""
-    capacity: Required[int]
-    """Total capacity to achieve. It can be in terms of VMs or vCPUs. Required."""
-    capacityType: Union[str, "CapacityType"]
-    """Specifies capacity type for launching instances. It can be in terms of VMs or vCPUs. Known
-     values are: \"VM\" and \"VCpu\"."""
-    priorityProfile: Required["PriorityProfile"]
-    """Configuration Options for Regular or Spot instances in LaunchBulkInstancesOperation. Required."""
-    vmSizesProfile: list["VmSizeProfile"]
-    """List of VM sizes supported for LaunchBulkInstancesOperation."""
-    vmAttributes: "VMAttributes"
-    """Attributes to launch instances."""
-    computeProfile: Required["ComputeProfile"]
-    """Compute Profile to configure the Virtual Machines. Required."""
-    zoneAllocationPolicy: "ZoneAllocationPolicy"
-    """Zone Allocation Policy for launching instances."""
-    retryPolicy: "RetryPolicy"
-    """Retry policy the user can pass."""
+    """The Azure resource ID of the Key Vault that contains the secret. Required."""
 
 
 class LinuxConfiguration(TypedDict, total=False):
@@ -1533,6 +1259,34 @@ class LinuxVMGuestPatchAutomaticByPlatformSettings(TypedDict, total=False):  # p
     """Enables customer to schedule patching without accidental upgrades."""
 
 
+class Resource(TypedDict, total=False):
+    """Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    """
+
+    id: str
+    """Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
+    name: str
+    """The name of the resource."""
+    type: str
+    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
+     \"Microsoft.Storage/storageAccounts\"."""
+    systemData: "SystemData"
+    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
+
+
 class ProxyResource(Resource):
     """Proxy Resource.
 
@@ -1548,6 +1302,51 @@ class ProxyResource(Resource):
      information.
     :vartype systemData: "SystemData"
     """
+
+
+class LocationBasedBulkCreate(ProxyResource):
+    """Location based BulkCreate resource. The location is part of the resource path.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: "BulkCreateProperties"
+    :ivar zones: Zones in which the BulkCreate is available.
+    :vartype zones: list[str]
+    :ivar extendedLocation: The extended location of the virtual machines created by the BulkCreate
+     operation.
+    :vartype extendedLocation: "ExtendedLocation"
+    :ivar placement: The availability zone placement constraints applied to the virtual machines
+     created by the BulkCreate operation.
+    :vartype placement: "Placement"
+    :ivar identity: The managed service identities assigned to this resource.
+    :vartype identity: "ManagedServiceIdentity"
+    :ivar plan: Details of the resource plan.
+    :vartype plan: "Plan"
+    """
+
+    properties: "BulkCreateProperties"
+    """The resource-specific properties for this resource."""
+    zones: list[str]
+    """Zones in which the BulkCreate is available."""
+    extendedLocation: "ExtendedLocation"
+    """The extended location of the virtual machines created by the BulkCreate operation."""
+    placement: "Placement"
+    """The availability zone placement constraints applied to the virtual machines created by the
+     BulkCreate operation."""
+    identity: "ManagedServiceIdentity"
+    """The managed service identities assigned to this resource."""
+    plan: "Plan"
+    """Details of the resource plan."""
 
 
 class LocationBasedBulkCreateCustom(ProxyResource):
@@ -1568,8 +1367,12 @@ class LocationBasedBulkCreateCustom(ProxyResource):
     :vartype properties: "BulkCreateCustomProperties"
     :ivar zones: Zones in which the BulkCreateCustom is available.
     :vartype zones: list[str]
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
+    :ivar extendedLocation: The extended location of the virtual machines created by the
+     BulkCreateCustom operation.
+    :vartype extendedLocation: "ExtendedLocation"
+    :ivar placement: The availability zone placement constraints applied to the virtual machines
+     created by the BulkCreateCustom operation.
+    :vartype placement: "Placement"
     :ivar identity: The managed service identities assigned to this resource.
     :vartype identity: "ManagedServiceIdentity"
     :ivar plan: Details of the resource plan.
@@ -1580,47 +1383,11 @@ class LocationBasedBulkCreateCustom(ProxyResource):
     """The resource-specific properties for this resource."""
     zones: list[str]
     """Zones in which the BulkCreateCustom is available."""
-    tags: dict[str, str]
-    """Resource tags."""
-    identity: "ManagedServiceIdentity"
-    """The managed service identities assigned to this resource."""
-    plan: "Plan"
-    """Details of the resource plan."""
-
-
-class LocationBasedLaunchBulkInstancesOperation(ProxyResource):  # pylint: disable=name-too-long
-    """Location based LaunchBulkInstancesOperation resource. The location is part of the resource
-    path.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    :ivar properties: The resource-specific properties for this resource.
-    :vartype properties: "LaunchBulkInstancesOperationProperties"
-    :ivar zones: Zones in which the LaunchBulkInstancesOperation is available.
-    :vartype zones: list[str]
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar identity: The managed service identities assigned to this resource.
-    :vartype identity: "ManagedServiceIdentity"
-    :ivar plan: Details of the resource plan.
-    :vartype plan: "Plan"
-    """
-
-    properties: "LaunchBulkInstancesOperationProperties"
-    """The resource-specific properties for this resource."""
-    zones: list[str]
-    """Zones in which the LaunchBulkInstancesOperation is available."""
-    tags: dict[str, str]
-    """Resource tags."""
+    extendedLocation: "ExtendedLocation"
+    """The extended location of the virtual machines created by the BulkCreateCustom operation."""
+    placement: "Placement"
+    """The availability zone placement constraints applied to the virtual machines created by the
+     BulkCreateCustom operation."""
     identity: "ManagedServiceIdentity"
     """The managed service identities assigned to this resource."""
     plan: "Plan"
@@ -1630,7 +1397,7 @@ class LocationBasedLaunchBulkInstancesOperation(ProxyResource):  # pylint: disab
 class ManagedDiskParametersContent(SubResource):
     """The parameters of a managed disk.
 
-    :ivar id: The ID of the sub-resource.
+    :ivar id: The Azure resource ID.
     :vartype id: str
     :ivar storageAccountType: Specifies the storage account type for the managed disk. NOTE:
      UltraSSD_LRS can only be used with data disks, it cannot be used with OS Disk. Known values
@@ -1687,7 +1454,7 @@ class ManagedServiceIdentity(TypedDict, total=False):
 class NetworkInterfaceReference(SubResource):
     """Describes a network interface reference.
 
-    :ivar id: The ID of the sub-resource.
+    :ivar id: The Azure resource ID.
     :vartype id: str
     :ivar properties: Describes a network interface reference properties.
     :vartype properties: "NetworkInterfaceReferenceProperties"
@@ -1740,30 +1507,6 @@ class NetworkProfile(TypedDict, total=False):
     networkInterfaceConfigurations: list["VirtualMachineNetworkInterfaceConfiguration"]
     """Specifies the networking configurations that will be used to create the virtual machine
      networking resources."""
-
-
-class NotificationProperties(TypedDict, total=False):
-    """The information about notifications to be send to about upcoming operations.
-
-    :ivar destination: Where the notification should be sent. For email, it should follow email
-     format. Required.
-    :vartype destination: str
-    :ivar type: Type of notification to be sent. Required. "Email"
-    :vartype type: Union[str, "NotificationType"]
-    :ivar language: The language the notification should be sent on. Required. "en-us"
-    :vartype language: Union[str, "Language"]
-    :ivar disabled: Tells if the notification is enabled or not.
-    :vartype disabled: bool
-    """
-
-    destination: Required[str]
-    """Where the notification should be sent. For email, it should follow email format. Required."""
-    type: Required[Union[str, "NotificationType"]]
-    """Type of notification to be sent. Required. \"Email\""""
-    language: Required[Union[str, "Language"]]
-    """The language the notification should be sent on. Required. \"en-us\""""
-    disabled: bool
-    """Tells if the notification is enabled or not."""
 
 
 class OSDisk(TypedDict, total=False):
@@ -1999,96 +1742,6 @@ class OSProfile(TypedDict, total=False):
     """Optional property which must either be set to True or omitted."""
 
 
-class OSProfileProvisioningData(TypedDict, total=False):
-    """Additional parameters for Reimaging Non-Ephemeral Virtual Machine.
-
-    :ivar adminPassword: Specifies the password of the administrator account. <br><br>
-     **Minimum-length (Windows):** 8 characters <br><br> **Minimum-length (Linux):** 6 characters
-     <br><br> **Max-length (Windows):** 123 characters <br><br> **Max-length (Linux):** 72
-     characters <br><br> **Complexity requirements:** 3 out of 4 conditions below need to be
-     fulfilled <br> Has lower characters <br>Has upper characters <br> Has a digit <br> Has a
-     special character (Regex match [\\W_]) <br><br> **Disallowed values:** "abc@123", "P@$$w0rd",
-     "P@ssw0rd", "P@ssword123", "Pa$$word", "pass@word1", "Password!", "Password1", "Password22",
-     "iloveyou!" <br><br> For resetting the password, see `How to reset the Remote Desktop service
-     or its login password in a Windows VM
-     <https://docs.microsoft.com/troubleshoot/azure/virtual-machines/reset-rdp>`_ <br><br> For
-     resetting root password, see `Manage users, SSH, and check or repair disks on Azure Linux VMs
-     using the VMAccess Extension
-     <https://docs.microsoft.com/troubleshoot/azure/virtual-machines/troubleshoot-ssh-connection>`_.
-    :vartype adminPassword: str
-    :ivar customData: Specifies a base-64 encoded string of custom data. The base-64 encoded string
-     is decoded to a binary array that is saved as a file on the Virtual Machine. The maximum length
-     of the binary array is 65535 bytes. **Note: Do not pass any secrets or passwords in customData
-     property.** This property cannot be updated after the VM is created. The property customData is
-     passed to the VM to be saved as a file, for more information see `Custom Data on Azure VMs
-     <https://azure.microsoft.com/blog/custom-data-and-cloud-init-on-windows-azure/>`_. If using
-     cloud-init for your Linux VM, see `Using cloud-init to customize a Linux VM during creation
-     <https://docs.microsoft.com/azure/virtual-machines/linux/using-cloud-init>`_.
-    :vartype customData: str
-    """
-
-    adminPassword: str
-    """Specifies the password of the administrator account. <br><br> **Minimum-length (Windows):** 8
-     characters <br><br> **Minimum-length (Linux):** 6 characters <br><br> **Max-length (Windows):**
-     123 characters <br><br> **Max-length (Linux):** 72 characters <br><br> **Complexity
-     requirements:** 3 out of 4 conditions below need to be fulfilled <br> Has lower characters
-     <br>Has upper characters <br> Has a digit <br> Has a special character (Regex match [\\W_])
-     <br><br> **Disallowed values:** \"abc@123\", \"P@$$w0rd\", \"P@ssw0rd\", \"P@ssword123\",
-     \"Pa$$word\", \"pass@word1\", \"Password!\", \"Password1\", \"Password22\", \"iloveyou!\"
-     <br><br> For resetting the password, see `How to reset the Remote Desktop service or its login
-     password in a Windows VM
-     <https://docs.microsoft.com/troubleshoot/azure/virtual-machines/reset-rdp>`_ <br><br> For
-     resetting root password, see `Manage users, SSH, and check or repair disks on Azure Linux VMs
-     using the VMAccess Extension
-     <https://docs.microsoft.com/troubleshoot/azure/virtual-machines/troubleshoot-ssh-connection>`_."""
-    customData: str
-    """Specifies a base-64 encoded string of custom data. The base-64 encoded string is decoded to a
-     binary array that is saved as a file on the Virtual Machine. The maximum length of the binary
-     array is 65535 bytes. **Note: Do not pass any secrets or passwords in customData property.**
-     This property cannot be updated after the VM is created. The property customData is passed to
-     the VM to be saved as a file, for more information see `Custom Data on Azure VMs
-     <https://azure.microsoft.com/blog/custom-data-and-cloud-init-on-windows-azure/>`_. If using
-     cloud-init for your Linux VM, see `Using cloud-init to customize a Linux VM during creation
-     <https://docs.microsoft.com/azure/virtual-machines/linux/using-cloud-init>`_."""
-
-
-class PartialFulfillmentPolicy(TypedDict, total=False):
-    """Controls how partial fulfillment is handled for a BulkCreateCustom request. When enabled, Azure
-    creates only the VMs or vCPUs it has high confidence can be successfully allocated, instead of
-    attempting the entire request and potentially returning allocation failures.
-
-    :ivar fulfilledCapacity: The amount of capacity that was actually attempted, expressed in the
-     units specified by capacityType. When partial fulfillment is enabled, this value can be less
-     than the requested capacity.
-    :vartype fulfilledCapacity: int
-    :ivar mode: Specifies whether partial fulfillment is allowed. When Enabled, Azure creates as
-     many VMs as it has high confidence can be successfully allocated. When Disabled, Azure attempts
-     to create all requested VMs, which may result into allocation failures. Known values are:
-     "Enabled" and "Disabled".
-    :vartype mode: Union[str, "PartialFulfillmentMode"]
-    :ivar reason: Indicates why the fulfilled capacity is less than the requested capacity.
-     Possible values include InsufficientCapacity and InsufficientQuota. Returned only in the create
-     response when partial fulfillment is enabled and the request cannot be fully satisfied. Known
-     values are: "InsufficientCapacity", "InsufficientQuota", and "None".
-    :vartype reason: Union[str, "PartialFulfillmentReason"]
-    """
-
-    fulfilledCapacity: int
-    """The amount of capacity that was actually attempted, expressed in the units specified by
-     capacityType. When partial fulfillment is enabled, this value can be less than the requested
-     capacity."""
-    mode: Union[str, "PartialFulfillmentMode"]
-    """Specifies whether partial fulfillment is allowed. When Enabled, Azure creates as many VMs as it
-     has high confidence can be successfully allocated. When Disabled, Azure attempts to create all
-     requested VMs, which may result into allocation failures. Known values are: \"Enabled\" and
-     \"Disabled\"."""
-    reason: Union[str, "PartialFulfillmentReason"]
-    """Indicates why the fulfilled capacity is less than the requested capacity. Possible values
-     include InsufficientCapacity and InsufficientQuota. Returned only in the create response when
-     partial fulfillment is enabled and the request cannot be fully satisfied. Known values are:
-     \"InsufficientCapacity\", \"InsufficientQuota\", and \"None\"."""
-
-
 class PatchSettings(TypedDict, total=False):
     """Specifies settings related to VM Guest Patching on Windows.
 
@@ -2144,6 +1797,28 @@ class PatchSettings(TypedDict, total=False):
      Windows."""
 
 
+class Placement(TypedDict, total=False):
+    """The customer-defined constraints for virtual machine placement.
+
+    :ivar zonePlacementPolicy: The policy used to select an availability zone. Known values are:
+     "Any" and "Auto".
+    :vartype zonePlacementPolicy: Union[str, "ZonePlacementPolicyType"]
+    :ivar includeZones: The availability zones that Bulk Actions can select. When omitted, Bulk
+     Actions can consider any supported zone in the region.
+    :vartype includeZones: list[str]
+    :ivar excludeZones: The availability zones that Bulk Actions must not select.
+    :vartype excludeZones: list[str]
+    """
+
+    zonePlacementPolicy: Union[str, "ZonePlacementPolicyType"]
+    """The policy used to select an availability zone. Known values are: \"Any\" and \"Auto\"."""
+    includeZones: list[str]
+    """The availability zones that Bulk Actions can select. When omitted, Bulk Actions can consider
+     any supported zone in the region."""
+    excludeZones: list[str]
+    """The availability zones that Bulk Actions must not select."""
+
+
 class Plan(TypedDict, total=False):
     """Plan for the resource.
 
@@ -2174,34 +1849,6 @@ class Plan(TypedDict, total=False):
      product/artifact."""
     version: str
     """The version of the desired product/artifact."""
-
-
-class PriorityProfile(TypedDict, total=False):
-    """The priority profile for flex VM creation.
-
-    :ivar type: The priority type for VM allocation. Known values are: "Regular" and "Spot".
-    :vartype type: Union[str, "PriorityType"]
-    :ivar maxPricePerVM: Price per hour of each Spot VM will never exceed this. Available from
-     2026-04-06-preview.
-    :vartype maxPricePerVM: float
-    :ivar evictionPolicy: Eviction Policy to follow when evicting Spot VMs. Available from
-     2026-04-06-preview. Known values are: "Delete" and "Deallocate".
-    :vartype evictionPolicy: Union[str, "EvictionPolicy"]
-    :ivar allocationStrategy: The allocation strategy for VM size selection. Known values are:
-     "LowestPrice", "Prioritized", and "CapacityOptimized".
-    :vartype allocationStrategy: Union[str, "AllocationStrategy"]
-    """
-
-    type: Union[str, "PriorityType"]
-    """The priority type for VM allocation. Known values are: \"Regular\" and \"Spot\"."""
-    maxPricePerVM: float
-    """Price per hour of each Spot VM will never exceed this. Available from 2026-04-06-preview."""
-    evictionPolicy: Union[str, "EvictionPolicy"]
-    """Eviction Policy to follow when evicting Spot VMs. Available from 2026-04-06-preview. Known
-     values are: \"Delete\" and \"Deallocate\"."""
-    allocationStrategy: Union[str, "AllocationStrategy"]
-    """The allocation strategy for VM size selection. Known values are: \"LowestPrice\",
-     \"Prioritized\", and \"CapacityOptimized\"."""
 
 
 class ProxyAgentSettings(TypedDict, total=False):
@@ -2265,487 +1912,37 @@ class PublicIPAddressSku(TypedDict, total=False):
     """Specify public IP sku tier. Known values are: \"Regional\" and \"Global\"."""
 
 
-class ReimagePayload(TypedDict, total=False):
-    """Reimage payload with common profile and per-resource overrides.
-
-    :ivar baseProfile: Common reimage profile applied to all resources unless overridden.
-    :vartype baseProfile: "VirtualMachineReimageParameters"
-    :ivar resourceOverrides: Per-resource reimage overrides.
-    :vartype resourceOverrides: list["ReimageResourceOverride"]
-    """
-
-    baseProfile: "VirtualMachineReimageParameters"
-    """Common reimage profile applied to all resources unless overridden."""
-    resourceOverrides: list["ReimageResourceOverride"]
-    """Per-resource reimage overrides."""
-
-
-class ReimageResourceOverride(TypedDict, total=False):
-    """Per-resource override entry for reimage requests.
-
-    :ivar resourceId: The Azure resource ID of the virtual machine for this override. Required.
-    :vartype resourceId: str
-    :ivar profile: Per-resource reimage profile override. Required.
-    :vartype profile: "VirtualMachineReimageParameters"
-    """
-
-    resourceId: Required[str]
-    """The Azure resource ID of the virtual machine for this override. Required."""
-    profile: Required["VirtualMachineReimageParameters"]
-    """Per-resource reimage profile override. Required."""
-
-
-class ResourceAttachRequest(TypedDict, total=False):
-    """Request model to attach a list of scheduled action resources.
-
-    :ivar resources: List of resources to be attached/patched. Required.
-    :vartype resources: list["ScheduledActionResourceInput"]
-    """
-
-    resources: Required[list["ScheduledActionResourceInput"]]
-    """List of resources to be attached/patched. Required."""
-
-
-class ResourceDetachRequest(TypedDict, total=False):
-    """Request model to detach a list of scheduled action resources.
-
-    :ivar resources: List of resources to be detached. Required.
-    :vartype resources: list[str]
-    """
-
-    resources: Required[list[str]]
-    """List of resources to be detached. Required."""
-
-
-class ResourcePatchRequest(TypedDict, total=False):
-    """Request model perform a resource operation in a list of resources.
-
-    :ivar resources: The list of resources we watch to patch. Required.
-    :vartype resources: list["ScheduledActionResourceInput"]
-    """
-
-    resources: Required[list["ScheduledActionResourceInput"]]
-    """The list of resources we watch to patch. Required."""
-
-
-class ResourceProvisionPayload(TypedDict, total=False):
-    """Resource creation data model.
-
-    :ivar baseProfile: Bulk Actions Virtual Machine Profile object that contains VM properties that
-     are common across all VMs in this batch.
-    :vartype baseProfile: dict[str, Any]
-    :ivar resourceOverrides: Bulk Actions Virtual Machine Profile array, that contains VM
-     properties that should be overridden for each VM in the batch.
-    :vartype resourceOverrides: list[dict[str, Any]]
-    :ivar resourceCount: Number of VMs to be created. Required.
-    :vartype resourceCount: int
-    :ivar resourcePrefix: If resourceOverrides doesn't contain "name", the service will create a
-     name based on the prefix and ResourceCount, e.g., resourceprefix-0, resourceprefix-1..
-    :vartype resourcePrefix: str
-    """
-
-    baseProfile: dict[str, Any]
-    """Bulk Actions Virtual Machine Profile object that contains VM properties that are common across
-     all VMs in this batch."""
-    resourceOverrides: list[dict[str, Any]]
-    """Bulk Actions Virtual Machine Profile array, that contains VM properties that should be
-     overridden for each VM in the batch."""
-    resourceCount: Required[int]
-    """Number of VMs to be created. Required."""
-    resourcePrefix: str
-    """If resourceOverrides doesn't contain \"name\", the service will create a name based on the
-     prefix and ResourceCount, e.g., resourceprefix-0, resourceprefix-1.."""
-
-
-class ResourceProvisionVdiPayload(TypedDict, total=False):
-    """Resource creation data model with Flex properties for VDI scenarios.
-
-    :ivar baseProfile: Bulk Actions Virtual Machine Profile object that contains VM properties that
-     are common across all VMs in this batch.
-    :vartype baseProfile: dict[str, Any]
-    :ivar resourceOverrides: Bulk Actions Virtual Machine Profile array, that contains VM
-     properties that should be overridden for each VM in the batch.
-    :vartype resourceOverrides: list[dict[str, Any]]
-    :ivar resourceCount: Number of VMs to be created. Required.
-    :vartype resourceCount: int
-    :ivar resourcePrefix: If resourceOverrides doesn't contain "name", the service will create a
-     name based on the prefix and ResourceCount, e.g., resourceprefix-0, resourceprefix-1..
-    :vartype resourcePrefix: str
-    :ivar flexProperties: Flex properties used for VDI resource creation scenarios. Required.
-    :vartype flexProperties: "FlexProperties"
-    """
-
-    baseProfile: dict[str, Any]
-    """Bulk Actions Virtual Machine Profile object that contains VM properties that are common across
-     all VMs in this batch."""
-    resourceOverrides: list[dict[str, Any]]
-    """Bulk Actions Virtual Machine Profile array, that contains VM properties that should be
-     overridden for each VM in the batch."""
-    resourceCount: Required[int]
-    """Number of VMs to be created. Required."""
-    resourcePrefix: str
-    """If resourceOverrides doesn't contain \"name\", the service will create a name based on the
-     prefix and ResourceCount, e.g., resourceprefix-0, resourceprefix-1.."""
-    flexProperties: Required["FlexProperties"]
-    """Flex properties used for VDI resource creation scenarios. Required."""
-
-
 class Resources(TypedDict, total=False):
-    """The resources needed for the user request.
+    """The virtual machines targeted by a bulk action.
 
-    :ivar ids: The resource ids used for the request. Required.
+    :ivar ids: The Azure resource IDs of the target virtual machines. Required.
     :vartype ids: list[str]
     """
 
     ids: Required[list[str]]
-    """The resource ids used for the request. Required."""
-
-
-class ResourcesWithContext(TypedDict, total=False):
-    """The resources needed for the user request with the context for tracking purposes.
-
-    :ivar resources: The resource ids used for the request. Required.
-    :vartype resources: list["ResourceWithContext"]
-    """
-
-    resources: Required[list["ResourceWithContext"]]
-    """The resource ids used for the request. Required."""
-
-
-class ResourceWithContext(TypedDict, total=False):
-    """The resources needed for the user request with the resourceContext.
-
-    :ivar resourceId: The resource ids used for the request. Required.
-    :vartype resourceId: str
-    :ivar resourceContext: The operational context of the resourceId. Required.
-    :vartype resourceContext: str
-    """
-
-    resourceId: Required[str]
-    """The resource ids used for the request. Required."""
-    resourceContext: Required[str]
-    """The operational context of the resourceId. Required."""
+    """The Azure resource IDs of the target virtual machines. Required."""
 
 
 class RetryPolicy(TypedDict, total=False):
-    """The retry policy for the user request.
+    """The retry settings for a bulk action.
 
-    :ivar retryCount: Retry count for user request.
+    :ivar retryCount: The maximum number of retry attempts.
     :vartype retryCount: int
-    :ivar retryWindowInMinutes: Retry window in minutes for user request.
+    :ivar retryWindowInMinutes: The period, in minutes, during which Bulk Actions can retry the
+     operation.
     :vartype retryWindowInMinutes: int
-    :ivar onFailureAction: Action to take on failure. Known values are: "Unknown", "Start",
-     "Deallocate", "Hibernate", "Create", "Delete", and "GetInstanceView".
+    :ivar onFailureAction: The operation that Bulk Actions attempts when the requested operation
+     fails. Known values are: "Start", "Deallocate", "Hibernate", "Create", and "Delete".
     :vartype onFailureAction: Union[str, "ResourceOperationType"]
     """
 
     retryCount: int
-    """Retry count for user request."""
+    """The maximum number of retry attempts."""
     retryWindowInMinutes: int
-    """Retry window in minutes for user request."""
+    """The period, in minutes, during which Bulk Actions can retry the operation."""
     onFailureAction: Union[str, "ResourceOperationType"]
-    """Action to take on failure. Known values are: \"Unknown\", \"Start\", \"Deallocate\",
-     \"Hibernate\", \"Create\", \"Delete\", and \"GetInstanceView\"."""
-
-
-class TrackedResource(Resource):
-    """Tracked Resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    """
-
-    tags: dict[str, str]
-    """Resource tags."""
-    location: Required[str]
-    """The geo-location where the resource lives. Required."""
-
-
-class ScheduledAction(TrackedResource):
-    """The scheduled action resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The resource-specific properties for this resource.
-    :vartype properties: "ScheduledActionProperties"
-    """
-
-    properties: "ScheduledActionProperties"
-    """The resource-specific properties for this resource."""
-
-
-class ScheduledActionProperties(TypedDict, total=False):
-    """Scheduled action properties.
-
-    :ivar resourceType: The type of resource the scheduled action is targeting. Required. Known
-     values are: "VirtualMachine" and "VirtualMachineScaleSet".
-    :vartype resourceType: Union[str, "ResourceType"]
-    :ivar actionType: The action the scheduled action should perform in the resources. Required.
-     Known values are: "Start", "Deallocate", and "Hibernate".
-    :vartype actionType: Union[str, "ScheduledActionType"]
-    :ivar startTime: The time which the scheduled action is supposed to start running. Required.
-    :vartype startTime: str
-    :ivar endTime: The time when the scheduled action is supposed to stop scheduling.
-    :vartype endTime: str
-    :ivar schedule: The schedule the scheduled action is supposed to follow. Required.
-    :vartype schedule: "ScheduledActionsSchedule"
-    :ivar notificationSettings: The notification settings for the scheduled action. Required.
-    :vartype notificationSettings: list["NotificationProperties"]
-    :ivar disabled: Tell if the scheduled action is disabled or not.
-    :vartype disabled: bool
-    :ivar provisioningState: The status of the last provisioning operation performed on the
-     resource. Known values are: "Succeeded", "Failed", "Canceled", and "Deleting".
-    :vartype provisioningState: Union[str, "ScheduledActionsProvisioningState"]
-    """
-
-    resourceType: Required[Union[str, "ResourceType"]]
-    """The type of resource the scheduled action is targeting. Required. Known values are:
-     \"VirtualMachine\" and \"VirtualMachineScaleSet\"."""
-    actionType: Required[Union[str, "ScheduledActionType"]]
-    """The action the scheduled action should perform in the resources. Required. Known values are:
-     \"Start\", \"Deallocate\", and \"Hibernate\"."""
-    startTime: Required[str]
-    """The time which the scheduled action is supposed to start running. Required."""
-    endTime: str
-    """The time when the scheduled action is supposed to stop scheduling."""
-    schedule: Required["ScheduledActionsSchedule"]
-    """The schedule the scheduled action is supposed to follow. Required."""
-    notificationSettings: Required[list["NotificationProperties"]]
-    """The notification settings for the scheduled action. Required."""
-    disabled: bool
-    """Tell if the scheduled action is disabled or not."""
-    provisioningState: Union[str, "ScheduledActionsProvisioningState"]
-    """The status of the last provisioning operation performed on the resource. Known values are:
-     \"Succeeded\", \"Failed\", \"Canceled\", and \"Deleting\"."""
-
-
-class ScheduledActionResourceInput(TypedDict, total=False):
-    """Represents the writable fields of a scheduled action resource used in attach and patch
-    requests.
-
-    :ivar resourceId: The ARM Id of the resource.
-     "subscriptions/{subId}/resourceGroups/{rgName}/providers/Microsoft.Compute/virtualMachines/{vmName}".
-     Required.
-    :vartype resourceId: str
-    :ivar notificationSettings: The desired notification settings for the specified resource.
-    :vartype notificationSettings: list["NotificationProperties"]
-    """
-
-    resourceId: Required[str]
-    """The ARM Id of the resource.
-     \"subscriptions/{subId}/resourceGroups/{rgName}/providers/Microsoft.Compute/virtualMachines/{vmName}\".
-     Required."""
-    notificationSettings: list["NotificationProperties"]
-    """The desired notification settings for the specified resource."""
-
-
-class ScheduledActionsExecutionParameters(TypedDict, total=False):
-    """The execution parameters the scheduled action is supposed to follow.
-
-    :ivar optimizationPreference: Details that could optimize the user's request. Known values are:
-     "Cost", "Availability", and "CostAvailabilityBalanced".
-    :vartype optimizationPreference: Union[str, "OptimizationPreference"]
-    :ivar retryPolicy: Retry policy the user can pass.
-    :vartype retryPolicy: "ScheduledActionsRetryPolicy"
-    """
-
-    optimizationPreference: Union[str, "OptimizationPreference"]
-    """Details that could optimize the user's request. Known values are: \"Cost\", \"Availability\",
-     and \"CostAvailabilityBalanced\"."""
-    retryPolicy: "ScheduledActionsRetryPolicy"
-    """Retry policy the user can pass."""
-
-
-class ScheduledActionsRetryPolicy(TypedDict, total=False):
-    """Retry policy the scheduled action can pass.
-
-    :ivar retryCount: Retry count for the request.
-    :vartype retryCount: int
-    :ivar retryWindowInMinutes: Retry window in minutes for the request.
-    :vartype retryWindowInMinutes: int
-    :ivar onFailureAction: Action to take on failure. Known values are: "Unknown", "Start",
-     "Deallocate", "Hibernate", "Create", and "Delete".
-    :vartype onFailureAction: Union[str, "ScheduledActionsResourceOperationType"]
-    """
-
-    retryCount: int
-    """Retry count for the request."""
-    retryWindowInMinutes: int
-    """Retry window in minutes for the request."""
-    onFailureAction: Union[str, "ScheduledActionsResourceOperationType"]
-    """Action to take on failure. Known values are: \"Unknown\", \"Start\", \"Deallocate\",
-     \"Hibernate\", \"Create\", and \"Delete\"."""
-
-
-class ScheduledActionsSchedule(TypedDict, total=False):
-    """Specify the schedule in which the scheduled action is supposed to follow.
-
-    :ivar scheduledTime: The time the scheduled action is supposed to run on. Required.
-    :vartype scheduledTime: str
-    :ivar timeZone: The timezone the scheduled time is specified on. Required.
-    :vartype timeZone: str
-    :ivar requestedWeekDays: The week days the scheduled action is supposed to run on. If empty, it
-     means it will run on every week day.
-    :vartype requestedWeekDays: list[Union[str, "WeekDay"]]
-    :ivar requestedMonths: The months the scheduled action is supposed to run on. If empty, it
-     means it will run on every month.
-    :vartype requestedMonths: list[Union[str, "Month"]]
-    :ivar requestedDaysOfTheMonth: The days of the month the scheduled action is supposed to run
-     on. If empty, it means it will run on every day of the month.
-    :vartype requestedDaysOfTheMonth: list[int]
-    :ivar executionParameters: The execution parameters the scheduled action is supposed to follow.
-    :vartype executionParameters: "ScheduledActionsExecutionParameters"
-    :ivar deadlineType: The type of deadline the scheduled action is supposed to follow for the
-     schedule. If no value is passed, it will default to InitiateAt. Known values are: "Unknown",
-     "InitiateAt", and "CompleteBy".
-    :vartype deadlineType: Union[str, "ScheduledActionsDeadlineType"]
-    """
-
-    scheduledTime: Required[str]
-    """The time the scheduled action is supposed to run on. Required."""
-    timeZone: Required[str]
-    """The timezone the scheduled time is specified on. Required."""
-    requestedWeekDays: list[Union[str, "WeekDay"]]
-    """The week days the scheduled action is supposed to run on. If empty, it means it will run on
-     every week day."""
-    requestedMonths: list[Union[str, "Month"]]
-    """The months the scheduled action is supposed to run on. If empty, it means it will run on every
-     month."""
-    requestedDaysOfTheMonth: list[int]
-    """The days of the month the scheduled action is supposed to run on. If empty, it means it will
-     run on every day of the month."""
-    executionParameters: "ScheduledActionsExecutionParameters"
-    """The execution parameters the scheduled action is supposed to follow."""
-    deadlineType: Union[str, "ScheduledActionsDeadlineType"]
-    """The type of deadline the scheduled action is supposed to follow for the schedule. If no value
-     is passed, it will default to InitiateAt. Known values are: \"Unknown\", \"InitiateAt\", and
-     \"CompleteBy\"."""
-
-
-class ScheduledActionsScheduleUpdate(TypedDict, total=False):
-    """Schedule properties for update (PATCH). All properties are optional so individual fields can be
-    patched (merge semantics); omitting a property preserves the current value.
-
-    :ivar scheduledTime: The time the scheduled action is supposed to run on.
-    :vartype scheduledTime: str
-    :ivar timeZone: The timezone the scheduled time is specified on.
-    :vartype timeZone: str
-    :ivar requestedWeekDays: The week days the scheduled action is supposed to run on. If empty, it
-     means it will run on every week day.
-    :vartype requestedWeekDays: list[Union[str, "WeekDay"]]
-    :ivar requestedMonths: The months the scheduled action is supposed to run on. If empty, it
-     means it will run on every month.
-    :vartype requestedMonths: list[Union[str, "Month"]]
-    :ivar requestedDaysOfTheMonth: The days of the month the scheduled action is supposed to run
-     on. If empty, it means it will run on every day of the month.
-    :vartype requestedDaysOfTheMonth: list[int]
-    :ivar executionParameters: The execution parameters the scheduled action is supposed to follow.
-    :vartype executionParameters: "ScheduledActionsExecutionParameters"
-    :ivar deadlineType: The type of deadline the scheduled action is supposed to follow for the
-     schedule. If no value is passed, it will default to InitiateAt. Known values are: "Unknown",
-     "InitiateAt", and "CompleteBy".
-    :vartype deadlineType: Union[str, "ScheduledActionsDeadlineType"]
-    """
-
-    scheduledTime: str
-    """The time the scheduled action is supposed to run on."""
-    timeZone: str
-    """The timezone the scheduled time is specified on."""
-    requestedWeekDays: list[Union[str, "WeekDay"]]
-    """The week days the scheduled action is supposed to run on. If empty, it means it will run on
-     every week day."""
-    requestedMonths: list[Union[str, "Month"]]
-    """The months the scheduled action is supposed to run on. If empty, it means it will run on every
-     month."""
-    requestedDaysOfTheMonth: list[int]
-    """The days of the month the scheduled action is supposed to run on. If empty, it means it will
-     run on every day of the month."""
-    executionParameters: "ScheduledActionsExecutionParameters"
-    """The execution parameters the scheduled action is supposed to follow."""
-    deadlineType: Union[str, "ScheduledActionsDeadlineType"]
-    """The type of deadline the scheduled action is supposed to follow for the schedule. If no value
-     is passed, it will default to InitiateAt. Known values are: \"Unknown\", \"InitiateAt\", and
-     \"CompleteBy\"."""
-
-
-class ScheduledActionUpdate(TypedDict, total=False):
-    """The type used for update operations of the ScheduledAction.
-
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar properties: The resource-specific properties for this resource.
-    :vartype properties: "ScheduledActionUpdateProperties"
-    """
-
-    tags: dict[str, str]
-    """Resource tags."""
-    properties: "ScheduledActionUpdateProperties"
-    """The resource-specific properties for this resource."""
-
-
-class ScheduledActionUpdateProperties(TypedDict, total=False):
-    """The updatable properties of the ScheduledAction.
-
-    :ivar resourceType: The type of resource the scheduled action is targeting. Known values are:
-     "VirtualMachine" and "VirtualMachineScaleSet".
-    :vartype resourceType: Union[str, "ResourceType"]
-    :ivar actionType: The action the scheduled action should perform in the resources. Known values
-     are: "Start", "Deallocate", and "Hibernate".
-    :vartype actionType: Union[str, "ScheduledActionType"]
-    :ivar startTime: The time which the scheduled action is supposed to start running.
-    :vartype startTime: str
-    :ivar endTime: The time when the scheduled action is supposed to stop scheduling.
-    :vartype endTime: str
-    :ivar schedule: The schedule the scheduled action is supposed to follow.
-    :vartype schedule: "ScheduledActionsScheduleUpdate"
-    :ivar notificationSettings: The notification settings for the scheduled action.
-    :vartype notificationSettings: list["NotificationProperties"]
-    :ivar disabled: Tell if the scheduled action is disabled or not.
-    :vartype disabled: bool
-    """
-
-    resourceType: Union[str, "ResourceType"]
-    """The type of resource the scheduled action is targeting. Known values are: \"VirtualMachine\"
-     and \"VirtualMachineScaleSet\"."""
-    actionType: Union[str, "ScheduledActionType"]
-    """The action the scheduled action should perform in the resources. Known values are: \"Start\",
-     \"Deallocate\", and \"Hibernate\"."""
-    startTime: str
-    """The time which the scheduled action is supposed to start running."""
-    endTime: str
-    """The time when the scheduled action is supposed to stop scheduling."""
-    schedule: "ScheduledActionsScheduleUpdate"
-    """The schedule the scheduled action is supposed to follow."""
-    notificationSettings: list["NotificationProperties"]
-    """The notification settings for the scheduled action."""
-    disabled: bool
-    """Tell if the scheduled action is disabled or not."""
+    """The operation that Bulk Actions attempts when the requested operation fails. Known values are:
+     \"Start\", \"Deallocate\", \"Hibernate\", \"Create\", and \"Delete\"."""
 
 
 class ScheduledEventsAdditionalPublishingTargets(TypedDict, total=False):  # pylint: disable=name-too-long
@@ -3443,216 +2640,6 @@ class VirtualMachinePublicIPAddressDnsSettingsConfiguration(TypedDict, total=Fal
      \"TenantReuse\", \"SubscriptionReuse\", \"ResourceGroupReuse\", and \"NoReuse\"."""
 
 
-class VirtualMachineReimageParameters(TypedDict, total=False):
-    """Parameters for Reimaging Virtual Machine. NOTE: Virtual Machine OS disk will always be
-    reimaged.
-
-    :ivar tempDisk: Specifies whether to reimage temp disk. Default value: false. Note: This temp
-     disk reimage parameter is only supported for VM/VMSS with Ephemeral OS disk.
-    :vartype tempDisk: bool
-    :ivar exactVersion: Specifies in decimal number, the version the OS disk should be reimaged to.
-     If exact version is not provided, the OS disk is reimaged to the existing version of OS Disk.
-    :vartype exactVersion: str
-    :ivar osProfile: Specifies information required for reimaging the non-ephemeral OS disk.
-    :vartype osProfile: "OSProfileProvisioningData"
-    """
-
-    tempDisk: bool
-    """Specifies whether to reimage temp disk. Default value: false. Note: This temp disk reimage
-     parameter is only supported for VM/VMSS with Ephemeral OS disk."""
-    exactVersion: str
-    """Specifies in decimal number, the version the OS disk should be reimaged to. If exact version is
-     not provided, the OS disk is reimaged to the existing version of OS Disk."""
-    osProfile: "OSProfileProvisioningData"
-    """Specifies information required for reimaging the non-ephemeral OS disk."""
-
-
-class VMAttributeMinMaxDouble(TypedDict, total=False):
-    """VMAttributes using double values.
-
-    :ivar min: Minimum value. If not specified, no minimum filter is applied.
-    :vartype min: float
-    :ivar max: Maximum value. Must be greater than zero. Double.MaxValue(1.7976931348623157E+308).
-    :vartype max: float
-    """
-
-    min: float
-    """Minimum value. If not specified, no minimum filter is applied."""
-    max: float
-    """Maximum value. Must be greater than zero. Double.MaxValue(1.7976931348623157E+308)."""
-
-
-class VMAttributeMinMaxInteger(TypedDict, total=False):
-    """While retrieving VMSizes from CRS, Min = 0 (uint.MinValue) if not specified, Max = 4294967295
-    (uint.MaxValue) if not specified. This allows to filter VMAttributes on all available VMSizes.
-
-    :ivar min: Min VMSize from CRS, Min = 0 (uint.MinValue) if not specified.
-    :vartype min: int
-    :ivar max: Max VMSize from CRS, Max = 4294967295 (uint.MaxValue) if not specified.
-    :vartype max: int
-    """
-
-    min: int
-    """Min VMSize from CRS, Min = 0 (uint.MinValue) if not specified."""
-    max: int
-    """Max VMSize from CRS, Max = 4294967295 (uint.MaxValue) if not specified."""
-
-
-class VMAttributes(TypedDict, total=False):
-    """VMAttributes that will be used to filter VMSizes which will be used to launch instances.
-
-    :ivar vCpuCount: The range of vCpuCount specified from Min to Max. Must be specified if
-     VMAttributes are specified, either Min or Max is required if specified. Required.
-    :vartype vCpuCount: "VMAttributeMinMaxInteger"
-    :ivar memoryInGiB: The range of memory specified from Min to Max. Must be specified if
-     VMAttributes are specified, either Min or Max is required if specified. Required.
-    :vartype memoryInGiB: "VMAttributeMinMaxDouble"
-    :ivar architectureTypes: The VM architecture types specified as a list. Must be specified if
-     VMAttributes are specified. Must be compatible with image used. Required.
-    :vartype architectureTypes: list[Union[str, "ArchitectureType"]]
-    :ivar memoryInGiBPerVCpu: The range of memory in GiB per vCPU specified from min to max.
-     Optional parameter. Either Min or Max is required if specified.
-    :vartype memoryInGiBPerVCpu: "VMAttributeMinMaxDouble"
-    :ivar localStorageSupport: Specifies whether the VMSize supporting local storage should be used
-     to launch instances or not. Included - Default if not specified as most Azure VMs support local
-     storage. Known values are: "Excluded", "Included", and "Required".
-    :vartype localStorageSupport: Union[str, "VMAttributeSupport"]
-    :ivar localStorageInGiB: LocalStorageSupport should be set to "Included" or "Required" to use
-     this VMAttribute. If localStorageSupport is "Excluded", this VMAttribute can not be used.
-    :vartype localStorageInGiB: "VMAttributeMinMaxDouble"
-    :ivar localStorageDiskTypes: The local storage disk types specified as a list.
-     LocalStorageSupport should be set to "Included" or "Required" to use this VMAttribute. If
-     localStorageSupport is "Excluded", this VMAttribute can not be used.
-    :vartype localStorageDiskTypes: list[Union[str, "LocalStorageDiskType"]]
-    :ivar dataDiskCount: The range of data disk count specified from Min to Max. Optional
-     parameter. Either Min or Max is required if specified.
-    :vartype dataDiskCount: "VMAttributeMinMaxInteger"
-    :ivar networkInterfaceCount: The range of network interface count specified from Min to Max.
-     Optional parameter. Either Min or Max is required if specified.
-    :vartype networkInterfaceCount: "VMAttributeMinMaxInteger"
-    :ivar networkBandwidthInMbps: The range of network bandwidth in Mbps specified from Min to Max.
-     Optional parameter. Either Min or Max is required if specified.
-    :vartype networkBandwidthInMbps: "VMAttributeMinMaxDouble"
-    :ivar rdmaSupport: Specifies whether the VMSize supporting RDMA (Remote Direct Memory Access)
-     should be used to build launch instances or not. Known values are: "Excluded", "Included", and
-     "Required".
-    :vartype rdmaSupport: Union[str, "VMAttributeSupport"]
-    :ivar rdmaNetworkInterfaceCount: The range of RDMA (Remote Direct Memory Access) network
-     interface count specified from Min to Max. Optional parameter. Either Min or Max is required if
-     specified. rdmaSupport should be set to "Included" or "Required" to use this VMAttribute. If
-     rdmaSupport is "Excluded", this VMAttribute can not be used.
-    :vartype rdmaNetworkInterfaceCount: "VMAttributeMinMaxInteger"
-    :ivar acceleratorSupport: Specifies whether the VMSize supporting accelerator should be used to
-     launch instances or not. acceleratorSupport should be set to "Included" or "Required" to use
-     this VMAttribute. If acceleratorSupport is "Excluded", this VMAttribute can not be used. Known
-     values are: "Excluded", "Included", and "Required".
-    :vartype acceleratorSupport: Union[str, "VMAttributeSupport"]
-    :ivar acceleratorManufacturers: The accelerator manufacturers specified as a list.
-     acceleratorSupport should be set to "Included" or "Required" to use this VMAttribute. If
-     acceleratorSupport is "Excluded", this VMAttribute can not be used.
-    :vartype acceleratorManufacturers: list[Union[str, "AcceleratorManufacturer"]]
-    :ivar acceleratorTypes: The accelerator types specified as a list. acceleratorSupport should be
-     set to "Included" or "Required" to use this VMAttribute. If acceleratorSupport is "Excluded",
-     this VMAttribute can not be used.
-    :vartype acceleratorTypes: list[Union[str, "AcceleratorType"]]
-    :ivar acceleratorCount: The range of accelerator count specified from min to max. Optional
-     parameter. Either Min or Max is required if specified. acceleratorSupport should be set to
-     "Included" or "Required" to use this VMAttribute. If acceleratorSupport is "Excluded", this
-     VMAttribute can not be used.
-    :vartype acceleratorCount: "VMAttributeMinMaxInteger"
-    :ivar vmCategories: The VM category specified as a list. Optional parameter.
-    :vartype vmCategories: list[Union[str, "VMCategory"]]
-    :ivar cpuManufacturers: The VM CPU manufacturers specified as a list. Optional parameter.
-    :vartype cpuManufacturers: list[Union[str, "CpuManufacturer"]]
-    :ivar hyperVGenerations: The hyperV generations specified as a list. Optional parameter.
-    :vartype hyperVGenerations: list[Union[str, "HyperVGeneration"]]
-    :ivar burstableSupport: Specifies whether the VMSize supporting burstable capability should be
-     used to launch instances or not. Known values are: "Excluded", "Included", and "Required".
-    :vartype burstableSupport: Union[str, "VMAttributeSupport"]
-    :ivar allowedVMSizes: Specifies which VMSizes should be allowed while filtering on
-     VMAttributes. Cannot be specified together with excludedVMSizes. Maximum of 10 VM sizes
-     allowed. Optional parameter.
-    :vartype allowedVMSizes: list[str]
-    :ivar excludedVMSizes: Specifies which VMSizes should be excluded while filtering on
-     VMAttributes. Cannot be specified together with allowedVMSizes. Maximum of 10 VM sizes allowed.
-     Optional parameter.
-    :vartype excludedVMSizes: list[str]
-    """
-
-    vCpuCount: Required["VMAttributeMinMaxInteger"]
-    """The range of vCpuCount specified from Min to Max. Must be specified if VMAttributes are
-     specified, either Min or Max is required if specified. Required."""
-    memoryInGiB: Required["VMAttributeMinMaxDouble"]
-    """The range of memory specified from Min to Max. Must be specified if VMAttributes are specified,
-     either Min or Max is required if specified. Required."""
-    architectureTypes: Required[list[Union[str, "ArchitectureType"]]]
-    """The VM architecture types specified as a list. Must be specified if VMAttributes are specified.
-     Must be compatible with image used. Required."""
-    memoryInGiBPerVCpu: "VMAttributeMinMaxDouble"
-    """The range of memory in GiB per vCPU specified from min to max. Optional parameter. Either Min
-     or Max is required if specified."""
-    localStorageSupport: Union[str, "VMAttributeSupport"]
-    """Specifies whether the VMSize supporting local storage should be used to launch instances or
-     not. Included - Default if not specified as most Azure VMs support local storage. Known values
-     are: \"Excluded\", \"Included\", and \"Required\"."""
-    localStorageInGiB: "VMAttributeMinMaxDouble"
-    """LocalStorageSupport should be set to \"Included\" or \"Required\" to use this VMAttribute. If
-     localStorageSupport is \"Excluded\", this VMAttribute can not be used."""
-    localStorageDiskTypes: list[Union[str, "LocalStorageDiskType"]]
-    """The local storage disk types specified as a list. LocalStorageSupport should be set to
-     \"Included\" or \"Required\" to use this VMAttribute. If localStorageSupport is \"Excluded\",
-     this VMAttribute can not be used."""
-    dataDiskCount: "VMAttributeMinMaxInteger"
-    """The range of data disk count specified from Min to Max. Optional parameter. Either Min or Max
-     is required if specified."""
-    networkInterfaceCount: "VMAttributeMinMaxInteger"
-    """The range of network interface count specified from Min to Max. Optional parameter. Either Min
-     or Max is required if specified."""
-    networkBandwidthInMbps: "VMAttributeMinMaxDouble"
-    """The range of network bandwidth in Mbps specified from Min to Max. Optional parameter. Either
-     Min or Max is required if specified."""
-    rdmaSupport: Union[str, "VMAttributeSupport"]
-    """Specifies whether the VMSize supporting RDMA (Remote Direct Memory Access) should be used to
-     build launch instances or not. Known values are: \"Excluded\", \"Included\", and \"Required\"."""
-    rdmaNetworkInterfaceCount: "VMAttributeMinMaxInteger"
-    """The range of RDMA (Remote Direct Memory Access) network interface count specified from Min to
-     Max. Optional parameter. Either Min or Max is required if specified. rdmaSupport should be set
-     to \"Included\" or \"Required\" to use this VMAttribute. If rdmaSupport is \"Excluded\", this
-     VMAttribute can not be used."""
-    acceleratorSupport: Union[str, "VMAttributeSupport"]
-    """Specifies whether the VMSize supporting accelerator should be used to launch instances or not.
-     acceleratorSupport should be set to \"Included\" or \"Required\" to use this VMAttribute. If
-     acceleratorSupport is \"Excluded\", this VMAttribute can not be used. Known values are:
-     \"Excluded\", \"Included\", and \"Required\"."""
-    acceleratorManufacturers: list[Union[str, "AcceleratorManufacturer"]]
-    """The accelerator manufacturers specified as a list. acceleratorSupport should be set to
-     \"Included\" or \"Required\" to use this VMAttribute. If acceleratorSupport is \"Excluded\",
-     this VMAttribute can not be used."""
-    acceleratorTypes: list[Union[str, "AcceleratorType"]]
-    """The accelerator types specified as a list. acceleratorSupport should be set to \"Included\" or
-     \"Required\" to use this VMAttribute. If acceleratorSupport is \"Excluded\", this VMAttribute
-     can not be used."""
-    acceleratorCount: "VMAttributeMinMaxInteger"
-    """The range of accelerator count specified from min to max. Optional parameter. Either Min or Max
-     is required if specified. acceleratorSupport should be set to \"Included\" or \"Required\" to
-     use this VMAttribute. If acceleratorSupport is \"Excluded\", this VMAttribute can not be used."""
-    vmCategories: list[Union[str, "VMCategory"]]
-    """The VM category specified as a list. Optional parameter."""
-    cpuManufacturers: list[Union[str, "CpuManufacturer"]]
-    """The VM CPU manufacturers specified as a list. Optional parameter."""
-    hyperVGenerations: list[Union[str, "HyperVGeneration"]]
-    """The hyperV generations specified as a list. Optional parameter."""
-    burstableSupport: Union[str, "VMAttributeSupport"]
-    """Specifies whether the VMSize supporting burstable capability should be used to launch instances
-     or not. Known values are: \"Excluded\", \"Included\", and \"Required\"."""
-    allowedVMSizes: list[str]
-    """Specifies which VMSizes should be allowed while filtering on VMAttributes. Cannot be specified
-     together with excludedVMSizes. Maximum of 10 VM sizes allowed. Optional parameter."""
-    excludedVMSizes: list[str]
-    """Specifies which VMSizes should be excluded while filtering on VMAttributes. Cannot be specified
-     together with allowedVMSizes. Maximum of 10 VM sizes allowed. Optional parameter."""
-
-
 class VMDiskSecurityProfile(TypedDict, total=False):
     """Specifies the security profile settings for the managed disk. **Note:** It can only be set for
     Confidential VMs.
@@ -3719,21 +2706,6 @@ class VMGalleryApplication(TypedDict, total=False):
     enableAutomaticUpgrade: bool
     """If set to true, when a new Gallery Application version is available in PIR/SIG, it will be
      automatically updated for the VM/VMSS."""
-
-
-class VmSizeProfile(TypedDict, total=False):
-    """A VM size profile with a name and rank for flex VM creation.
-
-    :ivar name: The name of the VM size, eg Standard_D2ads_v5. Required.
-    :vartype name: str
-    :ivar rank: The rank of this VM size in the priority order. Required.
-    :vartype rank: int
-    """
-
-    name: Required[str]
-    """The name of the VM size, eg Standard_D2ads_v5. Required."""
-    rank: Required[int]
-    """The rank of this VM size in the priority order. Required."""
 
 
 class VmSizeProperties(TypedDict, total=False):
@@ -3881,35 +2853,3 @@ class WinRMListener(TypedDict, total=False):
      <https://docs.microsoft.com/azure/virtual-machines/extensions/key-vault-linux>`_ or the `Azure
      Key Vault virtual machine extension for Windows
      <https://docs.microsoft.com/azure/virtual-machines/extensions/key-vault-windows>`_."""
-
-
-class ZoneAllocationPolicy(TypedDict, total=False):
-    """The zone allocation policy for distributing VMs across availability zones.
-
-    :ivar distributionStrategy: The distribution strategy for zone allocation. Known values are:
-     "BestEffortSingleZone", "Prioritized", "BestEffortBalanced", and "StrictBalanced".
-    :vartype distributionStrategy: Union[str, "DistributionStrategy"]
-    :ivar zonePreferences: The zone preferences for allocation priority.
-    :vartype zonePreferences: list["ZonePreference"]
-    """
-
-    distributionStrategy: Union[str, "DistributionStrategy"]
-    """The distribution strategy for zone allocation. Known values are: \"BestEffortSingleZone\",
-     \"Prioritized\", \"BestEffortBalanced\", and \"StrictBalanced\"."""
-    zonePreferences: list["ZonePreference"]
-    """The zone preferences for allocation priority."""
-
-
-class ZonePreference(TypedDict, total=False):
-    """A zone preference with a zone identifier and rank.
-
-    :ivar zone: The zone identifier. Required.
-    :vartype zone: str
-    :ivar rank: The rank of this zone in the priority order. Required.
-    :vartype rank: int
-    """
-
-    zone: Required[str]
-    """The zone identifier. Required."""
-    rank: Required[int]
-    """The rank of this zone in the priority order. Required."""

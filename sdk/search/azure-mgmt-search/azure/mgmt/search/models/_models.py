@@ -11,18 +11,18 @@
 import datetime
 from typing import Any, Literal, Mapping, Optional, TYPE_CHECKING, Union, overload
 
-from .._utils.model_base import Model as _Model, rest_discriminator, rest_field
+from .._utils.model_base import Model as _Model, rest_field
 
 if TYPE_CHECKING:
     from .. import models as _models
 
 
-class AccessRule(_Model):
+class AccessRule(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Access rule in a network security perimeter configuration profile.
 
     :ivar name: Name of the access rule.
     :vartype name: str
-    :ivar properties:
+    :ivar properties: Properties of the access rule.
     :vartype properties: ~azure.mgmt.search.models.AccessRuleProperties
     """
 
@@ -31,6 +31,7 @@ class AccessRule(_Model):
     properties: Optional["_models.AccessRuleProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
+    """Properties of the access rule."""
 
     @overload
     def __init__(
@@ -51,10 +52,10 @@ class AccessRule(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AccessRuleProperties(_Model):
+class AccessRuleProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of Access Rule.
 
-    :ivar direction: Known values are: "Inbound" and "Outbound".
+    :ivar direction: Direction of the access rule. Known values are: "Inbound" and "Outbound".
     :vartype direction: str or ~azure.mgmt.search.models.AccessRuleDirection
     :ivar address_prefixes: Address prefixes in the CIDR format for inbound rules.
     :vartype address_prefixes: list[str]
@@ -73,7 +74,7 @@ class AccessRuleProperties(_Model):
     direction: Optional[Union[str, "_models.AccessRuleDirection"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Known values are: \"Inbound\" and \"Outbound\"."""
+    """Direction of the access rule. Known values are: \"Inbound\" and \"Outbound\"."""
     address_prefixes: Optional[list[str]] = rest_field(
         name="addressPrefixes", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -123,7 +124,7 @@ class AccessRuleProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AccessRulePropertiesSubscriptionsItem(_Model):
+class AccessRulePropertiesSubscriptionsItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Network security perimeter configuration.
 
     :ivar id: The fully qualified Azure resource ID of the subscription e.g.
@@ -169,47 +170,7 @@ class AdminKeyResult(_Model):
     """The secondary admin API key of the search service."""
 
 
-class AzureActiveDirectoryApplicationCredentials(_Model):  # pylint: disable=name-too-long
-    """Describes the Azure Active Directory application credentials required to access an Azure Key
-    Vault.
-
-    :ivar application_id: The application (client) ID of an App Registration in the tenant.
-    :vartype application_id: str
-    :ivar application_secret: An AAD client secret that was generated for the App Registration used
-     to authenticate with Azure Key Vault.
-    :vartype application_secret: str
-    """
-
-    application_id: Optional[str] = rest_field(
-        name="applicationId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The application (client) ID of an App Registration in the tenant."""
-    application_secret: Optional[str] = rest_field(
-        name="applicationSecret", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """An AAD client secret that was generated for the App Registration used to authenticate with
-     Azure Key Vault."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        application_id: Optional[str] = None,
-        application_secret: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class CheckNameAvailabilityInput(_Model):
+class CheckNameAvailabilityInput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Input of check name availability API.
 
     :ivar name: The search service name to validate. Search service names must only contain
@@ -275,7 +236,7 @@ class CheckNameAvailabilityOutput(_Model):
      Available only if 'Invalid' is returned in the 'reason' property."""
 
 
-class CloudError(_Model):
+class CloudError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Contains information about an API error.
 
     :ivar error: Describes a particular API error with an error code and a message.
@@ -310,7 +271,7 @@ class CloudError(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CloudErrorBody(_Model):
+class CloudErrorBody(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a particular API error with an error code and a message.
 
     :ivar code: An error code that describes the error condition more precisely than an HTTP status
@@ -358,67 +319,7 @@ class CloudErrorBody(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DataIdentity(_Model):
-    """Abstract base type for data identities.
-
-    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
-    DataNoneIdentity, DataUserAssignedIdentity
-
-    :ivar odata_type: A URI fragment specifying the type of identity. Required. Default value is
-     None.
-    :vartype odata_type: str
-    """
-
-    __mapping__: dict[str, _Model] = {}
-    odata_type: str = rest_discriminator(name="@odata.type", visibility=["read", "create", "update", "delete", "query"])
-    """A URI fragment specifying the type of identity. Required. Default value is None."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        odata_type: str,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class DataNoneIdentity(DataIdentity, discriminator="#Microsoft.Azure.Search.DataNoneIdentity"):
-    """Clears the identity property.
-
-    :ivar odata_type: Required. Default value is "#Microsoft.Azure.Search.DataNoneIdentity".
-    :vartype odata_type: str
-    """
-
-    odata_type: Literal["#Microsoft.Azure.Search.DataNoneIdentity"] = rest_discriminator(name="@odata.type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Default value is \"#Microsoft.Azure.Search.DataNoneIdentity\"."""
-
-    @overload
-    def __init__(
-        self,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.odata_type = "#Microsoft.Azure.Search.DataNoneIdentity"  # type: ignore
-
-
-class DataPlaneAadOrApiKeyAuthOption(_Model):
+class DataPlaneAadOrApiKeyAuthOption(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Indicates that either the API key or an access token from a Microsoft Entra ID tenant can be
     used for authentication.
 
@@ -452,7 +353,7 @@ class DataPlaneAadOrApiKeyAuthOption(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DataPlaneAuthOptions(_Model):
+class DataPlaneAuthOptions(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines the options for how the search service authenticates a data plane request. This cannot
     be set if 'disableLocalAuth' is set to true.
 
@@ -492,59 +393,7 @@ class DataPlaneAuthOptions(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DataUserAssignedIdentity(DataIdentity, discriminator="#Microsoft.Azure.Search.DataUserAssignedIdentity"):
-    """Specifies the user assigned identity to use.
-
-    :ivar odata_type: Required. Default value is
-     "#Microsoft.Azure.Search.DataUserAssignedIdentity".
-    :vartype odata_type: str
-    :ivar user_assigned_identity: The fully qualified Azure resource Id of a user assigned managed
-     identity typically in the form
-     "/subscriptions/12345678-1234-1234-1234-1234567890ab/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/myId"
-     that should have been assigned to the search service. Required.
-    :vartype user_assigned_identity: str
-    :ivar federated_identity_client_id: Optional for Multi-tenant User-Assigned Managed Identity
-     CMK Support: The client id (as a UUID) of the multi-tenant App Registration that has been
-     configured to federate with the userAssignedIdentity.
-    :vartype federated_identity_client_id: str
-    """
-
-    odata_type: Literal["#Microsoft.Azure.Search.DataUserAssignedIdentity"] = rest_discriminator(name="@odata.type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Default value is \"#Microsoft.Azure.Search.DataUserAssignedIdentity\"."""
-    user_assigned_identity: str = rest_field(
-        name="userAssignedIdentity", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The fully qualified Azure resource Id of a user assigned managed identity typically in the form
-     \"/subscriptions/12345678-1234-1234-1234-1234567890ab/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/myId\"
-     that should have been assigned to the search service. Required."""
-    federated_identity_client_id: Optional[str] = rest_field(
-        name="federatedIdentityClientId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Optional for Multi-tenant User-Assigned Managed Identity CMK Support: The client id (as a UUID)
-     of the multi-tenant App Registration that has been configured to federate with the
-     userAssignedIdentity."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        user_assigned_identity: str,
-        federated_identity_client_id: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.odata_type = "#Microsoft.Azure.Search.DataUserAssignedIdentity"  # type: ignore
-
-
-class EncryptionWithCmk(_Model):
+class EncryptionWithCmk(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a policy that determines how resources within the search service are to be encrypted
     with customer managed keys.
 
@@ -558,9 +407,6 @@ class EncryptionWithCmk(_Model):
      and "NonCompliant".
     :vartype encryption_compliance_status: str or
      ~azure.mgmt.search.models.SearchEncryptionComplianceStatus
-    :ivar service_level_encryption_key: Describes the customer-managed key configuration for
-     encrypting the search service.
-    :vartype service_level_encryption_key: ~azure.mgmt.search.models.SearchResourceEncryptionKey
     """
 
     enforcement: Optional[Union[str, "_models.SearchEncryptionWithCmk"]] = rest_field(
@@ -575,17 +421,12 @@ class EncryptionWithCmk(_Model):
     """Returns the status of search service compliance with respect to non-CMK-encrypted objects. If a
      service has more than one unencrypted object, and enforcement is enabled, the service is marked
      as noncompliant. Known values are: \"Compliant\" and \"NonCompliant\"."""
-    service_level_encryption_key: Optional["_models.SearchResourceEncryptionKey"] = rest_field(
-        name="serviceLevelEncryptionKey", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Describes the customer-managed key configuration for encrypting the search service."""
 
     @overload
     def __init__(
         self,
         *,
         enforcement: Optional[Union[str, "_models.SearchEncryptionWithCmk"]] = None,
-        service_level_encryption_key: Optional["_models.SearchResourceEncryptionKey"] = None,
     ) -> None: ...
 
     @overload
@@ -599,35 +440,7 @@ class EncryptionWithCmk(_Model):
         super().__init__(*args, **kwargs)
 
 
-class FeatureOffering(_Model):
-    """Describes the availability of a specific feature in a region.
-
-    :ivar name: The name of the feature offered in this region.
-    :vartype name: str
-    """
-
-    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The name of the feature offered in this region."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        name: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class Identity(_Model):
+class Identity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Details about the search service identity. A null value indicates that the search service has
     no identity assigned.
 
@@ -681,7 +494,7 @@ class Identity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IpRule(_Model):
+class IpRule(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The IP restriction rule of the Azure AI Search service.
 
     :ivar value: Value corresponding to a single IPv4 address (eg., 123.1.2.3) or an IP range in
@@ -711,7 +524,7 @@ class IpRule(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NetworkRuleSet(_Model):
+class NetworkRuleSet(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Network specific rules that determine how the Azure AI Search service may be reached.
 
     :ivar ip_rules: A list of IP restriction rules that defines the inbound network(s) with
@@ -722,7 +535,7 @@ class NetworkRuleSet(_Model):
      be the exclusive access method.
     :vartype ip_rules: list[~azure.mgmt.search.models.IpRule]
     :ivar bypass: Possible origins of inbound traffic that can bypass the rules defined in the
-     'ipRules' section. Known values are: "None", "AzurePortal", and "AzureServices".
+     'ipRules' section. Known values are: "None" and "AzureServices".
     :vartype bypass: str or ~azure.mgmt.search.models.SearchBypass
     """
 
@@ -738,7 +551,7 @@ class NetworkRuleSet(_Model):
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Possible origins of inbound traffic that can bypass the rules defined in the 'ipRules' section.
-     Known values are: \"None\", \"AzurePortal\", and \"AzureServices\"."""
+     Known values are: \"None\" and \"AzureServices\"."""
 
     @overload
     def __init__(
@@ -759,7 +572,7 @@ class NetworkRuleSet(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NetworkSecurityPerimeter(_Model):
+class NetworkSecurityPerimeter(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Information about a network security perimeter (NSP).
 
     :ivar id: Fully qualified Azure resource ID of the NSP resource.
@@ -844,7 +657,9 @@ class ProxyResource(Resource):
     """
 
 
-class NetworkSecurityPerimeterConfiguration(ProxyResource):
+class NetworkSecurityPerimeterConfiguration(
+    ProxyResource
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Network security perimeter (NSP) configuration resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -885,28 +700,32 @@ class NetworkSecurityPerimeterConfiguration(ProxyResource):
         super().__init__(*args, **kwargs)
 
 
-class NetworkSecurityPerimeterConfigurationProperties(_Model):  # pylint: disable=name-too-long
+class NetworkSecurityPerimeterConfigurationProperties(
+    _Model
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """Network security configuration properties.
 
-    :ivar provisioning_state: Known values are: "Succeeded", "Creating", "Updating", "Deleting",
-     "Accepted", "Failed", and "Canceled".
+    :ivar provisioning_state: Provisioning state of the network security perimeter configuration.
+     Known values are: "Succeeded", "Creating", "Updating", "Deleting", "Accepted", "Failed", and
+     "Canceled".
     :vartype provisioning_state: str or
      ~azure.mgmt.search.models.NetworkSecurityPerimeterConfigurationProvisioningState
     :ivar provisioning_issues: List of provisioning issues, if any.
     :vartype provisioning_issues: list[~azure.mgmt.search.models.ProvisioningIssue]
-    :ivar network_security_perimeter:
+    :ivar network_security_perimeter: Information about the network security perimeter (NSP).
     :vartype network_security_perimeter: ~azure.mgmt.search.models.NetworkSecurityPerimeter
-    :ivar resource_association:
+    :ivar resource_association: Information about the resource association.
     :vartype resource_association: ~azure.mgmt.search.models.ResourceAssociation
-    :ivar profile:
+    :ivar profile: Network security perimeter configuration profile.
     :vartype profile: ~azure.mgmt.search.models.NetworkSecurityProfile
     """
 
     provisioning_state: Optional[Union[str, "_models.NetworkSecurityPerimeterConfigurationProvisioningState"]] = (
         rest_field(name="provisioningState", visibility=["read"])
     )
-    """Known values are: \"Succeeded\", \"Creating\", \"Updating\", \"Deleting\", \"Accepted\",
-     \"Failed\", and \"Canceled\"."""
+    """Provisioning state of the network security perimeter configuration. Known values are:
+     \"Succeeded\", \"Creating\", \"Updating\", \"Deleting\", \"Accepted\", \"Failed\", and
+     \"Canceled\"."""
     provisioning_issues: Optional[list["_models.ProvisioningIssue"]] = rest_field(
         name="provisioningIssues", visibility=["read"]
     )
@@ -914,12 +733,15 @@ class NetworkSecurityPerimeterConfigurationProperties(_Model):  # pylint: disabl
     network_security_perimeter: Optional["_models.NetworkSecurityPerimeter"] = rest_field(
         name="networkSecurityPerimeter", visibility=["read", "create", "update", "delete", "query"]
     )
+    """Information about the network security perimeter (NSP)."""
     resource_association: Optional["_models.ResourceAssociation"] = rest_field(
         name="resourceAssociation", visibility=["read", "create", "update", "delete", "query"]
     )
+    """Information about the resource association."""
     profile: Optional["_models.NetworkSecurityProfile"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
+    """Network security perimeter configuration profile."""
 
     @overload
     def __init__(
@@ -941,7 +763,7 @@ class NetworkSecurityPerimeterConfigurationProperties(_Model):  # pylint: disabl
         super().__init__(*args, **kwargs)
 
 
-class NetworkSecurityProfile(_Model):
+class NetworkSecurityProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Network security perimeter configuration profile.
 
     :ivar name: Name of the profile.
@@ -997,64 +819,7 @@ class NetworkSecurityProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OfferingsByRegion(_Model):
-    """Describes the Azure AI Search features and SKUs available in a specific Azure region.
-
-    :ivar region_name: The name of the region.
-    :vartype region_name: str
-    :ivar features: The list of features offered in this region.
-    :vartype features: list[~azure.mgmt.search.models.FeatureOffering]
-    :ivar skus: The list of SKUs offered in this region.
-    :vartype skus: list[~azure.mgmt.search.models.SkuOffering]
-    """
-
-    region_name: Optional[str] = rest_field(
-        name="regionName", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The name of the region."""
-    features: Optional[list["_models.FeatureOffering"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The list of features offered in this region."""
-    skus: Optional[list["_models.SkuOffering"]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The list of SKUs offered in this region."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        region_name: Optional[str] = None,
-        features: Optional[list["_models.FeatureOffering"]] = None,
-        skus: Optional[list["_models.SkuOffering"]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class OfferingsListResult(_Model):
-    """Response containing the list of offerings available in Azure AI Search, organized by region.
-
-    :ivar value: The list of Azure AI Search offerings by region.
-    :vartype value: list[~azure.mgmt.search.models.OfferingsByRegion]
-    :ivar next_link: The URL to get the next set of offerings, if any.
-    :vartype next_link: str
-    """
-
-    value: Optional[list["_models.OfferingsByRegion"]] = rest_field(visibility=["read"])
-    """The list of Azure AI Search offerings by region."""
-    next_link: Optional[str] = rest_field(name="nextLink", visibility=["read"])
-    """The URL to get the next set of offerings, if any."""
-
-
-class Operation(_Model):
+class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """REST API Operation.
 
     :ivar name: The name of the operation, as per Resource-Based Access Control (RBAC). Examples:
@@ -1142,7 +907,7 @@ class OperationDisplay(_Model):
      views."""
 
 
-class PrivateEndpointConnection(ProxyResource):
+class PrivateEndpointConnection(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes an existing private endpoint connection to the Azure AI Search service.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1185,7 +950,7 @@ class PrivateEndpointConnection(ProxyResource):
         super().__init__(*args, **kwargs)
 
 
-class PrivateEndpointConnectionProperties(_Model):
+class PrivateEndpointConnectionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the properties of an existing private endpoint connection to the search service.
 
     :ivar private_endpoint: The private endpoint resource from Microsoft.Network provider.
@@ -1245,7 +1010,9 @@ class PrivateEndpointConnectionProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PrivateEndpointConnectionPropertiesPrivateEndpoint(_Model):  # pylint: disable=name-too-long
+class PrivateEndpointConnectionPropertiesPrivateEndpoint(
+    _Model
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """The private endpoint resource from Microsoft.Network provider.
 
     :ivar id: The resource ID of the private endpoint resource from Microsoft.Network provider.
@@ -1273,7 +1040,9 @@ class PrivateEndpointConnectionPropertiesPrivateEndpoint(_Model):  # pylint: dis
         super().__init__(*args, **kwargs)
 
 
-class PrivateEndpointConnectionPropertiesPrivateLinkServiceConnectionState(_Model):  # pylint: disable=name-too-long
+class PrivateEndpointConnectionPropertiesPrivateLinkServiceConnectionState(
+    _Model
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """Describes the current state of an existing Azure Private Link service connection to the private
     endpoint.
 
@@ -1378,13 +1147,14 @@ class ProvisioningIssue(_Model):
 
     :ivar name: Name of the issue.
     :vartype name: str
-    :ivar properties:
+    :ivar properties: Details of the provisioning issue.
     :vartype properties: ~azure.mgmt.search.models.ProvisioningIssueProperties
     """
 
     name: Optional[str] = rest_field(visibility=["read"])
     """Name of the issue."""
     properties: Optional["_models.ProvisioningIssueProperties"] = rest_field(visibility=["read"])
+    """Details of the provisioning issue."""
 
 
 class ProvisioningIssueProperties(_Model):
@@ -1443,7 +1213,7 @@ class QueryKey(_Model):
     """The value of the query API key."""
 
 
-class QuotaUsageResult(_Model):
+class QuotaUsageResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the quota usage for a particular SKU.
 
     :ivar id: The resource ID of the quota usage SKU endpoint for Microsoft.Search provider.
@@ -1492,7 +1262,7 @@ class QuotaUsageResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class QuotaUsageResultName(_Model):
+class QuotaUsageResultName(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The SKU name information, including its identifier and localized display name.
 
     :ivar value: The SKU name supported by Azure AI Search.
@@ -1527,12 +1297,13 @@ class QuotaUsageResultName(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ResourceAssociation(_Model):
+class ResourceAssociation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Information about resource association.
 
     :ivar name: Name of the resource association.
     :vartype name: str
-    :ivar access_mode: Known values are: "Enforced", "Learning", and "Audit".
+    :ivar access_mode: Access mode of the resource association. Known values are: "Enforced",
+     "Learning", and "Audit".
     :vartype access_mode: str or ~azure.mgmt.search.models.ResourceAssociationAccessMode
     """
 
@@ -1541,7 +1312,8 @@ class ResourceAssociation(_Model):
     access_mode: Optional[Union[str, "_models.ResourceAssociationAccessMode"]] = rest_field(
         name="accessMode", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Known values are: \"Enforced\", \"Learning\", and \"Audit\"."""
+    """Access mode of the resource association. Known values are: \"Enforced\", \"Learning\", and
+     \"Audit\"."""
 
     @overload
     def __init__(
@@ -1562,78 +1334,7 @@ class ResourceAssociation(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SearchResourceEncryptionKey(_Model):
-    """A customer-managed encryption key in Azure Key Vault. Keys that you create and manage can be
-    used to encrypt or decrypt data-at-rest, such as indexes and synonym maps.
-
-    :ivar key_name: The name of your Azure Key Vault key to be used to encrypt your data at rest.
-    :vartype key_name: str
-    :ivar key_version: The version of your Azure Key Vault key to be used to encrypt your data at
-     rest.
-    :vartype key_version: str
-    :ivar vault_uri: The URI of your Azure Key Vault, also referred to as DNS name, that contains
-     the key to be used to encrypt your data at rest. An example URI might be
-     ``https://my-keyvault-name.vault.azure.net``.
-    :vartype vault_uri: str
-    :ivar identity: An explicit managed identity to use for this encryption key. If not specified
-     and the access credentials property is null, the system-assigned managed identity is used. On
-     update to the resource, if the explicit identity is unspecified, it remains unchanged. If
-     "none" is specified, the value of this property is cleared.
-    :vartype identity: ~azure.mgmt.search.models.DataIdentity
-    :ivar access_credentials: Optional Azure Active Directory credentials used for accessing your
-     Azure Key Vault. Not required if using managed identity instead.
-    :vartype access_credentials:
-     ~azure.mgmt.search.models.AzureActiveDirectoryApplicationCredentials
-    """
-
-    key_name: Optional[str] = rest_field(
-        name="keyVaultKeyName", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The name of your Azure Key Vault key to be used to encrypt your data at rest."""
-    key_version: Optional[str] = rest_field(
-        name="keyVaultKeyVersion", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The version of your Azure Key Vault key to be used to encrypt your data at rest."""
-    vault_uri: Optional[str] = rest_field(
-        name="keyVaultUri", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The URI of your Azure Key Vault, also referred to as DNS name, that contains the key to be used
-     to encrypt your data at rest. An example URI might be
-     ``https://my-keyvault-name.vault.azure.net``."""
-    identity: Optional["_models.DataIdentity"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """An explicit managed identity to use for this encryption key. If not specified and the access
-     credentials property is null, the system-assigned managed identity is used. On update to the
-     resource, if the explicit identity is unspecified, it remains unchanged. If \"none\" is
-     specified, the value of this property is cleared."""
-    access_credentials: Optional["_models.AzureActiveDirectoryApplicationCredentials"] = rest_field(
-        name="accessCredentials", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Optional Azure Active Directory credentials used for accessing your Azure Key Vault. Not
-     required if using managed identity instead."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        key_name: Optional[str] = None,
-        key_version: Optional[str] = None,
-        vault_uri: Optional[str] = None,
-        identity: Optional["_models.DataIdentity"] = None,
-        access_credentials: Optional["_models.AzureActiveDirectoryApplicationCredentials"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class TrackedResource(Resource):
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1677,7 +1378,7 @@ class TrackedResource(Resource):
         super().__init__(*args, **kwargs)
 
 
-class SearchService(TrackedResource):
+class SearchService(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes an Azure AI Search service and its current state.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1778,7 +1479,7 @@ class SearchService(TrackedResource):
             super().__setattr__(key, value)
 
 
-class SearchServiceProperties(_Model):
+class SearchServiceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of the search service.
 
     :ivar replica_count: The number of replicas in the dedicated search service. If specified, it
@@ -2025,7 +1726,7 @@ class SearchServiceProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SearchServiceUpdate(Resource):
+class SearchServiceUpdate(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters used to update an Azure AI Search service.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2182,7 +1883,7 @@ class ShareablePrivateLinkResourceType(_Model):
      supported by Azure AI Search."""
 
 
-class SharedPrivateLinkResource(ProxyResource):
+class SharedPrivateLinkResource(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes a shared private link resource managed by the Azure AI Search service.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2225,7 +1926,7 @@ class SharedPrivateLinkResource(ProxyResource):
         super().__init__(*args, **kwargs)
 
 
-class SharedPrivateLinkResourceProperties(_Model):
+class SharedPrivateLinkResourceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the properties of an existing shared private link resource managed by the Azure AI
     Search service.
 
@@ -2303,7 +2004,7 @@ class SharedPrivateLinkResourceProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Sku(_Model):
+class Sku(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Defines the SKU of a search service, which determines billing rate and capacity limits.
 
     :ivar name: The SKU of the search service. Valid values include: 'free': Shared service.
@@ -2350,106 +2051,7 @@ class Sku(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SkuLimits(_Model):
-    """Describes the limits associated with a SKU offering.
-
-    :ivar indexes: The maximum number of indexes available for this SKU.
-    :vartype indexes: int
-    :ivar indexers: The maximum number of indexers available for this SKU.
-    :vartype indexers: int
-    :ivar partition_storage_in_gigabytes: The maximum storage size in Gigabytes available for this
-     SKU per partition.
-    :vartype partition_storage_in_gigabytes: float
-    :ivar partition_vector_storage_in_gigabytes: The maximum vector storage size in Gigabytes
-     available for this SKU per partition.
-    :vartype partition_vector_storage_in_gigabytes: float
-    :ivar search_units: The maximum number of search units available for this SKU.
-    :vartype search_units: int
-    :ivar replicas: The maximum number of replicas available for this SKU.
-    :vartype replicas: int
-    :ivar partitions: The maximum number of partitions available for this SKU.
-    :vartype partitions: int
-    """
-
-    indexes: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The maximum number of indexes available for this SKU."""
-    indexers: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The maximum number of indexers available for this SKU."""
-    partition_storage_in_gigabytes: Optional[float] = rest_field(
-        name="partitionStorageInGigabytes", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The maximum storage size in Gigabytes available for this SKU per partition."""
-    partition_vector_storage_in_gigabytes: Optional[float] = rest_field(
-        name="partitionVectorStorageInGigabytes", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The maximum vector storage size in Gigabytes available for this SKU per partition."""
-    search_units: Optional[int] = rest_field(
-        name="searchUnits", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The maximum number of search units available for this SKU."""
-    replicas: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The maximum number of replicas available for this SKU."""
-    partitions: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The maximum number of partitions available for this SKU."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        indexes: Optional[int] = None,
-        indexers: Optional[int] = None,
-        partition_storage_in_gigabytes: Optional[float] = None,
-        partition_vector_storage_in_gigabytes: Optional[float] = None,
-        search_units: Optional[int] = None,
-        replicas: Optional[int] = None,
-        partitions: Optional[int] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class SkuOffering(_Model):
-    """Describes a SKU offering with its limits in a specific region.
-
-    :ivar sku: The SKU definition.
-    :vartype sku: ~azure.mgmt.search.models.Sku
-    :ivar limits: The limits associated with this SKU offered in this region.
-    :vartype limits: ~azure.mgmt.search.models.SkuLimits
-    """
-
-    sku: Optional["_models.Sku"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The SKU definition."""
-    limits: Optional["_models.SkuLimits"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The limits associated with this SKU offered in this region."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        sku: Optional["_models.Sku"] = None,
-        limits: Optional["_models.SkuLimits"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.

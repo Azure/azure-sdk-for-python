@@ -9,10 +9,9 @@
 # pylint: disable=useless-super-delegation
 
 import datetime
-from typing import Any, Literal, Mapping, Optional, TYPE_CHECKING, Union, overload
+from typing import Any, Mapping, Optional, TYPE_CHECKING, Union, overload
 
-from .._utils.model_base import Model as _Model, rest_discriminator, rest_field
-from ._enums import AdditionalAuthenticationType
+from .._utils.model_base import Model as _Model, rest_field
 
 if TYPE_CHECKING:
     from .. import models as _models
@@ -30,7 +29,7 @@ class ActivationProperties(_Model):
     """The activation status of the connected registry. Known values are: \"Active\" and \"Inactive\"."""
 
 
-class Actor(_Model):
+class Actor(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The agent that initiated the event. For most situations, this could be from the authorization
     context of the request.
 
@@ -60,29 +59,74 @@ class Actor(_Model):
         super().__init__(*args, **kwargs)
 
 
-class AdditionalAuthenticationProperties(_Model):
-    """Authentication configuration used by a cache rule to access an upstream registry.
+class AuthCredential(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Authentication credential stored for an upstream.
 
-    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
-    GarAuthenticationProperties
-
-    :ivar authentication_type: Authentication type discriminator. Required.
-     "GoogleArtifactRegistry"
-    :vartype authentication_type: str or
-     ~azure.mgmt.containerregistry.models.AdditionalAuthenticationType
+    :ivar name: The name of the credential. "Credential1"
+    :vartype name: str or ~azure.mgmt.containerregistry.models.CredentialName
+    :ivar username_secret_identifier: KeyVault Secret URI for accessing the username.
+    :vartype username_secret_identifier: str
+    :ivar password_secret_identifier: KeyVault Secret URI for accessing the password.
+    :vartype password_secret_identifier: str
+    :ivar credential_health: This provides data pertaining to the health of the auth credential.
+    :vartype credential_health: ~azure.mgmt.containerregistry.models.CredentialHealth
     """
 
-    __mapping__: dict[str, _Model] = {}
-    authentication_type: str = rest_discriminator(
-        name="authenticationType", visibility=["read", "create", "update", "delete", "query"]
+    name: Optional[Union[str, "_models.CredentialName"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
     )
-    """Authentication type discriminator. Required. \"GoogleArtifactRegistry\""""
+    """The name of the credential. \"Credential1\""""
+    username_secret_identifier: Optional[str] = rest_field(
+        name="usernameSecretIdentifier", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """KeyVault Secret URI for accessing the username."""
+    password_secret_identifier: Optional[str] = rest_field(
+        name="passwordSecretIdentifier", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """KeyVault Secret URI for accessing the password."""
+    credential_health: Optional["_models.CredentialHealth"] = rest_field(name="credentialHealth", visibility=["read"])
+    """This provides data pertaining to the health of the auth credential."""
 
     @overload
     def __init__(
         self,
         *,
-        authentication_type: str,
+        name: Optional[Union[str, "_models.CredentialName"]] = None,
+        username_secret_identifier: Optional[str] = None,
+        password_secret_identifier: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AzureADAuthenticationAsArmPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The policy for using Azure Resource Manager audience token for a container registry.
+
+    :ivar status: The value that indicates whether the policy is enabled or not. Known values are:
+     "enabled" and "disabled".
+    :vartype status: str or
+     ~azure.mgmt.containerregistry.models.AzureADAuthenticationAsArmPolicyStatus
+    """
+
+    status: Optional[Union[str, "_models.AzureADAuthenticationAsArmPolicyStatus"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The value that indicates whether the policy is enabled or not. Known values are: \"enabled\"
+     and \"disabled\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        status: Optional[Union[str, "_models.AzureADAuthenticationAsArmPolicyStatus"]] = None,
     ) -> None: ...
 
     @overload
@@ -141,426 +185,7 @@ class ProxyResource(Resource):
     """
 
 
-class Archive(ProxyResource):
-    """An object that represents a archive for a container registry.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the private link resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.containerregistry.models.SystemData
-    :ivar properties: The properties of the archive.
-    :vartype properties: ~azure.mgmt.containerregistry.models.ArchiveProperties
-    """
-
-    properties: Optional["_models.ArchiveProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The properties of the archive."""
-
-    __flattened_items = [
-        "package_source",
-        "published_version",
-        "repository_endpoint_prefix",
-        "repository_endpoint",
-        "provisioning_state",
-    ]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.ArchiveProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class ArchivePackageSourceProperties(_Model):
-    """The properties of the archive package source.
-
-    :ivar type: The type of package source for a archive. "remote"
-    :vartype type: str or ~azure.mgmt.containerregistry.models.PackageSourceType
-    :ivar url: The external repository url.
-    :vartype url: str
-    """
-
-    type: Optional[Union[str, "_models.PackageSourceType"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The type of package source for a archive. \"remote\""""
-    url: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The external repository url."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        type: Optional[Union[str, "_models.PackageSourceType"]] = None,
-        url: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ArchiveProperties(_Model):
-    """The properties of a archive.
-
-    :ivar package_source: The package source of the archive.
-    :vartype package_source: ~azure.mgmt.containerregistry.models.ArchivePackageSourceProperties
-    :ivar published_version: The published version of the archive.
-    :vartype published_version: str
-    :ivar repository_endpoint_prefix:
-    :vartype repository_endpoint_prefix: str
-    :ivar repository_endpoint:
-    :vartype repository_endpoint: str
-    :ivar provisioning_state: The provisioning state of the archive at the time the operation was
-     called. Known values are: "Creating", "Updating", "Deleting", "Succeeded", "Failed", and
-     "Canceled".
-    :vartype provisioning_state: str or ~azure.mgmt.containerregistry.models.ProvisioningState
-    """
-
-    package_source: Optional["_models.ArchivePackageSourceProperties"] = rest_field(
-        name="packageSource", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The package source of the archive."""
-    published_version: Optional[str] = rest_field(
-        name="publishedVersion", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The published version of the archive."""
-    repository_endpoint_prefix: Optional[str] = rest_field(
-        name="repositoryEndpointPrefix", visibility=["read", "create", "update", "delete", "query"]
-    )
-    repository_endpoint: Optional[str] = rest_field(name="repositoryEndpoint", visibility=["read"])
-    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
-        name="provisioningState", visibility=["read"]
-    )
-    """The provisioning state of the archive at the time the operation was called. Known values are:
-     \"Creating\", \"Updating\", \"Deleting\", \"Succeeded\", \"Failed\", and \"Canceled\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        package_source: Optional["_models.ArchivePackageSourceProperties"] = None,
-        published_version: Optional[str] = None,
-        repository_endpoint_prefix: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ArchiveUpdateParameters(_Model):
-    """The parameters for updating a archive.
-
-    :ivar properties: The properties of the connected registry update parameters.
-    :vartype properties: ~azure.mgmt.containerregistry.models.ArchiveUpdateProperties
-    """
-
-    properties: Optional["_models.ArchiveUpdateProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The properties of the connected registry update parameters."""
-
-    __flattened_items = ["published_version"]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.ArchiveUpdateProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class ArchiveUpdateProperties(_Model):
-    """The properties of a archive.
-
-    :ivar published_version: The published version of the archive.
-    :vartype published_version: str
-    """
-
-    published_version: Optional[str] = rest_field(
-        name="publishedVersion", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The published version of the archive."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        published_version: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ArchiveVersion(ProxyResource):
-    """An object that represents an export pipeline for a container registry.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the private link resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.containerregistry.models.SystemData
-    :ivar properties: The properties of the archive.
-    :vartype properties: ~azure.mgmt.containerregistry.models.ArchiveVersionProperties
-    """
-
-    properties: Optional["_models.ArchiveVersionProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The properties of the archive."""
-
-    __flattened_items = ["provisioning_state", "archive_version_error_message"]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.ArchiveVersionProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class ArchiveVersionProperties(_Model):
-    """The properties of an archive version.
-
-    :ivar provisioning_state: The provisioning state of the archive at the time the operation was
-     called. Known values are: "Creating", "Updating", "Deleting", "Succeeded", "Failed", and
-     "Canceled".
-    :vartype provisioning_state: str or ~azure.mgmt.containerregistry.models.ProvisioningState
-    :ivar archive_version_error_message: The detailed error message for the archive version in the
-     case of failure.
-    :vartype archive_version_error_message: str
-    """
-
-    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
-        name="provisioningState", visibility=["read"]
-    )
-    """The provisioning state of the archive at the time the operation was called. Known values are:
-     \"Creating\", \"Updating\", \"Deleting\", \"Succeeded\", \"Failed\", and \"Canceled\"."""
-    archive_version_error_message: Optional[str] = rest_field(
-        name="archiveVersionErrorMessage", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The detailed error message for the archive version in the case of failure."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        archive_version_error_message: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AuthCredential(_Model):
-    """Authentication credential stored for an upstream.
-
-    :ivar name: The name of the credential. "Credential1"
-    :vartype name: str or ~azure.mgmt.containerregistry.models.CredentialName
-    :ivar username_secret_identifier: KeyVault Secret URI for accessing the username.
-    :vartype username_secret_identifier: str
-    :ivar password_secret_identifier: KeyVault Secret URI for accessing the password.
-    :vartype password_secret_identifier: str
-    :ivar credential_health: This provides data pertaining to the health of the auth credential.
-    :vartype credential_health: ~azure.mgmt.containerregistry.models.CredentialHealth
-    """
-
-    name: Optional[Union[str, "_models.CredentialName"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The name of the credential. \"Credential1\""""
-    username_secret_identifier: Optional[str] = rest_field(
-        name="usernameSecretIdentifier", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """KeyVault Secret URI for accessing the username."""
-    password_secret_identifier: Optional[str] = rest_field(
-        name="passwordSecretIdentifier", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """KeyVault Secret URI for accessing the password."""
-    credential_health: Optional["_models.CredentialHealth"] = rest_field(name="credentialHealth", visibility=["read"])
-    """This provides data pertaining to the health of the auth credential."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        name: Optional[Union[str, "_models.CredentialName"]] = None,
-        username_secret_identifier: Optional[str] = None,
-        password_secret_identifier: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class AzureADAuthenticationAsArmPolicy(_Model):
-    """The policy for using Azure Resource Manager audience token for a container registry.
-
-    :ivar status: The value that indicates whether the policy is enabled or not. Known values are:
-     "enabled" and "disabled".
-    :vartype status: str or
-     ~azure.mgmt.containerregistry.models.AzureADAuthenticationAsArmPolicyStatus
-    """
-
-    status: Optional[Union[str, "_models.AzureADAuthenticationAsArmPolicyStatus"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The value that indicates whether the policy is enabled or not. Known values are: \"enabled\"
-     and \"disabled\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        status: Optional[Union[str, "_models.AzureADAuthenticationAsArmPolicyStatus"]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class CacheRule(ProxyResource):
+class CacheRule(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a cache rule for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -576,22 +201,15 @@ class CacheRule(ProxyResource):
     :vartype system_data: ~azure.mgmt.containerregistry.models.SystemData
     :ivar properties: The properties of the cache rule.
     :vartype properties: ~azure.mgmt.containerregistry.models.CacheRuleProperties
-    :ivar identity: The identity of the cache rule.
-    :vartype identity: ~azure.mgmt.containerregistry.models.IdentityProperties
     """
 
     properties: Optional["_models.CacheRuleProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The properties of the cache rule."""
-    identity: Optional["_models.IdentityProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The identity of the cache rule."""
 
     __flattened_items = [
         "credential_set_resource_id",
-        "additional_authentication_properties",
         "source_repository",
         "target_repository",
         "creation_date",
@@ -603,7 +221,6 @@ class CacheRule(ProxyResource):
         self,
         *,
         properties: Optional["_models.CacheRuleProperties"] = None,
-        identity: Optional["_models.IdentityProperties"] = None,
     ) -> None: ...
 
     @overload
@@ -635,16 +252,12 @@ class CacheRule(ProxyResource):
             super().__setattr__(key, value)
 
 
-class CacheRuleProperties(_Model):
+class CacheRuleProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a cache rule.
 
     :ivar credential_set_resource_id: The ARM resource ID of the credential store which is
      associated with the cache rule.
     :vartype credential_set_resource_id: str
-    :ivar additional_authentication_properties: Authentication configuration used by the cache rule
-     to access the upstream source repository.
-    :vartype additional_authentication_properties:
-     ~azure.mgmt.containerregistry.models.AdditionalAuthenticationProperties
     :ivar source_repository: Source repository pulled from upstream.
     :vartype source_repository: str
     :ivar target_repository: Target repository specified in docker pull command. Eg: docker pull
@@ -661,10 +274,6 @@ class CacheRuleProperties(_Model):
         name="credentialSetResourceId", visibility=["read", "create", "update", "delete", "query"]
     )
     """The ARM resource ID of the credential store which is associated with the cache rule."""
-    additional_authentication_properties: Optional["_models.AdditionalAuthenticationProperties"] = rest_field(
-        name="additionalAuthenticationProperties", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Authentication configuration used by the cache rule to access the upstream source repository."""
     source_repository: Optional[str] = rest_field(
         name="sourceRepository", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -687,7 +296,6 @@ class CacheRuleProperties(_Model):
         self,
         *,
         credential_set_resource_id: Optional[str] = None,
-        additional_authentication_properties: Optional["_models.AdditionalAuthenticationProperties"] = None,
         source_repository: Optional[str] = None,
         target_repository: Optional[str] = None,
     ) -> None: ...
@@ -703,32 +311,25 @@ class CacheRuleProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CacheRuleUpdateParameters(_Model):
+class CacheRuleUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating a cache rule.
 
     :ivar properties: The properties of the cache rule update parameters.
     :vartype properties: ~azure.mgmt.containerregistry.models.CacheRuleUpdateProperties
-    :ivar identity: The identity of the cache rule.
-    :vartype identity: ~azure.mgmt.containerregistry.models.IdentityProperties
     """
 
     properties: Optional["_models.CacheRuleUpdateProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The properties of the cache rule update parameters."""
-    identity: Optional["_models.IdentityProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The identity of the cache rule."""
 
-    __flattened_items = ["credential_set_resource_id", "additional_authentication_properties"]
+    __flattened_items = ["credential_set_resource_id"]
 
     @overload
     def __init__(
         self,
         *,
         properties: Optional["_models.CacheRuleUpdateProperties"] = None,
-        identity: Optional["_models.IdentityProperties"] = None,
     ) -> None: ...
 
     @overload
@@ -760,33 +361,24 @@ class CacheRuleUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class CacheRuleUpdateProperties(_Model):
+class CacheRuleUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating cache rule properties.
 
     :ivar credential_set_resource_id: The ARM resource ID of the credential store which is
      associated with the Cache rule.
     :vartype credential_set_resource_id: str
-    :ivar additional_authentication_properties: Authentication configuration used by the cache rule
-     to access the upstream source repository.
-    :vartype additional_authentication_properties:
-     ~azure.mgmt.containerregistry.models.AdditionalAuthenticationProperties
     """
 
     credential_set_resource_id: Optional[str] = rest_field(
         name="credentialSetResourceId", visibility=["read", "create", "update", "delete", "query"]
     )
     """The ARM resource ID of the credential store which is associated with the Cache rule."""
-    additional_authentication_properties: Optional["_models.AdditionalAuthenticationProperties"] = rest_field(
-        name="additionalAuthenticationProperties", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Authentication configuration used by the cache rule to access the upstream source repository."""
 
     @overload
     def __init__(
         self,
         *,
         credential_set_resource_id: Optional[str] = None,
-        additional_authentication_properties: Optional["_models.AdditionalAuthenticationProperties"] = None,
     ) -> None: ...
 
     @overload
@@ -800,7 +392,7 @@ class CacheRuleUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CallbackConfig(_Model):
+class CallbackConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The configuration of service URI and custom headers for the webhook.
 
     :ivar service_uri: The service URI for the webhook to post notifications. Required.
@@ -835,7 +427,7 @@ class CallbackConfig(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ConnectedRegistry(ProxyResource):
+class ConnectedRegistry(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a connected registry for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -872,7 +464,6 @@ class ConnectedRegistry(ProxyResource):
         "status_details",
         "notifications_list",
         "garbage_collection",
-        "registry_sync_result",
     ]
 
     @overload
@@ -911,7 +502,7 @@ class ConnectedRegistry(ProxyResource):
             super().__setattr__(key, value)
 
 
-class ConnectedRegistryProperties(_Model):
+class ConnectedRegistryProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a connected registry.
 
     :ivar provisioning_state: Provisioning state of the resource. Known values are: "Creating",
@@ -945,9 +536,6 @@ class ConnectedRegistryProperties(_Model):
     :vartype notifications_list: list[str]
     :ivar garbage_collection: The garbage collection properties of the connected registry.
     :vartype garbage_collection: ~azure.mgmt.containerregistry.models.GarbageCollectionProperties
-    :ivar registry_sync_result: The result of the connected registry's most recent sync with its
-     parent.
-    :vartype registry_sync_result: ~azure.mgmt.containerregistry.models.RegistrySyncResult
     """
 
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
@@ -999,10 +587,6 @@ class ConnectedRegistryProperties(_Model):
         name="garbageCollection", visibility=["read", "create", "update", "delete", "query"]
     )
     """The garbage collection properties of the connected registry."""
-    registry_sync_result: Optional["_models.RegistrySyncResult"] = rest_field(
-        name="registrySyncResult", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The result of the connected registry's most recent sync with its parent."""
 
     @overload
     def __init__(
@@ -1015,7 +599,6 @@ class ConnectedRegistryProperties(_Model):
         logging: Optional["_models.LoggingProperties"] = None,
         notifications_list: Optional[list[str]] = None,
         garbage_collection: Optional["_models.GarbageCollectionProperties"] = None,
-        registry_sync_result: Optional["_models.RegistrySyncResult"] = None,
     ) -> None: ...
 
     @overload
@@ -1029,7 +612,7 @@ class ConnectedRegistryProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ConnectedRegistryUpdateParameters(_Model):
+class ConnectedRegistryUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating a connected registry.
 
     :ivar properties: The properties of the connected registry update parameters.
@@ -1079,7 +662,7 @@ class ConnectedRegistryUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class ConnectedRegistryUpdateProperties(_Model):
+class ConnectedRegistryUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating token properties.
 
     :ivar sync_properties: The sync properties of the connected registry with its parent.
@@ -1139,7 +722,7 @@ class ConnectedRegistryUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CredentialHealth(_Model):
+class CredentialHealth(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The health of the auth credential.
 
     :ivar status: The health status of credential. Known values are: "Healthy" and "Unhealthy".
@@ -1181,7 +764,7 @@ class CredentialHealth(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CredentialSet(ProxyResource):
+class CredentialSet(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a credential set resource for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1250,7 +833,7 @@ class CredentialSet(ProxyResource):
             super().__setattr__(key, value)
 
 
-class CredentialSetProperties(_Model):
+class CredentialSetProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a credential set resource.
 
     :ivar login_server: The credentials are stored for this upstream or login server.
@@ -1301,7 +884,7 @@ class CredentialSetProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CredentialSetUpdateParameters(_Model):
+class CredentialSetUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating a credential set.
 
     :ivar properties: The properties of the credential set update parameters.
@@ -1359,7 +942,7 @@ class CredentialSetUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class CredentialSetUpdateProperties(_Model):
+class CredentialSetUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating credential set properties.
 
     :ivar auth_credentials: List of authentication credentials stored for an upstream. Usually
@@ -1391,7 +974,7 @@ class CredentialSetUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EncryptionProperty(_Model):
+class EncryptionProperty(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """EncryptionProperty.
 
     :ivar status: Indicates whether or not the encryption is enabled for container registry. Known
@@ -1474,7 +1057,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -1502,7 +1085,7 @@ class ErrorResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EventInfo(_Model):
+class EventInfo(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The basic information of an event.
 
     :ivar id: The event ID.
@@ -1530,7 +1113,7 @@ class EventInfo(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Event(EventInfo):
+class Event(EventInfo):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The event for a webhook.
 
     :ivar id: The event ID.
@@ -1570,7 +1153,7 @@ class Event(EventInfo):
         super().__init__(*args, **kwargs)
 
 
-class EventContent(_Model):
+class EventContent(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The content of the event request message.
 
     :ivar id: The event ID.
@@ -1634,7 +1217,7 @@ class EventContent(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EventRequestMessage(_Model):
+class EventRequestMessage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The event request message sent to the service URI.
 
     :ivar content: The content of the event request message.
@@ -1684,7 +1267,7 @@ class EventRequestMessage(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EventResponseMessage(_Model):
+class EventResponseMessage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The event response message received from the service URI.
 
     :ivar content: The content of the event response message.
@@ -1736,183 +1319,7 @@ class EventResponseMessage(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ExportPipeline(ProxyResource):
-    """An object that represents an export pipeline for a container registry.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the private link resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.containerregistry.models.SystemData
-    :ivar properties: The properties of the export pipeline.
-    :vartype properties: ~azure.mgmt.containerregistry.models.ExportPipelineProperties
-    :ivar location: The location of the export pipeline.
-    :vartype location: str
-    :ivar identity: The identity of the export pipeline.
-    :vartype identity: ~azure.mgmt.containerregistry.models.IdentityProperties
-    """
-
-    properties: Optional["_models.ExportPipelineProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The properties of the export pipeline."""
-    location: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The location of the export pipeline."""
-    identity: Optional["_models.IdentityProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The identity of the export pipeline."""
-
-    __flattened_items = ["target", "options", "provisioning_state"]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.ExportPipelineProperties"] = None,
-        location: Optional[str] = None,
-        identity: Optional["_models.IdentityProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class ExportPipelineProperties(_Model):
-    """The properties of an export pipeline.
-
-    :ivar target: The target properties of the export pipeline. Required.
-    :vartype target: ~azure.mgmt.containerregistry.models.ExportPipelineTargetProperties
-    :ivar options: The list of all options configured for the pipeline.
-    :vartype options: list[str or ~azure.mgmt.containerregistry.models.PipelineOptions]
-    :ivar provisioning_state: The provisioning state of the pipeline at the time the operation was
-     called. Known values are: "Creating", "Updating", "Deleting", "Succeeded", "Failed", and
-     "Canceled".
-    :vartype provisioning_state: str or ~azure.mgmt.containerregistry.models.ProvisioningState
-    """
-
-    target: "_models.ExportPipelineTargetProperties" = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The target properties of the export pipeline. Required."""
-    options: Optional[list[Union[str, "_models.PipelineOptions"]]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The list of all options configured for the pipeline."""
-    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
-        name="provisioningState", visibility=["read"]
-    )
-    """The provisioning state of the pipeline at the time the operation was called. Known values are:
-     \"Creating\", \"Updating\", \"Deleting\", \"Succeeded\", \"Failed\", and \"Canceled\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        target: "_models.ExportPipelineTargetProperties",
-        options: Optional[list[Union[str, "_models.PipelineOptions"]]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ExportPipelineTargetProperties(_Model):
-    """The properties of the export pipeline target.
-
-    :ivar type: The type of target for the export pipeline.
-    :vartype type: str
-    :ivar uri: The target uri of the export pipeline. When 'AzureStorageBlob':
-     "`https://accountName.blob.core.windows.net/containerName/blobName
-     <https://accountName.blob.core.windows.net/containerName/blobName>`_" When
-     'AzureStorageBlobContainer':  "`https://accountName.blob.core.windows.net/containerName
-     <https://accountName.blob.core.windows.net/containerName>`_".
-    :vartype uri: str
-    :ivar key_vault_uri: They key vault secret uri to obtain the target storage SAS token.
-    :vartype key_vault_uri: str
-    :ivar storage_access_mode: The storage access mode used for the customer storage account. Known
-     values are: "ManagedIdentity" and "SasToken".
-    :vartype storage_access_mode: str or ~azure.mgmt.containerregistry.models.StorageAccessMode
-    """
-
-    type: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The type of target for the export pipeline."""
-    uri: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The target uri of the export pipeline. When 'AzureStorageBlob':
-     \"`https://accountName.blob.core.windows.net/containerName/blobName
-     <https://accountName.blob.core.windows.net/containerName/blobName>`_\" When
-     'AzureStorageBlobContainer':  \"`https://accountName.blob.core.windows.net/containerName
-     <https://accountName.blob.core.windows.net/containerName>`_\"."""
-    key_vault_uri: Optional[str] = rest_field(
-        name="keyVaultUri", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """They key vault secret uri to obtain the target storage SAS token."""
-    storage_access_mode: Optional[Union[str, "_models.StorageAccessMode"]] = rest_field(
-        name="storageAccessMode", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The storage access mode used for the customer storage account. Known values are:
-     \"ManagedIdentity\" and \"SasToken\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        type: Optional[str] = None,
-        uri: Optional[str] = None,
-        key_vault_uri: Optional[str] = None,
-        storage_access_mode: Optional[Union[str, "_models.StorageAccessMode"]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ExportPolicy(_Model):
+class ExportPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The export policy for a container registry.
 
     :ivar status: The value that indicates whether the policy is enabled or not. Known values are:
@@ -1944,64 +1351,7 @@ class ExportPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GarAuthenticationProperties(AdditionalAuthenticationProperties, discriminator="GoogleArtifactRegistry"):
-    """Google Artifact Registry (GAR) authentication configuration.
-
-    :ivar authentication_type: Required. Google Artifact Registry (GAR) authentication via workload
-     identity federation.
-    :vartype authentication_type: str or
-     ~azure.mgmt.containerregistry.models.GOOGLE_ARTIFACT_REGISTRY
-    :ivar project_number: The Google Cloud Platform project that is configured for authentication
-     Permissions should be granted to
-     principal://iam.googleapis.com/projects/{ProjectNumber}/locations/global/workloadIdentityPools/{WorkloadIdentityPool}/providers/{WorkloadIdentityProvider}/subject/{ManagedIdentityPrincipal}.
-     Required.
-    :vartype project_number: str
-    :ivar workload_identity_pool: The Google Cloud platform workload identity pool used for
-     authentication. Required.
-    :vartype workload_identity_pool: str
-    :ivar workload_identity_provider: The Google Cloud Platform workload identity provider used for
-     authentication. Required.
-    :vartype workload_identity_provider: str
-    """
-
-    authentication_type: Literal[AdditionalAuthenticationType.GOOGLE_ARTIFACT_REGISTRY] = rest_discriminator(name="authenticationType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Google Artifact Registry (GAR) authentication via workload identity federation."""
-    project_number: str = rest_field(name="projectNumber", visibility=["read", "create", "update", "delete", "query"])
-    """The Google Cloud Platform project that is configured for authentication Permissions should be
-     granted to
-     principal://iam.googleapis.com/projects/{ProjectNumber}/locations/global/workloadIdentityPools/{WorkloadIdentityPool}/providers/{WorkloadIdentityProvider}/subject/{ManagedIdentityPrincipal}.
-     Required."""
-    workload_identity_pool: str = rest_field(
-        name="workloadIdentityPool", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The Google Cloud platform workload identity pool used for authentication. Required."""
-    workload_identity_provider: str = rest_field(
-        name="workloadIdentityProvider", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The Google Cloud Platform workload identity provider used for authentication. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        project_number: str,
-        workload_identity_pool: str,
-        workload_identity_provider: str,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.authentication_type = AdditionalAuthenticationType.GOOGLE_ARTIFACT_REGISTRY  # type: ignore
-
-
-class GarbageCollectionProperties(_Model):
+class GarbageCollectionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The garbage collection properties of the connected registry.
 
     :ivar enabled: Indicates whether garbage collection is enabled for the connected registry.
@@ -2036,7 +1386,7 @@ class GarbageCollectionProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GenerateCredentialsParameters(_Model):
+class GenerateCredentialsParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters used to generate credentials for a specified token or user of a container
     registry.
 
@@ -2082,7 +1432,7 @@ class GenerateCredentialsParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GenerateCredentialsResult(_Model):
+class GenerateCredentialsResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response from the GenerateCredentials operation.
 
     :ivar username: The username for a container registry.
@@ -2117,7 +1467,7 @@ class GenerateCredentialsResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IdentityProperties(_Model):
+class IdentityProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed identity for the resource.
 
     :ivar principal_id: The principal ID of resource identity.
@@ -2171,7 +1521,7 @@ class IdentityProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ImportImageParameters(_Model):
+class ImportImageParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """ImportImageParameters.
 
     :ivar source: The source of the image. Required.
@@ -2227,192 +1577,7 @@ class ImportImageParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ImportPipeline(ProxyResource):
-    """An object that represents an import pipeline for a container registry.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the private link resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.containerregistry.models.SystemData
-    :ivar properties: The properties of the import pipeline.
-    :vartype properties: ~azure.mgmt.containerregistry.models.ImportPipelineProperties
-    :ivar location: The location of the import pipeline.
-    :vartype location: str
-    :ivar identity: The identity of the import pipeline.
-    :vartype identity: ~azure.mgmt.containerregistry.models.IdentityProperties
-    """
-
-    properties: Optional["_models.ImportPipelineProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The properties of the import pipeline."""
-    location: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The location of the import pipeline."""
-    identity: Optional["_models.IdentityProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The identity of the import pipeline."""
-
-    __flattened_items = ["source", "trigger", "options", "provisioning_state"]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.ImportPipelineProperties"] = None,
-        location: Optional[str] = None,
-        identity: Optional["_models.IdentityProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class ImportPipelineProperties(_Model):
-    """The properties of an import pipeline.
-
-    :ivar source: The source properties of the import pipeline. Required.
-    :vartype source: ~azure.mgmt.containerregistry.models.ImportPipelineSourceProperties
-    :ivar trigger: The properties that describe the trigger of the import pipeline.
-    :vartype trigger: ~azure.mgmt.containerregistry.models.PipelineTriggerProperties
-    :ivar options: The list of all options configured for the pipeline.
-    :vartype options: list[str or ~azure.mgmt.containerregistry.models.PipelineOptions]
-    :ivar provisioning_state: The provisioning state of the pipeline at the time the operation was
-     called. Known values are: "Creating", "Updating", "Deleting", "Succeeded", "Failed", and
-     "Canceled".
-    :vartype provisioning_state: str or ~azure.mgmt.containerregistry.models.ProvisioningState
-    """
-
-    source: "_models.ImportPipelineSourceProperties" = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The source properties of the import pipeline. Required."""
-    trigger: Optional["_models.PipelineTriggerProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The properties that describe the trigger of the import pipeline."""
-    options: Optional[list[Union[str, "_models.PipelineOptions"]]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The list of all options configured for the pipeline."""
-    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
-        name="provisioningState", visibility=["read"]
-    )
-    """The provisioning state of the pipeline at the time the operation was called. Known values are:
-     \"Creating\", \"Updating\", \"Deleting\", \"Succeeded\", \"Failed\", and \"Canceled\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        source: "_models.ImportPipelineSourceProperties",
-        trigger: Optional["_models.PipelineTriggerProperties"] = None,
-        options: Optional[list[Union[str, "_models.PipelineOptions"]]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ImportPipelineSourceProperties(_Model):
-    """The properties of the import pipeline source.
-
-    :ivar type: The type of source for the import pipeline. "AzureStorageBlobContainer"
-    :vartype type: str or ~azure.mgmt.containerregistry.models.PipelineSourceType
-    :ivar uri: The source uri of the import pipeline. When 'AzureStorageBlob':
-     "`https://accountName.blob.core.windows.net/containerName/blobName
-     <https://accountName.blob.core.windows.net/containerName/blobName>`_" When
-     'AzureStorageBlobContainer': "`https://accountName.blob.core.windows.net/containerName
-     <https://accountName.blob.core.windows.net/containerName>`_".
-    :vartype uri: str
-    :ivar key_vault_uri: They key vault secret uri to obtain the source storage SAS token.
-    :vartype key_vault_uri: str
-    :ivar storage_access_mode: The storage access mode used for the customer storage account. Known
-     values are: "ManagedIdentity" and "SasToken".
-    :vartype storage_access_mode: str or ~azure.mgmt.containerregistry.models.StorageAccessMode
-    """
-
-    type: Optional[Union[str, "_models.PipelineSourceType"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The type of source for the import pipeline. \"AzureStorageBlobContainer\""""
-    uri: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The source uri of the import pipeline. When 'AzureStorageBlob':
-     \"`https://accountName.blob.core.windows.net/containerName/blobName
-     <https://accountName.blob.core.windows.net/containerName/blobName>`_\" When
-     'AzureStorageBlobContainer': \"`https://accountName.blob.core.windows.net/containerName
-     <https://accountName.blob.core.windows.net/containerName>`_\"."""
-    key_vault_uri: Optional[str] = rest_field(
-        name="keyVaultUri", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """They key vault secret uri to obtain the source storage SAS token."""
-    storage_access_mode: Optional[Union[str, "_models.StorageAccessMode"]] = rest_field(
-        name="storageAccessMode", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The storage access mode used for the customer storage account. Known values are:
-     \"ManagedIdentity\" and \"SasToken\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        type: Optional[Union[str, "_models.PipelineSourceType"]] = None,
-        uri: Optional[str] = None,
-        key_vault_uri: Optional[str] = None,
-        storage_access_mode: Optional[Union[str, "_models.StorageAccessMode"]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ImportSource(_Model):
+class ImportSource(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """ImportSource.
 
     :ivar resource_id: The resource identifier of the source Azure Container Registry.
@@ -2466,7 +1631,7 @@ class ImportSource(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ImportSourceCredentials(_Model):
+class ImportSourceCredentials(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """ImportSourceCredentials.
 
     :ivar username: The username to authenticate with the source registry.
@@ -2499,7 +1664,7 @@ class ImportSourceCredentials(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IPRule(_Model):
+class IPRule(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """IP rule with specific IP or IP range in CIDR format.
 
     :ivar action: The action of IP ACL rule. "Allow"
@@ -2535,7 +1700,7 @@ class IPRule(_Model):
         super().__init__(*args, **kwargs)
 
 
-class KeyVaultProperties(_Model):
+class KeyVaultProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """KeyVaultProperties.
 
     :ivar key_identifier: Key vault uri to access the encryption key.
@@ -2586,7 +1751,7 @@ class KeyVaultProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LoggingProperties(_Model):
+class LoggingProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The logging properties of the connected registry.
 
     :ivar log_level: The verbosity of logs persisted on the connected registry. Known values are:
@@ -2642,7 +1807,7 @@ class LoginServerProperties(_Model):
     """The TLS properties of the connected registry login server."""
 
 
-class NetworkRuleSet(_Model):
+class NetworkRuleSet(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The network rule set for a container registry.
 
     :ivar default_action: The default action of allow or deny when no other rules match. Required.
@@ -2688,7 +1853,7 @@ class NetworkRuleSet(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationDefinition(_Model):
+class OperationDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The definition of a container registry operation.
 
     :ivar origin: The origin information of the container registry operation.
@@ -2767,7 +1932,7 @@ class OperationDefinition(_Model):
             super().__setattr__(key, value)
 
 
-class OperationDisplayDefinition(_Model):
+class OperationDisplayDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The display information for a container registry operation.
 
     :ivar provider: The resource provider name: Microsoft.ContainerRegistry.
@@ -2810,7 +1975,7 @@ class OperationDisplayDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationLogSpecificationDefinition(_Model):
+class OperationLogSpecificationDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The definition of Azure Monitoring log.
 
     :ivar name: Log name.
@@ -2852,7 +2017,7 @@ class OperationLogSpecificationDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationMetricSpecificationDefinition(_Model):
+class OperationMetricSpecificationDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The definition of Azure Monitoring metric.
 
     :ivar name: Metric name.
@@ -2913,7 +2078,7 @@ class OperationMetricSpecificationDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationPropertiesDefinition(_Model):
+class OperationPropertiesDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The definition of Azure Monitoring properties.
 
     :ivar service_specification: The definition of Azure Monitoring service.
@@ -2944,7 +2109,7 @@ class OperationPropertiesDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class OperationServiceSpecificationDefinition(_Model):
+class OperationServiceSpecificationDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The definition of Azure Monitoring list.
 
     :ivar metric_specifications: A list of Azure Monitoring metrics definition.
@@ -2983,7 +2148,7 @@ class OperationServiceSpecificationDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ParentProperties(_Model):
+class ParentProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the connected registry parent.
 
     :ivar id: The resource ID of the parent to which the connected registry will be associated.
@@ -3018,463 +2183,7 @@ class ParentProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PipelineRun(ProxyResource):
-    """An object that represents a pipeline run for a container registry.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the private link resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.containerregistry.models.SystemData
-    :ivar properties: The properties of a pipeline run.
-    :vartype properties: ~azure.mgmt.containerregistry.models.PipelineRunProperties
-    """
-
-    properties: Optional["_models.PipelineRunProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The properties of a pipeline run."""
-
-    __flattened_items = ["provisioning_state", "request", "response", "force_update_tag"]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.PipelineRunProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class PipelineRunProperties(_Model):
-    """The properties of a pipeline run.
-
-    :ivar provisioning_state: The provisioning state of a pipeline run. Known values are:
-     "Creating", "Updating", "Deleting", "Succeeded", "Failed", and "Canceled".
-    :vartype provisioning_state: str or ~azure.mgmt.containerregistry.models.ProvisioningState
-    :ivar request: The request parameters for a pipeline run.
-    :vartype request: ~azure.mgmt.containerregistry.models.PipelineRunRequest
-    :ivar response: The response of a pipeline run.
-    :vartype response: ~azure.mgmt.containerregistry.models.PipelineRunResponse
-    :ivar force_update_tag: How the pipeline run should be forced to recreate even if the pipeline
-     run configuration has not changed.
-    :vartype force_update_tag: str
-    """
-
-    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
-        name="provisioningState", visibility=["read"]
-    )
-    """The provisioning state of a pipeline run. Known values are: \"Creating\", \"Updating\",
-     \"Deleting\", \"Succeeded\", \"Failed\", and \"Canceled\"."""
-    request: Optional["_models.PipelineRunRequest"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The request parameters for a pipeline run."""
-    response: Optional["_models.PipelineRunResponse"] = rest_field(visibility=["read"])
-    """The response of a pipeline run."""
-    force_update_tag: Optional[str] = rest_field(
-        name="forceUpdateTag", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """How the pipeline run should be forced to recreate even if the pipeline run configuration has
-     not changed."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        request: Optional["_models.PipelineRunRequest"] = None,
-        force_update_tag: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineRunRequest(_Model):
-    """The request properties provided for a pipeline run.
-
-    :ivar pipeline_resource_id: The resource ID of the pipeline to run.
-    :vartype pipeline_resource_id: str
-    :ivar artifacts: List of source artifacts to be transferred by the pipeline. Specify an image
-     by repository ('hello-world'). This will use the 'latest' tag. Specify an image by tag
-     ('hello-world:latest'). Specify an image by sha256-based manifest digest
-     ('hello-world@sha256:abc123').
-    :vartype artifacts: list[str]
-    :ivar source: The source properties of the pipeline run.
-    :vartype source: ~azure.mgmt.containerregistry.models.PipelineRunSourceProperties
-    :ivar target: The target properties of the pipeline run.
-    :vartype target: ~azure.mgmt.containerregistry.models.PipelineRunTargetProperties
-    :ivar catalog_digest: The digest of the tar used to transfer the artifacts.
-    :vartype catalog_digest: str
-    """
-
-    pipeline_resource_id: Optional[str] = rest_field(
-        name="pipelineResourceId", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The resource ID of the pipeline to run."""
-    artifacts: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """List of source artifacts to be transferred by the pipeline. Specify an image by repository
-     ('hello-world'). This will use the 'latest' tag. Specify an image by tag
-     ('hello-world:latest'). Specify an image by sha256-based manifest digest
-     ('hello-world@sha256:abc123')."""
-    source: Optional["_models.PipelineRunSourceProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The source properties of the pipeline run."""
-    target: Optional["_models.PipelineRunTargetProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The target properties of the pipeline run."""
-    catalog_digest: Optional[str] = rest_field(
-        name="catalogDigest", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The digest of the tar used to transfer the artifacts."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        pipeline_resource_id: Optional[str] = None,
-        artifacts: Optional[list[str]] = None,
-        source: Optional["_models.PipelineRunSourceProperties"] = None,
-        target: Optional["_models.PipelineRunTargetProperties"] = None,
-        catalog_digest: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineRunResponse(_Model):
-    """The response properties returned for a pipeline run.
-
-    :ivar status: The current status of the pipeline run.
-    :vartype status: str
-    :ivar imported_artifacts: The artifacts imported in the pipeline run.
-    :vartype imported_artifacts: list[str]
-    :ivar progress: The current progress of the copy operation.
-    :vartype progress: ~azure.mgmt.containerregistry.models.ProgressProperties
-    :ivar start_time: The time the pipeline run started.
-    :vartype start_time: ~datetime.datetime
-    :ivar finish_time: The time the pipeline run finished.
-    :vartype finish_time: ~datetime.datetime
-    :ivar source: The source of the pipeline run.
-    :vartype source: ~azure.mgmt.containerregistry.models.ImportPipelineSourceProperties
-    :ivar target: The target of the pipeline run.
-    :vartype target: ~azure.mgmt.containerregistry.models.ExportPipelineTargetProperties
-    :ivar catalog_digest: The digest of the tar used to transfer the artifacts.
-    :vartype catalog_digest: str
-    :ivar trigger: The trigger that caused the pipeline run.
-    :vartype trigger: ~azure.mgmt.containerregistry.models.PipelineTriggerDescriptor
-    :ivar pipeline_run_error_message: The detailed error message for the pipeline run in the case
-     of failure.
-    :vartype pipeline_run_error_message: str
-    """
-
-    status: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The current status of the pipeline run."""
-    imported_artifacts: Optional[list[str]] = rest_field(
-        name="importedArtifacts", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The artifacts imported in the pipeline run."""
-    progress: Optional["_models.ProgressProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The current progress of the copy operation."""
-    start_time: Optional[datetime.datetime] = rest_field(
-        name="startTime", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
-    )
-    """The time the pipeline run started."""
-    finish_time: Optional[datetime.datetime] = rest_field(
-        name="finishTime", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
-    )
-    """The time the pipeline run finished."""
-    source: Optional["_models.ImportPipelineSourceProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The source of the pipeline run."""
-    target: Optional["_models.ExportPipelineTargetProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The target of the pipeline run."""
-    catalog_digest: Optional[str] = rest_field(
-        name="catalogDigest", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The digest of the tar used to transfer the artifacts."""
-    trigger: Optional["_models.PipelineTriggerDescriptor"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The trigger that caused the pipeline run."""
-    pipeline_run_error_message: Optional[str] = rest_field(
-        name="pipelineRunErrorMessage", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The detailed error message for the pipeline run in the case of failure."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        status: Optional[str] = None,
-        imported_artifacts: Optional[list[str]] = None,
-        progress: Optional["_models.ProgressProperties"] = None,
-        start_time: Optional[datetime.datetime] = None,
-        finish_time: Optional[datetime.datetime] = None,
-        source: Optional["_models.ImportPipelineSourceProperties"] = None,
-        target: Optional["_models.ExportPipelineTargetProperties"] = None,
-        catalog_digest: Optional[str] = None,
-        trigger: Optional["_models.PipelineTriggerDescriptor"] = None,
-        pipeline_run_error_message: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineRunSourceProperties(_Model):
-    """The pipeline run source properties.
-
-    :ivar type: The type of the source. "AzureStorageBlob"
-    :vartype type: str or ~azure.mgmt.containerregistry.models.PipelineRunSourceType
-    :ivar name: The name of the source.
-    :vartype name: str
-    """
-
-    type: Optional[Union[str, "_models.PipelineRunSourceType"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The type of the source. \"AzureStorageBlob\""""
-    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The name of the source."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        type: Optional[Union[str, "_models.PipelineRunSourceType"]] = None,
-        name: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineRunTargetProperties(_Model):
-    """The pipeline run target properties.
-
-    :ivar type: The type of the target. "AzureStorageBlob"
-    :vartype type: str or ~azure.mgmt.containerregistry.models.PipelineRunTargetType
-    :ivar name: The name of the target.
-    :vartype name: str
-    """
-
-    type: Optional[Union[str, "_models.PipelineRunTargetType"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The type of the target. \"AzureStorageBlob\""""
-    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The name of the target."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        type: Optional[Union[str, "_models.PipelineRunTargetType"]] = None,
-        name: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineSourceTriggerDescriptor(_Model):
-    """The pipeline source trigger descriptor.
-
-    :ivar timestamp: The timestamp when the source update happened.
-    :vartype timestamp: ~datetime.datetime
-    """
-
-    timestamp: Optional[datetime.datetime] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
-    )
-    """The timestamp when the source update happened."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        timestamp: Optional[datetime.datetime] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineSourceTriggerProperties(_Model):
-    """The source trigger properties of the import pipeline.
-
-    :ivar status: The current status of the source trigger. Required. Known values are: "Enabled"
-     and "Disabled".
-    :vartype status: str or ~azure.mgmt.containerregistry.models.TriggerStatus
-    """
-
-    status: Union[str, "_models.TriggerStatus"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The current status of the source trigger. Required. Known values are: \"Enabled\" and
-     \"Disabled\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        status: Union[str, "_models.TriggerStatus"],
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineTriggerDescriptor(_Model):
-    """The pipeline trigger descriptor.
-
-    :ivar source_trigger: The source trigger that caused the pipeline run.
-    :vartype source_trigger: ~azure.mgmt.containerregistry.models.PipelineSourceTriggerDescriptor
-    """
-
-    source_trigger: Optional["_models.PipelineSourceTriggerDescriptor"] = rest_field(
-        name="sourceTrigger", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The source trigger that caused the pipeline run."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        source_trigger: Optional["_models.PipelineSourceTriggerDescriptor"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class PipelineTriggerProperties(_Model):
-    """The trigger properties of the import pipeline.
-
-    :ivar source_trigger: The source trigger properties of the pipeline.
-    :vartype source_trigger: ~azure.mgmt.containerregistry.models.PipelineSourceTriggerProperties
-    """
-
-    source_trigger: Optional["_models.PipelineSourceTriggerProperties"] = rest_field(
-        name="sourceTrigger", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The source trigger properties of the pipeline."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        source_trigger: Optional["_models.PipelineSourceTriggerProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class Policies(_Model):
+class Policies(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The policies for a container registry.
 
     :ivar quarantine_policy: The quarantine policy for a container registry.
@@ -3489,8 +2198,6 @@ class Policies(_Model):
      audience token for a container registry.
     :vartype azure_ad_authentication_as_arm_policy:
      ~azure.mgmt.containerregistry.models.AzureADAuthenticationAsArmPolicy
-    :ivar soft_delete_policy: The soft delete policy for a container registry.
-    :vartype soft_delete_policy: ~azure.mgmt.containerregistry.models.SoftDeletePolicy
     """
 
     quarantine_policy: Optional["_models.QuarantinePolicy"] = rest_field(
@@ -3513,10 +2220,6 @@ class Policies(_Model):
         name="azureADAuthenticationAsArmPolicy", visibility=["read", "create", "update", "delete", "query"]
     )
     """The policy for using Azure Resource Manager audience token for a container registry."""
-    soft_delete_policy: Optional["_models.SoftDeletePolicy"] = rest_field(
-        name="softDeletePolicy", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The soft delete policy for a container registry."""
 
     @overload
     def __init__(
@@ -3527,7 +2230,6 @@ class Policies(_Model):
         retention_policy: Optional["_models.RetentionPolicy"] = None,
         export_policy: Optional["_models.ExportPolicy"] = None,
         azure_ad_authentication_as_arm_policy: Optional["_models.AzureADAuthenticationAsArmPolicy"] = None,
-        soft_delete_policy: Optional["_models.SoftDeletePolicy"] = None,
     ) -> None: ...
 
     @overload
@@ -3541,7 +2243,7 @@ class Policies(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PrivateEndpoint(_Model):
+class PrivateEndpoint(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Private Endpoint resource.
 
     :ivar id: This is private endpoint resource created with Microsoft.Network resource provider.
@@ -3569,7 +2271,7 @@ class PrivateEndpoint(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PrivateEndpointConnection(ProxyResource):
+class PrivateEndpointConnection(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a private endpoint connection for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3630,7 +2332,7 @@ class PrivateEndpointConnection(ProxyResource):
             super().__setattr__(key, value)
 
 
-class PrivateEndpointConnectionProperties(_Model):
+class PrivateEndpointConnectionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a private endpoint connection.
 
     :ivar private_endpoint: The resource of private endpoint.
@@ -3678,7 +2380,7 @@ class PrivateEndpointConnectionProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PrivateLinkResource(Resource):
+class PrivateLinkResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A private link resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3739,7 +2441,7 @@ class PrivateLinkResource(Resource):
             super().__setattr__(key, value)
 
 
-class PrivateLinkResourceProperties(_Model):
+class PrivateLinkResourceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a private link resource.
 
     :ivar group_id: The private link resource group id.
@@ -3777,7 +2479,7 @@ class PrivateLinkResourceProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PrivateLinkServiceConnectionState(_Model):
+class PrivateLinkServiceConnectionState(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The state of a private link service connection.
 
     :ivar status: The private link service connection status. Known values are: "Approved",
@@ -3825,35 +2527,7 @@ class PrivateLinkServiceConnectionState(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ProgressProperties(_Model):
-    """The progress properties.
-
-    :ivar percentage: The percentage complete of the copy operation.
-    :vartype percentage: str
-    """
-
-    percentage: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The percentage complete of the copy operation."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        percentage: Optional[str] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class QuarantinePolicy(_Model):
+class QuarantinePolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The quarantine policy for a container registry.
 
     :ivar status: The value that indicates whether the policy is enabled or not. Known values are:
@@ -3885,7 +2559,7 @@ class QuarantinePolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegenerateCredentialParameters(_Model):
+class RegenerateCredentialParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters used to regenerate the login credential.
 
     :ivar name: Specifies name of the password which should be regenerated -- password or
@@ -3915,7 +2589,7 @@ class RegenerateCredentialParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3959,7 +2633,7 @@ class TrackedResource(Resource):
         super().__init__(*args, **kwargs)
 
 
-class Registry(TrackedResource):
+class Registry(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4016,9 +2690,6 @@ class Registry(TrackedResource):
         "network_rule_bypass_allowed_for_tasks",
         "zone_redundancy",
         "anonymous_pull_enabled",
-        "metadata_search",
-        "auto_generated_domain_name_label_scope",
-        "writable_cache_repos",
         "role_assignment_mode",
     ]
 
@@ -4062,7 +2733,7 @@ class Registry(TrackedResource):
             super().__setattr__(key, value)
 
 
-class RegistryListCredentialsResult(_Model):
+class RegistryListCredentialsResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response from the ListCredentials operation.
 
     :ivar username: The username for a container registry.
@@ -4097,7 +2768,7 @@ class RegistryListCredentialsResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegistryNameCheckRequest(_Model):
+class RegistryNameCheckRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A request to check whether a container registry name is available.
 
     :ivar name: The name of the container registry. Required.
@@ -4105,13 +2776,6 @@ class RegistryNameCheckRequest(_Model):
     :ivar type: The resource type of the container registry. This field must be set to
      'Microsoft.ContainerRegistry/registries'. Required. "Microsoft.ContainerRegistry/registries"
     :vartype type: str or ~azure.mgmt.containerregistry.models.ContainerRegistryResourceType
-    :ivar resource_group_name: The resource group name of the container registry.
-    :vartype resource_group_name: str
-    :ivar auto_generated_domain_name_label_scope: The auto generated domain name label of the
-     container registry. This value defaults to "Unsecure". Known values are: "Unsecure",
-     "TenantReuse", "SubscriptionReuse", "ResourceGroupReuse", and "NoReuse".
-    :vartype auto_generated_domain_name_label_scope: str or
-     ~azure.mgmt.containerregistry.models.AutoGeneratedDomainNameLabelScope
     """
 
     name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -4121,16 +2785,6 @@ class RegistryNameCheckRequest(_Model):
     )
     """The resource type of the container registry. This field must be set to
      'Microsoft.ContainerRegistry/registries'. Required. \"Microsoft.ContainerRegistry/registries\""""
-    resource_group_name: Optional[str] = rest_field(
-        name="resourceGroupName", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The resource group name of the container registry."""
-    auto_generated_domain_name_label_scope: Optional[Union[str, "_models.AutoGeneratedDomainNameLabelScope"]] = (
-        rest_field(name="autoGeneratedDomainNameLabelScope", visibility=["read", "create", "update", "delete", "query"])
-    )
-    """The auto generated domain name label of the container registry. This value defaults to
-     \"Unsecure\". Known values are: \"Unsecure\", \"TenantReuse\", \"SubscriptionReuse\",
-     \"ResourceGroupReuse\", and \"NoReuse\"."""
 
     @overload
     def __init__(
@@ -4138,10 +2792,6 @@ class RegistryNameCheckRequest(_Model):
         *,
         name: str,
         type: Union[str, "_models.ContainerRegistryResourceType"],
-        resource_group_name: Optional[str] = None,
-        auto_generated_domain_name_label_scope: Optional[
-            Union[str, "_models.AutoGeneratedDomainNameLabelScope"]
-        ] = None,
     ) -> None: ...
 
     @overload
@@ -4155,12 +2805,9 @@ class RegistryNameCheckRequest(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegistryNameStatus(_Model):
+class RegistryNameStatus(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of a request to check the availability of a container registry name.
 
-    :ivar available_login_server_name: The complete login server name with domain name label (DNL)
-     hash, if available.
-    :vartype available_login_server_name: str
     :ivar name_available: The value that indicates whether the name is available.
     :vartype name_available: bool
     :ivar reason: If any, the reason that the name is not available.
@@ -4170,10 +2817,6 @@ class RegistryNameStatus(_Model):
     :vartype message: str
     """
 
-    available_login_server_name: Optional[str] = rest_field(
-        name="availableLoginServerName", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The complete login server name with domain name label (DNL) hash, if available."""
     name_available: Optional[bool] = rest_field(
         name="nameAvailable", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -4188,7 +2831,6 @@ class RegistryNameStatus(_Model):
     def __init__(
         self,
         *,
-        available_login_server_name: Optional[str] = None,
         name_available: Optional[bool] = None,
         reason: Optional[str] = None,
         message: Optional[str] = None,
@@ -4205,7 +2847,7 @@ class RegistryNameStatus(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegistryPassword(_Model):
+class RegistryPassword(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The login password for the container registry.
 
     :ivar name: The password name. Known values are: "password" and "password2".
@@ -4240,7 +2882,7 @@ class RegistryPassword(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegistryProperties(_Model):
+class RegistryProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a container registry.
 
     :ivar login_server: The URL that can be used to log into the container registry.
@@ -4294,17 +2936,6 @@ class RegistryProperties(_Model):
     :vartype zone_redundancy: str or ~azure.mgmt.containerregistry.models.ZoneRedundancy
     :ivar anonymous_pull_enabled: Enables registry-wide pull from unauthenticated clients.
     :vartype anonymous_pull_enabled: bool
-    :ivar metadata_search: Determines whether registry artifacts are indexed for metadata search.
-     Known values are: "Enabled" and "Disabled".
-    :vartype metadata_search: str or ~azure.mgmt.containerregistry.models.MetadataSearch
-    :ivar auto_generated_domain_name_label_scope: Determines the domain name label reuse scope.
-     Known values are: "Unsecure", "TenantReuse", "SubscriptionReuse", "ResourceGroupReuse", and
-     "NoReuse".
-    :vartype auto_generated_domain_name_label_scope: str or
-     ~azure.mgmt.containerregistry.models.AutoGeneratedDomainNameLabelScope
-    :ivar writable_cache_repos: Whether to allow cache operations that write to repositories in
-     this registry. Known values are: "Enabled" and "Disabled".
-    :vartype writable_cache_repos: str or ~azure.mgmt.containerregistry.models.WritableCacheRepos
     :ivar role_assignment_mode: Determines registry role assignment mode. Known values are:
      "AbacRepositoryPermissions" and "LegacyRegistryPermissions".
     :vartype role_assignment_mode: str or ~azure.mgmt.containerregistry.models.RoleAssignmentMode
@@ -4383,21 +3014,6 @@ class RegistryProperties(_Model):
         name="anonymousPullEnabled", visibility=["read", "create", "update", "delete", "query"]
     )
     """Enables registry-wide pull from unauthenticated clients."""
-    metadata_search: Optional[Union[str, "_models.MetadataSearch"]] = rest_field(
-        name="metadataSearch", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Determines whether registry artifacts are indexed for metadata search. Known values are:
-     \"Enabled\" and \"Disabled\"."""
-    auto_generated_domain_name_label_scope: Optional[Union[str, "_models.AutoGeneratedDomainNameLabelScope"]] = (
-        rest_field(name="autoGeneratedDomainNameLabelScope", visibility=["read", "create", "update", "delete", "query"])
-    )
-    """Determines the domain name label reuse scope. Known values are: \"Unsecure\", \"TenantReuse\",
-     \"SubscriptionReuse\", \"ResourceGroupReuse\", and \"NoReuse\"."""
-    writable_cache_repos: Optional[Union[str, "_models.WritableCacheRepos"]] = rest_field(
-        name="writableCacheRepos", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Whether to allow cache operations that write to repositories in this registry. Known values
-     are: \"Enabled\" and \"Disabled\"."""
     role_assignment_mode: Optional[Union[str, "_models.RoleAssignmentMode"]] = rest_field(
         name="roleAssignmentMode", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -4420,11 +3036,6 @@ class RegistryProperties(_Model):
         network_rule_bypass_allowed_for_tasks: Optional[bool] = None,
         zone_redundancy: Optional[Union[str, "_models.ZoneRedundancy"]] = None,
         anonymous_pull_enabled: Optional[bool] = None,
-        metadata_search: Optional[Union[str, "_models.MetadataSearch"]] = None,
-        auto_generated_domain_name_label_scope: Optional[
-            Union[str, "_models.AutoGeneratedDomainNameLabelScope"]
-        ] = None,
-        writable_cache_repos: Optional[Union[str, "_models.WritableCacheRepos"]] = None,
         role_assignment_mode: Optional[Union[str, "_models.RoleAssignmentMode"]] = None,
     ) -> None: ...
 
@@ -4439,7 +3050,7 @@ class RegistryProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegistryPropertiesUpdateParameters(_Model):
+class RegistryPropertiesUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating the properties of a container registry.
 
     :ivar admin_user_enabled: The value that indicates whether the admin user is enabled.
@@ -4470,12 +3081,6 @@ class RegistryPropertiesUpdateParameters(_Model):
     :vartype network_rule_bypass_allowed_for_tasks: bool
     :ivar anonymous_pull_enabled: Enables registry-wide pull from unauthenticated clients.
     :vartype anonymous_pull_enabled: bool
-    :ivar metadata_search: Determines whether registry artifacts are indexed for metadata search.
-     Known values are: "Enabled" and "Disabled".
-    :vartype metadata_search: str or ~azure.mgmt.containerregistry.models.MetadataSearch
-    :ivar writable_cache_repos: Whether to allow cache operations that write to repositories in
-     this registry. Known values are: "Enabled" and "Disabled".
-    :vartype writable_cache_repos: str or ~azure.mgmt.containerregistry.models.WritableCacheRepos
     :ivar role_assignment_mode: Determines registry role assignment mode. Known values are:
      "AbacRepositoryPermissions" and "LegacyRegistryPermissions".
     :vartype role_assignment_mode: str or ~azure.mgmt.containerregistry.models.RoleAssignmentMode
@@ -4527,16 +3132,6 @@ class RegistryPropertiesUpdateParameters(_Model):
         name="anonymousPullEnabled", visibility=["read", "create", "update", "delete", "query"]
     )
     """Enables registry-wide pull from unauthenticated clients."""
-    metadata_search: Optional[Union[str, "_models.MetadataSearch"]] = rest_field(
-        name="metadataSearch", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Determines whether registry artifacts are indexed for metadata search. Known values are:
-     \"Enabled\" and \"Disabled\"."""
-    writable_cache_repos: Optional[Union[str, "_models.WritableCacheRepos"]] = rest_field(
-        name="writableCacheRepos", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Whether to allow cache operations that write to repositories in this registry. Known values
-     are: \"Enabled\" and \"Disabled\"."""
     role_assignment_mode: Optional[Union[str, "_models.RoleAssignmentMode"]] = rest_field(
         name="roleAssignmentMode", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -4558,8 +3153,6 @@ class RegistryPropertiesUpdateParameters(_Model):
         network_rule_bypass_options: Optional[Union[str, "_models.NetworkRuleBypassOptions"]] = None,
         network_rule_bypass_allowed_for_tasks: Optional[bool] = None,
         anonymous_pull_enabled: Optional[bool] = None,
-        metadata_search: Optional[Union[str, "_models.MetadataSearch"]] = None,
-        writable_cache_repos: Optional[Union[str, "_models.WritableCacheRepos"]] = None,
         role_assignment_mode: Optional[Union[str, "_models.RoleAssignmentMode"]] = None,
     ) -> None: ...
 
@@ -4574,64 +3167,7 @@ class RegistryPropertiesUpdateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegistrySyncResult(_Model):
-    """The registry sync result of the connected registry.
-
-    :ivar sync_trigger: The action that triggered the most recent registry sync. Required. Known
-     values are: "SyncTokenUpdate", "InitialSync", "ManualResync", and "RecoveryService".
-    :vartype sync_trigger: str or ~azure.mgmt.containerregistry.models.SyncTrigger
-    :ivar sync_state: The status of the connected registry's most recent sync. Required. Known
-     values are: "NotActivated", "Syncing", "Failed", "Succeeded", "TimedOut", and "Pending".
-    :vartype sync_state: str or ~azure.mgmt.containerregistry.models.SyncState
-    :ivar last_sync_start_time: The time that the connected registry's most recent sync started.
-    :vartype last_sync_start_time: ~datetime.datetime
-    :ivar last_sync_end_time: The time that the connected registry's most recent sync ended.
-    :vartype last_sync_end_time: ~datetime.datetime
-    :ivar last_successful_sync_end_time: The time that the connected registry's most recent
-     successful sync ended.
-    :vartype last_successful_sync_end_time: ~datetime.datetime
-    """
-
-    sync_trigger: Union[str, "_models.SyncTrigger"] = rest_field(name="syncTrigger", visibility=["read"])
-    """The action that triggered the most recent registry sync. Required. Known values are:
-     \"SyncTokenUpdate\", \"InitialSync\", \"ManualResync\", and \"RecoveryService\"."""
-    sync_state: Union[str, "_models.SyncState"] = rest_field(name="syncState", visibility=["read"])
-    """The status of the connected registry's most recent sync. Required. Known values are:
-     \"NotActivated\", \"Syncing\", \"Failed\", \"Succeeded\", \"TimedOut\", and \"Pending\"."""
-    last_sync_start_time: Optional[datetime.datetime] = rest_field(
-        name="lastSyncStartTime", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
-    )
-    """The time that the connected registry's most recent sync started."""
-    last_sync_end_time: Optional[datetime.datetime] = rest_field(
-        name="lastSyncEndTime", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
-    )
-    """The time that the connected registry's most recent sync ended."""
-    last_successful_sync_end_time: Optional[datetime.datetime] = rest_field(
-        name="lastSuccessfulSyncEndTime", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
-    )
-    """The time that the connected registry's most recent successful sync ended."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        last_sync_start_time: Optional[datetime.datetime] = None,
-        last_sync_end_time: Optional[datetime.datetime] = None,
-        last_successful_sync_end_time: Optional[datetime.datetime] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class RegistryUpdateParameters(_Model):
+class RegistryUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating a container registry.
 
     :ivar identity: The identity of the container registry.
@@ -4669,8 +3205,6 @@ class RegistryUpdateParameters(_Model):
         "network_rule_bypass_options",
         "network_rule_bypass_allowed_for_tasks",
         "anonymous_pull_enabled",
-        "metadata_search",
-        "writable_cache_repos",
         "role_assignment_mode",
     ]
 
@@ -4713,7 +3247,7 @@ class RegistryUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class RegistryUsage(_Model):
+class RegistryUsage(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The quota usage for a container registry.
 
     :ivar name: The name of the usage.
@@ -4760,7 +3294,7 @@ class RegistryUsage(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RegistryUsageListResult(_Model):
+class RegistryUsageListResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of a request to get container registry quota usages.
 
     :ivar value: The list of container registry quota usages.
@@ -4790,7 +3324,7 @@ class RegistryUsageListResult(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Replication(TrackedResource):
+class Replication(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a replication for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4857,7 +3391,7 @@ class Replication(TrackedResource):
             super().__setattr__(key, value)
 
 
-class ReplicationProperties(_Model):
+class ReplicationProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a replication.
 
     :ivar provisioning_state: The provisioning state of the replication at the time the operation
@@ -4913,7 +3447,7 @@ class ReplicationProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ReplicationUpdateParameters(_Model):
+class ReplicationUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating a replication.
 
     :ivar tags: The tags for the replication.
@@ -4968,7 +3502,7 @@ class ReplicationUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class ReplicationUpdateParametersProperties(_Model):
+class ReplicationUpdateParametersProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """ReplicationUpdateParametersProperties.
 
     :ivar region_endpoint_enabled: Specifies whether the replication's regional endpoint is
@@ -5002,7 +3536,7 @@ class ReplicationUpdateParametersProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Request(_Model):
+class Request(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The request that generated the event.
 
     :ivar id: The ID of the request that initiated the event.
@@ -5054,7 +3588,7 @@ class Request(_Model):
         super().__init__(*args, **kwargs)
 
 
-class RetentionPolicy(_Model):
+class RetentionPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The retention policy for a container registry.
 
     :ivar days: The number of days to retain an untagged manifest after which it gets purged.
@@ -5097,7 +3631,7 @@ class RetentionPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ScopeMap(ProxyResource):
+class ScopeMap(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a scope map for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5158,7 +3692,7 @@ class ScopeMap(ProxyResource):
             super().__setattr__(key, value)
 
 
-class ScopeMapProperties(_Model):
+class ScopeMapProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a scope map.
 
     :ivar description: The user friendly description of the scope map.
@@ -5211,7 +3745,7 @@ class ScopeMapProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ScopeMapPropertiesUpdateParameters(_Model):
+class ScopeMapPropertiesUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The update parameters for scope map properties.
 
     :ivar description: The user friendly description of the scope map.
@@ -5246,7 +3780,7 @@ class ScopeMapPropertiesUpdateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ScopeMapUpdateParameters(_Model):
+class ScopeMapUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties for updating the scope map.
 
     :ivar properties: The update parameters for scope map properties.
@@ -5296,7 +3830,7 @@ class ScopeMapUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class Sku(_Model):
+class Sku(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The SKU of a container registry.
 
     :ivar name: The SKU name of the container registry. Required for registry creation. Required.
@@ -5332,53 +3866,7 @@ class Sku(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SoftDeletePolicy(_Model):
-    """The soft delete policy for a container registry.
-
-    :ivar retention_days: The number of days after which a soft-deleted item is permanently
-     deleted.
-    :vartype retention_days: int
-    :ivar last_updated_time: The timestamp when the policy was last updated.
-    :vartype last_updated_time: ~datetime.datetime
-    :ivar status: The value that indicates whether the policy is enabled or not. Known values are:
-     "enabled" and "disabled".
-    :vartype status: str or ~azure.mgmt.containerregistry.models.PolicyStatus
-    """
-
-    retention_days: Optional[int] = rest_field(
-        name="retentionDays", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The number of days after which a soft-deleted item is permanently deleted."""
-    last_updated_time: Optional[datetime.datetime] = rest_field(
-        name="lastUpdatedTime", visibility=["read"], format="rfc3339"
-    )
-    """The timestamp when the policy was last updated."""
-    status: Optional[Union[str, "_models.PolicyStatus"]] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The value that indicates whether the policy is enabled or not. Known values are: \"enabled\"
-     and \"disabled\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        retention_days: Optional[int] = None,
-        status: Optional[Union[str, "_models.PolicyStatus"]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class Source(_Model):
+class Source(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The registry node that generated the event. Put differently, while the actor initiates the
     event, the source generates it.
 
@@ -5462,11 +3950,11 @@ class StatusDetailProperties(_Model):
     """The correlation ID of the status."""
 
 
-class SyncProperties(_Model):
+class SyncProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The sync properties of the connected registry with its parent.
 
     :ivar token_id: The resource ID of the ACR token used to authenticate the connected registry to
-     its parent during sync. Required.
+     its parent during sync.
     :vartype token_id: str
     :ivar schedule: The cron expression indicating the schedule that the connected registry will
      sync with its parent.
@@ -5486,9 +3974,9 @@ class SyncProperties(_Model):
     :vartype gateway_endpoint: str
     """
 
-    token_id: str = rest_field(name="tokenId", visibility=["read", "create", "update", "delete", "query"])
+    token_id: Optional[str] = rest_field(name="tokenId", visibility=["read", "create", "update", "delete", "query"])
     """The resource ID of the ACR token used to authenticate the connected registry to its parent
-     during sync. Required."""
+     during sync."""
     schedule: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The cron expression indicating the schedule that the connected registry will sync with its
      parent."""
@@ -5511,8 +3999,8 @@ class SyncProperties(_Model):
     def __init__(
         self,
         *,
-        token_id: str,
         message_ttl: datetime.timedelta,
+        token_id: Optional[str] = None,
         schedule: Optional[str] = None,
         sync_window: Optional[datetime.timedelta] = None,
     ) -> None: ...
@@ -5528,7 +4016,7 @@ class SyncProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SyncUpdateProperties(_Model):
+class SyncUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating the sync properties of the connected registry with its parent.
 
     :ivar schedule: The cron expression indicating the schedule that the connected registry will
@@ -5576,7 +4064,7 @@ class SyncUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -5643,7 +4131,7 @@ class SystemData(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Target(_Model):
+class Target(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The target of the event.
 
     :ivar media_type: The MIME type of the referenced object.
@@ -5743,7 +4231,7 @@ class TlsProperties(_Model):
     """The certificate used to configure HTTPS for the login server."""
 
 
-class Token(ProxyResource):
+class Token(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a token for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5804,7 +4292,7 @@ class Token(ProxyResource):
             super().__setattr__(key, value)
 
 
-class TokenCertificate(_Model):
+class TokenCertificate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a certificate used for authenticating a token.
 
     :ivar name: Known values are: "certificate1" and "certificate2".
@@ -5855,7 +4343,7 @@ class TokenCertificate(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TokenCredentialsProperties(_Model):
+class TokenCredentialsProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the credentials that can be used for authenticating the token.
 
     :ivar certificates:
@@ -5890,7 +4378,7 @@ class TokenCredentialsProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TokenPassword(_Model):
+class TokenPassword(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The password that will be used for authenticating the token of a container registry.
 
     :ivar creation_time: The creation datetime of the password.
@@ -5940,7 +4428,7 @@ class TokenPassword(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TokenProperties(_Model):
+class TokenProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a token.
 
     :ivar creation_date: The creation date of scope map.
@@ -5999,7 +4487,7 @@ class TokenProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TokenUpdateParameters(_Model):
+class TokenUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating a token.
 
     :ivar properties: The properties of the token update parameters.
@@ -6049,7 +4537,7 @@ class TokenUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class TokenUpdateProperties(_Model):
+class TokenUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating token properties.
 
     :ivar scope_map_id: The resource ID of the scope map to which the token will be associated
@@ -6096,7 +4584,7 @@ class TokenUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TrustPolicy(_Model):
+class TrustPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The content trust policy for a container registry.
 
     :ivar type: The type of trust policy. "Notary"
@@ -6150,7 +4638,7 @@ class UserIdentityProperties(_Model):
     """The client id of user assigned identity."""
 
 
-class VirtualNetworkRule(_Model):
+class VirtualNetworkRule(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Virtual network rule.
 
     :ivar action: The action of virtual network rule. "Allow"
@@ -6191,7 +4679,7 @@ class VirtualNetworkRule(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Webhook(TrackedResource):
+class Webhook(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An object that represents a webhook for a container registry.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6258,7 +4746,7 @@ class Webhook(TrackedResource):
             super().__setattr__(key, value)
 
 
-class WebhookCreateParameters(_Model):
+class WebhookCreateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for creating a webhook.
 
     :ivar tags: The tags for the webhook.
@@ -6319,7 +4807,7 @@ class WebhookCreateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class WebhookProperties(_Model):
+class WebhookProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a webhook.
 
     :ivar status: The status of the webhook at the time the operation was called. Known values are:
@@ -6376,7 +4864,7 @@ class WebhookProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class WebhookPropertiesCreateParameters(_Model):
+class WebhookPropertiesCreateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for creating the properties of a webhook.
 
     :ivar service_uri: The service URI for the webhook to post notifications. Required.
@@ -6436,7 +4924,7 @@ class WebhookPropertiesCreateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class WebhookPropertiesUpdateParameters(_Model):
+class WebhookPropertiesUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating the properties of a webhook.
 
     :ivar service_uri: The service URI for the webhook to post notifications.
@@ -6498,7 +4986,7 @@ class WebhookPropertiesUpdateParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class WebhookUpdateParameters(_Model):
+class WebhookUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The parameters for updating a webhook.
 
     :ivar tags: The tags for the webhook.
