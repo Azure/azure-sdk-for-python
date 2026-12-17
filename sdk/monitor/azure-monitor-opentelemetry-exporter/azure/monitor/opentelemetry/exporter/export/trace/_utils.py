@@ -314,8 +314,8 @@ def _get_gen_ai_provider(attributes: Attributes) -> Optional[str]:
 def _get_location_ip(attributes: Attributes) -> Optional[str]:
     return (
         attributes.get(client_attributes.CLIENT_ADDRESS)
-        or attributes.get(network_attributes.NETWORK_PEER_ADDRESS)
         or attributes.get("http.client_ip")
+        or attributes.get(network_attributes.NETWORK_PEER_ADDRESS)
         or attributes.get("net.peer.ip")
     )  # We assume non-http spans don't have http related attributes
 

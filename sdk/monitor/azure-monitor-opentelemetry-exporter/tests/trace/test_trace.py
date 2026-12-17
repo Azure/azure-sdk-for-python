@@ -1222,6 +1222,14 @@ class TestAzureTraceExporter(unittest.TestCase):
         self.assertEqual(envelope.data.base_data.target, "test_address/test_destination")
         self.assertEqual(len(envelope.data.base_data.properties), 2)
 
+        span._attributes = {
+            "az.namespace": "Microsoft.EventHub",
+            "server.address": "test_address",
+            "messaging.destination.name": "test_destination",
+        }
+        envelope = exporter._span_to_envelope(span)
+        self.assertEqual(envelope.data.base_data.target, "test_address/test_destination")
+
         # target
         span._attributes = {
             "messaging.system": "messaging",
@@ -1472,6 +1480,14 @@ class TestAzureTraceExporter(unittest.TestCase):
         self.assertEqual(envelope.tags["ai.user.userAgent"], "agent")
         self.assertEqual(envelope.tags[ContextTagKeys.AI_LOCATION_IP], "client_ip")
         self.assertEqual(len(envelope.data.base_data.properties), 0)
+
+        span._attributes = {
+            "http.request.method": "GET",
+            "http.client_ip": "192.0.2.1",
+            "network.peer.address": "192.0.2.2",
+        }
+        envelope = exporter._span_to_envelope(span)
+        self.assertEqual(envelope.tags[ContextTagKeys.AI_LOCATION_IP], "192.0.2.1")
 
         # success
         span._attributes = {

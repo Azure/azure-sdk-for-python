@@ -446,7 +446,7 @@ def _convert_span_to_envelope(
                 # Currently only eventhub and servicebus are supported
                 # https://github.com/Azure/azure-sdk-for-python/issues/9256
                 data.type = span.attributes[_AZURE_SDK_NAMESPACE_NAME]
-                data.target = trace_utils._get_azure_sdk_target_source(span.attributes)
+                target = trace_utils._get_azure_sdk_target_source(span.attributes) or target
             elif HTTP_REQUEST_METHOD in span.attributes or "http.method" in span.attributes:  # HTTP
                 data.type = "HTTP"
                 user_agent = trace_utils._get_user_agent(span.attributes)
@@ -541,7 +541,7 @@ def _convert_span_to_envelope(
                 data.type = _GEN_AI_ATTRIBUTE_PREFIX.format(gen_ai_provider)
             # If no fields are available to set target using standard rules,
             # set Dependency Target to the GenAI provider if present.
-            if not target and not data.target and gen_ai_provider:
+            if not target and gen_ai_provider:
                 target = gen_ai_provider
         elif span.kind is SpanKind.PRODUCER:  # Messaging
             # Currently only eventhub and servicebus are supported that produce PRODUCER spans
