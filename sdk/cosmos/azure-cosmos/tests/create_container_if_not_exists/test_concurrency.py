@@ -45,7 +45,7 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
     async def async_steps():
         all_callers_ready = asyncio.Event()
         missing_reads = 0
-        original_read = AsyncContainerProxy.read
+        original_read = AsyncContainerProxy._read
 
         async def read_then_wait(container, *args, **kwargs):
             nonlocal missing_reads
@@ -73,7 +73,7 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
                     return verify(result)
 
                 # Hold each caller's first read until all eight have seen "not found".
-                with patch.object(AsyncContainerProxy, "read", read_then_wait):
+                with patch.object(AsyncContainerProxy, "_read", read_then_wait):
                     results = await asyncio.gather(*[create() for _ in range(8)], return_exceptions=True)
                 assert missing_reads == 8
                 assert all(isinstance(result, str) for result in results), results
@@ -86,7 +86,7 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
         return
 
     all_callers_ready = Barrier(8)
-    original_read = ContainerProxy.read
+    original_read = ContainerProxy._read
 
     def read_then_wait(container, *args, **kwargs):
         is_initial_read = initial_read.get()
@@ -106,10 +106,11 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
                 result = database.create_container_if_not_exists(
                     "orders", PartitionKey(path="/pk"), **options
                 )
+                assert not initial_read.get()
                 return verify(result)
 
             # Hold each caller's first read until all eight have seen "not found".
-            with patch.object(ContainerProxy, "read", read_then_wait):
+            with patch.object(ContainerProxy, "_read", read_then_wait):
                 with ThreadPoolExecutor(max_workers=8) as pool:
                     results = list(pool.map(lambda _: create(), range(8)))
             assert len(set(results)) == 1

@@ -118,8 +118,8 @@ class TestCosmosResponses(unittest.TestCase):
                 elif operation == "create_database" and status == 409 and delete_winner:
                     other_client.delete_database(database_id)
 
-            read = DatabaseProxy.read
-            create = self.client.create_database
+            read = DatabaseProxy._read
+            create = self.client._create_database
 
             # The 404 and 409 come from the real service. These wrappers only let the other
             # client act between this client's requests.
@@ -143,8 +143,8 @@ class TestCosmosResponses(unittest.TestCase):
                 after_response("create_database", 201, self.client.client_connection.last_response_headers)
                 return result
 
-            stack.enter_context(patch.object(DatabaseProxy, "read", new=read_with_other_client))
-            stack.enter_context(patch.object(self.client, "create_database", new=create_with_other_client))
+            stack.enter_context(patch.object(DatabaseProxy, "_read", new=read_with_other_client))
+            stack.enter_context(patch.object(self.client, "_create_database", new=create_with_other_client))
             try:
                 options = dict(offer_throughput=2000, return_properties=True, timeout=30)
                 if delete_winner:
