@@ -177,7 +177,8 @@ class _Response:
         # An exhausted cursor can return an empty envelope without a service request.
         if not cursor_page or self.headers or count is not None or self.status_code != 200:
             snapshot = diagnostics[2] if isinstance(diagnostics, tuple) and len(diagnostics) > 2 else None
-            record_response(self.status_code, self.sub_status, self.headers, count, snapshot)
+            received = diagnostics[3] if isinstance(diagnostics, tuple) and len(diagnostics) > 3 else None
+            record_response(self.status_code, self.sub_status, self.headers, count, snapshot, received)
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))

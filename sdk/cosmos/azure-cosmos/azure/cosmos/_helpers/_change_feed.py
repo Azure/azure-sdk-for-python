@@ -14,7 +14,6 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import math
-import sys
 import warnings
 
 from azure.core.utils import CaseInsensitiveDict
@@ -27,6 +26,7 @@ from .._cosmos_responses import CosmosItemPaged
 from .._diagnostic_logging import PageLogging
 from .._response_decoding import decode_response_body
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
+from . import _caller_stacklevel
 from ._feed_options import take_options, validate_feed_options
 from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
 from ._feed_request import _COMMON_KEYWORDS, PreparedFeed, _feed_range, _page_size, _reject_options
@@ -58,18 +58,6 @@ _UNSUPPORTED: dict[tuple[str, ...], str] = {
         "retry_on_methods",
     )},
 }
-
-
-def _caller_stacklevel():
-    """Find the application code that should receive the deprecation warning.
-
-    :return: Stack level of the first caller outside the SDK and azure-core.
-    :rtype: int
-    """
-    frame, level = sys._getframe(1), 1  # pylint: disable=protected-access
-    while frame is not None and frame.f_globals.get("__name__", "").startswith(("azure.cosmos.", "azure.core.")):
-        frame, level = frame.f_back, level + 1
-    return level
 
 
 def _reject_unsupported(kwargs, supplied):

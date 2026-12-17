@@ -12,6 +12,7 @@ from inspect import iscoroutinefunction, signature
 from typing import Any, Callable, Mapping, TypeVar
 
 from .._diagnostic_logging import operation_logging
+from .._diagnostic_settings import _SCALARS, _explicit_settings
 
 _Func = TypeVar("_Func", bound=Callable[..., Any])
 
@@ -85,6 +86,10 @@ def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
     """Validate before tracing and condition decorators can consume undeclared keywords."""
     def decorate(method: _Func) -> _Func:
         parameters = signature(method).parameters
+        positional = tuple(
+            (i, name) for i, (name, param) in enumerate(parameters.items())
+            if param.kind == param.POSITIONAL_OR_KEYWORD and name in _SCALARS
+        )
         operation = {"DatabaseProxy.read": "read_database", "ContainerProxy.read": "read_container"}.get(
             method.__qualname__, method.__name__
         )
@@ -101,14 +106,20 @@ def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
 
         def diagnostics(args, kwargs):
             owner = args[0] if args else kwargs.get("self")
-            return operation_logging(owner, operation, kwargs.get("enable_diagnostics_logging"))
+            overrides = _explicit_settings(kwargs) if kwargs else None
+            if positional and len(args) > positional[0][0]:
+                supplied = _explicit_settings({name: args[i] for i, name in positional if i < len(args)})
+                if supplied:
+                    overrides = {**supplied, **(overrides or {})}
+            return operation_logging(owner, operation, timeout=kwargs.get("timeout"), overrides=overrides)
 
         if iscoroutinefunction(method):
             @wraps(method)
             async def invoke_async(*args, **kwargs):
                 validate(kwargs)
                 with diagnostics(args, kwargs) as summary:
-                    return summary.complete(await method(*args, **kwargs), pager=replacement == PAGER_HEADERS)
+                    result = await method(*args, **kwargs)
+                return summary.complete(result, pager=replacement == PAGER_HEADERS)
 
             return invoke_async  # type: ignore[return-value]
 
@@ -116,7 +127,8 @@ def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
         def invoke(*args, **kwargs):
             validate(kwargs)
             with diagnostics(args, kwargs) as summary:
-                return summary.complete(method(*args, **kwargs), pager=replacement == PAGER_HEADERS)
+                result = method(*args, **kwargs)
+            return summary.complete(result, pager=replacement == PAGER_HEADERS)
 
         return invoke  # type: ignore[return-value]
     return decorate
@@ -136,11 +148,12 @@ def _check_removed_keywords(kwargs: Mapping[str, object], operation: str, replac
     """
     if "response_hook" in kwargs:
         raise TypeError(f"{operation} does not accept response_hook in this version of the SDK. {replacement}")
-    for name in ("logger", "logging_enable"):
+    for name in ("logger", "logging_enable", "enable_diagnostics_logging", "diagnostics_handler"):
         if name in kwargs:
             raise TypeError(
-                f"{operation} does not accept {name} in this version of the SDK. Set logger on CosmosClient "
-                f"and use enable_diagnostics_logging for failed or slow operations. {replacement}"
+                f"{operation} does not accept {name} in this version of the SDK. Set the log level on "
+                f"azure.cosmos.diagnostics or your custom logger. For every operation or page, "
+                f"set diagnostics_handler on CosmosClient. {replacement}"
             )
     if operation == "execute_item_batch":
         for name in ("etag", "match_condition"):

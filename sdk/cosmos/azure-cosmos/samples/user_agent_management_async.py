@@ -27,8 +27,8 @@ import config
 #   - Debugging and monitoring application behavior in diagnostics
 #   - Analyzing usage patterns across different client applications
 #
-# The user agent string appears in Cosmos DB diagnostics, logs, and monitoring tools,
-# making it easier to pinpoint which client instance is making specific requests.
+# user_agent_suffix identifies your application in the User-Agent header sent to Azure Cosmos DB.
+# It doesn't appear in the Python diagnostics report or automatic log summary.
 # ----------------------------------------------------------------------------------------------------------
 # Note -
 #
@@ -103,7 +103,7 @@ async def create_client_with_detailed_user_agent():
         user_agent_suffix=detailed_user_agent
     ) as client:
         print(f'Async client created with detailed user agent: {detailed_user_agent}')
-        print('This helps identify the application and environment in diagnostics and logs')
+        print('The User-Agent header identifies the application and environment')
         return client
 
 
@@ -175,7 +175,7 @@ async def demonstrate_user_agent_in_operations():
             print(f'Query executed with user agent: {custom_suffix}')
             print(f'Found {len(items)} item(s)')
             
-            print('\nAll these async operations will show your custom user agent in diagnostics')
+            print('\nThese requests include your custom User-Agent suffix')
             
             # Cleanup: Delete the item
             await container.delete_item(item='async_sample_item_1', partition_key='async_sample_item_1')
@@ -209,7 +209,7 @@ async def demonstrate_concurrent_operations_with_user_agents():
         operation_with_user_agent("AsyncWorker3-1.0.0", "Worker 3")
     )
     
-    print('\nEach concurrent operation can be tracked separately in diagnostics')
+    print('\nEach worker uses a different User-Agent suffix')
 
 
 async def run_sample():

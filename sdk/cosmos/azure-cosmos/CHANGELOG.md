@@ -7,10 +7,20 @@
 #### Features Added
 * `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
 * `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
-* Opt-in diagnostic logging now reports slow or region-switched successes at `WARNING`, final failures at `ERROR`,
-  and ordinary 304, 404, 409 and 412 responses at `INFO`. Summaries include request charges, regions contacted
-  and available attempt details. Each client rate-limits summaries, reserves capacity for errors and reports
-  suppressed summaries in the next log entry or when the client closes.
+* Use `str(diagnostics)` to build a troubleshooting report, including for ordinary successes.
+  The report includes up to 16 request attempts and 16 regions and indicates when details are missing or truncated.
+  Use `CosmosDiagnostics` properties rather than parsing the report.
+  Timeouts, transport failures and cancellations carry diagnostics too.
+  Default database and container creation returns a proxy without `.diagnostics`, including the `if_not_exists`
+  variants. With `return_properties=True`, the properties carry diagnostics.
+* Pass `diagnostics_handler` to either client or its `from_connection_string` factory to inspect each
+  completed operation or page fetch independently of logging.
+* Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
+
+#### Breaking Changes
+* Removed `enable_diagnostics_logging` and `logging_enable`. Configure `azure.cosmos.diagnostics` or pass
+  `logger` on the client. Failures log at `WARNING`. Cancellations and successes after a retry, throttling,
+  or a region switch log at `INFO`. Unlike legacy Python v4, v5 Python doesn't log each HTTP request and response at `INFO`.
 
 ### 4.17.2 (Unreleased)
 

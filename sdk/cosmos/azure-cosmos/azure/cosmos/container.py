@@ -160,7 +160,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Read the container properties.
@@ -246,7 +245,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Get the item identified by `item`.
@@ -324,7 +322,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosList:
         """Reads multiple items from the container.
@@ -395,7 +392,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """List all the items in the container.
@@ -472,7 +468,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             excluded_locations: Optional[Sequence[str]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Read the changes for one partition key.
@@ -520,7 +515,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             excluded_locations: Optional[Sequence[str]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Read the changes for one feed range.
@@ -564,7 +558,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             excluded_locations: Optional[Sequence[str]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Resume reading changes from a continuation token.
@@ -603,7 +596,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             excluded_locations: Optional[Sequence[str]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Read the changes for the whole container.
@@ -653,7 +645,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             excluded_locations: Optional[Sequence[str]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Read the changes made to items in this container.
@@ -738,7 +729,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             excluded_locations: Optional[Sequence[str]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
@@ -847,7 +837,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             excluded_locations: Optional[Sequence[str]] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
@@ -955,7 +944,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
@@ -1070,7 +1058,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         *,
         context: str,
         documents: list[str],
-        enable_diagnostics_logging: Optional[bool] = None,
         options: Optional[dict[str, Any]] = None
     ) -> CosmosDict:
         """ **provisional** Rerank a list of documents using semantic reranking.
@@ -1132,7 +1119,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Replaces the specified item if it exists in the container.
@@ -1204,7 +1190,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Insert or update the specified item.
@@ -1270,7 +1255,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Create an item in the container.
@@ -1352,7 +1336,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """ Patches the specified item with the provided operations if it
@@ -1423,7 +1406,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosList:
         """ Executes the transactional batch for the specified partition key.
@@ -1483,7 +1465,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Delete the specified item from the container.
@@ -1537,7 +1518,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             content_type: Optional[str] = None,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ThroughputProperties:
         """Get the ThroughputProperties object for this container.
@@ -1572,7 +1552,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         content_type: Optional[str] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ThroughputProperties:
         """Replace the container's throughput.
@@ -1614,7 +1593,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
-        enable_diagnostics_logging: Optional[bool] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Start deleting all items that have the given partition key.
@@ -1657,7 +1635,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             force_refresh: bool = False,
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
-            enable_diagnostics_logging: Optional[bool] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """List the feed ranges of this container, to split query or change-feed work into parts.
@@ -1719,7 +1696,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def feed_range_from_partition_key(
-        self, partition_key: PartitionKeyType, *, enable_diagnostics_logging: Optional[bool] = None
+        self, partition_key: PartitionKeyType
     ) -> CosmosDict:
         """Get the feed range that holds the given partition key.
 

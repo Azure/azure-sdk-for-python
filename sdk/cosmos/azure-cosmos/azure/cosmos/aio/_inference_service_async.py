@@ -37,7 +37,7 @@ from ._inference_auth_policy_async import AsyncInferenceServiceBearerTokenPolicy
 from ._retry_utility_async import _ConnectionRetryPolicy
 from .. import exceptions
 from .._constants import _Constants as Constants
-from .._diagnostic_logging import record_response
+from .._diagnostic_logging import record_response, record_timeout
 from .._cosmos_responses import CosmosDict
 from .._response_decoding import decode_response_body_for_status
 from ..http_constants import HttpHeaders
@@ -208,6 +208,7 @@ class _InferenceService:
             is_ssl_enabled = self._get_ssl_verification_setting()
 
             # Send request through the inference-specific pipeline
+            record_timeout(self._inference_request_timeout)
             pipeline_response = await self._inference_pipeline_client._pipeline.run(
                 request,
                 connection_verify=is_ssl_enabled,

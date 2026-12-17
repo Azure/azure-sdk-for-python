@@ -402,7 +402,8 @@ def test_undeclared_keywords_fail_before_dispatch(api, kind, name, args, kwargs,
 @pytest.mark.parametrize("keyword,value", [
     ("response_hook", None), ("response_hook", lambda headers, body: None),
     ("logger", None), ("logger", logging.getLogger("removed")), ("logging_enable", False), ("logging_enable", True),
-], ids=["hook-none", "hook", "logger-none", "logger", "logging-off", "logging-on"])
+    ("enable_diagnostics_logging", True), ("diagnostics_handler", None),
+], ids=["hook-none", "hook", "logger-none", "logger", "logging-off", "logging-on", "client-logging", "handler"])
 def test_removed_keyword_is_refused_before_any_request(api, kind, name, args, kwargs, replacement, keyword, value):
     """The keyword is refused even when it is None or False, and the error says how to read the headers.
     Methods that return a pager refuse it when the pager is created, before any page is fetched.
@@ -447,14 +448,22 @@ def test_client_refuses_logging_keywords(client, keyword, value):
         client(CLIENT_URL, CLIENT_KEY, **{keyword: value})
 
 
+@pytest.mark.parametrize("client", [CosmosClient, AsyncCosmosClient])
+@pytest.mark.parametrize("value", [True, False, None])
+def test_removed_diagnostics_flag_explains_logging_and_handler(client, value):
+    message = "enable_diagnostics_logging was removed.*log level.*diagnostics_handler"
+    with pytest.raises(TypeError, match=message):
+        client(CLIENT_URL, CLIENT_KEY, enable_diagnostics_logging=value)
+    with pytest.raises(TypeError, match=message):
+        client.from_connection_string("unused", enable_diagnostics_logging=value)
+
+
 @pytest.mark.parametrize("kind,name,args,kwargs,replacement", OPERATIONS)
-def test_operation_logging_is_explicit(api, kind, name, args, kwargs, replacement):
+def test_logging_options_are_client_only(api, kind, name, args, kwargs, replacement):
     method = getattr(_target(api, kind), name)
     for variant in (method, *getattr(typing, "get_overloads", lambda _: [])(method)):
         parameters = inspect.signature(variant).parameters
-        option = parameters["enable_diagnostics_logging"]
-        assert option.kind == option.KEYWORD_ONLY and option.default is None
-        assert "logger" not in parameters and "logging_enable" not in parameters
+        assert not {"diagnostics_handler", "enable_diagnostics_logging", "logger", "logging_enable"}.intersection(parameters)
 
 
 _SUMMARY = "diagnostics summary text"

@@ -60,7 +60,7 @@ async def test_resource_lifecycle(asynchronous):
                 pass
 
         stack.push_async_callback(cleanup, name)
-        assert created.diagnostics.operation == "create_database"
+        assert created.diagnostics.operation_name == "create_database"
         assert created.diagnostics.status_code == 201
         sql = "SELECT * FROM r WHERE r.id = @id"
 
@@ -91,7 +91,7 @@ async def test_resource_lifecycle(asynchronous):
             "orders", pk, indexing_policy=indexing, offer_throughput=400,
         ))
         properties = await _result(orders.read())
-        assert properties.diagnostics.operation == "read_container"
+        assert properties.diagnostics.operation_name == "read_container"
         assert properties["partitionKey"]["paths"] == ["/pk"] and "defaultTtl" not in properties
         assert properties["partitionKey"]["kind"] == "Hash"
         policy = properties["indexingPolicy"]
@@ -105,7 +105,7 @@ async def test_resource_lifecycle(asynchronous):
         assert unchanged["_rid"] == properties["_rid"] and "defaultTtl" not in unchanged
         throughput = await _result(orders.get_throughput())
         assert throughput.offer_throughput == 400
-        assert throughput.diagnostics.operation == "get_throughput"
+        assert throughput.diagnostics.operation_name == "get_throughput"
         assert (await _result(orders.replace_throughput(500))).offer_throughput == 500
         assert (await _result(orders.get_throughput())).offer_throughput == 500
         await _result(db.replace_container(orders, pk, default_ttl=100))

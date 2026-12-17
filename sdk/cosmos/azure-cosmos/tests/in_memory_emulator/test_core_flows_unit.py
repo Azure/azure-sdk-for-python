@@ -6,13 +6,18 @@ The real ``CosmosClient`` runs end to end;
 only the network is replaced by an in-process fake account.
 """
 
+import copy
+import json
 import logging
+import pickle
 
 import pytest
 
 from azure.core import MatchConditions
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosClient, PartitionKey, _diagnostic_logging
+from azure.cosmos._backend import item_client
+from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.exceptions import (
     CosmosAccessConditionFailedError,
     CosmosBatchOperationError,
@@ -44,8 +49,8 @@ def _seed(container):
         container.create_item({"id": item_id, "pk": pk, "total": total})
 
 
-def test_native_attempt_data_follows_operation_override(client, container, monkeypatch, caplog):
-    caplog.set_level(logging.INFO, logger="azure.cosmos")
+def test_missing_read_captures_attempts_with_summary_logger_muted(client, container, monkeypatch, caplog):
+    caplog.set_level(logging.ERROR, logger="azure.cosmos.diagnostics")
     backend = client.client_connection.item_client
     send = backend._send_raw
     captured = []
@@ -56,62 +61,207 @@ def test_native_attempt_data_follows_operation_override(client, container, monke
         return response
 
     monkeypatch.setattr(backend, "_send_raw", observe)
-    for enabled in (None, True, False):
-        with pytest.raises(CosmosResourceNotFoundError) as caught:
-            container.read_item("missing", "a", enable_diagnostics_logging=enabled)
-        assert caught.value.diagnostics.request_count == 1
-    assert captured == [False, True, False]
-    record, = caplog.records
-    assert len(record.attempts) == 1 and not record.detail_incomplete
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
+        container.read_item("missing", "a")
+    assert caught.value.diagnostics.request_count == 1
+    assert json.loads(str(caught.value.diagnostics))["attempts"][0]["request_sent"] == "sent"
+    assert captured == [True]
+    assert not caplog.records
+
+
+def test_fast_read_formats_full_evidence_only_on_demand(container, monkeypatch):
+    container.create_item({"id": "1", "pk": "a"})
+    with monkeypatch.context() as scoped:
+        scoped.setattr(_diagnostic_logging, "uuid4", lambda: pytest.fail("eager operation ID"))
+        scoped.setattr(_diagnostic_logging, "_activity_id", lambda value: pytest.fail("eager formatting"))
+        result = container.read_item("1", "a")
+    report = str(result.diagnostics)
+    parsed = json.loads(report)
+    assert parsed["summary"]["reason"] == "success" and parsed["routing"]["requests"] == 1
+    assert parsed["routing"]["retried"] is False and parsed["routing"]["throttled"] is False
+    assert parsed["attempts"][0]["request_sent"] == "sent"
+    assert result.diagnostics.activity_id == parsed["summary"]["activity_id"] and str(result.diagnostics) == report
+
+
+def test_copied_and_pickled_results_keep_the_same_report(container):
+    result = container.create_item({"id": "1", "pk": "a"})
+    copied = copy.deepcopy(result)
+    restored = pickle.loads(pickle.dumps(result))
+    assert copied == restored == result
+    assert str(copied.diagnostics) == str(restored.diagnostics) == str(result.diagnostics)
+
+
+@pytest.mark.parametrize("capture", [True, False])
+def test_deadline_after_query_response_preserves_service_evidence(monkeypatch, capture):
+    if not capture:
+        monkeypatch.setattr(item_client, "capture_log_diagnostics", lambda: False)
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime()) as client:
+        container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
+        container.create_item({"id": "1", "pk": "a"})
+        pager = container.query_items("SELECT * FROM c", partition_key="a", timeout=1)
+
+        def expired(deadline):
+            raise CosmosClientTimeoutError()
+
+        monkeypatch.setattr(_feed_paging, "_remaining", expired)
+        with pytest.raises(CosmosClientTimeoutError) as caught:
+            next(iter(pager))
+    details = caught.value.diagnostics
+    report = json.loads(str(details))
+    summary = report["summary"]
+    assert details.status_code is None and summary["reason"] == "timeout" and summary["outcome"] == "unknown"
+    assert summary["final_response_received"] is True and summary["last_response_status"] == 200
+    assert details.activity_id and summary["activity_id"] == details.activity_id
+    assert ("evidence_incomplete" in summary) is not capture
 
 
 @pytest.mark.parametrize("elapsed", [0.1, 1.0])
-def test_recovered_read_only_warns_if_slow(monkeypatch, caplog, elapsed):
+@pytest.mark.parametrize("capture", [False, True])
+def test_recovered_read_logs_even_if_fast(monkeypatch, caplog, elapsed, capture):
+    if not capture:
+        monkeypatch.setattr(item_client, "capture_log_diagnostics", lambda: False)
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     rule = throttle_rule("private-rule", "orders", True)
     rule.update(hit_limit=1, response_headers={"x-ms-retry-after-ms": "10"})
-    caplog.set_level(logging.WARNING, logger="azure.cosmos")
-    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(), _fault_injection_rules=[rule]) as client:
+    caplog.set_level(logging.INFO, logger="azure.cosmos")
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(),
+                      _fault_injection_rules=[rule]) as client:
         container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
         container.create_item({"id": "private-item", "pk": "private-key"})
         times = iter([0.0])
         monkeypatch.setattr(_diagnostic_logging, "monotonic", lambda: next(times, elapsed))
-        result = container.read_item("private-item", "private-key", enable_diagnostics_logging=True)
+        result = container.read_item("private-item", "private-key")
     assert result.diagnostics.request_count == 2
     assert result.diagnostics.duration_ms == elapsed * 1000
-    if elapsed < 1:
+    assert result["id"] == "private-item"
+    report = json.loads(str(result.diagnostics))
+    if not capture:
+        assert report["summary"]["status"] == 200
+        assert report["routing"]["retried"] is None and report["routing"]["throttled"] is None
         assert not caplog.records
         return
     record, = caplog.records
-    assert record.levelno == logging.WARNING and record.status_code == 200
-    assert record.throttled and not record.failed_over and record.regions_contacted == ["eastus"]
+    assert report["routing"]["retried"] and not hasattr(record, "attempts")
+    assert report["routing"]["dispatches"] == report["routing"]["service_replies"] == 2
+    assert report["routing"]["regions"] == ["eastus"]
+    assert "sdk_stack" not in report
+    assert record.reason == "recovered_throttle"
+    assert report["timing"]["driver_wall_ms"] > 0 and report["summary"]["final_response_received"]
+    assert record.levelno == logging.INFO and record.status_code == 200
+    assert report["routing"]["throttled"] and not report["routing"]["failed_over"]
     assert record.request_count == result.diagnostics.request_count == 2
-    assert record.request_charge == 1 and record.attempts_omitted == 0
-    initial, retry = record.attempts
-    assert "region=eastus kind=initial status=429" in initial
-    assert "start_offset_ms=0 " in initial
-    assert "start_offset_ms=-" not in retry
-    assert "region=eastus kind=operation_retry status=200" in retry
-    assert "duration_ms=" in retry and "ru=1" in retry
+    assert report["summary"]["ru"] == 1 and "attempts_omitted" not in report["routing"]
+    initial, retry = report["attempts"]
+    assert initial["sub_status"] is None and retry["sub_status"] is None
+    assert initial["region"] == retry["region"] == "eastus"
+    assert initial["kind"] == "initial" and initial["status"] == 429
+    assert initial["start_offset_ms"] == 0 and retry["start_offset_ms"] >= 0
+    assert retry["kind"] == "operation_retry" and retry["status"] == 200
+    assert retry["request_sent"] == "sent" and retry["duration_ms"] >= 0 and retry["ru"] == 1
     assert "private-" not in caplog.text and "inmem.emulator.local" not in caplog.text
     assert "https://" not in caplog.text and KEY not in caplog.text
 
 
-def test_start_up_failure_logs_attempt_for_first_operation(monkeypatch, caplog):
+def test_failed_snapshot_merge_keeps_earlier_attempts(client, container, monkeypatch):
+    from azure.cosmos._cosmos_responses import CosmosList
+
+    container.create_item({"id": "1", "pk": "a"})
+    responses = []
+    monkeypatch.setattr(item_client, "record_response", lambda *args: responses.append(args))
+    for _ in range(2):
+        container.read_item("1", "a")
+
+    class FailedConversion:
+        def take(self, previous):
+            responses[1][4].take(previous)
+            raise RuntimeError("conversion failed before Python received the merged snapshot")
+
+    result = CosmosList([], response_headers={})
+    with _diagnostic_logging.operation_logging(client, "read_items") as summary:
+        _diagnostic_logging.record_response(*responses[0])
+        _diagnostic_logging.record_response(*responses[1][:4], FailedConversion())
+        summary.finish(result)
+    report = json.loads(str(result.diagnostics))
+    assert report["routing"]["requests"] == 2 and report["summary"]["evidence_incomplete"]
+    attempt, = report["attempts"]
+    assert report["routing"]["attempts_omitted"] == 1 and attempt["request_sent"] == "sent"
+    assert attempt["activity_id"] == responses[0][2]["x-ms-activity-id"]
+
+
+def test_compact_fanout_keeps_middle_recovery_and_full_totals(monkeypatch):
+    from azure.cosmos._cosmos_responses import CosmosList
+
+    monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
+    rule = throttle_rule("once", "orders", True)
+    rule.update(hit_limit=1, response_headers={"x-ms-retry-after-ms": "10"})
+    with CosmosClient(ENDPOINT, KEY, runtime=create_runtime(), _fault_injection_rules=[rule]) as client:
+        container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
+        container.create_item({"id": "1", "pk": "a"})
+        # Replay real native responses as one fan-out; put the recovered 429 outside both ends.
+        responses = []
+        monkeypatch.setattr(item_client, "record_response", lambda *args: responses.append(args))
+        for _ in range(40):
+            container.read_item("1", "a")
+        responses.insert(20, responses.pop(0))
+        result = CosmosList([], response_headers={})
+        with _diagnostic_logging.operation_logging(client, "read_items") as summary:
+            for response in responses:
+                _diagnostic_logging.record_response(*response)
+            summary.finish(result)
+    report = json.loads(str(result.diagnostics))
+    routing = report["routing"]
+    assert routing["requests"] == routing["dispatches"] == routing["service_replies"] == 41 and routing["retried"]
+    assert len(report["attempts"]) == 16 and report["routing"]["attempts_omitted"] == 25
+    assert report["summary"]["evidence_incomplete"]
+    assert all(row["request_sent"] == "sent" for row in report["attempts"])
+    assert any(row["status"] == 429 for row in report["attempts"])
+    assert any(row["kind"] == "operation_retry" for row in report["attempts"])
+
+
+def test_start_up_failure_retains_attempt_for_first_operation(monkeypatch, caplog):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     rule = {"id": "account-lookup", "operation_type": "MetadataReadDatabaseAccount", "status_code": 503}
     caplog.set_level(logging.INFO, logger="azure.cosmos")
-    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(), _fault_injection_rules=[rule]) as client:
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(),
+                      _fault_injection_rules=[rule]) as client:
         with pytest.raises(CosmosHttpResponseError) as caught:
-            client.create_database("db", enable_diagnostics_logging=True)
+            client.create_database("db")
         # The client never finished starting, so the failure came from the account lookup.
         assert client.client_connection.item_client._handle is None
     assert caught.value.status_code == 503
     record, = caplog.records
-    assert record.levelno == logging.ERROR and record.operation_type == "create_database"
-    assert record.status_code == 503 and record.request_count == 1 and not record.detail_incomplete
-    attempt, = record.attempts
-    assert "kind=initial status=503" in attempt
+    assert record.levelno == logging.WARNING and record.operation_type == "create_database"
+    report = json.loads(str(caught.value.diagnostics))
+    assert record.status_code == 503 and record.request_count == 1 and "evidence_incomplete" not in report["summary"]
+    attempt, = report["attempts"]
+    assert attempt["kind"] == "initial" and attempt["status"] == 503
+    assert attempt["response_received"] is report["summary"]["final_response_received"] is None
+    assert report["summary"]["activity_id"] is record.activity_id is None
+
+
+def test_headerless_reply_uses_last_attempt_activity_id(monkeypatch, caplog):
+    monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
+    rule = {"id": "headerless", "operation_type": "ReadItem", "container_id": "orders", "status_code": 503}
+    with CosmosClient(ENDPOINT, KEY, runtime=create_runtime(), _fault_injection_rules=[rule]) as client:
+        container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
+        with pytest.raises(CosmosHttpResponseError) as caught:
+            container.read_item("missing", "a")
+    assert not caught.value.headers.get("x-ms-activity-id")
+    record, = caplog.records
+    report = json.loads(str(caught.value.diagnostics))
+    attempt = report["attempts"][-1]
+    assert attempt["response_received"] is report["summary"]["final_response_received"] is True
+    assert attempt["activity_id"] and attempt["activity_id"] == report["summary"]["activity_id"] == record.activity_id
+    assert record.activity_id == caught.value.diagnostics.activity_id
+    assert "status_source" not in attempt
+
+
+def test_missing_item_substatus_matches_exception(container):
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
+        container.read_item("missing", "a")
+    details = caught.value.diagnostics
+    assert details.sub_status_code is caught.value.sub_status is None
+    assert json.loads(str(details))["summary"]["sub_status"] is None
 
 
 @pytest.mark.parametrize("fault, error", [
@@ -119,21 +269,37 @@ def test_start_up_failure_logs_attempt_for_first_operation(monkeypatch, caplog):
     ({"error_type": "ResponseTimeout"}, ServiceResponseError),
     ({"delay_ms": 3000}, CosmosClientTimeoutError),
 ], ids=["connection-error", "response-timeout", "client-timeout"])
-def test_failed_read_without_response_logs_attempts(monkeypatch, caplog, fault, error):
+@pytest.mark.parametrize("capture", [False, True])
+def test_failed_read_without_response_retains_attempts(monkeypatch, caplog, fault, error, capture):
+    if not capture:
+        monkeypatch.setattr(item_client, "capture_log_diagnostics", lambda: False)
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     rule = {"id": "read-fault", "operation_type": "ReadItem", "container_id": "orders", **fault}
     caplog.set_level(logging.INFO, logger="azure.cosmos")
-    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(), _fault_injection_rules=[rule]) as client:
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(),
+                      _fault_injection_rules=[rule]) as client:
         container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
         container.create_item({"id": "1", "pk": "a"})
         with pytest.raises(error) as caught:
-            container.read_item("1", "a", timeout=1, enable_diagnostics_logging=True)
+            container.read_item("1", "a", timeout=1)
     record, = caplog.records
-    assert record.levelno == logging.ERROR and record.error_type == error.__name__
-    assert record.status_code is None and not record.detail_incomplete
-    assert record.request_count == caught.value.diagnostics.request_count == len(record.attempts)
-    assert record.regions_contacted == ["eastus"]
-    assert "region=eastus kind=initial" in record.attempts[0]
+    report = json.loads(str(caught.value.diagnostics))
+    summary = report["summary"]
+    assert record.levelno == logging.WARNING and summary["error_type"] == error.__name__
+    assert record.status_code is None and not summary["final_response_received"]
+    assert report["request_overrides"]["timeout"] == report["timing"]["timeout_seconds"] == 1
+    assert summary["operation_id"] and summary["start_utc"] and summary["outcome"] == "unknown"
+    assert ("evidence_incomplete" in summary) is not capture
+    if not capture:
+        assert report["routing"]["retried"] is None
+        return
+    assert record.request_count == caught.value.diagnostics.request_count == len(report["attempts"])
+    assert report["routing"]["regions"] == ["eastus"]
+    assert report["attempts"][0]["region"] == "eastus" and report["attempts"][0]["kind"] == "initial"
+    if fault.get("error_type") == "ConnectionError":
+        for attempt in report["attempts"]:
+            assert (attempt["status"], attempt["sub_status"]) == (503, 20003)
+            assert attempt["status_source"] == "local" and attempt["response_received"] is False
 
 
 def test_database_lifecycle(client):

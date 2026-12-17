@@ -117,7 +117,7 @@ The table covers changes across APIs. For client settings, see
 | A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=0` raises `ValueError`. Fix the argument, or catch both. |
 | `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
 | Deletes return an empty `CosmosDict` instead of `None` | Apps that check `result is None` | A successful call returns without raising an exception. Use `result.get_response_headers()` for the request charge. |
-| `logging_enable` and per-call `logger` are removed | Apps that configure logging | Set `logger` on the client and use [`enable_diagnostics_logging`](#logging) on the client or operation. |
+| `logging_enable`, `enable_diagnostics_logging` and per-call `logger` are removed | Apps that configure logging | Set the level on [`azure.cosmos.diagnostics`](#logging) or your custom logger. |
 | Headers in `initial_headers` are now sent with the request; v4 never sent them | Apps that pass `initial_headers` | Check that each header is one you want the service to receive. `User-Agent`, `x-ms-version` and other headers the SDK sets keep the SDK's values; `Content-Type` keeps it only on queries and patch. [Details](#sdk-set-headers) |
 | An If-Match or If-None-Match condition raises `TypeError` on calls where the service doesn't check it, and when two conditions conflict | Apps that pass a condition the service ignored, for example If-Match on a read | Remove the condition. Conditions keep working where the service checks them. [Details](#conditional-requests) |
 | `read_timeout` is removed, on the client and on each call | Apps that limit how long a read waits for data | Use `timeout` for the whole call. [Details](#timeout-settings-are-explicit-about-their-scope) |
@@ -170,7 +170,7 @@ reject unsupported keywords before returning a pager.
 | `proxies` | A proxy for the whole process or runtime. See [`CosmosClient(...)`](#cosmosclient-construction) |
 | `stream` | Nothing. The SDK always returns the parsed result |
 | <a id="raw-pipeline-hooks-are-removed"></a>`response_hook`, `raw_request_hook`, `raw_response_hook` | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. |
-| `logging_enable` | Use [`enable_diagnostics_logging`](#logging) for summaries of failed or slow operations. |
+| `logging_enable`, `enable_diagnostics_logging` | Set the level on [`azure.cosmos.diagnostics`](#logging) or your custom logger. |
 | `user_agent`. v4 added it to the User-Agent header | On the client, `user_agent_suffix`. Nothing per call |
 | `pre_trigger_include`, `post_trigger_include` | Nothing. See [script APIs](#script-apis-removed-in-vnext) |
 | `consistency_level`, `consistencyLevel` in `request_options` or `feed_options`, and an `x-ms-consistency-level` header in `initial_headers`. In v4, only `consistencyLevel` changed a read's consistency for that call; a per-call `consistency_level` raised `TypeError`, and the header was ignored | On a read, `read_consistency_strategy`; an unknown value raises `ValueError`. A consistency level doesn't map one-to-one to a read strategy, so vNext takes the strategy directly. A write, a batch or a throughput call has no read consistency to choose, and rejects `read_consistency_strategy` too. See [read strategy](#read-consistency-strategy) |
@@ -313,7 +313,7 @@ if order.diagnostics is not None:
 |---|---|
 | `CosmosDict`, `CosmosList` or `ThroughputProperties` | `result.get_response_headers()` and `result.diagnostics`. A delete returns an empty `CosmosDict` because there is no response body. |
 | A database or container client returned by a create or replace operation | Pass `return_properties=True` and use the properties in the returned `(client, properties)` pair. |
-| `CosmosItemPaged` or `CosmosAsyncItemPaged` | Use the pager's `get_response_headers()` and `diagnostics` after fetching a page. They describe the most recent page, not the total for the query. |
+| `CosmosItemPaged` or `CosmosAsyncItemPaged` | `pager.get_response_headers()` and `pager.diagnostics` describe the most recent fetch, including a final fetch that returned no items. Advancing an exhausted iterator without sending a request leaves both unchanged. The request charge includes any empty responses skipped during that fetch. |
 
 <a id="success-responses-expose-selected-headers"></a>
 
@@ -332,41 +332,60 @@ from the `CosmosHttpResponseError` exception.
 
 | Property | Type | Meaning |
 |---|---|---|
-| `operation` | `str` | The operation name, for example `read_item`. |
+| `operation_name` | `str` | The operation name, for example `read_item`. |
 | `duration_ms` | `float` | Elapsed time in milliseconds for the operation or page. |
 | `status_code`, `sub_status_code` | `Optional[int]` | HTTP status and Cosmos DB substatus, when available. |
 | `activity_id` | `Optional[str]` | The activity ID returned by the service, when available. |
 | `request_count` | `Optional[int]` | Number of requests reported for the operation or page, not the number of retries. |
 
+Use `str(diagnostics)` to build a report for troubleshooting. It includes up to 16 request attempts
+and 16 regions and indicates when details are missing or truncated. The report format can change.
+Use the properties above for application logic.
+
 <a id="logging"></a>
 
 ### Logging
 
-Diagnostic logging is off by default. Set `enable_diagnostics_logging=True`
-on `CosmosClient` or `from_connection_string` to enable it. The default logger
-is `azure.cosmos`. Passing `logger` on the client selects the destination but
-does not enable logging.
+Legacy Python v4 could log each HTTP request and response at `INFO`. In v5 Python,
+an ordinary successful read produces no log record, even at `INFO`. Remove
+`enable_diagnostics_logging` and `logging_enable`. Passing either option raises `TypeError`.
 
-On an operation, `True` enables logging and `False` disables it for that call.
-Omitting the option or passing `None` uses the client setting.
+**Choose which summaries to log.** Configure `azure.cosmos.diagnostics` or pass a custom
+`logger` to `CosmosClient` or `from_connection_string`. The logger and its handlers decide
+which records your application receives. The client doesn't install a handler.
 
-```python
-client = CosmosClient(endpoint, credential=key, enable_diagnostics_logging=True)
-orders = client.get_database_client("sales").get_container_client("orders")
-order = orders.read_item("order-42", partition_key="customer-17", enable_diagnostics_logging=False)
-```
+The client writes at most one summary per operation or page fetch. Failures, including
+404 errors raised to the application, log at `WARNING`. Cancellations and successful
+operations that retried, encountered throttling, or switched regions log at `INFO`.
+Duration alone never triggers a summary. The summary doesn't include the full report.
 
-A read that retries produces at most one summary, not one per attempt.
-Ordinary 304, 404, 409 and 412 responses with no nonzero substatus log at
-`INFO`. Other final failures log at `ERROR`. A successful operation logs at
-`WARNING` after regional failover or when it takes at least one second for
-a single item or three seconds for other operations. A fast retry after
-throttling alone does not produce a warning. For queries, listings and change
-feed, the client measures each page fetch separately.
+Each client logs up to 100 summaries per 60-second window and reserves up to 10 additional
+summaries for different failures. The next summary reports how many records were suppressed.
+These limits don't affect `diagnostics_handler`.
 
-Each client reserves log capacity for errors. It reports suppressed summaries
-in the next summary it writes or, if there is no next summary, when the client
-closes. These limits do not affect `result.diagnostics`.
+**Inspect every operation.** Pass `diagnostics_handler` to `CosmosClient` or
+`from_connection_string`. Both sync and async clients accept a synchronous function
+that takes one `CosmosDiagnostics` object and returns `None`. Neither `logger` nor
+`diagnostics_handler` is a per-operation option.
+
+The handler receives ordinary successes, failures, cancellations, and timeouts that
+expire before the first request. Invalid arguments don't trigger it. Creating a pager
+doesn't trigger it either. Fetching a page does, even if the service returns no items.
+
+The client measures `duration_ms` before invoking the handler. The handler runs before
+the application receives the result or exception. A shared sync client can invoke it
+on several threads at once. On the async client, it blocks the event loop.
+
+If the handler raises an ordinary exception, the client issues a Python warning and
+preserves the operation's result or exception. It doesn't suppress `asyncio.CancelledError`,
+`KeyboardInterrupt`, or `SystemExit`.
+
+If the handler starts another Cosmos DB operation, that operation still gets diagnostics
+but doesn't invoke the same handler again. This also applies to async tasks created inside
+the handler that inherit its context. The same rule applies independently to the summary logger.
+
+If your handler saves a diagnostics object, it also keeps a snapshot of up to 16 request attempts.
+To limit memory use, save only the properties you need.
 
 <a id="request-attempt-spans-retain-customer-tracing-attributes"></a>
 <a id="tracing-span-names"></a>
@@ -520,7 +539,8 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | Passing either `enable_endpoint_discovery` or `multiple_write_locations` raises `TypeError`, even for `False` or `None`. Explicitly setting `EnableEndpointDiscovery` or `UseMultipleWriteLocations` on a `ConnectionPolicy` also raises `TypeError` | Omit both settings. The SDK discovers the account's regions and uses its write configuration. `preferred_locations` and `excluded_locations` guide routing; they do not change which regions are writable |
 | `user_agent_overwrite` raises `TypeError` on both clients, even as `None`. The hedging pool settings raise `TypeError` too, even as `None`: `availability_strategy_executor` on the sync client and `availability_strategy_max_concurrency` on the async client. The SDK sends requests to other regions itself. | See [unsupported settings](#unsupported-settings) |
 | A bad `user_agent_suffix`, longer than 25 characters or containing anything other than ASCII letters, digits, `-`, `_`, `.` or `~`, raises `ValueError` during construction. v4 accepted it | The suffix is added to every request's User-Agent, so it is checked once, up front |
-| `logger` selects the destination for diagnostic summaries | Set `enable_diagnostics_logging=True` to [log failed or slow operations](#logging). |
+| `logger` selects the destination for [summaries](#logging) | Set it on the client, not on individual operations. |
+| `diagnostics_handler` receives diagnostics for each completed operation or page fetch | The handler runs independently of [logging](#logging). |
 | Both clients raise `TypeError` for an unknown keyword before contacting the account. v4 sync raised `TypeError` while contacting the account. v4 async raised it on entering `async with` and otherwise ignored the keyword | Correct misspellings such as `preferred_location` instead of `preferred_locations` |
 | New settings: `read_consistency_strategy`, `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share) and `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it). v4 sync raised `TypeError` for them | |
 
@@ -656,7 +676,7 @@ def from_connection_string(
     no_response_on_write: bool = False,
     enable_compact_utf8_item_writes: bool = False,
     logger: Optional[logging.Logger] = None,
-    enable_diagnostics_logging: bool = False,
+    diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,
     user_agent_suffix: Optional[str] = None,
     utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
 ) -> 'CosmosClient':
@@ -778,7 +798,6 @@ def create_database(
     disable_ru_per_minute_usage: Optional[bool] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
     ...
@@ -827,7 +846,6 @@ def create_database_if_not_exists(
     disable_ru_per_minute_usage: Optional[bool] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
     ...
@@ -882,7 +900,6 @@ def list_databases(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -949,7 +966,6 @@ def query_databases(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -988,7 +1004,6 @@ async def delete_database(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1037,7 +1052,6 @@ async def read(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1090,7 +1104,6 @@ async def create_container(
     disable_ru_per_minute_usage: Optional[bool] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
     ...
@@ -1153,7 +1166,6 @@ async def create_container_if_not_exists(
     disable_ru_per_minute_usage: Optional[bool] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
     ...
@@ -1197,7 +1209,6 @@ async def delete_container(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1254,7 +1265,6 @@ def list_containers(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -1307,7 +1317,6 @@ def query_containers(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -1362,7 +1371,6 @@ async def replace_container(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
     ...
@@ -1412,7 +1420,6 @@ async def read(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1462,7 +1469,6 @@ async def create_item(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1514,7 +1520,6 @@ async def read_item(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1560,7 +1565,6 @@ async def read_items(
     utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosList:
     ...
@@ -1602,7 +1606,6 @@ def read_all_items(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -1674,7 +1677,6 @@ def query_items(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -1724,7 +1726,6 @@ def query_items_change_feed(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -1770,7 +1771,6 @@ async def upsert_item(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1822,7 +1822,6 @@ async def replace_item(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1874,7 +1873,6 @@ async def delete_item(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1913,7 +1911,6 @@ def delete_all_items_by_partition_key(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -1968,7 +1965,6 @@ def patch_item(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -2018,7 +2014,6 @@ async def execute_item_batch(
     excluded_locations: Optional[Sequence[str]] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosList:
     ...
@@ -2032,7 +2027,6 @@ This provisional API ranks a list of documents by relevance to `context`.
 For example, an app can rank product descriptions against a customer's
 search text. The result is a `CosmosDict` with the ranked results.
 
-Pass `enable_diagnostics_logging` directly on the call, not in `options`.
 Use `options` for ranking settings such as `top_k` and `return_documents`.
 
 **Sync signature** (on the async client, await the call with the same arguments)
@@ -2043,7 +2037,6 @@ def semantic_rerank(
     *,
     context: str,
     documents: list[str],
-    enable_diagnostics_logging: Optional[bool] = None,
     options: Optional[dict[str, Any]] = None,
 ) -> CosmosDict:
     ...
@@ -2088,7 +2081,6 @@ async def get_throughput(
     content_type: Optional[str] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> ThroughputProperties:
     ...
@@ -2130,7 +2122,6 @@ async def replace_throughput(
     content_type: Optional[str] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> ThroughputProperties:
     ...
@@ -2167,7 +2158,6 @@ def read_feed_ranges(
     force_refresh: bool = False,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
-    enable_diagnostics_logging: Optional[bool] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
 ) -> CosmosItemPaged:
     ...
@@ -2214,7 +2204,6 @@ def feed_range_from_partition_key(
     self,
     partition_key: PartitionKeyType,
     *,
-    enable_diagnostics_logging: Optional[bool] = None,
 ) -> CosmosDict:
     ...
 ```

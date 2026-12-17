@@ -72,7 +72,11 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         :keyword int throughput_bucket: The throughput bucket for every request from this client.
         :keyword Literal["High", "Low"] priority: The priority for every request from this client.
         :keyword str user_agent_suffix: Text added to the end of the user agent.
-        :keyword bool enable_diagnostics_logging: Whether to log failed or slow operations.
+        :keyword logging.Logger logger: Logger for operation and page summaries. Defaults to
+            ``azure.cosmos.diagnostics``.
+        :keyword diagnostics_handler: Synchronous function that receives diagnostics for each
+            completed operation or page fetch, independently of logging.
+        :kwtype diagnostics_handler: Callable[[~azure.cosmos.diagnostics.CosmosDiagnostics], None]
         """
         self._enable_compact_utf8_item_writes = _utils._validate_enable_compact_utf8_item_writes(
             enable_compact_utf8_item_writes
@@ -101,7 +105,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         self.last_response_headers: CaseInsensitiveDict = CaseInsensitiveDict()
         self._user_agent: str = _utils.get_user_agent_async(kwargs.pop("user_agent_suffix", None))
         self._diagnostic_logging = DiagnosticLogging(
-            kwargs.pop("logger", None), kwargs.pop("enable_diagnostics_logging", False)
+            kwargs.pop("logger", None), kwargs.pop("diagnostics_handler", None)
         )
         self._inference_service: Optional[_InferenceService] = None
 

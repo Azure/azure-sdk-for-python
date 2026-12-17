@@ -301,7 +301,7 @@ def test_partition_key_conversion(value, expected):
 
 def test_feed_range_from_partition_key_returns_upper_case_bounds(service):
     result = service.run(service.proxy.feed_range_from_partition_key("p1"))
-    assert result.diagnostics.operation == "feed_range_from_partition_key"
+    assert result.diagnostics.operation_name == "feed_range_from_partition_key"
     assert result == {"Range": {"min": "0A", "max": "0B", "isMinInclusive": True, "isMaxInclusive": False}}
     [(prepared, _)] = service.sent
     assert prepared.op == "feed_range_from_partition_key"

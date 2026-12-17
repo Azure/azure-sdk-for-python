@@ -47,7 +47,7 @@ async def _seed(container):
         await container.create_item({"id": item_id, "pk": pk, "total": total})
 
 
-async def test_concurrent_reads_capture_native_attempts_only_for_opted_in_call(client, container, monkeypatch, caplog):
+async def test_concurrent_reads_capture_attempts_independently_of_logging(client, container, monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="azure.cosmos")
     await _seed(container)
     backend = client.client_connection.item_client
@@ -61,10 +61,11 @@ async def test_concurrent_reads_capture_native_attempts_only_for_opted_in_call(c
 
     monkeypatch.setattr(backend, "_send_raw_async", observe)
     results = await asyncio.gather(
-        container.read_item("1", "a", enable_diagnostics_logging=True),
-        container.read_item("2", "a", enable_diagnostics_logging=False),
+        container.read_item("1", "a"),
+        container.read_item("2", "a"),
     )
-    assert captured == {"1": True, "2": False}
+    assert captured == {"1": True, "2": True}
+    assert not caplog.records
     assert [result.diagnostics.request_count for result in results] == [1, 1]
 
 
