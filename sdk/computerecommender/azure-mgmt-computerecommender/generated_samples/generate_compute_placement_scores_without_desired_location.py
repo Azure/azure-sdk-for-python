@@ -41,6 +41,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-10-05-preview/GenerateComputePlacementScoresWithoutDesiredLocation.json
+# x-ms-original-file: 2026-12-05/GenerateComputePlacementScoresWithoutDesiredLocation.json
 if __name__ == "__main__":
     main()
