@@ -207,8 +207,7 @@ This opt-in also provisions Rust for analysis jobs, but not for source-installin
 test jobs. Prepare test jobs separately before enabling a Rust package,
 and keep real source-distribution testing. Packages with a static
 `[project].version` also need version synchronization with `_version.py` for
-nightly builds. Storage's `azure-storage-extensionstransfer` is an opted-in
-consumer and continues to publish wheels only (`sdist = false`).
+nightly builds. Cosmos opts in and builds both wheels and source archives.
 
 ### Microsoft Rust selection
 

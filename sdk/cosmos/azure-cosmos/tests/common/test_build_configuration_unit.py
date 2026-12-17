@@ -237,20 +237,14 @@ def test_minimum_compiler_version_matches_toolchain():
 
     The minimum compiler version in Cargo.toml (``rust-version``) sets the version.
     ms-rust-toolchain.toml always selects the Microsoft build of that version.
-    rust-toolchain.toml is valid in one of two states:
-
-    - In a checkout, it selects public Rust of that version, which anyone can install
-      with rustup, with the same profile and components as the Microsoft file.
-    - In an official build, it is an exact copy of ms-rust-toolchain.toml, because
-      the pipeline copies that file over it before installing Rust.
+    rust-toolchain.toml always selects public Rust of that version, with the
+    same profile and components as the Microsoft file.
     """
     version = _read_toml(PACKAGE_ROOT / "Cargo.toml")["workspace"]["package"]["rust-version"]
     microsoft_path = PACKAGE_ROOT / "ms-rust-toolchain.toml"
     active_path = PACKAGE_ROOT / "rust-toolchain.toml"
     microsoft = _read_toml(microsoft_path)["toolchain"]
     assert microsoft["channel"] == "ms-prod-" + version
-    if active_path.read_bytes() == microsoft_path.read_bytes():
-        return
     active = _read_toml(active_path)["toolchain"]
     assert active == dict(microsoft, channel=version)
 

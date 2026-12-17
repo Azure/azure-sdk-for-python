@@ -697,14 +697,22 @@ def test_sdist_guard_is_scoped_to_opted_in_build_outputs(tmp_path):
     assert result.returncode != 0
 
 
-def test_storage_pipeline_selects_migrated_pins():
-    ci = yaml.safe_load((REPO_ROOT / "sdk" / "storage" / "ci.yml").read_text())
-    directory = ci["extends"]["parameters"]["MsRustWorkingDirectory"]
-    assert directory == "$(Build.SourcesDirectory)/sdk/storage/azure-storage-extensionstransfer"
+def test_cosmos_pipeline_selects_migrated_pins():
+    ci = yaml.safe_load((REPO_ROOT / "sdk" / "cosmos" / "ci.yml").read_text())
+    parameters = ci["extends"]["parameters"]
+    assert parameters["InstallMsRustToolchain"] is True
+    directory = parameters["MsRustWorkingDirectory"]
+    assert directory == "$(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos"
     package = REPO_ROOT / directory.removeprefix("$(Build.SourcesDirectory)/")
     result = run_rust_script("get_ms_rust_toolchain.py", package)
     assert result.returncode == 0, result.stderr
     assert result.stdout == "ms-prod-1.97\n"
+    pipeline = run_rust_script(
+        "get_ms_rust_toolchain.py", package, "--pipeline", "--additional-targets", parameters["MsRustAdditionalTargets"]
+    )
+    assert pipeline.returncode == 0, pipeline.stderr
+    assert "variable=MsRustComponents]clippy\n" in pipeline.stdout
+    assert "variable=MsRustTargets]aarch64-pc-windows-msvc\n" in pipeline.stdout
 
 
 @pytest.mark.skipif(
@@ -712,16 +720,18 @@ def test_storage_pipeline_selects_migrated_pins():
     reason="Bash is required to exercise the Linux container hook",
 )
 @pytest.mark.parametrize("channel", ["", "ms-prod-1.97"])
-def test_storage_container_explicitly_installs_selected_channel(channel):
+def test_cosmos_container_explicitly_installs_selected_channel(channel):
     try:
         import tomllib
     except ImportError:
         import tomli as tomllib
-    package = REPO_ROOT / "sdk" / "storage" / "azure-storage-extensionstransfer"
+    package = REPO_ROOT / "sdk" / "cosmos" / "azure-cosmos"
     with (package / "pyproject.toml").open("rb") as source:
         config = tomllib.load(source)
-    assert config["tool"]["azure-sdk-build"]["sdist"] is False
-    script = config["tool"]["cibuildwheel"]["linux"]["before-all"]
+    assert config["tool"]["azure-sdk-build"].get("sdist", True)
+    linux = config["tool"]["cibuildwheel"]["linux"]
+    assert "MSRUSTUP_TOOLCHAIN" in linux["environment-pass"]
+    script = linux["before-all"]
     # Stub only external setup, leaving the hook's shell expansion and chaining intact.
     script = script.replace("$MSRUSTUP_HOME/bootstrap/msrustup", "msrustup")
     stubs = """

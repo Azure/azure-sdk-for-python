@@ -65,6 +65,7 @@ manylinux-aarch64-image = "manylinux_2_28"
 # Credentials are supplied by the pipeline, never stored in this file.
 environment-pass = [
     "PIP_INDEX_URL",
+    "MSRUSTUP_TOOLCHAIN",
     "MSRUSTUP_ACCESS_TOKEN",
     "MSRUSTUP_PAT",
     "MSRUSTUP_FEED_URL",
@@ -73,7 +74,7 @@ environment-pass = [
     "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
 ]
 environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", PATH = "/msrustup/multiplexers/bin:$PATH", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
-before-all = "dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install && sh /project/scripts/configure-cargo-feed.sh"
+before-all = 'dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install "${MSRUSTUP_TOOLCHAIN:?Microsoft Rust channel must be explicitly selected}" && rustc --version --verbose && sh /project/scripts/configure-cargo-feed.sh'
 
 # Windows ARM64 is cross-compiled on x64 using the pipeline's ARM64 Python libs.
 [[tool.cibuildwheel.overrides]]

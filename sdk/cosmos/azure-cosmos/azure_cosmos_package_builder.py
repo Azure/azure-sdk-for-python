@@ -378,11 +378,10 @@ def _validate_sdist_license(sdist_path: Path) -> None:
 def _use_public_toolchain_in_sdist(sdist_path: Path) -> None:
     """Make the source archive's ``rust-toolchain.toml`` select public Rust.
 
-    Official builds copy ``ms-rust-toolchain.toml`` (``ms-prod-<version>``) over
-    ``rust-toolchain.toml`` before packaging, and Maturin copies that file into
-    the archive. Customers cannot install Microsoft Rust, so the archive gets
-    public Rust of the same version instead. An archive that already selects
-    public Rust is left unchanged.
+    Official builds select Microsoft Rust without changing ``rust-toolchain.toml``.
+    An archive that already selects public Rust is left unchanged. If an archive
+    still selects ``ms-prod-<version>``, the archive gets public Rust of the same
+    version because customers cannot install Microsoft Rust.
 
     :param pathlib.Path sdist_path: The finished source archive returned by Maturin.
     :raises RuntimeError: If the archive does not have exactly one
@@ -401,6 +400,7 @@ def _use_public_toolchain_in_sdist(sdist_path: Path) -> None:
             raise RuntimeError(f"{_TOOLCHAIN_FILE} in {sdist_path.name} must have exactly one channel line")
         channel = channels[0]
         if not channel.group(1).startswith("ms-"):
+            print(f"{sdist_path.name}: Rust channel '{channel.group(1)}' is already public; no rewrite needed")
             return
         if not channel.group(1).startswith(_MICROSOFT_CHANNEL_PREFIX):
             raise RuntimeError(
@@ -432,6 +432,7 @@ def _use_public_toolchain_in_sdist(sdist_path: Path) -> None:
             rewritten_path.unlink(missing_ok=True)
             raise
     os.replace(rewritten_path, sdist_path)
+    print(f"{sdist_path.name}: rewrote Microsoft Rust channel '{channel.group(1)}' to public Rust")
 
 
 # pip asks these hooks which extra packages the build needs. When Cargo is not

@@ -1,5 +1,5 @@
 # Public Rust, so anyone can build from a checkout with rustup.
-# Official builds replace this file with ms-rust-toolchain.toml before installing Rust.
+# Official builds select Microsoft Rust separately via MSRUSTUP_TOOLCHAIN.
 [toolchain]
 channel = "1.97"
 profile = "minimal"
