@@ -149,6 +149,12 @@ A quick description of the commands above:
 - samples: runs all of the samples in the `samples` directory and verifies they are working correctly
 - apistub: runs the [apistubgenerator](https://github.com/Azure/azure-sdk-tools/tree/main/packages/python-packages/apiview-stub-generator) tool on your code. By default, generates `api.md` and `api.metadata.yml` in the package directory, which are the files needed to pass the API consistency check. Use `--token-file` to generate only the raw APIView token file.
 
+For PRs, the public Python validation build stages one Markdown report per package with `api.metadata.yml`
+followed by `api.md`, and publishes the reports as the `python-pr-api` Azure DevOps artifact. A GitHub workflow
+copies those reports, if present, to the PR **Artifacts** tab (public preview) and associates them with the
+validated PR head. Staging and publishing the reports are best effort and do not fail the build. The original
+files remain in the build's `packages_extended` artifact.
+
 ## The `devtools_testutils` package
 
 The Azure SDK team has created some in house tools to make testing easier. These additional tools are located in the
