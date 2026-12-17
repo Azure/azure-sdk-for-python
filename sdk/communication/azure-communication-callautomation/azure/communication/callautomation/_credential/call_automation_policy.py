@@ -5,13 +5,15 @@
 # -------------------------------------------------------------------------
 
 import hashlib
-import urllib
 import base64
 import hmac
-from urllib.parse import ParseResult, urlparse
+from urllib.parse import urlparse, unquote
 from typing import Union
+
 from azure.core.credentials import AzureKeyCredential
 from azure.core.pipeline.policies import SansIOHTTPPolicy
+from azure.core.pipeline import PipelineRequest
+
 from .._shared.utils import get_current_utc_time
 
 
@@ -28,7 +30,7 @@ class CallAutomationHMACCredentialsPolicy(SansIOHTTPPolicy):
         self,
         host: str,
         acs_url: str,
-        access_key:  Union[str, AzureKeyCredential],
+        access_key: Union[str, AzureKeyCredential],
         decode_url: bool = False,
     ) -> None:
         super(CallAutomationHMACCredentialsPolicy, self).__init__()
@@ -42,7 +44,6 @@ class CallAutomationHMACCredentialsPolicy(SansIOHTTPPolicy):
         self._access_key = access_key
         self._decode_url = decode_url
         self._acs_url = acs_url
-
     def _compute_hmac(self, value: str) -> str:
         if isinstance(self._access_key, AzureKeyCredential):
             decoded_secret = base64.b64decode(self._access_key.key)
@@ -53,46 +54,19 @@ class CallAutomationHMACCredentialsPolicy(SansIOHTTPPolicy):
 
         return base64.b64encode(digest).decode("utf-8")
 
-    def _sign_request(self, request):
+    def _sign_request(self, request: PipelineRequest) -> None:
         verb = request.http_request.method.upper()
 
         # Get the path and query from url, which looks like https://host/path/query
-        parsed_url: ParseResult = urlparse(request.http_request.url)
+        parsed_url = urlparse(request.http_request.url)
         query_url = parsed_url.path
         parsed_acs_url: ParseResult = urlparse(self._acs_url)
 
         if parsed_url.query:
             query_url += "?" + parsed_url.query
 
-        # Need URL() to get a correct encoded key value, from "%3A" to ":", when transport is in type AioHttpTransport.
-        # There's a similar scenario in azure-storage-blob and azure-appconfiguration, the check logic is from there.
-        try:
-            from yarl import URL
-            from azure.core.pipeline.transport import (  # pylint:disable=non-abstract-transport-import
-                AioHttpTransport,
-            )
-
-            if (
-                isinstance(request.context.transport, AioHttpTransport)
-                or isinstance(
-                    getattr(request.context.transport, "_transport", None),
-                    AioHttpTransport,
-                )
-                or isinstance(
-                    getattr(
-                        getattr(request.context.transport, "_transport", None),
-                        "_transport",
-                        None,
-                    ),
-                    AioHttpTransport,
-                )
-            ):
-                query_url = str(URL(query_url))
-        except (ImportError, TypeError):
-            pass
-
         if self._decode_url:
-            query_url = urllib.parse.unquote(query_url)
+            query_url = unquote(query_url)
 
         signed_headers = "x-ms-date;host;x-ms-content-sha256"
 
@@ -115,8 +89,6 @@ class CallAutomationHMACCredentialsPolicy(SansIOHTTPPolicy):
         }
 
         request.http_request.headers.update(signature_header)
-
         return request
-
-    def on_request(self, request):
+    def on_request(self, request: PipelineRequest) -> None:
         self._sign_request(request)
