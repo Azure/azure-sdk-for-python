@@ -558,6 +558,15 @@ class ValidationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """DEEP_VALIDATION."""
 
 
+class VaultMappingState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """State of a cross-tenant vault mapping."""
+
+    ACTIVE = "Active"
+    """The cross-tenant vault mapping is active."""
+    INACTIVE = "Inactive"
+    """The cross-tenant vault mapping is inactive."""
+
+
 class WeekNumber(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Type of WeekNumber."""
 
