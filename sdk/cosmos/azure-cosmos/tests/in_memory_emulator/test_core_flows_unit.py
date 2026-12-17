@@ -198,7 +198,7 @@ def test_compact_fanout_keeps_middle_recovery_and_full_totals(monkeypatch):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     rule = throttle_rule("once", "orders", True)
     rule.update(hit_limit=1, response_headers={"x-ms-retry-after-ms": "10"})
-    with CosmosClient(ENDPOINT, KEY, runtime=create_runtime(), _fault_injection_rules=[rule]) as client:
+    with create_test_client(CosmosClient, ENDPOINT, KEY, runtime=create_runtime(), fault_rules=[rule]) as client:
         container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
         container.create_item({"id": "1", "pk": "a"})
         # Replay real native responses as one fan-out; put the recovered 429 outside both ends.
@@ -245,7 +245,7 @@ def test_start_up_failure_retains_attempt_for_first_operation(monkeypatch, caplo
 def test_headerless_reply_uses_last_attempt_activity_id(monkeypatch, caplog):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     rule = {"id": "headerless", "operation_type": "ReadItem", "container_id": "orders", "status_code": 503}
-    with CosmosClient(ENDPOINT, KEY, runtime=create_runtime(), _fault_injection_rules=[rule]) as client:
+    with create_test_client(CosmosClient, ENDPOINT, KEY, runtime=create_runtime(), fault_rules=[rule]) as client:
         container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
         with pytest.raises(CosmosHttpResponseError) as caught:
             container.read_item("missing", "a")
