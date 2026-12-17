@@ -248,7 +248,8 @@ WebRTC signaling over the WebSocket, but your app must handle the peer connectio
 and SDP offer/answer exchange (`rtc.call.sdp.create` and `rtc.call.sdp.created`).
 
 In both Realtime and GPT-Live, a normal WebSocket close ends event iteration, even if the
-server sends no close status. An abnormal close raises `ConnectionResetError`.
+server sends no close status. An abnormal close or a failed reply to an empty close frame
+raises `ConnectionResetError`.
 
 Start with the [text conversation sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_realtime_text_conversation_async.py)
 or [microphone sample](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/ai/azure-ai-projects/samples/agents/voice/sample_voice_agent_realtime_audio_conversation_async.py).

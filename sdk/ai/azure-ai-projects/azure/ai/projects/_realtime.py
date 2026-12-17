@@ -642,11 +642,15 @@ class _BaseWebSocketConnection(Generic[_ServerEventT, _ClientEventT]):
             ConnectionClosed,
             ConnectionClosedOK,
         )  # pylint: disable=import-outside-toplevel
+        from websockets.frames import CloseCode  # pylint: disable=import-outside-toplevel
 
         try:
             raw = self._connection.recv(timeout=timeout)
-        except ConnectionClosedOK:
+        except ConnectionClosedOK as exc:
             self._closed = True
+            # websockets can report ConnectionClosedOK even if writing the close reply failed.
+            if exc.rcvd is not None and exc.rcvd.code == CloseCode.NO_STATUS_RCVD and exc.__cause__ is not None:
+                raise ConnectionResetError(f"The {self._protocol_name} connection failed while closing.") from exc
             raise ConnectionResetError(f"The {self._protocol_name} connection was closed.") from None
         except ConnectionClosed as exc:
             self._closed = True
