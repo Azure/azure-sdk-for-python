@@ -17,6 +17,7 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import _get_partition_key_from_partition_key_definition
 from common.change_feed_samples import load_change_feed_sample
 from config.clients import create_data_client, create_data_client_async, create_setup_client
+from config.resources import wait_for_container_aad_async
 from config.settings import TestSettings, unique_database_id
 from query_items.sync.test_excluded_locations import read_item_test_data
 
@@ -230,8 +231,9 @@ async def test_query_change_feed_all_versions_and_deletes_errors(containers, asy
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_query_change_feed_with_multi_partition(containers, asynchronous):
-    _, create = containers
+    db, create = containers
     container = create(offer_throughput=11000)
+    await wait_for_container_aad_async(db.id, container.id, change_feed=True)
     for i, key in enumerate(("pk", "pk2", "pk3", "pk4"), 1):
         await result(container.create_item({"id": f"doc{i}", "pk": key}))
     rows, token = await poll(container, start_time="Beginning")
