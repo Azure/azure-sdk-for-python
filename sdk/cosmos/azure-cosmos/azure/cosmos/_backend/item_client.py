@@ -579,11 +579,13 @@ class ItemOperationClient:
             else:
                 send = getattr(binding, prepared.op + "_async")
                 operation = send(handle, prepared, **options, timeout_seconds=remaining)
-            if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
-                return await asyncio.wait_for(operation, remaining)
             try:
+                if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
+                    return await asyncio.wait_for(operation, remaining)
                 return await operation
             except asyncio.CancelledError as exc:
+                # An interrupted binding call supplies neither a response nor an attempt count.
+                record_response(None, None, {}, None)
                 if prepared.op == "patch_item" and prepared.patch_strategy != "ServerSide":
                     exc.patch_tracking_id = prepared.patch_tracking_id
                 raise

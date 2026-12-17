@@ -849,6 +849,24 @@ def test_offer_lookup_refreshes_after_stale_resource_status(case, status, substa
     assert case.requests[-1][0].settings.resource.container_rid == new["_rid"]
 
 
+def test_offer_error_keeps_its_activity_id_after_metadata_refresh(case):
+    lookup = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    refresh = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+    case.reply(CONTAINER)
+    case.reply({"message": "stale resource"}, status=400, substatus=SubStatusCodes.COLLECTION_RID_MISMATCH,
+               headers={"x-ms-activity-id": lookup, "x-ms-request-duration-ms": "3"})
+    case.reply(CONTAINER, headers={"x-ms-activity-id": refresh, "x-ms-request-duration-ms": "7"})
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        case.call(case.container.get_throughput())
+    details = caught.value.diagnostics
+    assert details.activity_id == caught.value.headers["x-ms-activity-id"] == lookup
+    report = json.loads(str(details))
+    summary = report["summary"]
+    assert (summary["status"], summary["activity_id"]) == (400, lookup)
+    assert (summary["last_response_status"], summary["last_response_activity_id"]) == (200, refresh)
+    assert report["timing"]["server_duration_ms"] == 3
+
+
 def test_resource_failure_preserves_service_error(case):
     case.reply({"message": "forbidden"}, status=403, headers={"x-ms-activity-id": "forbidden-id"})
     with pytest.raises(CosmosHttpResponseError) as caught:

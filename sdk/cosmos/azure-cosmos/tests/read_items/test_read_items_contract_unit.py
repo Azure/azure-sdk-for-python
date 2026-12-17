@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.cosmos._backend.item_client import ItemOperationClient
+from azure.cosmos._diagnostic_logging import DiagnosticLogging
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
@@ -69,6 +70,22 @@ def test_rows_and_charges_are_collected_across_pages(read):
     assert result[-1]["nested"] == [2]
     assert result.get_response_headers() == {"x-ms-request-charge": "5.5"}
     assert [entry.kwargs["cursor"] for entry in send.call_args_list] == [None, first, second]
+
+
+def test_empty_read_notifies_handler_without_a_service_request(read_with_proxy):
+    call, send, proxy = read_with_proxy
+    seen = []
+    proxy.client_connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
+    result = call([])
+    send.assert_not_called()
+    details, = seen
+    assert result.diagnostics is details
+    assert details.request_count == 0 and details.status_code is None and details.activity_id is None
+    report = json.loads(str(details))
+    assert report["summary"]["outcome"] == "success"
+    assert report["summary"]["final_response_received"] is False
+    assert "evidence_incomplete" not in report["summary"]
+    assert report["routing"]["requests"] == 0 and report["attempts"] == []
 
 
 def test_missing_or_empty_selection(read):
@@ -414,6 +431,34 @@ def test_late_failure_preserves_headers_without_partial_results(read, status):
     assert caught.value.status_code == status and "Injected service failure" in str(caught.value)
     assert {name: caught.value.headers[name] for name in headers} == headers
     assert send.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_cancelled_second_read_does_not_reuse_first_response():
+    proxy, send = reader(True)
+    activity = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    entered = asyncio.Event()
+
+    async def fetch(*args, **kwargs):
+        if kwargs["cursor"] is None:
+            *prefix, raw = page([], cursor=object(), headers={"x-ms-activity-id": activity})
+            return (*prefix, (*raw[:-1], (1, "summary")))
+        entered.set()
+        await asyncio.Future()
+
+    send.side_effect = fetch
+    task = asyncio.create_task(proxy.read_items([("a", "p")]))
+    await asyncio.wait_for(entered.wait(), 2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError) as caught:
+        await task
+    details = caught.value.diagnostics
+    assert details.request_count is None and details.activity_id is None and details.status_code is None
+    report = json.loads(str(details))
+    summary = report["summary"]
+    assert summary["final_response_received"] is None and summary["outcome"] == "unknown"
+    assert (summary["last_response_status"], summary["last_response_activity_id"]) == (200, activity)
+    assert report["routing"]["requests"] is None and summary["evidence_incomplete"]
 
 
 @pytest.mark.asyncio
