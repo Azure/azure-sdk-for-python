@@ -1,6 +1,8 @@
 # Release History
 
-## 15.1.0b2 (2026-12-15)
+## 15.1.0b2 (2026-12-17)
+
+tool can't generate changelog for this release, please update manually.
 
 ### Features Added
 

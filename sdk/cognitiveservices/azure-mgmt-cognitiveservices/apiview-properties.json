@@ -828,5 +828,5 @@
         "azure.mgmt.cognitiveservices.CognitiveServicesManagementClient.calculate_model_capacity": "Microsoft.CognitiveServices.calculateModelCapacity",
         "azure.mgmt.cognitiveservices.aio.CognitiveServicesManagementClient.calculate_model_capacity": "Microsoft.CognitiveServices.calculateModelCapacity"
     },
-    "CrossLanguageVersion": "acd875f68390"
+    "CrossLanguageVersion": "b6d15fa40937"
 }
