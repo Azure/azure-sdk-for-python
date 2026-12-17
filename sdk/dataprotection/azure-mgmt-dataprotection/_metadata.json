@@ -3,7 +3,7 @@
   "apiVersions": {
     "Microsoft.DataProtection": "2026-08-31-preview"
   },
-  "commit": "caec1e2883d6f1487920816785df442bea525326",
+  "commit": "879ab9d6e734a2c72dd533360aa7c37151815ff7",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/dataprotection/resource-manager/Microsoft.DataProtection/DataProtection",
   "emitterVersion": "0.63.10",

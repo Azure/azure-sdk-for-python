@@ -1,4 +1,4 @@
 directory: specification/dataprotection/resource-manager/Microsoft.DataProtection/DataProtection
-commit: caec1e2883d6f1487920816785df442bea525326
+commit: 879ab9d6e734a2c72dd533360aa7c37151815ff7
 repo: Azure/azure-rest-api-specs
 additionalDirectories: 
