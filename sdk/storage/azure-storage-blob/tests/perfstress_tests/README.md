@@ -60,7 +60,7 @@ These options are available for all perf tests:
 ### Common Blob command line options
 The options are available for all Blob perf tests:
 - `--size=10240` Size in bytes of data to be transferred in upload or download tests. Default is 10240.
-- `--max-concurrency=1` Number of threads to concurrently upload/download a single operation using the SDK API parameter. Default is 1.
+- `--max-concurrency` Maximum concurrency for a single upload/download operation. Defaults to the SDK default for SDK-backed transfers, or 1 for `DownloadBasicTest`.
 - `--max-put-size` Maximum size of data uploading in single HTTP PUT.
 - `--max-block-size` Maximum size of data in a block within a blob.
 - `--max-get-size` Initial chunk size of a Blob download.

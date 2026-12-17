@@ -31,7 +31,12 @@ from azure.ai.ml._scope_dependent_operations import (
 from azure.ai.ml._telemetry import ActivityType, monitor_with_activity
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, remove_aml_prefix
 from azure.ai.ml._utils._azureml_polling import AzureMLPolling
-from azure.ai.ml._utils._endpoint_utils import convert_v1_dataset_to_v2, validate_response
+from azure.ai.ml._utils._endpoint_utils import (
+    convert_v1_dataset_to_v2,
+    get_trusted_next_link,
+    validate_endpoint_scoring_uri,
+    validate_response,
+)
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml._utils.utils import _get_mfe_base_url_from_discovery_service, is_private_preview_enabled
@@ -297,6 +302,17 @@ class BatchEndpointOperations(_ScopeDependentOperations):
         if deployment_name:
             self._validate_deployment_name(endpoint_name, deployment_name)
 
+        # Check the scoring URI before resolving the inputs, which can upload local data.
+        endpoint = self._batch_operation.get(
+            resource_group_name=self._resource_group_name,
+            workspace_name=self._workspace_name,
+            endpoint_name=endpoint_name,
+            **self._init_kwargs,
+        )
+        scoring_uri = validate_endpoint_scoring_uri(
+            endpoint.properties.scoring_uri, endpoint_name, self._cloud, ErrorTarget.BATCH_ENDPOINT
+        )
+
         if input and isinstance(input, Input):
             if HTTP_PREFIX not in input.path:
                 self._resolve_input(input, os.getcwd())
@@ -372,13 +388,6 @@ class BatchEndpointOperations(_ScopeDependentOperations):
                 batch_job["outputDataset"] = output_dataset_wire
             request = {"properties": batch_job}
 
-        endpoint = self._batch_operation.get(
-            resource_group_name=self._resource_group_name,
-            workspace_name=self._workspace_name,
-            endpoint_name=endpoint_name,
-            **self._init_kwargs,
-        )
-
         headers = dict(EndpointInvokeFields.DEFAULT_HEADER)
         ml_audience_scopes = _resource_to_scopes(_get_aml_resource_id_from_metadata())
         module_logger.debug("ml_audience_scopes used: `%s`\n", ml_audience_scopes)
@@ -393,7 +402,7 @@ class BatchEndpointOperations(_ScopeDependentOperations):
         while retry_attempts < 5:
             try:
                 response = self._requests_pipeline.post(
-                    endpoint.properties.scoring_uri,
+                    scoring_uri,
                     json=request,
                     headers=headers,
                 )
@@ -454,7 +463,7 @@ class BatchEndpointOperations(_ScopeDependentOperations):
             validate_response(response)
             body = json.loads(response.text())
             jobs.extend(BatchJob._from_rest_object(item) for item in (body.get("value") or []))
-            next_link = body.get("nextLink")
+            next_link = get_trusted_next_link(body.get("nextLink"), list_url, ErrorTarget.BATCH_ENDPOINT)
         return jobs
 
     def _get_workspace_location(self) -> str:

@@ -38,7 +38,7 @@ def main():
         properties={
             "properties": {
                 "networkProfile": {
-                    "egressMode": "CustomerManaged",
+                    "egressMode": "ServiceManaged",
                     "subnetResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-network/providers/Microsoft.Network/virtualNetworks/workload-vnet/subnets/execution",
                 }
             }

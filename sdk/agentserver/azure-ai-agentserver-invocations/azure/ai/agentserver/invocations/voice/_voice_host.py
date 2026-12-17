@@ -40,6 +40,7 @@ from azure.ai.agentserver.core._platform_headers import (  # pylint: disable=imp
     FOUNDRY_CALL_ID,
     REQUEST_ID,
     SERVER_VERSION,
+    SESSION_ID,
     USER_ID,
 )
 from azure.ai.agentserver.core.tasks import resilient_tasks_enabled
@@ -335,6 +336,125 @@ def _has_valid_tracestate(raw_headers: list[tuple[bytes, bytes]]) -> bool:
             return False
         keys.add(match.group(1))
     return True
+
+
+_VOICE_SESSION_BAGGAGE_KEY = "azure.ai.agentserver.session_id"
+
+
+def _raw_voice_headers(websocket: WebSocket) -> list[tuple[bytes, bytes]]:
+    scope = getattr(websocket, "scope", None)
+    if isinstance(scope, MutableMapping):
+        raw_headers = scope.get("headers")
+        if isinstance(raw_headers, list):
+            return raw_headers
+    return []
+
+
+def _voice_header_session_id(raw_headers: list[tuple[bytes, bytes]]) -> str | None:
+    try:
+        values = _VOICE_HEADER_GETTER.get(raw_headers, SESSION_ID)
+    except BaseException:  # pylint: disable=broad-exception-caught
+        return None
+    if values and len(values) == 1:
+        candidate = values[0]
+        if isinstance(candidate, str) and _is_valid_voice_correlation_id(_VOICE_SESSION_BAGGAGE_KEY, candidate):
+            return candidate
+    return None
+
+
+def _voice_baggage_session_id(context: Any) -> str | None:
+    if context is None:
+        return None
+    try:
+        value = _otel_baggage.get_baggage(_VOICE_SESSION_BAGGAGE_KEY, context=context)
+    except BaseException:  # pylint: disable=broad-exception-caught
+        return None
+    if isinstance(value, str) and _is_valid_voice_correlation_id(_VOICE_SESSION_BAGGAGE_KEY, value):
+        return value
+    return None
+
+
+def _voice_provisional_platform_session_id(
+    raw_headers: list[tuple[bytes, bytes]],
+    header_session_id: str | None,
+) -> str | None:
+    if header_session_id is not None:
+        return header_session_id
+    try:
+        base_context = _new_voice_context()
+        if base_context is not None:
+            baggage_context, _ = _copy_voice_baggage(raw_headers, base_context)
+            return _voice_baggage_session_id(baggage_context)
+    except BaseException:  # pylint: disable=broad-exception-caught
+        pass
+    return None
+
+
+def _attach_voice_session_baggage(validated_session_id: str | None) -> Any:
+    try:
+        current = _otel_context.get_current()
+        if validated_session_id is not None:
+            sanitized = _otel_baggage.set_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                validated_session_id,
+                context=current,
+            )
+        elif _otel_baggage.get_baggage(_VOICE_SESSION_BAGGAGE_KEY, context=current) is not None:
+            sanitized = _otel_baggage.remove_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                context=current,
+            )
+        else:
+            return None
+    except BaseException:  # pylint: disable=broad-exception-caught
+        return None
+    return _attach_context(sanitized)
+
+
+def _prepare_voice_session_context(
+    raw_headers: list[tuple[bytes, bytes]],
+    header_session_id: str | None,
+    fallback: str,
+) -> tuple[str, Any]:
+    validated_session_id = _voice_provisional_platform_session_id(raw_headers, header_session_id)
+    attachment = _attach_voice_session_baggage(validated_session_id)
+    return validated_session_id or fallback, attachment
+
+
+def _overlay_voice_session_context(extracted_context: Any, header_session_id: str | None) -> Any:
+    if extracted_context is not None and header_session_id is not None:
+        try:
+            return _otel_baggage.set_baggage(
+                _VOICE_SESSION_BAGGAGE_KEY,
+                header_session_id,
+                context=extracted_context,
+            )
+        except BaseException:  # pylint: disable=broad-exception-caught
+            pass
+    return extracted_context
+
+
+def _start_voice_connection_trace(
+    extracted_context: Any,
+    telemetry_session_id: str,
+) -> tuple[Any, _SpanScope]:
+    parent_attachment = _attach_context(extracted_context)
+    if parent_attachment is None:
+        return None, _SpanScope()
+    try:
+        connection_attributes: dict[str, Any] = {"network.protocol.name": "websocket"}
+        if _is_valid_voice_correlation_id(_VOICE_SESSION_BAGGAGE_KEY, telemetry_session_id):
+            connection_attributes[InvocationsWSConstants.ATTR_SPAN_SESSION_ID] = telemetry_session_id
+        connection_trace = _SpanScope.start(
+            "agentserver.connection",
+            kind=_otel_trace.SpanKind.SERVER,
+            parent_context=extracted_context,
+            attributes=connection_attributes,
+        )
+        return parent_attachment, connection_trace
+    except BaseException:
+        _reset_context(parent_attachment)
+        raise
 
 
 def _extract_voice_websocket_context(websocket: WebSocket) -> Any:
@@ -654,10 +774,17 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
     async def _ws_endpoint(self, websocket: WebSocket) -> None:
         session_id = self.config.session_id or str(uuid.uuid4())
         start_ns = time.monotonic_ns()
+        session_attachment = None
         parent_attachment = None
         connection_trace = _SpanScope()
         scope = getattr(websocket, "scope", None)
+        header_session_id = _voice_header_session_id(_raw_voice_headers(websocket))
         try:
+            telemetry_session_id, session_attachment = _prepare_voice_session_context(
+                _raw_voice_headers(websocket),
+                header_session_id,
+                session_id,
+            )
             try:
                 original_subject = FoundryOriginalSubject.from_headers(websocket.headers)
             except ValueError:
@@ -681,7 +808,7 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
                     await _raise_pending_cancellation()
                     if accept_error is not None:
                         self._report_voice_accept_failure(
-                            session_id,
+                            telemetry_session_id,
                             start_ns,
                             emit_event=False,
                             connection_trace=connection_trace,
@@ -691,25 +818,22 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
                     raise
                 finally:
                     self._emit_voice_close_event(
-                        session_id=session_id,
+                        session_id=telemetry_session_id,
                         start_ns=start_ns,
                         close_code=InvocationsWSConstants.CLOSE_INTERNAL_ERROR,
                         error_code=error_code,
                         connection_trace=connection_trace,
                     )
                 return
-            extracted_context = _extract_voice_websocket_context(websocket)
-            parent_attachment = _attach_context(extracted_context)
-            if parent_attachment is not None:
-                connection_attributes: dict[str, Any] = {"network.protocol.name": "websocket"}
-                if _is_valid_voice_correlation_id("azure.ai.agentserver.session_id", session_id):
-                    connection_attributes[InvocationsWSConstants.ATTR_SPAN_SESSION_ID] = session_id
-                connection_trace = _SpanScope.start(
-                    "agentserver.connection",
-                    kind=_otel_trace.SpanKind.SERVER,
-                    parent_context=extracted_context,
-                    attributes=connection_attributes,
-                )
+            extracted_context = _overlay_voice_session_context(
+                _extract_voice_websocket_context(websocket),
+                header_session_id,
+            )
+            telemetry_session_id = header_session_id or _voice_baggage_session_id(extracted_context) or session_id
+            parent_attachment, connection_trace = _start_voice_connection_trace(
+                extracted_context,
+                telemetry_session_id,
+            )
             if isinstance(scope, MutableMapping):
                 scope[_VOICE_CONNECTION_TRACE] = connection_trace
                 scope[_VOICE_CONNECTION_CONTEXT] = connection_trace.context if connection_trace.is_active else None
@@ -722,7 +846,7 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
                 )
             )
             try:
-                await self._run_voice_endpoint(websocket, session_id, start_ns, connection_trace)
+                await self._run_voice_endpoint(websocket, telemetry_session_id, start_ns, connection_trace)
             finally:
                 platform_token.var.reset(platform_token)
         finally:
@@ -733,6 +857,7 @@ class VoiceAgentServerHost(InvocationAgentServerHost):
                 connection_trace.complete_connection("internal_error", InvocationsWSConstants.CLOSE_INTERNAL_ERROR)
             connection_trace.close()
             _reset_context(parent_attachment)
+            _reset_context(session_attachment)
 
     async def _run_voice_endpoint(
         self,

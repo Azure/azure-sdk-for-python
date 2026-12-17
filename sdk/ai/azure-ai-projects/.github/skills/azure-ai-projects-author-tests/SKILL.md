@@ -39,4 +39,4 @@ Run targeted playback for updated pre-existing tests only when recordings alread
 
 ## 4. Hand off
 
-Report which new tests were added and may need Test Proxy recordings. If PR validation fails for missing recordings, direct the author to the SDK maintainer for help. Then run `azure-ai-projects-update-changelog`.
+Report which new tests were added and may need Test Proxy recordings. If PR validation fails for missing recordings, direct the author to the SDK maintainer for help; the maintainer records them with `azure-ai-projects-rerecord-tests`. Then run `azure-ai-projects-update-changelog`.

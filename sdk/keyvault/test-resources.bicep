@@ -7,11 +7,11 @@ param provisionerApplicationOid string
 param location string = resourceGroup().location
 param enableHsm bool = false
 param keyVaultSku string = 'premium'
-param attestationImage string = 'keyvault-mock-attestation:latest'
+@description('The URL of the mock attestation service script. The default is the latest version in azure-sdk-tools.')
+param attestationSource string = 'https://raw.githubusercontent.com/Azure/azure-sdk-tools/main/tools/keyvault-mock-attestation/server.js'
 
 var attestationFarm = '${baseName}farm'
 var attestationSite = '${baseName}site'
-var attestationImageUri = 'DOCKER|azsdkengsys.azurecr.io/${attestationImage}'
 var kvName = baseName
 var hsmName = '${baseName}hsm'
 var blobContainerName = 'hsmbackups'
@@ -160,11 +160,12 @@ resource webApp 'Microsoft.Web/sites@2023-12-01' = {
     serverFarmId: appServicePlan.id
     siteConfig: {
       alwaysOn: true
-      linuxFxVersion: attestationImageUri
+      linuxFxVersion: 'NODE|24-lts'
+      appCommandLine: 'node -e "fetch(process.env.MOCK_ATTESTATION_SOURCE).then(r => r.text()).then(eval)"'
       appSettings: [
         {
-          name: 'WEBSITES_ENABLE_APP_SERVICE_STORAGE'
-          value: 'false'
+          name: 'MOCK_ATTESTATION_SOURCE'
+          value: attestationSource
         }
       ]
     }
