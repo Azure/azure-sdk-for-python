@@ -3,8 +3,9 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+import json
 from unittest.mock import Mock, AsyncMock
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import jwt
 import pytest
@@ -13,20 +14,20 @@ from azure.messaging.webpubsubservice import WebPubSubServiceClient
 from azure.messaging.webpubsubservice.aio import WebPubSubServiceClient as AsyncWebPubSubServiceClient
 
 OPERATIONS = [
-    ("send_to_user", {"user_id": None, "message": "message"}),
-    ("close_user_connections", {"user_id": None}),
-    ("add_user_to_group", {"group": "group", "user_id": None}),
-    ("remove_user_from_group", {"group": "group", "user_id": None}),
-    ("add_user_to_group", {"group": None, "user_id": "user"}),
-    ("send_to_group", {"group": None, "message": "message"}),
-    ("close_connection", {"connection_id": None}),
-    ("grant_permission", {"permission": None, "connection_id": "connection"}),
+    ("send_to_user", "user_id", {"message": "message"}),
+    ("close_user_connections", "user_id", {}),
+    ("add_user_to_group", "user_id", {"group": "group"}),
+    ("remove_user_from_group", "user_id", {"group": "group"}),
+    ("add_user_to_group", "group", {"user_id": "user"}),
+    ("send_to_group", "group", {"message": "message"}),
+    ("close_connection", "connection_id", {}),
+    ("grant_permission", "permission", {"connection_id": "connection"}),
 ]
 
 
 @pytest.mark.parametrize("value", [".", ".."])
-@pytest.mark.parametrize("operation,arguments", OPERATIONS)
-def test_rejects_dot_segments(value, operation, arguments):
+@pytest.mark.parametrize("operation,parameter,arguments", OPERATIONS)
+def test_rejects_dot_segments(value, operation, parameter, arguments):
     transport = Mock()
     transport.send.side_effect = AssertionError("A request was sent.")
     client = WebPubSubServiceClient(
@@ -35,18 +36,16 @@ def test_rejects_dot_segments(value, operation, arguments):
         AzureKeyCredential("local-test-key-for-path-parameters-only"),
         transport=transport,
     )
-    arguments = {name: value if argument is None else argument for name, argument in arguments.items()}
-
-    with pytest.raises(ValueError, match="Path parameters cannot be"):
-        getattr(client, operation)(**arguments)
+    with pytest.raises(ValueError, match=f"^{parameter} cannot be"):
+        getattr(client, operation)(**arguments, **{parameter: value})
 
     transport.send.assert_not_called()
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("value", [".", ".."])
-@pytest.mark.parametrize("operation,arguments", OPERATIONS)
-async def test_rejects_dot_segments_async(value, operation, arguments):
+@pytest.mark.parametrize("operation,parameter,arguments", OPERATIONS)
+async def test_rejects_dot_segments_async(value, operation, parameter, arguments):
     transport = AsyncMock()
     transport.send.side_effect = AssertionError("A request was sent.")
     client = AsyncWebPubSubServiceClient(
@@ -56,10 +55,8 @@ async def test_rejects_dot_segments_async(value, operation, arguments):
         transport=transport,
         reverse_proxy_endpoint="https://proxy.test",
     )
-    arguments = {name: value if argument is None else argument for name, argument in arguments.items()}
-
-    with pytest.raises(ValueError, match="Path parameters cannot be"):
-        await getattr(client, operation)(**arguments)
+    with pytest.raises(ValueError, match=f"^{parameter} cannot be"):
+        await getattr(client, operation)(**arguments, **{parameter: value})
 
     transport.send.assert_not_called()
 
@@ -68,7 +65,7 @@ async def test_rejects_dot_segments_async(value, operation, arguments):
 def test_rejects_hub_dot_segments(value):
     transport = Mock()
     transport.send.side_effect = AssertionError("A request was sent.")
-    with pytest.raises(ValueError, match="Path parameters cannot be"):
+    with pytest.raises(ValueError, match="^hub cannot be"):
         WebPubSubServiceClient(
             "https://example.test",
             value,
@@ -76,6 +73,49 @@ def test_rejects_hub_dot_segments(value):
             transport=transport,
         )
     transport.send.assert_not_called()
+
+
+@pytest.mark.parametrize("client_type", [WebPubSubServiceClient, AsyncWebPubSubServiceClient])
+@pytest.mark.parametrize("value", [".", ".."])
+def test_rejects_group_before_iteration(client_type, value):
+    client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"), transport=Mock())
+    with pytest.raises(ValueError, match="^group cannot be"):
+        client.list_connections(group=value)
+    with pytest.raises(ValueError, match="^group cannot be"):
+        client.list_connections_in_group(value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["list_connections", "list_connections_in_group"])
+@pytest.mark.parametrize(
+    "client_type,mock_type", [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)]
+)
+async def test_valid_group_pages_lazily(operation, client_type, mock_type):
+    def page(data):
+        response = Mock(status_code=200, headers={"content-type": "application/json"}, content_type="application/json")
+        response.text.return_value = json.dumps(data)
+        response.json.return_value = data
+        return response
+
+    transport = mock_type()
+    transport.send.side_effect = [
+        page({"value": [{"connectionId": "first"}], "nextLink": "https://example.test/api/next?continuationToken=abc"}),
+        page({"value": [{"connectionId": "second"}]}),
+    ]
+    client = client_type(
+        "https://example.test",
+        "hub",
+        AzureKeyCredential("local-test-key-for-path-parameters-only"),
+        transport=transport,
+    )
+    members = getattr(client, operation)(group="team.blue", top=2)
+    transport.send.assert_not_called()
+    if client_type is AsyncWebPubSubServiceClient:
+        result = [member.connection_id async for member in members]
+    else:
+        result = [member.connection_id for member in members]
+    assert result == ["first", "second"]
+    assert transport.send.call_count == 2
 
 
 @pytest.mark.asyncio
@@ -124,6 +164,20 @@ async def test_service_issued_token_uses_same_hub_segment_as_client_url():
 
 class RequestCaptured(Exception):
     pass
+
+
+def test_preserves_token_query_parameters():
+    def capture(request):
+        query = parse_qs(urlsplit(request.http_request.url).query)
+        assert query["userId"] == ["."]
+        assert query["group"] == [".."]
+        raise RequestCaptured()
+
+    client = WebPubSubServiceClient(
+        "https://example.test", "hub", AzureKeyCredential("local-test-key-for-path-parameters-only")
+    )
+    with pytest.raises(RequestCaptured):
+        client.generate_client_token(user_id=".", group=[".."], raw_request_hook=capture)
 
 
 @pytest.mark.parametrize("value", ["alice.smith", "a..b", "...", "%2e%2e"])

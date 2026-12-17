@@ -10,7 +10,6 @@ Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python
 
 from typing import List, Any, TYPE_CHECKING, Optional, Union, Awaitable
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit
 import jwt
 
 from azure.core.pipeline import PipelineRequest
@@ -18,6 +17,7 @@ from azure.core.pipeline.policies import SansIOHTTPPolicy, ProxyPolicy
 from azure.core.credentials import AzureKeyCredential
 
 from ._client import WebPubSubServiceClient as WebPubSubServiceClientGenerated
+from ._operations._patch import _validate_path_parameter
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,ungrouped-imports
@@ -120,19 +120,11 @@ class ApiManagementProxy(ProxyPolicy):
             request.http_request.url = request.http_request.url.replace(self._endpoint, self._reverse_proxy_endpoint)
 
 
-class _PathParameterValidationPolicy(SansIOHTTPPolicy):
-    def on_request(self, request: PipelineRequest) -> None:
-        # Validate the original path before the HTTP transport normalizes it.
-        if any(segment in (".", "..") for segment in urlsplit(request.http_request.url).path.split("/")):
-            raise ValueError("Path parameters cannot be '.' or '..'.")
-
-
 class WebPubSubServiceClientBase:
     """Base class for init"""
 
     def __init__(self, endpoint: str, hub: str, credential, **kwargs) -> None:
-        if hub in (".", ".."):
-            raise ValueError("Path parameters cannot be '.' or '..'.")
+        _validate_path_parameter("hub", hub)
         if kwargs.get("port") and endpoint:
             endpoint = endpoint.rstrip("/") + ":{}".format(kwargs.pop("port"))
         kwargs["origin_endpoint"] = endpoint
@@ -144,12 +136,6 @@ class WebPubSubServiceClientBase:
                 reverse_proxy_endpoint=kwargs.get("reverse_proxy_endpoint"),
             )
         kwargs["proxy_policy"] = kwargs.pop("proxy_policy", ApiManagementProxy(**kwargs))
-        per_call_policies = kwargs.pop("per_call_policies", None)
-        if per_call_policies is None:
-            per_call_policies = []
-        elif not isinstance(per_call_policies, (list, tuple)):
-            per_call_policies = [per_call_policies]
-        kwargs["per_call_policies"] = [_PathParameterValidationPolicy(), *per_call_policies]
         super().__init__(endpoint=endpoint, credential=credential, hub=hub, **kwargs)
 
 
