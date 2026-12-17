@@ -152,7 +152,8 @@ items = [item async for item in container.query_items(
 
 ### `query_items_change_feed()` with `feed_range`
 
-Scopes change feed consumption to a specific feed range. This enables fan-out architectures where each worker processes changes for a non-overlapping subset of the container.
+Pass a different feed range to each worker so workers process different parts of the container.
+In the default `LatestVersion` mode, each change record contains the latest item in `change["current"]`.
 
 ```python
 # Sync
@@ -160,19 +161,19 @@ response = container.query_items_change_feed(
     feed_range=feed_range,
     start_time="Beginning"
 )
-for item in response:
-    process(item)
+for change in response:
+    print(change["current"]["id"])
 
 # Async
 response = container.query_items_change_feed(
     feed_range=feed_range,
     start_time="Beginning"
 )
-async for item in response:
-    process(item)
+async for change in response:
+    print(change["current"]["id"])
 ```
 
-> **Note:** `feed_range`, `partition_key`, and `partition_key_range_id` are **mutually exclusive** parameters.
+> **Note:** `partition_key_range_id` is deprecated. Use `feed_range` instead.
 
 ---
 
@@ -226,7 +227,8 @@ As your container's data grows, physical partitions may split, changing the set 
 - **To get updated feed ranges**: Call `container.read_feed_ranges(force_refresh=True)`.
 
 ### Mutual Exclusivity
-When using feed ranges with `query_items()` or `query_items_change_feed()`, the `feed_range` parameter is mutually exclusive with `partition_key` (and `partition_key_range_id` for change feed). Providing both will raise a `ValueError`.
+For `query_items()` and `query_items_change_feed()`, pass either `feed_range` or `partition_key`, not both.
+Combining a feed range with a partition key value raises `ValueError`.
 
 ---
 

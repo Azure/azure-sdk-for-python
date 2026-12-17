@@ -482,8 +482,9 @@ answered in time. In v5 (vNext), hedging is on by default for the eligible reads
 in the table below when at least two regions can serve them. A read that
 finishes before the delay does not send a second request.
 
-By default, the driver waits the shorter of one second and half its request
-timeout. If no request timeout is configured, it waits one second. Set
+By default, the client waits the shorter of one second and half the operation
+timeout. If no timeout is configured, it waits one second. Passing `True` or
+`{}` instead sets a 500 ms delay. Set
 `availability_strategy={"threshold_ms": 100}` to change the delay to 100 milliseconds.
 Set `availability_strategy=False` on the client or on one call to turn hedging off.
 If `AZURE_COSMOS_HEDGING_ENABLED` is set, it overrides the on/off choice in code.
@@ -2350,7 +2351,6 @@ but it does not read any items. The result is a `CosmosDict`.
 def feed_range_from_partition_key(
     self,
     partition_key: PartitionKeyType,
-    *,
 ) -> CosmosDict:
     ...
 ```

@@ -284,7 +284,10 @@ This SDK uses the [query_items](https://learn.microsoft.com/python/api/azure-cos
 
 Cosmos DB SQL language allows you to [get subitems by using the FROM clause](https://learn.microsoft.com/azure/cosmos-db/sql-query-from#get-subitems-by-using-the-from-clause), to reduce the source to a smaller subset. As an example, you can use `select * from Families.children` instead of `select * from Families`. But please note that:
 
-* If you don't pass `partition_key`, the query runs across partitions.
+* If you omit `partition_key`, the query can run across multiple partitions. A filter on the partition key can
+  narrow it to one partition. For example, if the container's partition key is `/tenantId`,
+  `WHERE c.tenantId = 'tenant-a'` can target just that tenant's partition. You can also pass `feed_range`
+  to restrict the query to a specific range.
 * If you are getting subitems and specifying the `partition_key`, please make sure that your partition key is included in the subitems, which is not true for most of the cases.
 
 ## Max Item Count
@@ -401,7 +404,9 @@ container = database.get_container_client(CONTAINER_NAME)
 
 ### Insert data
 
-To insert items into a container, pass a dictionary containing your data to [ContainerProxy.upsert_item][ref_container_upsert_item]. Each item you add to a container must include an `id` key with a value that uniquely identifies the item within the container.
+Pass a dictionary to [ContainerProxy.upsert_item][ref_container_upsert_item]. Each item needs a nonempty
+string `id` that's unique within its logical partition. Two items can have the same `id` if their
+partition key values differ. If both the `id` and partition key match an existing item, upsert replaces it.
 
 This example inserts several items into the container, each with a unique `id`:
 
@@ -715,11 +720,11 @@ async def create_products():
 
 ### Queries with the asynchronous client
 
-Like the sync client, the async client runs a query across partitions when you don't pass a partition key.
+The async client follows the same partition routing rules as the sync client.
 
-Query results can be iterated, but the query's raw output returns an asynchronous iterator. This means that each object from the iterator is an awaitable object, and does not yet contain the true query result. In order to obtain the query results you can use an async for loop, which awaits each result as you iterate on the object, or manually await each query result as you iterate over the asynchronous iterator.
-
-Since the query results are an asynchronous iterator, they can't be cast into lists directly; instead, if you need to create lists from your results, use an async for loop or Python's list comprehension to populate a list:
+`query_items()` returns a pager. Use `async for` to fetch results. Don't await the
+pager or the individual items. To collect the results in a list, use an async
+list comprehension:
 
 ```python
 from azure.cosmos.aio import CosmosClient
@@ -727,56 +732,39 @@ import os
 
 URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
-client = CosmosClient(URL, credential=KEY)
-DATABASE_NAME = 'testDatabase'
-database = client.get_database_client(DATABASE_NAME)
-CONTAINER_NAME = 'products'
-container = database.get_container_client(CONTAINER_NAME)
 
-async def create_lists():
-    results = container.query_items(
-            query='SELECT * FROM products p WHERE p.productModel = "Model 2"')
-
-    # iterates on "results" iterator to asynchronously create a complete list of the actual query results
-
-    item_list = []
-    async for item in results:
-        item_list.append(item)
-
-    # Asynchronously creates a complete list of the actual query results. This code performs the same action as the for-loop example above.
-    item_list = [item async for item in results]
-    await client.close()
+async def list_products():
+    async with CosmosClient(URL, credential=KEY) as client:
+        database = client.get_database_client("testDatabase")
+        container = database.get_container_client("products")
+        results = container.query_items("SELECT * FROM p WHERE p.productModel = 'Model 2'")
+        return [item async for item in results]
 ```
 
 ### Using Integrated Cache
-An integrated cache is an in-memory cache that helps you ensure manageable costs and low latency as your request volume grows. The integrated cache has two parts: an item cache for point reads and a query cache for queries. The code snippet below shows you how to use this feature with the point read and query cache methods.
 
-The benefit of using this is that the point reads and queries that hit the integrated cache won't use any RUs. This means you will have a much lower per-operation cost than reads from the backend.
+Point reads and queries served from the integrated cache cost **0 request units (RUs)**.
+If the dedicated gateway can't serve the request from its cache, it forwards the
+request to the database and the usual RU charge applies.
 
-[How to configure the Azure Cosmos DB integrated cache (Preview)][cosmos_configure_integrated_cache]
+[How to configure the Azure Cosmos DB integrated cache][cosmos_configure_integrated_cache]
+
+Set `ACCOUNT_URI` to the dedicated gateway endpoint. This example reads `item1`
+from the `Widget` partition of the `products` container created above.
 
 ```python
-import azure.cosmos.cosmos_client as cosmos_client
 import os
+from azure.cosmos import CosmosClient
 
-URL = os.environ['ACCOUNT_URI']
-KEY = os.environ['ACCOUNT_KEY']
-client = cosmos_client.CosmosClient(URL, credential=KEY)
-DATABASE_NAME = 'testDatabase'
-database = client.get_database_client(DATABASE_NAME)
-CONTAINER_NAME = 'testContainer'
-container = database.get_container_client(CONTAINER_NAME)
-
-def integrated_cache_snippet():
-    item_id = body['id'] 
-    query = 'SELECT * FROM c'
-
-    #item cache
-    container.read_item(item=item_id, partition_key=item_id, max_integrated_cache_staleness_in_ms=30000)
-
-    #query cache   
-    container.query_items(query=query,
-         partition_key=item_id, max_integrated_cache_staleness_in_ms=30000)
+with CosmosClient(os.environ["ACCOUNT_URI"], credential=os.environ["ACCOUNT_KEY"]) as client:
+    database = client.get_database_client("testDatabase")
+    container = database.get_container_client("products")
+    item = container.read_item("item1", partition_key="Widget", max_integrated_cache_staleness_in_ms=30000)
+    results = container.query_items(
+        "SELECT c.id FROM c", partition_key="Widget", max_integrated_cache_staleness_in_ms=30000
+    )
+    for result in results:
+        print(result["id"])
 ```
 For more information on Integrated Cache, see [Azure Cosmos DB integrated cache - Overview][cosmos_integrated_cache].
 
@@ -818,17 +806,37 @@ For more information on Transactional Batch, see [Azure Cosmos DB Transactional 
 
 ### Write retries
 
-If the service confirms a write, Python v5 returns the result even if the timeout
+If the service confirms a write, v5 Python returns the result even if the timeout
 expires while Python processes the response. If the connection drops before
 confirmation arrives, the write may still have succeeded.
 
-Suppose you increment an order's quantity from 2 to 3. If the reply is lost,
-repeating the increment could raise the quantity to 4. For a client-side patch,
-reuse the same `patch_tracking_id` when retrying the same increment. Use a new
-ID for a new increment. A server-side patch doesn't use tracking IDs. If you
-don't know whether it succeeded, check the order before retrying.
+Suppose you increment an order's quantity from 2 to 3. If the service saves the
+change but the reply is lost, repeating the increment could raise the quantity to 4.
 
-Remove `retry_write` from your calls. Python v5 rejects it with `TypeError`.
+Without a `filter_predicate`, patches that use `add`, `remove`, `incr`, or `move`
+run on the client by default. The client reads the item, applies the changes,
+and replaces the item. It saves a tracking ID in the item's `_azsdkPatchTracking`
+field so it can recognize a retry and skip an increment it already applied.
+A simple `set` doesn't add this field by default. A client-side patch with an
+explicit `patch_tracking_id` adds an entry even for `set`.
+
+The field adds to the item's size and can appear in point reads, queries that
+return the whole item, and change feed records. Don't edit or remove it.
+Preserve it when you replace or upsert the whole item.
+
+If your app retries the same increment, reuse the same `patch_tracking_id`.
+Use a new ID for a new increment. Each entry has a five-minute retention window.
+The client removes expired entries when it adds a new one, not on a timer.
+Each item holds at most 1,024 entries. At that limit, adding a new entry removes
+the oldest one, even if it's less than five minutes old. Once the ID is gone,
+retrying the increment can apply it again.
+
+With `patch_strategy="ServerSide"`, the service applies the patch directly.
+Patches with a `filter_predicate` also run on the service. Neither uses tracking
+IDs. If the outcome is unknown, the client won't resend a server-side patch that
+uses any of those four operations or a filter predicate. Check the order before retrying.
+
+Remove `retry_write` from your calls. v5 Python rejects it with `TypeError`.
 
 ### Vector Embeddings and Vector Indexes
 We have added new capabilities to utilize vector embeddings and vector indexing for users to leverage vector
@@ -985,8 +993,8 @@ match. To allow that query, pass `max_buffered_query_window=1001` to
 not the page size.
 
 The query syntax for these operations looks like this:
-```python
-VectorDistance(<embedding1>, <embedding2>, [,<exact_search>], [,<specification>])
+```text
+VectorDistance(<embedding1>, <embedding2> [, <exact_search> [, <specification>]])
 ```
 Embeddings 1 and 2 are the arrays of values for the relevant embeddings, `exact_search` is an optional boolean indicating whether
 to do an exact search vs. an approximate one (default value of false), and `specification` is an optional Json snippet with embedding
@@ -994,14 +1002,16 @@ specs that can include `dataType`, `dimensions` and `distanceFunction`. The spec
 to any configurations previously set by a vector embedding policy.
 A sample vector search query would look something like this:
 ```python
-    query = "SELECT TOP 10 c.title,VectorDistance(c.embedding, [{}]) AS " \
-            "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(embeddings_string, embeddings_string)
+distance = f"VectorDistance(c.embedding, [{embeddings_string}])"
+query = f"SELECT TOP 10 c.title, {distance} AS SimilarityScore FROM c ORDER BY {distance}"
 ```
 Or if you'd like to add the optional parameters to the vector distance, you could do this:
 ```python
-    query = "SELECT TOP 10 c.title,VectorDistance(c.embedding, [{}], true, {{'dataType': 'float32' , 'distanceFunction': 'cosine'}}) AS " \
-            "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], true, {{'dataType': " \
-            "'float32', 'distanceFunction': 'cosine'}})".format(embeddings_string, embeddings_string)
+distance = (
+    f"VectorDistance(c.embedding, [{embeddings_string}], true, "
+    '{"dataType": "float32", "distanceFunction": "cosine"})'
+)
+query = f"SELECT TOP 10 c.title, {distance} AS SimilarityScore FROM c ORDER BY {distance}"
 ```
 The `embeddings_string` above would be your string made from your vector embeddings.
 You can find our sync samples [here][cosmos_index_sample] and our async samples [here][cosmos_index_sample_async] as well to help yourself out.
@@ -1138,29 +1148,30 @@ To enable this feature on your account, follow the guide [here](https://learn.mi
 
 ### Cross Region Hedging Availability Strategy
 
-Cross region hedging availability strategy improves availability and reduces latency by sending duplicate requests to secondary regions if the primary region is slow or unavailable. The SDK uses the first successful response, helping to mitigate regional outages or high latency.
+Hedging is on by default for supported reads when at least two regions can serve the request.
+If the first region takes too long to respond, the client sends the same read to a second region.
+Writes are never hedged.
 
-#### Key Concepts
+#### Configure cross-region hedging
 
-- **Hedged Requests**: The SDK sends a parallel request to another region if the primary region does not respond within a configured delay.
-- **Configurable**: Hedging can be enabled or disabled, and the delay before sending a hedged request is tunable.
-- **Reads only**: Only reads are hedged; writes are never hedged. Hedging needs at least two read regions.
+Set `availability_strategy` on `CosmosClient` or on an individual request:
 
-#### Enabling Cross Region Hedging
+- **`None` or omitted:** On `CosmosClient`, hedging is on. The client waits one second or half
+  the operation timeout, whichever is shorter. Without a timeout, it waits one second.
+  On an individual request, `None` or omission inherits the client setting, even if hedging is off.
+- **`True`:** Enable hedging with a 500 ms delay.
+- **`False`:** Disable hedging.
+- **`dict`:** Set the delay with `{"threshold_ms": 150}` for 150 ms. An empty dictionary uses 500 ms.
 
-You can enable cross region hedging by passing the `availability_strategy` parameter to the `CosmosClient` or per-request. This parameter accepts:
-
-- **`True`**: Enable hedging with `threshold_ms=500`.
-- **`False`**: Turn hedging off at the client or request level.
-- **`dict`**: Enable hedging with a custom delay. The only key is `threshold_ms`, the delay before the SDK sends the read to another region. If you leave it out, it is 500.
-- **`None`**: On the client, hedging is off. On a request, the client setting is used.
+The `AZURE_COSMOS_HEDGING_ENABLED` environment variable overrides the on/off setting in code.
+For example, setting it to `true` enables hedging for supported reads even if the app passes `availability_strategy=False`.
 
 #### Client-level configuration
 
 ```python
 from azure.cosmos import CosmosClient
 
-# Enable with default values
+# Enable hedging with a 500 ms delay
 client = CosmosClient(
     "<account-uri>",
     "<account-key>",
@@ -1185,7 +1196,7 @@ container.read_item(
     availability_strategy={"threshold_ms": 150}
 )
 
-# Enable with default values for a specific request
+# Enable hedging with a 500 ms delay for this read
 container.read_item(
     item="item_id",
     partition_key="pk_value",
@@ -1241,7 +1252,7 @@ The container name must be unique within the database.""")
 ```
 ### Logging Diagnostics
 
-Suppose an order read takes two seconds. The read succeeds, but you want to know whether the Rust driver
+Suppose an order read takes two seconds. The read succeeds, but you want to know whether the client
 retried it or contacted another region. You don't need to turn on logging before the read. Inspect the result:
 
 ```python
