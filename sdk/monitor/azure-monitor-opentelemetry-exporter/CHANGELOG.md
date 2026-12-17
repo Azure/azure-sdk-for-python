@@ -8,7 +8,12 @@
 
 ### Bugs Fixed
 
+- Preserve trace-based sampling rates on exported logs with OpenTelemetry 1.46.
+- Fix a shutdown error with OpenTelemetry 1.46 that could prevent queued logs from being exported or offline storage from closing.
+
 ### Other Changes
+
+- Update the required OpenTelemetry API and SDK versions to `~=1.46.1` and adopt the stable OpenTelemetry logging APIs.
 
 ## 1.0.0b61 (2026-12-10)
 
