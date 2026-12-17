@@ -143,7 +143,7 @@ class AzureMonitorLogExporter(BaseExporter, LogRecordExporter):
 
         return True
 
-    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None: # pylint: disable=unused-argument
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:  # pylint: disable=unused-argument
         """Shuts down the exporter.
 
         Called when the SDK is shut down.
