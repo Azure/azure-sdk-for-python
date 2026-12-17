@@ -5,8 +5,8 @@ This guide uses a `sales` database with an `orders` container partitioned by
 Substitute your own database, container, item ID, and partition key.
 
 **Before upgrading**, check whether your app uses a feature that this preview
-doesn't support. If you process the change feed, [choose where to start reading](#5-restart-the-change-feed-and-save-new-bookmarks)
-before switching versions. You can't resume from a 4.x bookmark.
+doesn't support. If you process the change feed, [choose where to start reading](#5-restart-the-change-feed-and-save-new-continuation-tokens)
+before switching versions. You can't resume from a 4.x continuation token.
 
 Use a test account when running the [samples](../samples/README.md).
 Some examples create and delete databases.
@@ -89,6 +89,22 @@ configure throttling retries ([sync](../samples/client_user_configs.py) | [async
 or use Session consistency with a connection string
 ([sync](../samples/client_from_connection_string.py) | [async](../samples/client_from_connection_string_async.py)).
 
+### Create a database or container if it doesn't exist
+
+You can continue using `create_database_if_not_exists()` and
+`create_container_if_not_exists()` in Python v5.
+
+Two behaviors have changed:
+
+- Python v5 validates the arguments before checking whether the resource
+  exists. Invalid arguments can now raise an error even when the resource
+  already exists.
+- If another instance of your application creates the resource first,
+  Python v5 tries to read and return that resource instead of immediately
+  raising `CosmosResourceExistsError`.
+
+As in Python v4, the settings you supply do not change an existing resource.
+
 ### Read throughput and account settings
 
 Replace `read_offer()` with `get_throughput()`. Check for `None` before reading
@@ -114,6 +130,37 @@ If you used `get_database_account()` to read account settings, use
 from `azure-mgmt-cosmosdb`. Call `database_accounts.get()` on a `CosmosDBManagementClient`
 with a Microsoft Entra credential. An account key doesn't work for that call.
 
+### Replace throughput
+
+Replace `replace_throughput()` with `begin_replace_throughput()` and call
+`result()` on the returned poller.
+
+**Python v4**
+
+```python
+throughput = orders.replace_throughput(1000)
+```
+
+**Python v5**
+
+```python
+poller = orders.begin_replace_throughput(1000)
+throughput = poller.result()
+```
+
+**Python v5 async**
+
+```python
+poller = await orders.begin_replace_throughput(1000)
+throughput = await poller.result()
+```
+
+The same change applies to database throughput.
+
+If waiting for the result times out, the throughput change may still be in
+progress. Wait again on the same poller rather than submitting another
+replacement.
+
 ## 3. Update item reads and writes
 
 Supply a nonempty string `id` when creating an item. Remove
@@ -124,7 +171,7 @@ retrying the same create.
 default. If your app reads fields from the saved item, request the body:
 
 ```python
-order = {"id": "order-42", "customerId": "customer-17", "status": "new"}
+order = {"id": "order-42", "customerId": "customer-17", "status": "new", "quantity": 2}
 saved = orders.upsert_item(body=order, no_response=False)
 print(saved["id"])
 ```
@@ -161,11 +208,36 @@ See how to read multiple items by ID and partition key:
 
 ### Retry a write without applying the same change twice
 
-Remove `retry_write`. There's no per-call replacement. If an increment times out,
-the order quantity might already have changed. If the exception provides a
-`patch_tracking_id`, pass that same ID to `patch_item` when retrying the same
-increment. Use a new ID for a new increment. If no ID is available, check the
-outcome before repeating the change.
+Remove `retry_write`. There's no per-call replacement. For `patch_item`,
+use `patch_strategy` to choose where the change is applied.
+
+Suppose `order-42` contains two units of a product. The customer adds one more.
+
+```python
+orders.patch_item(
+    item="order-42",
+    partition_key="customer-17",
+    patch_operations=[{"op": "incr", "path": "/quantity", "value": 1}],
+    patch_strategy="Auto",
+)
+```
+
+If the service saves `quantity = 3` but the reply is lost, sending the same
+increment again could raise the quantity to **4 instead of 3**.
+
+| `patch_strategy` | What happens to this increment |
+|---|---|
+| `"Auto"` | The Rust driver chooses `"ClientSide"` because applying the increment twice changes the result. This is the default when you omit `filter_predicate`. |
+| `"ClientSide"` | The Rust driver reads the order, changes the quantity from 2 to 3, and replaces the order only if it hasn't changed since the read. It stores a tracking ID in `_azsdkPatchTracking` to recognize a retry of the same increment. The read and replacement can cost more request units than a single patch. |
+| `"ServerSide"` | The Rust driver sends the increment directly to the service without adding a tracking field. If the reply is lost and the outcome is uncertain, the Rust driver won't automatically resend the increment. |
+
+If you supply a SQL condition in `filter_predicate` and omit `patch_strategy`,
+the Rust driver uses `"ServerSide"`. Explicitly choosing `"Auto"` for this
+filtered increment fails because `"ClientSide"` can't evaluate the condition.
+
+If the exception provides a `patch_tracking_id`, pass that same ID to
+`patch_item` when retrying the same increment. Use a new ID for a new
+increment. If no ID is available, check the outcome before repeating the change.
 
 If an order contains `_azsdkPatchTracking`, preserve that field unchanged when
 you replace or upsert the whole item. Editing the item returned by `read_item`
@@ -195,7 +267,7 @@ for order in orders.query_items("SELECT * FROM c", max_item_count=10):
 ```
 
 `max_item_count` sets the page size, not the total number of results. Start the
-query from the beginning. A saved `read_all_items` token can't resume it.
+query from the beginning. A saved `read_all_items` continuation token can't resume it.
 
 Remove `enable_cross_partition_query`. **If you used `False` to keep a query
 within one partition, specify the partition key** rather than just removing
@@ -216,6 +288,12 @@ For vector or hybrid queries that need to buffer more than 1,000 rows, set
 Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
 `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS`.
 
+If your app saves query progress, read `pages.continuation_token` after
+processing the whole page and before requesting the next one. Don't rely on
+finding a continuation token in the response headers. To resume, pass the saved continuation token
+unchanged to `by_page(continuation_token=token)` with the same query and
+partition scope.
+
 See how to page through query results using continuation tokens:
 [Sync example](../samples/document_management.py) |
 [Async example](../samples/document_management_async.py).
@@ -224,10 +302,9 @@ See how to set the buffer limit for a vector search:
 [Sync example](../samples/index_management.py) |
 [Async example](../samples/index_management_async.py).
 
-## 5. Restart the change feed and save new bookmarks
+## 5. Restart the change feed and save new continuation tokens
 
-A bookmark is the continuation token you save after processing a page.
-**Don't pass a 4.x bookmark or a raw service ETag to 5.0.0b1.** Choose a
+**Don't pass a 4.x continuation token or a raw service ETag to 5.0.0b1.** Choose a
 starting point for your first `LatestVersion` read:
 
 - Use `start_time="Beginning"` if you can safely process changes again.
@@ -254,20 +331,20 @@ for change in page:
     lsn = change.get("metadata", {}).get("lsn")
     print(order["id"], lsn)
 
-bookmark = pages.continuation_token
+token = pages.continuation_token
 ```
 
-Save `bookmark` in durable storage **after the whole page succeeds**, even if
+Save the continuation token in durable storage **after the whole page succeeds**, even if
 the page was empty. An empty page doesn't mean every partition is caught up.
 `by_page()` keeps polling, so let your app decide when to stop.
 
-Resume on the same container with the saved value unchanged:
+Resume on the same container with the saved continuation token unchanged:
 
 ```python
-feed = orders.query_items_change_feed(continuation=bookmark)
+feed = orders.query_items_change_feed(continuation=token)
 ```
 
-The bookmark restores the mode and partition scope. To start a new feed for
+The continuation token restores the mode and partition scope. To start a new feed for
 all customers, omit `partition_key`. Passing `partition_key=None` selects
 only items whose partition key is JSON `null`.
 
@@ -401,7 +478,7 @@ async def main(endpoint, credential):
   database through your network and proxy settings.
 - Check that every write that reads the saved item requests a response body.
 - Confirm that queries intended for one customer return only that customer's orders.
-- Stop and restart your change-feed processor using a new bookmark. Check that
+- Stop and restart your change-feed processor using a new continuation token. Check that
   replaying a page doesn't duplicate a business action, such as sending an order
   confirmation.
 - Verify that your monitoring still captures request charges and failures
