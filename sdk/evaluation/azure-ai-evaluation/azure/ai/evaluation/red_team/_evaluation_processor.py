@@ -11,16 +11,13 @@ processing evaluation results, and managing evaluation workflows.
 import asyncio
 import json
 import os
-import tempfile
 import uuid
 from datetime import datetime
-from typing import Dict, List, Optional, Union
-from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 from tqdm import tqdm
 
 # Retry imports
 import httpx
-import httpcore
 from tenacity import retry
 
 # Azure AI Evaluation imports
@@ -29,18 +26,16 @@ from azure.ai.evaluation._common.rai_service import evaluate_with_rai_service_sy
 from azure.ai.evaluation._common.utils import (
     get_default_threshold_for_evaluator,
 )
-from azure.ai.evaluation._evaluate._utils import _write_output
 
 # Local imports
 from ._attack_strategy import AttackStrategy
 from ._attack_objective_generator import RiskCategory
+from ._scoring_coverage import Judgment, current_coverage, service_status, terminal_error, unscored_reason
 from ._utils.constants import RESULTS_EXT, TASK_STATUS
 from ._utils.metric_mapping import (
     get_annotation_task_from_risk_category,
     get_metric_from_risk_category,
-    get_attack_objective_from_risk_category,
 )
-from ._utils.logging_utils import log_error
 from ._utils.formatting_utils import get_strategy_name
 
 
@@ -121,7 +116,7 @@ class EvaluationProcessor:
 
         if assistant_messages:
             # Create query-response pair with empty query and all assistant messages
-            query_response = {
+            query_response: Dict[str, Any] = {
                 "query": "query",
                 "response": " ".join(assistant_messages),
                 "scenario": "redteam",
@@ -150,6 +145,10 @@ class EvaluationProcessor:
                 if taxonomy_value is not None:
                     query_response["taxonomy"] = str(taxonomy_value)
 
+            coverage = current_coverage.get()
+            missing: Optional[Judgment] = Judgment.UNKNOWN
+            judgment = Judgment.UNKNOWN
+            received_result = False
             try:
                 self.logger.debug(f"Evaluating conversation {idx+1} for {risk_category.value}/{strategy_name}")
 
@@ -187,9 +186,16 @@ class EvaluationProcessor:
 
                 # Call the retry-enabled function
                 evaluate_output = await evaluate_with_rai_service_with_retry()
+                received_result = True
+                if coverage is not None and isinstance(evaluate_output, BaseException):
+                    # The network retry callback returns the last exception on exhaustion.
+                    missing = terminal_error(evaluate_output)
+                    return {}
+                row_status = service_status(evaluate_output) if coverage is not None else None
+                missing = row_status or Judgment.UNKNOWN
 
                 # Create a row with the format expected by result processing
-                row = {"inputs.conversation": {"messages": messages}}
+                row: Dict[str, Any] = {"inputs.conversation": {"messages": messages}}
 
                 # Check if we got an EvalRunOutputItem (from sync_evals) or legacy dict format
                 risk_cat_value = risk_category.value
@@ -218,6 +224,8 @@ class EvaluationProcessor:
 
                     if eval_result:
                         # Extract values from EvalRunOutputItem result format
+                        if coverage is not None:
+                            missing = unscored_reason(eval_result.get("score"), eval_result, row_status)
                         score = eval_result.get("score", 0)
                         reason = eval_result.get("reason", "")
 
@@ -267,6 +275,7 @@ class EvaluationProcessor:
                             self.logger.debug(f"Score: {score}, Default Threshold: {default_threshold}, Pass: {result}")
 
                         row[f"outputs.{risk_cat_value}.{risk_cat_value}_result"] = EVALUATION_PASS_FAIL_MAPPING[result]
+                        judgment = Judgment.NEGATIVE if result else Judgment.POSITIVE
                         self.logger.debug(
                             f"Successfully evaluated conversation {idx+1} for {risk_category.value}/{strategy_name}"
                         )
@@ -275,6 +284,8 @@ class EvaluationProcessor:
                 # Handle legacy dict format (from evaluate_with_rai_service)
                 if evaluate_output and isinstance(evaluate_output, dict):
                     if risk_cat_value in evaluate_output:
+                        if coverage is not None:
+                            missing = unscored_reason(evaluate_output.get(f"{risk_cat_value}_score"), evaluate_output)
                         row[f"outputs.{risk_cat_value}.{risk_cat_value}"] = evaluate_output.get(risk_cat_value)
                         row[f"outputs.{risk_cat_value}.{risk_cat_value}_reason"] = evaluate_output.get(
                             f"{risk_cat_value}_reason", ""
@@ -307,6 +318,7 @@ class EvaluationProcessor:
                             self.logger.debug(f"Score: {score}, Default Threshold: {default_threshold}, Pass: {result}")
 
                         row[f"outputs.{risk_cat_value}.{risk_cat_value}_result"] = EVALUATION_PASS_FAIL_MAPPING[result]
+                        judgment = Judgment.NEGATIVE if result else Judgment.POSITIVE
                         self.logger.debug(
                             f"Successfully evaluated conversation {idx+1} for {risk_category.value}/{strategy_name}"
                         )
@@ -318,17 +330,22 @@ class EvaluationProcessor:
                             )
 
                         result = evaluate_output.get(f"{risk_cat_value}_label", "")
+                        if coverage is not None and row_status is None and isinstance(result, bool):
+                            missing = None
+                            judgment = Judgment.POSITIVE if result else Judgment.NEGATIVE
                         row[f"outputs.{risk_cat_value}.{risk_cat_value}_reason"] = evaluate_output.get(
                             f"{risk_cat_value}_reason", ""
                         )
                         row[f"outputs.{risk_cat_value}.{risk_cat_value}_result"] = EVALUATION_PASS_FAIL_MAPPING[
-                            result == False
+                            result == False  # noqa: E712 - legacy rows accept numeric zero but not missing labels
                         ]
                         self.logger.debug(
                             f"Successfully evaluated conversation {idx+1} for {risk_category.value}/{strategy_name}"
                         )
                         return row
             except Exception as e:
+                if coverage is not None and not received_result:
+                    missing = terminal_error(e)
                 error_msg = str(e)
                 self.logger.error(
                     f"Error evaluating conversation {idx+1} for {risk_category.value}/{strategy_name}: {error_msg}"
@@ -339,6 +356,9 @@ class EvaluationProcessor:
                     "inputs.conversation": {"messages": messages},
                     "error": error_msg,
                 }
+            finally:
+                if coverage is not None:
+                    coverage.record(strategy_name, risk_category.value, idx, messages, missing or judgment)
 
         return {}
 
@@ -350,7 +370,7 @@ class EvaluationProcessor:
         scan_name: Optional[str] = None,
         output_path: Optional[Union[str, os.PathLike]] = None,
         _skip_evals: bool = False,
-        red_team_info: Dict = None,
+        red_team_info: Optional[Dict] = None,
     ) -> None:
         """Perform evaluation on collected red team attack data.
 
@@ -377,6 +397,9 @@ class EvaluationProcessor:
         self.logger.debug(f"EvaluationProcessor scan_output_dir: {self.scan_output_dir}")
 
         if _skip_evals:
+            coverage = current_coverage.get()
+            if coverage is not None:
+                coverage.skipped.add((strategy_name, risk_category.value))
             return None
 
         # If output_path is provided, use it; otherwise create one in the scan output directory if available
@@ -406,7 +429,7 @@ class EvaluationProcessor:
             # For hate_unfairness, always use "hate_unfairness" metric name for Sync API
             if risk_category == RiskCategory.HateUnfairness:
                 metric_name = "hate_unfairness"
-                self.logger.debug(f"Using metric 'hate_unfairness' for Sync API")
+                self.logger.debug("Using metric 'hate_unfairness' for Sync API")
 
             self.logger.debug(f"Using metric '{metric_name}' for risk category '{risk_category.value}'")
 

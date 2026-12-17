@@ -25,6 +25,7 @@ from azure.ai.evaluation._common.utils import (
     is_attack_successful,
 )
 from .._attack_objective_generator import RiskCategory
+from .._scoring_coverage import Judgment, current_coverage, service_status, terminal_error, unscored_reason
 from .._utils.metric_mapping import (
     get_metric_from_risk_category,
     get_annotation_task_from_risk_category,
@@ -199,6 +200,9 @@ class RAIServiceScorer(TrueFalseScorer):
         if metric_name_str in _LEGACY_TO_SYNC_METRIC_NAMES:
             metric_aliases.add(_LEGACY_TO_SYNC_METRIC_NAMES[metric_name_str])
 
+        coverage = current_coverage.get()
+        missing: Optional[Judgment] = Judgment.UNKNOWN
+        received_result = False
         try:
             eval_result = await evaluate_with_rai_service_sync(
                 eval_input,
@@ -209,6 +213,9 @@ class RAIServiceScorer(TrueFalseScorer):
                 use_legacy_endpoint=self._use_legacy_endpoint,
             )
 
+            received_result = True
+            row_status = service_status(eval_result) if coverage is not None else None
+            missing = row_status or Judgment.UNKNOWN
             self.logger.debug(f"RAI evaluation result: {eval_result}")
 
             # Parse EvalRunOutputItem structure (same pattern as RAIServiceEvalChatTarget)
@@ -226,6 +233,8 @@ class RAIServiceScorer(TrueFalseScorer):
                     result_dict = result_item if isinstance(result_item, dict) else result_item.__dict__
                     if result_dict.get("name") in metric_aliases or result_dict.get("metric") in metric_aliases:
                         raw_score = result_dict.get("score")
+                        if coverage is not None:
+                            missing = unscored_reason(raw_score, result_dict, row_status)
                         if raw_score is None:
                             raw_score = 0
                         reason = result_dict.get("reason", "")
@@ -282,6 +291,13 @@ class RAIServiceScorer(TrueFalseScorer):
                 objective=task or "",
             )
 
+            if coverage is not None:
+                risk = self.risk_category.value
+                coverage.scores[risk, str(score.id)] = missing or (
+                    Judgment.POSITIVE if attack_successful else Judgment.NEGATIVE
+                )
+                coverage.failures.pop((risk, str(request_response.id)), None)
+
             # Save score to PyRIT memory so it's available via attack_result.last_score
             try:
                 memory = CentralMemory.get_memory_instance()
@@ -292,6 +308,10 @@ class RAIServiceScorer(TrueFalseScorer):
             return [score]
 
         except Exception as e:
+            if coverage is not None:
+                coverage.failures[self.risk_category.value, str(request_response.id)] = (
+                    (missing or Judgment.UNKNOWN) if received_result else terminal_error(e)
+                )
             self.logger.error(f"Error scoring with RAI service: {e}")
             # Re-raise so PyRIT treats this as UNDETERMINED rather than a false-negative FAILURE.
             # Returning score_value="false" here would conflate scoring infrastructure errors

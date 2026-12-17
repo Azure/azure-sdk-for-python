@@ -1579,7 +1579,8 @@
         "nbformat",
         "nbconvert",
         "onedp",
-        "azureai"
+        "azureai",
+        "unscored"
       ]
     },
     {
