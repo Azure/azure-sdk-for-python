@@ -46,10 +46,16 @@ build = ["cp310-*"]
 skip = ["*-musllinux*"]
 test-command = """
 python -I -c "\
+    import os, sys; \
+    from pathlib import Path; \
     from importlib.machinery import EXTENSION_SUFFIXES; \
     from azure.cosmos import CosmosClient, _rust; \
     from azure.cosmos._backend.request_settings import binding_settings_contract_error; \
     assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES)); \
+    marker = Path(sys.argv[1]) / 'PYTHON_COMMIT'; \
+    expected = marker.read_text(encoding='utf-8').strip() if marker.exists() else \
+        os.getenv('AZURE_COSMOS_BUILD_PYTHON_COMMIT', '').strip() or os.getenv('BUILD_SOURCEVERSION', '').strip() or 'unknown'; \
+    assert _rust.__python_commit__ == expected, (_rust.__python_commit__, expected); \
     assert all(callable(getattr(_rust, op + suffix)) for op in \
         ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor', \
          'create_database', 'read_database', 'delete_database', 'list_databases', 'query_databases', \
@@ -58,7 +64,7 @@ python -I -c "\
          'read_feed_ranges', 'feed_range_from_partition_key') \
         for suffix in ('', '_async')); \
     assert callable(_rust.is_feed_range_subset); assert callable(_rust._ItemFeedCursor); \
-    error = binding_settings_contract_error(_rust); assert error is None, error"\
+    error = binding_settings_contract_error(_rust); assert error is None, error" "{package}"\
 """
 
 [tool.cibuildwheel.macos]
@@ -74,6 +80,8 @@ manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
 # Credentials are supplied by the pipeline, never stored in this file.
 environment-pass = [
+    "BUILD_SOURCEVERSION",
+    "AZURE_COSMOS_BUILD_PYTHON_COMMIT",
     "PIP_INDEX_URL",
     "MSRUSTUP_ACCESS_TOKEN",
     "MSRUSTUP_PAT",
