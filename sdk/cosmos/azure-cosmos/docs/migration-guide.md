@@ -16,11 +16,14 @@ Some examples create and delete databases.
 Use CPython 3.10 or later. Prebuilt packages are available for Windows x64 and
 ARM64, Linux x64 and ARM64 with glibc 2.28 or later, and macOS ARM64.
 
+Conflict APIs are not available in the preview. If your app depends on them,
+continue using v4.
+
 Stay on 4.x for now if your app depends on any of the following and you can't
 change that part of the app:
 
 - Containers created without a partition key.
-- Resource tokens, user and permission management, conflict management, or
+- Resource tokens, user and permission management, or
   stored procedures, triggers, and user-defined functions through the Python client.
 - Custom HTTP transports, custom client certificates, or hooks that modify raw
   HTTP requests or responses.

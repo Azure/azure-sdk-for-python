@@ -61,7 +61,7 @@ def api_case(request):
 _USERS = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER = "It was removed in this version of the SDK. Use get_throughput() instead."
 _REPLACE_THROUGHPUT = "Use begin_replace_throughput() and call result() on the returned poller."
-_CONFLICTS = "Conflict APIs are not available in this preview. They are planned for general availability."
+_CONFLICTS = "Conflict APIs are not available in the preview."
 REMOVED_MEMBERS = [
     ("client", "get_database_account",
      "Account settings are not part of this client. Read them through the Azure management API, "

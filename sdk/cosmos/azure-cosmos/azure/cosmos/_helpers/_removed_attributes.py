@@ -19,9 +19,7 @@ _Func = TypeVar("_Func", bound=Callable[..., Any])
 _USERS_REMOVED = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER_REMOVED = "It was removed in this version of the SDK. Use get_throughput() instead."
 _REPLACE_THROUGHPUT_REMOVED = "Use begin_replace_throughput() and call result() on the returned poller."
-_CONFLICTS_NOT_AVAILABLE = (
-    "Conflict APIs are not available in this preview. They are planned for general availability."
-)
+_CONFLICTS_NOT_AVAILABLE = "Conflict APIs are not available in the preview."
 
 REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
     "get_database_account": (

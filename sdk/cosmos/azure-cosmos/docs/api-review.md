@@ -79,9 +79,7 @@ what changes for apps migrating to vNext.
 The release plan is an opt-in `5.0.0b1` preview of `azure-cosmos`, with v4
 remaining the stable release.
 
-The [conflict APIs](#conflicts) (`list_conflicts`, `query_conflicts`,
-`get_conflict` and `delete_conflict`) are not in this preview. They are
-planned for general availability.
+[Conflict APIs](#conflicts) are not available in the preview.
 
 [User and permission APIs](#user-and-permission-apis-removed-in-vnext) and
 [stored procedures, triggers and user-defined function management](#script-apis-removed-in-vnext)
@@ -2521,7 +2519,7 @@ Apps can still set the conflict policy with
 
 | What changed | Why |
 |---|---|
-| `list_conflicts`, `query_conflicts`, `get_conflict` and `delete_conflict` are absent from `ContainerProxy` on both clients. Looking one up raises `AttributeError` | Apps that need conflict APIs must stay on v4 for now. Conflict APIs are planned for general availability |
+| `list_conflicts`, `query_conflicts`, `get_conflict` and `delete_conflict` are absent from `ContainerProxy` on both clients. Looking one up raises `AttributeError` | Conflict APIs are not available in the preview. |
 
 vNext also can't register a merge procedure for the `Custom` policy; see
 [Script APIs](#script-apis-removed-in-vnext).
