@@ -122,7 +122,7 @@ async def test_valid_group_pages_lazily(operation, client_type, mock_type):
 @pytest.mark.parametrize(
     "protocol,prefix", [("Default", "client"), ("MQTT", "clients/mqtt"), ("SocketIO", "clients/socketio")]
 )
-@pytest.mark.parametrize("hub,segment", [("team/blue", "team%2Fblue"), ("%2e%2e", "%252e%252e")])
+@pytest.mark.parametrize("hub,segment", [("team/42", "team%2F42"), ("%2e%2e", "%252e%252e")])
 async def test_client_url_and_audience_use_one_hub_segment(protocol, prefix, hub, segment):
     endpoint = "https://example.test"
     credential = AzureKeyCredential("local-test-key-for-path-parameters-only")
@@ -154,12 +154,12 @@ async def test_service_issued_token_uses_same_hub_segment_as_client_url():
         credential.get_token.return_value = AccessToken("test-token", 4102444800)
         transport = mock_type()
         transport.send.return_value = response
-        client = client_type("https://example.test", "team/blue", credential, transport=transport)
+        client = client_type("https://example.test", "team/42", credential, transport=transport)
         result = client.get_client_access_token()
         if client_type is AsyncWebPubSubServiceClient:
             result = await result
-        assert urlsplit(transport.send.call_args.args[0].url).path == "/api/hubs/team%2Fblue/:generateToken"
-        assert result["baseUrl"] == "wss://example.test/client/hubs/team%2Fblue"
+        assert urlsplit(transport.send.call_args.args[0].url).path == "/api/hubs/team%2F42/:generateToken"
+        assert result["baseUrl"] == "wss://example.test/client/hubs/team%2F42"
 
 
 class RequestCaptured(Exception):
