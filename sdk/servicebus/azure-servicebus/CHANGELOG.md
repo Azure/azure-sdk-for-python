@@ -14,6 +14,9 @@
 
 ### Bugs Fixed
 
+- Fixed the pyAMQP decoder for AMQP `decimal128` values. A value in the standard IEEE 754-2008 layout with an ordinary exponent, such as one this library's own encoder writes, raised `ValueError` when decoded. A value written by Microsoft.Azure.Amqp (.NET) with a coefficient of 2^32 or more decoded to a wrong number without an error. Infinity decoded as NaN.
+- Added decoding of the AMQP `char` type to the pyAMQP decoder. A message with a `char` application property raised `TypeError` when decoded.
+
 ### Other Changes
 
 ## 7.15.0 (2026-10-06)

@@ -6,9 +6,11 @@ from azure.eventhub._pyamqp._decode import (
     _decode_array_small,
     _decode_array_large,
     decode_frame,
+    _DECODE_BY_CONSTRUCTOR,
     _PERFORMATIVE_FIELD_COUNT,
 )
 from azure.eventhub._pyamqp import performatives
+from azure.eventhub._pyamqp._encode import encode_unknown
 from decimal import Decimal
 
 
@@ -25,6 +27,141 @@ from decimal import Decimal
 def test_decimal_decode(value, expected):
     output = _decode_decimal128(memoryview(value))
     assert output[1] == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "12.5",
+        "-3.14",
+        "0",
+        "1.2345678901",
+        "123456789.123456789",
+        "79228162514264337593543950335",
+        "9999999999999999999999999999999999",
+        "1E+6111",
+        "1E-6176",
+    ],
+)
+def test_decimal_round_trip(value):
+    output = bytearray()
+    encode_unknown(output, Decimal(value))
+    assert output[0] == 0x94
+    buffer, decoded = _DECODE_BY_CONSTRUCTOR[output[0]](memoryview(output)[1:])
+    assert decoded.as_tuple() == Decimal(value).as_tuple()
+    assert len(buffer) == 0
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("303e000000000000000000000000007d", "12.5"),
+        ("b0400000000000000000000000000001", "-1"),
+        ("3041ed09bead87c0378d8e63ffffffff", "9999999999999999999999999999999999"),
+        ("5ffe0000000000000000000000000001", "1E+6111"),
+        ("00000000000000000000000000000001", "1E-6176"),
+        # First byte as in the older .NET layout, but one other byte rules that layout out.
+        ("0c090000000000000000000000000001", "5192296858534827628530496329220097E-4636"),
+        ("0c08314dc6448d9338c15b0a00000000", "1000000000000000000000000000000000E-4636"),
+        ("0c080100000000000000000000000000", "20282409603651670423947251286016E-4636"),
+        ("0c080001000000000000000000000000", "79228162514264337593543950336E-4636"),
+        ("0c060000000000000000000000000001", "1E-4637"),
+        ("0c420000000000000000000000000001", "1E-4607"),
+    ],
+)
+def test_decimal_decode_ieee(value, expected):
+    _, decoded = _decode_decimal128(memoryview(bytes.fromhex(value)))
+    assert decoded.as_tuple() == Decimal(expected).as_tuple()
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        # Written by Microsoft.Azure.Amqp 2.7.5 for System.Decimal values.
+        ("0c2c00000000000000000002dfdc1c35", "1.2345678901"),
+        ("0c2e00000000000001b69b4bacd05f15", "123456789.123456789"),
+        ("0c400000ffffffffffffffffffffffff", "79228162514264337593543950335"),
+        ("8c400000000000000000000000000001", "-1"),
+        ("0c400000000000000000000000000000", "0"),
+        ("0c080000000000000000000000000001", "1E-28"),
+    ],
+)
+def test_decimal_decode_dotnet(value, expected):
+    _, decoded = _decode_decimal128(memoryview(bytes.fromhex(value)))
+    assert decoded.as_tuple() == Decimal(expected).as_tuple()
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("78000000000000000000000000000000", "Infinity"),
+        ("f8000000000000000000000000000000", "-Infinity"),
+    ],
+)
+def test_decimal_decode_infinity(value, expected):
+    remainder, decoded = _decode_decimal128(memoryview(bytes.fromhex(value + "a1")))
+    assert decoded == Decimal(expected)
+    assert remainder.tobytes() == b"\xa1"
+
+
+@pytest.mark.parametrize(
+    "value,sign",
+    [
+        ("7c000000000000000000000000000000", 0),
+        ("fc000000000000000000000000000000", 1),
+        ("7e000000000000000000000000000000", 0),  # signalling NaN
+    ],
+)
+def test_decimal_decode_nan(value, sign):
+    remainder, decoded = _decode_decimal128(memoryview(bytes.fromhex(value + "a1")))
+    assert decoded.is_qnan()
+    assert decoded.as_tuple().sign == sign
+    assert remainder.tobytes() == b"\xa1"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "6c000000000000000000000000000000",  # significand at or above 2**113
+        "3041ed09bead87c0378d8e6400000000",  # 10**34, one digit too many
+    ],
+)
+def test_decimal_decode_rejects_non_canonical(value):
+    buffer = memoryview(bytes.fromhex(value))
+    with pytest.raises(ValueError, match="non-canonical"):
+        _decode_decimal128(buffer)
+
+
+@pytest.mark.parametrize("value", ["3040", "303e00000000000000000000000000"])  # 2 and 15 bytes
+def test_decimal_decode_rejects_truncated(value):
+    buffer = memoryview(bytes.fromhex(value))
+    with pytest.raises(ValueError, match="16 bytes"):
+        _decode_decimal128(buffer)
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [("0000005a", "Z"), ("000000e9", chr(0xE9)), ("0000ffff", chr(0xFFFF)), ("0001f600", chr(0x1F600))],
+)
+def test_char_decode(value, expected):
+    buffer, decoded = _DECODE_BY_CONSTRUCTOR[0x73](memoryview(bytes.fromhex(value)))
+    assert decoded == expected
+    assert len(buffer) == 0
+
+
+@pytest.mark.parametrize("value", ["0000d800", "00110000", "0000", ""])
+def test_char_decode_rejects_invalid(value):
+    buffer = memoryview(bytes.fromhex(value))
+    with pytest.raises(ValueError):
+        _DECODE_BY_CONSTRUCTOR[0x73](buffer)
+
+
+def test_char_in_map():
+    # map8 {"c": char 'Z', "n": 1}; Microsoft.Azure.Amqp writes a System.Char 'Z' as 73 0000005a.
+    value = bytes.fromhex("c10e04a10163730000005aa1016e5401")
+    buffer, decoded = _DECODE_BY_CONSTRUCTOR[value[0]](memoryview(value)[1:])
+    assert decoded == {b"c": "Z", b"n": 1}
+    assert len(buffer) == 0
 
 
 def test_described():
