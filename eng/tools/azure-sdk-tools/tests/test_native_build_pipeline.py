@@ -430,6 +430,8 @@ def test_container_forwarding_preserves_non_rust_builds(enabled):
 
     assert result.returncode == 0, result.stderr
     assert "variable=CIBW_ENVIRONMENT_PASS_LINUX]PIP_INDEX_URL" in result.stdout
+    assert ("BUILD_SOURCEVERSION" in result.stdout) is enabled
+    assert ("AZURE_COSMOS_BUILD_PYTHON_COMMIT" in result.stdout) is enabled
     assert ("MSRUSTUP_ACCESS_TOKEN" in result.stdout) is enabled
     assert ("CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN" in result.stdout) is enabled
 

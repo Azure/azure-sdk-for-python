@@ -1,7 +1,7 @@
 //! Runs before Cargo compiles this crate. It does two jobs:
 //!
-//! 1. Builds two commit labels into the module: the azure-sdk-for-python commit
-//!    and the azure_data_cosmos_driver commit. `build_commit.rs` picks them.
+//! 1. Records the Python and Rust driver commits. For a source archive,
+//!    `build_commit.rs` uses the Python revision saved in `PYTHON_COMMIT`.
 //! 2. When the package builder copies the QueryPlanInterop library files into the
 //!    package, checks that each file was built for the same CPU as this build.
 //!    QueryPlanInterop is the compiled library the driver uses to plan queries.
@@ -54,8 +54,8 @@ fn main() {
     check_staged_query_plan_files();
 }
 
-/// Builds the two commit labels into the module. The labels name commits only.
-/// They do not show local changes that were not committed.
+/// Records both commits. The archive's `PYTHON_COMMIT` takes precedence over
+/// environment variables. Neither label includes uncommitted changes.
 fn embed_commit_labels() {
     let cargo_lock = find_cargo_lock();
     if let Some(path) = &cargo_lock {
@@ -68,7 +68,16 @@ fn embed_commit_labels() {
     ] {
         println!("cargo:rerun-if-env-changed={variable}");
     }
+    // The source archive keeps PYTHON_COMMIT next to this crate's folder.
+    let manifest_directory = PathBuf::from(
+        env::var_os("CARGO_MANIFEST_DIR").expect("Cargo sets CARGO_MANIFEST_DIR for build scripts"),
+    );
+    let archived_path = manifest_directory
+        .parent()
+        .unwrap_or(&manifest_directory)
+        .join("PYTHON_COMMIT");
     let python_commit = build_commit::python_commit(
+        build_commit::archived_commit(&archived_path).as_deref(),
         env::var(PYTHON_COMMIT_ENV).ok().as_deref(),
         env::var(BUILD_SOURCE_VERSION_ENV).ok().as_deref(),
     );

@@ -51,6 +51,7 @@ def test_wheel_targets_and_build_settings():
     assert wheels["skip"] == ["*-musllinux*"]
     assert wheels["windows"]["archs"] == ["AMD64", "ARM64"]
     assert wheels["linux"]["archs"] == ["x86_64", "aarch64"]
+    assert {"AZURE_COSMOS_BUILD_PYTHON_COMMIT", "BUILD_SOURCEVERSION"} <= set(wheels["linux"]["environment-pass"])
     assert wheels["macos"]["archs"] == ["arm64"]
     assert wheels["linux"]["manylinux-x86_64-image"] == "manylinux_2_28"
     assert wheels["linux"]["manylinux-aarch64-image"] == "manylinux_2_28"
