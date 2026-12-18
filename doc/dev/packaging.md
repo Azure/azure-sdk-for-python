@@ -194,85 +194,44 @@ timeout; other jobs keep their existing limits.
 
 Linux wheels build inside manylinux containers. The package's `before-all` hook
 must install the internal toolchain and configure Cargo source replacement
-inside each container. Install the explicitly selected channel, for example
-`msrustup toolchain install "${MSRUSTUP_TOOLCHAIN:?Microsoft Rust channel must be explicitly selected}"`;
-do not use a parameterless install that could read the public pin instead.
-Log `rustc --version --verbose` in the container after installation so the build
-records the actual compiler identity, and fail unless `rustc --version` contains
-`-ms-`. The pipeline forwards `PIP_INDEX_URL`,
-`MSRUSTUP_TOOLCHAIN`, `MSRUSTUP_ACCESS_TOKEN`, `MSRUSTUP_FEED_URL`, and the
-`CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_*` index, token, and credential-provider
+inside each container, for example
+`msrustup toolchain install "${MSRUSTUP_TOOLCHAIN:?}" && rustc --version | grep -F -- -ms-`.
+The pipeline forwards `PIP_INDEX_URL`, `MSRUSTUP_TOOLCHAIN`, `MSRUSTUP_ACCESS_TOKEN`,
+`MSRUSTUP_FEED_URL`, and the `CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_*`
 variables. Credentials stay in the build environment, not checked-in files.
 
 This opt-in also provisions Rust for analysis jobs, but not for source-installing
 test jobs. Prepare test jobs separately before enabling a Rust package,
 and keep real source-distribution testing. Packages with a static
 `[project].version` also need version synchronization with `_version.py` for
-nightly builds. Storage's `azure-storage-extensionstransfer` is an opted-in
-consumer and continues to publish wheels only (`sdist = false`).
+nightly builds.
 
 ### Microsoft Rust selection
 
-Keep the checked-in `rust-toolchain.toml` public. For example, pair public
-`channel = "1.97.0"` with `channel = "ms-prod-1.97"` in
-`ms-rust-toolchain.toml`, keeping `profile`, `components`, and `targets` aligned.
-Do not copy one over the other or rewrite a source archive after building it.
-`eng/scripts/get_ms_rust_toolchain.py` validates the pair without modifying files.
-It uses only the standard library, so callers need any Python 3 selected before the
-template (every caller runs `UsePythonVersion@0` first); the template doesn't change
-the job's Python or virtual environment. It accepts only single-line string and
-string-array `[toolchain]` settings and rejects other pin syntax.
+`rust-toolchain.toml` stays public so external contributors can build with
+standard rustup. `ms-rust-toolchain.toml` pins the matching internal channel
+(for example `1.97.0` and `ms-prod-1.97`) with the same profile, components, and
+targets. Never copy one over the other.
 
-The shared installer passes the full internal channel to the
-[`RustInstaller@1` `rustVersion` input](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/rustinstallerreference.html),
-with `toolchainFeed`, `components` (the pin's components), and `additionalTargets`
-(the pin's targets merged with `MsRustAdditionalTargets`), all space-separated.
-It omits `workingDirectory`, which holds the public pin. Storage's `minimal`
-profile remains in both pins.
+CI selects Microsoft Rust by setting `MSRUSTUP_TOOLCHAIN`, which overrides the
+toolchain file, and fails if Microsoft Rust isn't actually in use. Built source
+archives are rejected if they contain an internal channel.
 
-RustInstaller outputs `MSRUSTUP_TOOLCHAIN` as the requested channel for the rest
-of the job, and the template also sets it explicitly after verifying it. That variable takes precedence over `rust-toolchain.toml` when
-msrustup's multiplexers resolve `cargo` and `rustc`, including when building an
-extracted sdist whose pin is public. Official jobs fail if no `ms-prod-*`
-channel is selected, if `MSRUSTUP_TOOLCHAIN` differs from the pin, or if
-`msrustup show active-toolchain` in the package directory reports another
-toolchain, or if `rustc --version` isn't a Microsoft (`-ms-`) build; there is no
-public-toolchain fallback.
-The opted-in artifact build checks finished sdists for internal channels before
-publishing, without rewriting them. It checks every `rust-toolchain.toml` and
-extensionless `rust-toolchain` in each archive, at any depth; files that don't
-select a channel pass.
-
-Internal contributors with [msrustup installed](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/)
-and access to an approved toolchain feed can use the same checkout. From the
-package directory in PowerShell:
+To use Microsoft Rust locally, install
+[msrustup](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/),
+then from the package directory:
 
 ```powershell
 $env:MSRUSTUP_TOOLCHAIN = python ..\..\..\eng\scripts\get_ms_rust_toolchain.py .
-if ($LASTEXITCODE) { throw "Invalid Rust toolchain pins" }
 msrustup toolchain install $env:MSRUSTUP_TOOLCHAIN
-if ($LASTEXITCODE) { throw "Microsoft Rust installation failed" }
-rustc --version --verbose
-cargo --version
 ```
 
-In a POSIX shell, from the package directory:
-
-```sh
-MSRUSTUP_TOOLCHAIN="$(python ../../../eng/scripts/get_ms_rust_toolchain.py .)" &&
-export MSRUSTUP_TOOLCHAIN &&
-msrustup toolchain install "$MSRUSTUP_TOOLCHAIN" &&
-rustc --version --verbose &&
-cargo --version
+```bash
+export MSRUSTUP_TOOLCHAIN="$(python ../../../eng/scripts/get_ms_rust_toolchain.py .)"
+msrustup toolchain install "$MSRUSTUP_TOOLCHAIN"
 ```
 
-Ensure msrustup's multiplexer directory is first on `PATH`. Use the existing
-internal feed/authentication setup; do not put tokens in these files. The helper
-only selects the pin, not feeds or credentials. Unset `MSRUSTUP_TOOLCHAIN` when
-done (`Remove-Item Env:MSRUSTUP_TOOLCHAIN` in PowerShell, or
-`unset MSRUSTUP_TOOLCHAIN` in a POSIX shell). External contributors use public
-rustup and the public pin with no Microsoft setup or file edits. When choosing
-the public path in an internal shell, also clear any `RUSTUP_TOOLCHAIN` override.
+External contributors need no extra setup.
 
 ## Windows ARM64 Rust wheels
 
