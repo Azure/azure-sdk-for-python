@@ -14,9 +14,35 @@ const CRATES_IO_SOURCES: [&str; 2] = [
     "sparse+https://index.crates.io/",
 ];
 
-/// The azure-sdk-for-python commit. A value set by the person building wins.
-/// Otherwise use the commit Azure Pipelines is building.
-pub fn python_commit(explicit: Option<&str>, build_source_version: Option<&str>) -> String {
+/// Reads the Python revision saved in a source archive. Returns `None` when the
+/// file does not exist, as in a git checkout.
+pub fn archived_commit(path: &std::path::Path) -> Option<String> {
+    match std::fs::read_to_string(path) {
+        Ok(revision) => {
+            println!("cargo:rerun-if-changed={}", path.display());
+            Some(revision)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => panic!("Cannot read the PYTHON_COMMIT file in the source archive: {error}"),
+    }
+}
+
+/// Use the revision saved in the source archive first. A customer who builds the
+/// archive in their own pipeline has `BUILD_SOURCEVERSION` set to their own commit,
+/// not ours. Without `PYTHON_COMMIT`, try `AZURE_COSMOS_BUILD_PYTHON_COMMIT`,
+/// then `BUILD_SOURCEVERSION`. If both are missing or blank, use `unknown`.
+pub fn python_commit(
+    archived: Option<&str>,
+    explicit: Option<&str>,
+    build_source_version: Option<&str>,
+) -> String {
+    if let Some(revision) = archived.map(str::trim) {
+        assert!(
+            !revision.is_empty() && !revision.contains(['\r', '\n']),
+            "The PYTHON_COMMIT file in the source archive must contain one non-empty line."
+        );
+        return revision.to_string();
+    }
     [explicit, build_source_version]
         .into_iter()
         .flatten()
@@ -104,9 +130,38 @@ mod tests {
     }
 
     #[test]
-    fn python_commit_prefers_the_explicit_value() {
-        assert_eq!(python_commit(Some("abc"), Some("def")), "abc");
-        assert_eq!(python_commit(Some(""), Some("def")), "def");
-        assert_eq!(python_commit(None, None), UNKNOWN);
+    fn missing_archive_revision_allows_a_checkout_build() {
+        let path =
+            std::env::temp_dir().join(format!("missing-PYTHON_COMMIT-{}", std::process::id()));
+        assert_eq!(archived_commit(&path), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "Cannot read the PYTHON_COMMIT file in the source archive:")]
+    fn unreadable_archive_revision_is_not_treated_as_missing() {
+        archived_commit(std::path::Path::new("."));
+    }
+
+    #[test]
+    fn python_commit_prefers_the_archive_then_the_override_then_the_pipeline() {
+        assert_eq!(
+            python_commit(Some("abc\n"), Some("def"), Some("ghi")),
+            "abc"
+        );
+        assert_eq!(python_commit(None, Some("def"), Some("ghi")), "def");
+        assert_eq!(python_commit(None, Some("  "), Some("ghi")), "ghi");
+        assert_eq!(python_commit(None, None, None), UNKNOWN);
+    }
+
+    #[test]
+    #[should_panic(expected = "must contain one non-empty line")]
+    fn blank_archive_revision_does_not_fall_back_to_the_pipeline() {
+        python_commit(Some("  "), None, Some("ghi"));
+    }
+
+    #[test]
+    #[should_panic(expected = "must contain one non-empty line")]
+    fn multiline_archive_revision_is_rejected() {
+        python_commit(Some("abc\ndef"), None, None);
     }
 }

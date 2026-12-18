@@ -585,8 +585,10 @@ def test_source_archive_from_official_build_selects_public_toolchain(monkeypatch
     """Official builds copy ms-rust-toolchain.toml over rust-toolchain.toml before
     packaging, so Maturin puts the Microsoft selection in the archive. Customers
     cannot install it (public rustup rejects 'ms-prod-1.97'), so the builder must
-    replace it with public Rust of the same version and leave every other file as is.
+    replace it with public Rust of the same version and record the pipeline commit.
     """
+    monkeypatch.delenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", raising=False)
+    monkeypatch.setenv("BUILD_SOURCEVERSION", "a" * 40)
     microsoft_text = (_BACKEND_PATH.parent / "ms-rust-toolchain.toml").read_text(encoding="utf-8")
     microsoft = tomllib.loads(microsoft_text)["toolchain"]
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
@@ -600,6 +602,7 @@ def test_source_archive_from_official_build_selects_public_toolchain(monkeypatch
     assert build_backend.build_sdist(str(tmp_path)) == sdist_name
 
     actual = _read_sdist(tmp_path / sdist_name)
+    assert actual.pop("azure_cosmos-4.17.2/PYTHON_COMMIT") == b"a" * 40
     toolchain_name = "azure_cosmos-4.17.2/rust-toolchain.toml"
     public_text = actual.pop(toolchain_name).decode("utf-8")
     expected.pop(toolchain_name)
@@ -611,8 +614,38 @@ def test_source_archive_from_official_build_selects_public_toolchain(monkeypatch
     assert not list(tmp_path.glob("*.tmp"))
 
 
+@pytest.mark.parametrize("explicit", ["  ", "b" * 40], ids=["blank value uses the pipeline commit", "set value wins"])
+def test_source_archive_records_python_commit(monkeypatch, tmp_path, explicit):
+    """Save the explicit revision when set, otherwise save the pipeline commit."""
+    monkeypatch.setenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", explicit)
+    monkeypatch.setenv("BUILD_SOURCEVERSION", "a" * 40)
+    sdist_name = "azure_cosmos-4.17.2.tar.gz"
+    monkeypatch.setattr(
+        build_backend.maturin, "build_sdist",
+        lambda directory, **_kwargs: _write_sdist(Path(directory) / sdist_name) or sdist_name,
+    )
+    build_backend.build_sdist(str(tmp_path))
+    actual = _read_sdist(tmp_path / sdist_name)
+    assert actual["azure_cosmos-4.17.2/PYTHON_COMMIT"] == (b"b" if explicit.strip() else b"a") * 40
+    assert actual["azure_cosmos-4.17.2/rust-toolchain.toml"] == _PUBLIC_TOOLCHAIN.encode()
+
+
+@pytest.mark.parametrize("revision", ["abc\ndef", "abc\rdef"], ids=["line feed", "carriage return"])
+def test_source_archive_rejects_multiline_python_commit(monkeypatch, tmp_path, revision):
+    """Reject a multiline revision before rewriting the archive."""
+    monkeypatch.setenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", revision)
+    archive = tmp_path / "azure_cosmos-4.17.2.tar.gz"
+    _write_sdist(archive)
+    original = archive.read_bytes()
+    with pytest.raises(RuntimeError, match="must be a single line"):
+        build_backend._prepare_sdist(archive)
+    assert archive.read_bytes() == original
+
+
 def test_source_archive_with_public_toolchain_is_unchanged(monkeypatch, tmp_path):
-    """A checkout already selects public Rust, so its archive is not rewritten."""
+    """Without a revision or a toolchain change, the archive needs no rewrite."""
+    monkeypatch.delenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", raising=False)
+    monkeypatch.delenv("BUILD_SOURCEVERSION", raising=False)
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
     written = {}
 
