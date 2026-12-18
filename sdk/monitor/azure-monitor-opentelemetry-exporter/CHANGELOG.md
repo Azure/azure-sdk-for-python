@@ -19,6 +19,8 @@
   ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
 - Replace deprecated OpenTelemetry semantic convention APIs and prefer current messaging, RPC, GenAI, and user attributes while retaining support for legacy telemetry.
   ([#50461](https://github.com/Azure/azure-sdk-for-python/pull/50461))
+- Declare support for Python 3.15 to align with [upstream OpenTelemetry](https://github.com/open-telemetry/opentelemetry-python-contrib/pull/5238).
+  ([#50464](https://github.com/Azure/azure-sdk-for-python/pull/50464))
 
 ## 1.0.0b61 (2026-12-10)
 
