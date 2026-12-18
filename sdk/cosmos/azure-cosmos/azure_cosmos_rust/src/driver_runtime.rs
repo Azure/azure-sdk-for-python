@@ -110,6 +110,10 @@ async fn build_runtime(options: ConnectionPoolOptions) -> PyResult<RuntimeHandle
     }
 
     let driver_runtime = CosmosDriverRuntime::builder()
+        .with_wrapping_sdk_identifier(concat!(
+            "azsdk-python-cosmos/",
+            env!("AZURE_COSMOS_PYTHON_VERSION")
+        ))
         .with_connection_pool(options)
         .build()
         .await
