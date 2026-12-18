@@ -22,6 +22,7 @@ testing infrastructure, and demonstrates how to write and run tests for a servic
     - [Configure live or playback testing mode](#configure-live-or-playback-testing-mode)
     - [Run and record tests](#run-and-record-tests)
     - [Update test recordings](#update-test-recordings)
+    - [Ignore API-version differences during playback](#ignore-api-version-differences-during-playback)
     - [Sanitize secrets](#sanitize-secrets)
       - [Special case: SAS tokens](#special-case-sas-tokens)
       - [Opt out of specific sanitizers](#opt-out-of-specific-sanitizers)
@@ -164,11 +165,6 @@ the
 ## Write or run tests
 
 SDK tests utilize the [Azure SDK Tools Test Proxy][proxy_general_docs] to record and playback HTTP interactions, while also automatically sanitizing sensitive information from recordings.
-
-By default, playback matching ignores the value of the `api-version` query parameter. Recording and live tests still
-send the requested API version to the service. Playback does not validate service behavior for a new API version;
-run live tests and re-record when API changes affect the tested behavior. Tests that register their own custom matcher
-must include `ignored_query_parameters="api-version"` to retain this behavior.
 
 ### Set up test resources
 
@@ -362,7 +358,9 @@ This will generate test recordings and enable playback testing. Set `AZURE_TEST_
 the same command to verify that playback tests pass.
 
 Playback test errors most frequently indicate a need to add/remove sanitizers and/or add matchers (see
-[Sanitize secrets](#sanitize-secrets)). If you encounter any unexpected errors, refer to the
+[Sanitize secrets](#sanitize-secrets) and
+[Ignore API-version differences during playback](#ignore-api-version-differences-during-playback)).
+If you encounter any unexpected errors, refer to the
 [test proxy troubleshooting guide][troubleshooting_guide].
 
 If tests were recorded for a new library, there should now be a folder called `recordings` inside your package's
@@ -435,6 +433,44 @@ upstream repo.
 
 More details about the recording management commands and management script are documented in
 [`manage_recordings.py`][manage_recordings].
+
+### Ignore API-version differences during playback
+
+Playback matching checks the `api-version` query parameter by default. A library can explicitly ignore differences in
+its value by calling `ignore_api_version()` from `devtools_testutils` in its `conftest.py`. Add the import and call to
+the library's existing fixture that depends on `test_proxy`, keeping its other sanitizer setup:
+
+```python
+import pytest
+
+from devtools_testutils import ignore_api_version, test_proxy
+
+
+@pytest.fixture(scope="session", autouse=True)
+def add_sanitizers(test_proxy):
+    ignore_api_version()
+```
+
+The `test_proxy` dependency starts the proxy before configuring the matcher. Do not call the helper at module-import
+time or replace existing sanitizers with this example. Importing the helper alone does not change matching.
+
+The helper retains the common header exclusions and ignores only the API-version value, not whether the parameter is
+present. Recording and live requests retain their requested API version, and saved recording URLs are unchanged.
+Reusing recordings does not validate service behavior or response-schema compatibility for a new API version.
+Run live tests and re-record when API changes affect the tested behavior.
+
+A call from a session fixture configures the **shared proxy matcher**, not a package-isolated matcher. Run the library
+with an isolated proxy if other libraries must keep strict matching. Calling the helper during an active recorded test
+instead configures only that recording.
+
+The helper replaces any custom matcher settings. If the library needs other matcher customizations, include
+`ignored_query_parameters="api-version"` in its existing `set_custom_default_matcher(...)` configuration instead.
+Installing another matcher afterward can replace the opt-out. Removing the helper call and starting a fresh
+test/proxy run restores the default check; resetting all proxy settings can also reset unrelated sanitizers and
+transforms and is not necessary.
+
+If `conftest.py` is generated, ensure the customization is preserved by the library's generation workflow rather than
+assuming manual edits will survive regeneration.
 
 ### Sanitize secrets
 
