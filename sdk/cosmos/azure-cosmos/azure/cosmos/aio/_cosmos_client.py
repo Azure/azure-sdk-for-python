@@ -281,7 +281,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         return self
 
     async def __aexit__(self, *args) -> None:
-        self.client_connection.item_client.close()
+        await self.client_connection.close()
 
     async def close(self) -> None:
         """Close this instance of CosmosClient."""

@@ -1041,8 +1041,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> CosmosDict:
         """ **provisional** Rerank a list of documents using semantic reranking.
 
-        This method uses a semantic reranker to score and reorder the provided documents
-        based on their relevance to the given reranking context.
+        This method sends ``context`` and ``documents`` to the ranking service specified by
+        ``AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT``. It uses Microsoft Entra
+        credentials and does not read documents from the container.
+
+        Set ``ConnectionPolicy.InferenceRequestTimeout`` before creating the client to limit
+        how long to wait for a connection and for response data (5 seconds each by default).
+        These limits apply to each attempt. Connection failures can trigger up to three
+        retries, so the call can take longer. HTTP 429 and 500 responses are not retried.
+        The client's ``timeout`` and ``CosmosRuntime`` settings do not apply. Closing
+        ``CosmosClient`` also closes the separate HTTP client used for reranking.
 
         :keyword str context: The reranking context or query string to use for reranking the documents.
         :keyword list[str] documents: A list of documents (as strings) to be reranked.
@@ -1058,13 +1066,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :returns: A CosmosDict containing the reranking results. The structure typically includes results list with reranked documents and their relevance scores. Each result contains index, relevance_score, and optionally document.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
+        :raises ValueError: If the ranking service endpoint is not configured.
+        :raises RuntimeError: If the client is closed.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the semantic reranking operation fails.
         """
 
         inference_service = self.client_connection._get_inference_service()
         if inference_service is None:
             raise CosmosHttpResponseError(
-                message="Semantic reranking requires AAD credentials (inference service not initialized).",
+                message="Semantic reranking requires a Microsoft Entra ID credential.",
                 response=None
             )
 

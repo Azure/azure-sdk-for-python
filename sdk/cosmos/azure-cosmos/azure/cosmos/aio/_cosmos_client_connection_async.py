@@ -29,7 +29,7 @@ from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.utils import CaseInsensitiveDict
 
 from .. import _utils
-from .. import exceptions, http_constants
+from .. import http_constants
 from .._availability_strategy_config import CrossRegionHedgingStrategy, validate_client_hedging_strategy
 from .._backend.item_client import ItemOperationClient
 from .._diagnostic_logging import DiagnosticLogging
@@ -108,6 +108,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
             kwargs.pop("logger", None), kwargs.pop("diagnostics_handler", None)
         )
         self._inference_service: Optional[_InferenceService] = None
+        self._closed = False
 
     @property
     def _container_properties_cache(self) -> dict[str, dict[str, Any]]:
@@ -137,13 +138,20 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         :returns: The service, or None when the client uses an account key.
         :rtype: Optional[_InferenceService]
         """
+        if self._closed:
+            raise RuntimeError("The Cosmos client is closed.")
         if self._inference_service is None and self.aad_credentials:
-            try:
-                self._inference_service = _InferenceService(self)
-            except ValueError as e:
-                raise exceptions.CosmosHttpResponseError(
-                    message=f"Failed to initialize inference service: {e}",
-                    response=None,
-                    status_code=http_constants.StatusCodes.BAD_REQUEST
-                ) from e
+            self._inference_service = _InferenceService(self)
         return self._inference_service
+
+    async def close(self) -> None:
+        """Release the item client and any semantic reranking service created by this connection."""
+        if self._closed:
+            return
+        self._closed = True
+        service, self._inference_service = self._inference_service, None
+        try:
+            self.item_client.close()
+        finally:
+            if service is not None:
+                await service.close()

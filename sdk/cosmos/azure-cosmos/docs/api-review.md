@@ -2120,6 +2120,19 @@ search text. The result is a `CosmosDict` with the ranked results.
 
 Use `options` for ranking settings such as `top_k` and `return_documents`.
 
+`semantic_rerank()` sends `context` and `documents` to the ranking service
+specified by `AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT`. It uses a
+Microsoft Entra ID credential and doesn't read documents from the container.
+If the endpoint is missing, the call raises `ValueError` before sending a request.
+
+`ConnectionPolicy.InferenceRequestTimeout` limits how long each attempt waits
+for a connection and for response data (5 seconds each by default). The client
+can retry a connection failure up to three times, so the whole call can take
+longer. It doesn't retry HTTP 429 or 500 responses. The client's `timeout` and
+`CosmosRuntime` settings don't apply.
+
+Closing `CosmosClient` also closes the separate HTTP client used for reranking.
+
 **Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
