@@ -4,6 +4,9 @@
 
 ### Features Added
 
+### Bugs Fixed
+- Fixed an issue where `from_connection_string` produced an invalid secondary endpoint, such as `https://https://...`, when `FileSecondaryEndpoint` in the connection string included the scheme.
+
 ## 12.28.0b1 (2026-11-05)
 
 ### Breaking Changes
