@@ -60,6 +60,7 @@ class _OfferMetrics:
         return CosmosDiagnostics(
             "begin_replace_throughput", round((time.monotonic() - self.started) * 1000, 2),
             status, sub_status, activity, requests,
+            request_charge=float(self.charge) if self.charge is not None else None,
         )
 
     def add_charge(self, charge):

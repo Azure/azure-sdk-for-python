@@ -34,7 +34,7 @@ from azure.cosmos.container import ContainerProxy
 from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos.database import DatabaseProxy
 from azure.cosmos._helpers._removed_attributes import (
-    DELETE_HEADERS, PAGER_HEADERS, PROPERTIES_HEADERS, RESULT_HEADERS,
+    DELETE_HEADERS, PAGER_HEADERS, PROPERTIES_HEADERS, RESULT_HEADERS, THROUGHPUT_HEADERS,
 )
 from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 
@@ -227,10 +227,10 @@ OPERATIONS = [
     ("database", "list_containers", (), {}, PAGER_HEADERS),
     ("database", "query_containers", ("SELECT * FROM r",), {}, PAGER_HEADERS),
     ("database", "read", (), {}, RESULT_HEADERS),
-    ("database", "get_throughput", (), {}, RESULT_HEADERS),
+    ("database", "get_throughput", (), {}, THROUGHPUT_HEADERS),
     ("database", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "read", (), {}, RESULT_HEADERS),
-    ("container", "get_throughput", (), {}, RESULT_HEADERS),
+    ("container", "get_throughput", (), {}, THROUGHPUT_HEADERS),
     ("container", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "create_item", ({"id": "1"},), {}, RESULT_HEADERS),
     ("container", "upsert_item", ({"id": "1"},), {}, RESULT_HEADERS),

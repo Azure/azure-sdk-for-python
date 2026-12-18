@@ -48,6 +48,7 @@ from ._helpers._removed_attributes import (
     PAGER_HEADERS,
     PROPERTIES_HEADERS,
     RESULT_HEADERS,
+    THROUGHPUT_HEADERS,
     missing_attribute,
     validate_operation_keywords,
 )
@@ -1458,7 +1459,7 @@ class DatabaseProxy(object):
             self.database_link, container_properties["id"],
             properties=container_properties), container_properties
 
-    @validate_operation_keywords(RESULT_HEADERS)
+    @validate_operation_keywords(THROUGHPUT_HEADERS)
     @distributed_trace
     def get_throughput(  # pylint: disable=unused-argument
             self,

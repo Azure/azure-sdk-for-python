@@ -410,6 +410,25 @@ if order.diagnostics is not None:
     print(order.diagnostics.duration_ms)
 ```
 
+`get_throughput()` can succeed and return `None`. In that case, there's no
+result object to read headers from. If you then call `database.get_throughput()`
+to find the shared capacity, its headers describe only the database call, not
+the earlier container call.
+
+To inspect both calls, pass a function as `diagnostics_handler` when you
+create `CosmosClient`. The client calls it once per operation, including a
+successful call that returns `None`. A missing charge means unknown, not zero.
+
+```python
+from azure.cosmos.diagnostics import CosmosDiagnostics
+
+def observe(details: CosmosDiagnostics) -> None:
+    if details.operation_name == "get_throughput":
+        print("Request charge (RU):", details.request_charge)
+
+client = CosmosClient(endpoint, credential=credential, diagnostics_handler=observe)
+```
+
 For a query or change feed, read headers and diagnostics from the pager after
 fetching a page. They describe the most recent page. If a service request
 fails, read `diagnostics` from the `CosmosHttpResponseError` exception.

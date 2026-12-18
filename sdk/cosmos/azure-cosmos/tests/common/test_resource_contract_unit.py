@@ -722,6 +722,7 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
     assert result.get_response_headers()["etag"] == "final"
     assert result.get_response_headers()["x-ms-request-charge"] == "6.25"
     assert result.diagnostics.request_count == 5
+    assert result.diagnostics.request_charge == 6.25
     assert case.operations[-3:] == ["replace_throughput", "read_offer", "read_offer"]
     assert all(p.item_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
 

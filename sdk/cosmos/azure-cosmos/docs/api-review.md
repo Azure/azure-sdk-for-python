@@ -2164,7 +2164,7 @@ For autoscale, read
 | The app reads database or container throughput. | The declared return type was `ThroughputProperties`. | The return type is `Optional[ThroughputProperties]`. Check for `None` before reading capacity or response headers. |
 | An existing database has no shared throughput. | Raised `AttributeError` in emulator checks. | `database.get_throughput()` returns `None`. A missing database still raises `CosmosResourceNotFoundError` (404). |
 | An existing container uses shared database throughput. | Raised `AttributeError` in emulator checks. | `container.get_throughput()` returns `None`. Read shared throughput with `database.get_throughput()`. A missing container still raises `CosmosResourceNotFoundError` (404). |
-| The app needs the activity ID or request charge for the read. | The response hook received the headers. | `response_hook` raises `TypeError`. When the result is not `None`, use `result.get_response_headers()`. The request charge includes the resource lookup, all offer pages and any recovery reads. |
+| The app needs the activity ID or request charge for the read. | The response hook received the headers. | `response_hook` raises `TypeError`, even when set to `None`. Use `result.get_response_headers()` when a setting exists. To track the cost of every call, including calls that return `None`, set `diagnostics_handler` on `CosmosClient` and read `details.request_charge`. The charge includes all reads made by that call. The activity ID identifies the final throughput query response. |
 
 **Async signature** (both proxies; the sync methods take the same arguments)
 

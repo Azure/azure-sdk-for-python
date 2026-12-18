@@ -71,6 +71,11 @@ REMOVED_ASYNC_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
 
 
 RESULT_HEADERS = "Call get_response_headers() on the returned value to read the response headers."
+THROUGHPUT_HEADERS = (
+    "If the result is not None, call result.get_response_headers(). "
+    "To inspect calls that return None, set diagnostics_handler on CosmosClient "
+    "and read request_charge from the diagnostics summary."
+)
 PROPERTIES_HEADERS = (
     "Pass return_properties=True and call get_response_headers() on the returned properties "
     "to read the response headers."

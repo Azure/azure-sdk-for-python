@@ -56,6 +56,7 @@ from .._helpers._removed_attributes import (
     DELETE_HEADERS,
     PAGER_HEADERS,
     RESULT_HEADERS,
+    THROUGHPUT_HEADERS,
     missing_attribute,
     validate_operation_keywords,
 )
@@ -1579,7 +1580,7 @@ class ContainerProxy:
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @validate_operation_keywords(RESULT_HEADERS)
+    @validate_operation_keywords(THROUGHPUT_HEADERS)
     @distributed_trace_async
     async def get_throughput(  # pylint: disable=unused-argument
             self,
