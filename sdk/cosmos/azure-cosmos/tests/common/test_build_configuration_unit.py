@@ -56,7 +56,7 @@ def test_wheel_targets_and_build_settings():
     assert wheels["macos"]["archs"] == ["arm64"]
     assert wheels["linux"]["manylinux-x86_64-image"] == "manylinux_2_28"
     assert wheels["linux"]["manylinux-aarch64-image"] == "manylinux_2_28"
-    assert config["build-system"]["requires"] == ["maturin==1.15.0"]
+    assert config["build-system"]["requires"] == ["maturin==1.15.0", "packaging>=24.2"]
     assert config["build-system"]["build-backend"] == build_backend.__name__ == "azure_cosmos_package_builder"
     assert config["build-system"]["backend-path"] == ["."]
     assert config["tool"]["maturin"]["locked"] is True

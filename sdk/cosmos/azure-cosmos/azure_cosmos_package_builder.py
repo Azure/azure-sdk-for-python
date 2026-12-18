@@ -14,7 +14,10 @@ The builder does not stage these files for source archives or editable installs.
 
 from __future__ import annotations
 
+import argparse
+import base64
 import copy
+import csv
 import errno
 import hashlib
 import io
@@ -22,6 +25,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -31,6 +36,7 @@ from typing import Any, Iterator, Mapping, Optional
 from zipfile import ZipFile
 
 import maturin
+from packaging.licenses import canonicalize_license_expression
 
 if os.name == "nt":
     import msvcrt
@@ -356,6 +362,387 @@ def _require_license(artifact_name: str, names: list[str], license_path: str, me
         )
 
 
+@contextmanager
+def _wheel_toolchain() -> Iterator[None]:
+    """Share Maturin's temporary Rust installation with the subsequent Cargo tree command."""
+    if os.environ.get("MATURIN_NO_INSTALL_RUST") or shutil.which("cargo"):
+        yield
+        return
+
+    # Maturin's get_requires_for_build_wheel requests this installer when Cargo is absent.
+    from puccinialin import setup_rust
+
+    tools = setup_rust()
+    previous = {key: os.environ.get(key) for key in tools}
+    try:
+        os.environ.update(tools)
+        yield
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
+def _wheel_dependencies(platform: str, config_settings: Optional[Mapping[str, Any]]) -> tuple[str, str]:
+    """Ask stable Cargo for the normal dependency edges of the wheel, not the build host."""
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    parser.add_argument("--target")
+    parser.add_argument("-F", "--features", action="append", default=[])
+    parser.add_argument("--all-features", action="store_true")
+    parser.add_argument("--no-default-features", action="store_true")
+    options, _ = parser.parse_known_args(maturin.get_maturin_pep517_args(config_settings))
+    target = options.target or os.environ.get("CARGO_BUILD_TARGET")
+    if not target:
+        if platform in ("win_amd64", "win_arm64"):
+            target = "aarch64-pc-windows-msvc" if platform == "win_arm64" else "x86_64-pc-windows-msvc"
+        elif platform.startswith("macosx_") and platform.endswith("_arm64"):
+            target = "aarch64-apple-darwin"
+        elif platform.startswith(("manylinux", "linux_")) and platform.endswith(("_aarch64", "_x86_64")):
+            target = "aarch64-unknown-linux-gnu" if platform.endswith("_aarch64") else "x86_64-unknown-linux-gnu"
+        else:
+            target = subprocess.check_output(["rustc", "--print", "host-tuple"], text=True).strip()
+
+    command = [
+        "cargo",
+        "tree",
+        "--locked",
+        "--offline",
+        "--target",
+        target,
+        "--edges",
+        "normal,no-proc-macro",
+        "--prefix",
+        "depth",
+        "--format",
+        " {p}",
+        "--color",
+        "never",
+    ]
+    for feature in ["pyo3/extension-module", *options.features]:
+        command.extend(["--features", feature])
+    if options.all_features:
+        command.append("--all-features")
+    if options.no_default_features:
+        command.append("--no-default-features")
+    return target, subprocess.check_output(command, text=True, encoding="utf-8")
+
+
+def _link_map_settings(settings: Optional[Mapping[str, Any]], path: Path, output: Path) -> dict[str, Any]:
+    """Request a map from the final linker, not from dependency or build-script links."""
+    args = list(maturin.get_maturin_pep517_args(settings))
+    if "--" not in args:
+        args.append("--")
+    separator = args.index("--")
+    args[separator:separator] = ["--out", str(output)]
+    if sys.platform == "win32":
+        flag = f"/MAP:{path}"
+    elif sys.platform == "darwin":
+        flag = f"-Wl,-map,{path}"
+    else:
+        flag = f"-Wl,-Map,{path}"
+    args.extend(["-C", f"link-arg={flag}"])
+    return {**(settings or {}), "maturin.build-args": args}
+
+
+def _link_map_path(settings: Optional[Mapping[str, Any]]) -> Path:
+    """Keep the linker flag stable across builds under the project staging lock."""
+    args = maturin.get_maturin_pep517_args(settings)
+    key = hashlib.sha256(json.dumps([os.getenv("CARGO_BUILD_TARGET"), args]).encode()).hexdigest()[:16]
+    cache = Path(os.getenv("CARGO_TARGET_DIR", "target")).resolve() / "wheel-maps" / _PROJECT_LOCK_KEY / key
+    cache.mkdir(parents=True, exist_ok=True)
+    cached = next(cache.glob("*.cached"), None)
+    if cached:
+        path = cached.with_suffix("").with_suffix(".map")
+        # Never treat an interrupted link as output from this invocation.
+        path.unlink(missing_ok=True)
+        return path
+    # Losing the map must force a relink even when Cargo has a fresh DLL.
+    with tempfile.NamedTemporaryFile(dir=cache, suffix=".map") as file:
+        return Path(file.name)
+
+
+def _verified_link_map(path: Path, binary: bytes) -> Path:
+    """On a Cargo cache hit require the exact same binary and map as the last link."""
+    cached = next(path.parent.glob(f"{path.stem}.*.cached"), None)
+    fresh = path.is_file()
+    source_path = path if fresh else cached
+    if source_path is None:
+        raise ValueError("The linker did not produce a wheel link map")
+    digest = hashlib.sha256(binary)
+    with source_path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    verified = path.with_suffix(f".{digest.hexdigest()}.cached")
+    if cached and cached != verified:
+        cached.unlink()
+        if not fresh:
+            raise ValueError("Cached linker map does not match the wheel extension")
+    if fresh:
+        path.replace(verified)
+    return verified
+
+
+def _bundled_aws_lc(bom: dict[str, Any], edges: dict[str, set[str]], target: str) -> None:
+    """Identify the C library from the selected crate's own vendored header."""
+    wrappers = [c for c in bom["components"] if c["name"] == "aws-lc-sys"]
+    if not wrappers:
+        return
+    packages = json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--offline", "--locked", "--format-version", "1", "--filter-platform", target]
+        )
+    )["packages"]
+    sources = {p["id"]: p for p in packages}
+    for wrapper in wrappers:
+        parent = wrapper["bom-ref"]
+        package = sources[parent]
+        header = Path(package["manifest_path"]).parent / "aws-lc" / "include" / "openssl" / "base.h"
+        match = re.search(
+            r'^#define\s+AWSLC_VERSION_NUMBER_STRING\s+"([^"]+)"', header.read_text(encoding="utf-8"), re.M
+        )
+        if not match:
+            raise ValueError(f"Cannot determine the bundled AWS-LC version from {header}")
+        version = match[1]
+        ref = f"pkg:github/aws/aws-lc@v{version}"
+        edges[parent].add(ref)
+        if ref not in edges:
+            edges[ref] = set()
+            if not package.get("license"):
+                raise ValueError(f"Missing bundled AWS-LC license in {package['manifest_path']}")
+            bom["components"].append(
+                {
+                    "type": "library",
+                    "name": "AWS-LC",
+                    "version": version,
+                    "bom-ref": ref,
+                    "purl": ref,
+                    "licenses": [{"expression": canonicalize_license_expression(package["license"])}],
+                }
+            )
+
+
+def _linked_archives(link_map: Path) -> set[bytes]:
+    """Read live MSVC symbols, Apple symbol owners, or allocated ELF input sections."""
+    archives = set()
+    objects = {}
+    section = b""
+    archive = re.compile(rb"lib\w+-[0-9a-f]{16}(?=[:.])")
+    with link_map.open("rb") as source:
+        for line in source:
+            if b"Publics by Value" in line or b"Static symbols" in line:
+                section = b"msvc"
+            elif line.startswith(b"# Object files:"):
+                section = b"objects"
+            elif line.startswith(b"# Sections:"):
+                section = b""
+            elif line.startswith(b"# Symbols:"):
+                section = b"symbols"
+            elif line.startswith(b"# Dead Stripped Symbols:") or line.startswith(b"Cross Reference Table"):
+                break
+            elif line.startswith(b"Linker script and memory map"):
+                section = b"gnu"
+            elif line.lstrip().startswith(b"VMA ") and b"LMA" in line:
+                section = b"lld"
+            elif section == b"symbols":
+                owner = re.match(rb"\s*0x\w+\s+0x\w+\s+\[\s*(\d+)\]", line)
+                if owner and owner[1] in objects:
+                    archives.add(objects[owner[1]])
+            elif b"lib" in line:
+                match = archive.search(line)
+                if not match:
+                    continue
+                if section == b"objects":
+                    index = re.match(rb"\[\s*(\d+)\]", line)
+                    if index:
+                        objects[index[1]] = match[0]
+                elif section == b"msvc" and re.match(rb"\s*[0-9a-fA-F]+:[0-9a-fA-F]+\s", line):
+                    archives.add(match[0])
+                elif section in (b"gnu", b"lld") and b".rlib(" in line:
+                    pattern = (
+                        rb"\s+(?:\.\S+\s+)?0x([0-9a-fA-F]+)\s+0x([0-9a-fA-F]+)\s+"
+                        if section == b"gnu"
+                        else rb"\s*([0-9a-fA-F]+)\s+\w+\s+([0-9a-fA-F]+)\s+\d+\s+"
+                    )
+                    entry = re.match(pattern, line)
+                    if entry and int(entry[1], 16) and int(entry[2], 16):
+                        archives.add(match[0])
+    return archives
+
+
+# Rust 1.97's notices omit these backtrace dependencies. Versions come from
+# rust-lang/rust library/Cargo.lock and licenses from the corresponding crate manifests.
+_RUST_197_BACKTRACE_LICENSES = {
+    ("addr2line", "0.25.1"): "Apache-2.0 OR MIT",
+    ("adler2", "2.0.1"): "0BSD OR MIT OR Apache-2.0",
+    ("memchr", "2.7.6"): "Unlicense OR MIT",
+    ("miniz_oxide", "0.8.9"): "MIT OR Zlib OR Apache-2.0",
+    ("object", "0.37.3"): "Apache-2.0 OR MIT",
+}
+
+
+def _rust_library_inventory(
+    bom: dict[str, Any], edges: dict[str, set[str]], target: str, link_map: Path, extension: bytes
+) -> None:
+    """Match linked archives to the target sysroot, never to the full list of installed crates."""
+    rustc = os.environ.get("RUSTC", "rustc")
+    details = subprocess.check_output([rustc, "-vV"], text=True)
+    compiler = dict(line.split(": ", 1) for line in details.splitlines() if ": " in line)
+    release, commit = compiler["release"], compiler["commit-hash"]
+    sysroot, libdir = subprocess.check_output(
+        [rustc, "--print", "sysroot", "--print", "target-libdir", "--target", target], text=True, encoding="utf-8"
+    ).splitlines()
+    metadata = bom["metadata"]
+    metadata["tools"].append({"name": "rustc", "version": release})
+    metadata["properties"].append({"name": "azure:cosmos:rustc:commit", "value": commit})
+
+    # A project crate and a compiler-supplied crate can share a name but have different archive hashes.
+    archives = _linked_archives(link_map)
+    linked = {p.stem[3:].rsplit("-", 1)[0] for p in Path(libdir).glob("lib*.rlib") if p.stem.encode() in archives}
+    if "std" not in linked:
+        raise ValueError(f"Cannot identify the linked Rust standard library for {target}")
+
+    # The compiler's notices span multiple platforms. Only use them to resolve linked libraries.
+    notices = Path(sysroot) / "share" / "doc" / "rust" / "COPYRIGHT-library.html"
+    licenses = {}
+    if notices.is_file():
+        text = notices.read_text(encoding="utf-8")
+        for name, version, license_text in re.findall(
+            r'href="https://crates.io/crates/([\w-]+)/([^"]+)"(?:(?!href=).)*?<b>License:</b>\s*([^<]+)', text, re.S
+        ):
+            licenses[name, version] = license_text.strip()
+    if release.split("-", 1)[0] in ("1.97.0", "1.97.1"):
+        documented = {name for name, _ in licenses}
+        for key, expression in _RUST_197_BACKTRACE_LICENSES.items():
+            if key[0] not in documented:
+                licenses[key] = expression
+
+    # Inlined code can retain a compiler dependency path without a separate linker entry.
+    packages = {
+        (crate.decode(), number.decode())
+        for crate, number in re.findall(rb"[/\\]rust[/\\]deps[/\\]([\w-]+)-(\d+\.\d+\.\d+[\w.+-]*)[/\\]", extension)
+    }
+    # These archives are built from the Rust source tree and versioned with rust-std.
+    # library/windows_link is Rust's own replacement for the crates.io package.
+    intrinsic = {
+        "alloc",
+        "compiler_builtins",
+        "core",
+        "panic_abort",
+        "panic_unwind",
+        "std",
+        "std_detect",
+        "unwind",
+        "windows_link",
+    }
+    for crate_name in linked - intrinsic:
+        matches = [key for key in licenses if key[0].replace("-", "_") == crate_name]
+        if len(matches) != 1:
+            raise ValueError(f"Cannot uniquely resolve linked Rust crate {crate_name} from {notices}")
+        packages.add(matches[0])
+
+    std = f"rust-std:{target}:{commit}"
+    edges[metadata["component"]["bom-ref"]].add(std)
+    edges[std] = set()
+    bom["components"].append(
+        {
+            "type": "library",
+            "name": "rust-std",
+            "version": release,
+            "bom-ref": std,
+            # The compiler's notices file gives one Unicode data file in core its own license.
+            "licenses": [{"expression": "(MIT OR Apache-2.0) AND Unicode-3.0"}],
+            "properties": [{"name": "azure:cosmos:rust-std:archive", "value": name} for name in sorted(linked)],
+        }
+    )
+    components = {component["bom-ref"]: component for component in bom["components"]}
+    for name, version in sorted(packages):
+        ref = f"registry+https://github.com/rust-lang/crates.io-index#{name}@{version}"
+        edges[std].add(ref)
+        if ref not in components:
+            edges[ref] = set()
+            components[ref] = {
+                "type": "library",
+                "name": name,
+                "version": version,
+                "bom-ref": ref,
+                "purl": f"pkg:cargo/{name}@{version}",
+            }
+            bom["components"].append(components[ref])
+        if not components[ref].get("licenses"):
+            if (name, version) not in licenses:
+                raise ValueError(f"Missing Rust license for {name} {version} in {notices}")
+            expression = canonicalize_license_expression(licenses[name, version].replace("/", " OR "))
+            components[ref]["licenses"] = [{"expression": expression}]
+
+
+def _target_sbom(bom: dict[str, Any], target: str, tree: str, link_map: Path, extension: bytes) -> bytes:
+    """Keep Maturin's component metadata but replace its all-target dependency graph."""
+    metadata = bom["metadata"]
+    root = metadata["component"]
+    refs = {}
+    for component in [root, *bom["components"]]:
+        key = (component["name"], "v" + component["version"])
+        if key in refs:
+            raise ValueError(f"Ambiguous Cargo component: {key}")
+        refs[key] = component["bom-ref"]
+
+    # Cargo prints each edge, but expands repeated subtrees only once.
+    edges: dict[str, set[str]] = {}
+    parents: list[str] = []
+    for line in tree.splitlines():
+        level, name, version, *_ = line.split()
+        depth = int(level)
+        ref = refs[name, version]
+        if depth > len(parents) or (depth == 0 and ref != root["bom-ref"]):
+            raise ValueError(f"Unexpected Cargo tree entry: {line}")
+        del parents[depth:]
+        if depth:
+            edges[parents[-1]].add(ref)
+        edges.setdefault(ref, set())
+        parents.append(ref)
+    if len(edges) < 2:
+        raise ValueError(f"Missing Rust dependencies for {target}")
+    bom["components"] = [c for c in bom["components"] if c["bom-ref"] in edges]
+    _bundled_aws_lc(bom, edges, target)
+    _rust_library_inventory(bom, edges, target, link_map, extension)
+    bom["dependencies"] = [{"ref": ref, "dependsOn": sorted(deps)} for ref, deps in edges.items()]
+    metadata["properties"] = [p for p in metadata["properties"] if p["name"] != "cdx:rustc:sbom:target:all_targets"]
+    metadata["properties"].append({"name": "cdx:rustc:sbom:target:triple", "value": target})
+    return json.dumps(bom, separators=(",", ":")).encode("utf-8")
+
+
+def _scope_wheel_sbom(wheel_path: Path, config_settings: Optional[Mapping[str, Any]], link_map: Path) -> None:
+    """Replace the Rust inventory and its RECORD checksum before signing."""
+    platform = wheel_path.stem.rsplit("-", 1)[1].split(".")[0]
+    target, tree = _wheel_dependencies(platform, config_settings)
+    with tempfile.TemporaryDirectory(dir=wheel_path.parent) as directory:
+        output = Path(directory) / wheel_path.name
+        with ZipFile(wheel_path) as wheel:
+            (path,) = [n for n in wheel.namelist() if n.endswith(".dist-info/sboms/azure_cosmos_rust.cyclonedx.json")]
+            (extension,) = [
+                n for n in wheel.namelist() if n.startswith("azure/cosmos/_rust.") and n.endswith((".so", ".pyd"))
+            ]
+            binary = wheel.read(extension)
+            verified_map = _verified_link_map(link_map, binary)
+            data = _target_sbom(json.loads(wheel.read(path)), target, tree, verified_map, binary)
+
+            record = path.split("/", 1)[0] + "/RECORD"
+            rows = list(csv.reader(io.StringIO(wheel.read(record).decode("utf-8"))))
+            (entry,) = [row for row in rows if row[0] == path]
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=")
+            entry[1:] = ["sha256=" + digest.decode("ascii"), str(len(data))]
+            updated = io.StringIO(newline="")
+            csv.writer(updated, lineterminator="\n").writerows(rows)
+            replacements = {path: data, record: updated.getvalue().encode("utf-8"), extension: binary}
+            with ZipFile(output, "w") as result:
+                for member in wheel.infolist():
+                    content = replacements.get(member.filename)
+                    result.writestr(copy.copy(member), wheel.read(member) if content is None else content)
+        output.replace(wheel_path)
+
+
 def _validate_wheel_license(wheel_path: Path) -> None:
     """Require the license file in the wheel's ``.dist-info/licenses`` folder.
 
@@ -479,14 +866,21 @@ def build_wheel(
     If AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR is set, the QueryPlanInterop
     files are copied in first. The finished wheel is then checked.
     """
-    with _staged_query_plan_interop():
+    destination = Path(wheel_directory).resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    with _staged_query_plan_interop(), _wheel_toolchain(), tempfile.TemporaryDirectory(dir=destination) as directory:
+        staging = Path(directory)
+        link_map = _link_map_path(config_settings)
         wheel_name = maturin.build_wheel(
-            wheel_directory,
-            config_settings=config_settings,
+            directory,
+            config_settings=_link_map_settings(config_settings, link_map, staging / "maturin"),
             metadata_directory=metadata_directory,
         )
-        _validate_native_wheel(Path(wheel_directory) / wheel_name)
-        _validate_wheel_license(Path(wheel_directory) / wheel_name)
+        wheel = staging / wheel_name
+        _validate_native_wheel(wheel)
+        _validate_wheel_license(wheel)
+        _scope_wheel_sbom(wheel, config_settings, link_map)
+        wheel.replace(destination / wheel_name)
         return wheel_name
 
 
