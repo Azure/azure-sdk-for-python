@@ -234,12 +234,12 @@ increment again could raise the quantity to **4 instead of 3**.
 
 | `patch_strategy` | What happens to this increment |
 |---|---|
-| `"Auto"` | The Rust driver chooses `"ClientSide"` because applying the increment twice changes the result. This is the default when you omit `filter_predicate`. |
-| `"ClientSide"` | The Rust driver reads the order, changes the quantity from 2 to 3, and replaces the order only if it hasn't changed since the read. It stores a tracking ID in `_azsdkPatchTracking` to recognize a retry of the same increment. The read and replacement can cost more request units than a single patch. |
-| `"ServerSide"` | The Rust driver sends the increment directly to the service without adding a tracking field. If the reply is lost and the outcome is uncertain, the Rust driver won't automatically resend the increment. |
+| `"Auto"` | The client chooses `"ClientSide"` because applying the increment twice changes the result. This is the default when you omit `filter_predicate`. |
+| `"ClientSide"` | The client reads the order, changes the quantity from 2 to 3, and replaces the order only if it hasn't changed since the read. It stores a tracking ID in `_azsdkPatchTracking` to recognize a retry of the same increment. The read and replacement can cost more request units than a single patch. |
+| `"ServerSide"` | The client sends the increment directly to the service without adding a tracking field. If the reply is lost and the outcome is uncertain, the client won't automatically resend the increment. |
 
 If you supply a SQL condition in `filter_predicate` and omit `patch_strategy`,
-the Rust driver uses `"ServerSide"`. Explicitly choosing `"Auto"` for this
+the client uses `"ServerSide"`. Explicitly choosing `"Auto"` for this
 filtered increment fails because `"ClientSide"` can't evaluate the condition.
 
 If the exception provides a `patch_tracking_id`, pass that same ID to
@@ -248,7 +248,8 @@ increment. If no ID is available, check the outcome before repeating the change.
 
 If an order contains `_azsdkPatchTracking`, preserve that field unchanged when
 you replace or upsert the whole item. Editing the item returned by `read_item`
-and sending it back keeps the field.
+and sending it back keeps the field. See [Write retries](../README.md#write-retries)
+for how long the client keeps tracking IDs and when it removes them.
 
 See how to [retry an increment and read the updated order in a batch](../samples/order_write_retries.py).
 
