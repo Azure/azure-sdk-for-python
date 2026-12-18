@@ -133,7 +133,7 @@ class TestLiveApiCoverage(WebpubsubTest):
             members_group_2 = list(client.list_connections(group=group_2, top=20))
             assert any(member.connection_id == connection_id for member in members_group_2)
 
-            client.add_connections_to_groups(groups_to_add={"filter": f"userId eq '{user_id}'", "groups": [group_3]})
+            client._add_connections_to_groups(groups_to_add={"filter": f"userId eq '{user_id}'", "groups": [group_3]})
             members_group_3 = list(client.list_connections(group=group_3, top=20))
             assert any(member.connection_id == connection_id for member in members_group_3)
 
@@ -156,7 +156,7 @@ class TestLiveApiCoverage(WebpubsubTest):
             client.add_user_to_group(group=group_4, user_id=user_id)
             client.remove_user_from_group(group=group_4, user_id=user_id)
 
-            client.remove_connections_from_groups(
+            client._remove_connections_from_groups(
                 groups_to_remove={"filter": f"userId eq '{user_id}'", "groups": [group_3]}
             )
             client.remove_connection_from_group(group=group_2, connection_id=connection_id)

@@ -26,8 +26,17 @@ OPERATIONS = [
 
 
 @pytest.mark.parametrize("client_type", [WebPubSubServiceClient, AsyncWebPubSubServiceClient])
-@pytest.mark.parametrize("operation", ["generate_client_token", "list_connections_in_group", "check_permission"])
-def test_duplicate_operations_are_not_public(client_type, operation):
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "generate_client_token",
+        "list_connections_in_group",
+        "check_permission",
+        "add_connections_to_groups",
+        "remove_connections_from_groups",
+    ],
+)
+def test_hidden_operations_are_not_public(client_type, operation):
     client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"))
     assert not hasattr(client_type, operation)
     assert not hasattr(client, operation)

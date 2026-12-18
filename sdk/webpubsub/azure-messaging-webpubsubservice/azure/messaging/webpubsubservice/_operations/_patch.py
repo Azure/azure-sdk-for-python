@@ -522,6 +522,8 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     _generate_client_token = WebPubSubServiceClientOperationsMixinGenerated.generate_client_token
     _list_connections_in_group = WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group
     _check_permission = WebPubSubServiceClientOperationsMixinGenerated.check_permission
+    _add_connections_to_groups = WebPubSubServiceClientOperationsMixinGenerated.add_connections_to_groups
+    _remove_connections_from_groups = WebPubSubServiceClientOperationsMixinGenerated.remove_connections_from_groups
 
     @distributed_trace
     def get_client_access_token(self, *, client_protocol: Optional[str] = "Default", **kwargs: Any) -> JSON:
@@ -1336,8 +1338,14 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
-    # Keep generated implementations private while preserving the released operation names.
-    for name in ("generate_client_token", "list_connections_in_group", "check_permission"):
+    # Keep these generated operations off the public client surface.
+    for name in (
+        "generate_client_token",
+        "list_connections_in_group",
+        "check_permission",
+        "add_connections_to_groups",
+        "remove_connections_from_groups",
+    ):
         if name in vars(WebPubSubServiceClientOperationsMixinGenerated):
             delattr(WebPubSubServiceClientOperationsMixinGenerated, name)
     # The generated request builders are shared by sync and async clients and use a module-level serializer.

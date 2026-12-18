@@ -161,7 +161,7 @@ class TestLiveApiCoverageAsync(WebpubsubAsyncTest):
                 members_group_2 = [member async for member in client.list_connections(group=group_2, top=20)]
                 assert any(member.connection_id == connection_id for member in members_group_2)
 
-                await client.add_connections_to_groups(
+                await client._add_connections_to_groups(
                     groups_to_add={"filter": f"userId eq '{user_id}'", "groups": [group_3]}
                 )
                 members_group_3 = [member async for member in client.list_connections(group=group_3, top=20)]
@@ -186,7 +186,7 @@ class TestLiveApiCoverageAsync(WebpubsubAsyncTest):
                 await client.add_user_to_group(group=group_4, user_id=user_id)
                 await client.remove_user_from_group(group=group_4, user_id=user_id)
 
-                await client.remove_connections_from_groups(
+                await client._remove_connections_from_groups(
                     groups_to_remove={"filter": f"userId eq '{user_id}'", "groups": [group_3]}
                 )
                 await client.remove_connection_from_group(group=group_2, connection_id=connection_id)

@@ -47,13 +47,13 @@ class TestGeneratedApiCoverage(WebpubsubTest):
     @recorded_by_proxy
     def test_add_connections_to_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        client.add_connections_to_groups(groups_to_add={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]})
+        client._add_connections_to_groups(groups_to_add={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]})
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy
     def test_remove_connections_from_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        client.remove_connections_from_groups(
+        client._remove_connections_from_groups(
             groups_to_remove={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
         )
 
