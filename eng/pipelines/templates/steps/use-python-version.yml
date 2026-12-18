@@ -1,5 +1,6 @@
 parameters:
   versionSpec: ''
+  condition: succeeded()
 
 steps:
   # Using built-in Azure DevOps tasks can result in auto-retrieval of packages like pip from pypi.
@@ -11,9 +12,11 @@ steps:
         Write-Host "PIP_INDEX_URL is already set; preserving existing value."
       }
     displayName: 'Use Public Feed'
+    condition: ${{ parameters.condition }}
 
   - task: UsePythonVersion@0
     displayName: "Use Python ${{ parameters.versionSpec }}"
+    condition: ${{ parameters.condition }}
     inputs:
       versionSpec: ${{ parameters.versionSpec }}
       allowUnstable: true

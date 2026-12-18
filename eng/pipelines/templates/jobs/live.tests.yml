@@ -185,13 +185,12 @@ jobs:
 
       - ${{ if parameters.InstallMsRustToolchain }}:
         # The Rust pin helper needs Python. Select the same version build-test.yml uses later;
-        # no virtual environment is active yet in this job.
-        - task: UsePythonVersion@0
-          displayName: 'Use Python $(PythonVersion)'
-          condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
-          inputs:
+        # no virtual environment is active yet in this job. The template sets PIP_INDEX_URL to
+        # the approved feed first, so installing an uncached version works under network isolation.
+        - template: /eng/pipelines/templates/steps/use-python-version.yml
+          parameters:
             versionSpec: $(PythonVersion)
-            allowUnstable: true
+            condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
 
         - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
           parameters:

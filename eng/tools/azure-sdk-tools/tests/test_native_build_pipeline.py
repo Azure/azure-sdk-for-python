@@ -307,9 +307,15 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     steps = live["jobs"][0]["steps"]
     gated = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
     python, install = gated
-    assert python["task"] == "UsePythonVersion@0"
-    assert python["inputs"]["versionSpec"] == "$(PythonVersion)"
-    assert python["condition"] == install["parameters"]["Condition"]
+    assert python == {
+        "template": "/eng/pipelines/templates/steps/use-python-version.yml",
+        "parameters": {"versionSpec": "$(PythonVersion)", "condition": install["parameters"]["Condition"]},
+    }
+    # Under network isolation, UsePythonVersion@0 needs the approved feed before installing an uncached version.
+    feed, use_python = load_template("steps/use-python-version.yml")["steps"]
+    assert "variable=PIP_INDEX_URL]" in feed["pwsh"]
+    assert use_python["task"] == "UsePythonVersion@0"
+    assert feed["condition"] == use_python["condition"] == "${{ parameters.condition }}"
     assert install["template"].endswith("install-msrust-toolchain.yml")
     assert install["parameters"] == {
         "ToolchainFeed": "${{ parameters.MsRustToolchainFeed }}",
@@ -708,7 +714,12 @@ def test_every_rust_installation_caller_selects_python_first():
             if any(step.get("template") == template for step in steps if isinstance(step, dict))
         )
         install = next(i for i, step in enumerate(steps) if step.get("template") == template)
-        python = [i for i, step in enumerate(steps) if step.get("task") == "UsePythonVersion@0"]
+        python = [
+            i
+            for i, step in enumerate(steps)
+            if step.get("task") == "UsePythonVersion@0"
+            or step.get("template") == "/eng/pipelines/templates/steps/use-python-version.yml"
+        ]
         assert python and python[0] < install, f"{path.relative_to(REPO_ROOT)} must select Python first"
 
 
