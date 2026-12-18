@@ -184,6 +184,15 @@ jobs:
         displayName: 'Check for compiled dev requirements'
 
       - ${{ if parameters.InstallMsRustToolchain }}:
+        # The Rust pin helper needs Python. Select the same version build-test.yml uses later;
+        # no virtual environment is active yet in this job.
+        - task: UsePythonVersion@0
+          displayName: 'Use Python $(PythonVersion)'
+          condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+          inputs:
+            versionSpec: $(PythonVersion)
+            allowUnstable: true
+
         - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
           parameters:
             ToolchainFeed: ${{ parameters.MsRustToolchainFeed }}

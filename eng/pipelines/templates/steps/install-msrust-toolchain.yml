@@ -73,6 +73,12 @@ steps:
         if ($active[0] -notmatch "^$([regex]::Escape($channel))(?:-|\s|$)") {
           throw "Expected active toolchain $channel, got: $($active[0])"
         }
+        # Public Rust of the same version would pass the version checks; require a Microsoft build.
+        $rustc = @(rustc --version)
+        $rustc | Write-Host
+        if ($rustc[0] -cnotmatch '-ms-') {
+          throw "Expected a Microsoft rustc build, got: $($rustc[0])"
+        }
         rustc --version --verbose
         cargo --version
       }

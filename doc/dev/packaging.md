@@ -198,7 +198,8 @@ inside each container. Install the explicitly selected channel, for example
 `msrustup toolchain install "${MSRUSTUP_TOOLCHAIN:?Microsoft Rust channel must be explicitly selected}"`;
 do not use a parameterless install that could read the public pin instead.
 Log `rustc --version --verbose` in the container after installation so the build
-records the actual compiler identity. The pipeline forwards `PIP_INDEX_URL`,
+records the actual compiler identity, and fail unless `rustc --version` contains
+`-ms-`. The pipeline forwards `PIP_INDEX_URL`,
 `MSRUSTUP_TOOLCHAIN`, `MSRUSTUP_ACCESS_TOKEN`, `MSRUSTUP_FEED_URL`, and the
 `CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_*` index, token, and credential-provider
 variables. Credentials stay in the build environment, not checked-in files.
@@ -217,7 +218,10 @@ Keep the checked-in `rust-toolchain.toml` public. For example, pair public
 `ms-rust-toolchain.toml`, keeping `profile`, `components`, and `targets` aligned.
 Do not copy one over the other or rewrite a source archive after building it.
 `eng/scripts/get_ms_rust_toolchain.py` validates the pair without modifying files.
-It requires Python 3.11+, or Python 3.10 with the repository tooling's `tomli`.
+It uses only the standard library, so callers need any Python 3 selected before the
+template (every caller runs `UsePythonVersion@0` first); the template doesn't change
+the job's Python or virtual environment. It accepts only single-line string and
+string-array `[toolchain]` settings and rejects other pin syntax.
 
 The shared installer passes the full internal channel to the
 [`RustInstaller@1` `rustVersion` input](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/rustinstallerreference.html),
@@ -232,9 +236,12 @@ msrustup's multiplexers resolve `cargo` and `rustc`, including when building an
 extracted sdist whose pin is public. Official jobs fail if no `ms-prod-*`
 channel is selected, if `MSRUSTUP_TOOLCHAIN` differs from the pin, or if
 `msrustup show active-toolchain` in the package directory reports another
-toolchain; there is no public-toolchain fallback.
+toolchain, or if `rustc --version` isn't a Microsoft (`-ms-`) build; there is no
+public-toolchain fallback.
 The opted-in artifact build checks finished sdists for internal channels before
-publishing, without rewriting them.
+publishing, without rewriting them. It checks every `rust-toolchain.toml` and
+extensionless `rust-toolchain` in each archive, at any depth; files that don't
+select a channel pass.
 
 Internal contributors with [msrustup installed](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/)
 and access to an approved toolchain feed can use the same checkout. From the

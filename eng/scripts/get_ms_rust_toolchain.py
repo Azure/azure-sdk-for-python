@@ -2,24 +2,58 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 
-"""Read paired Rust pins without changing the checkout."""
+"""Read paired Rust pins without changing the checkout.
+
+Uses only the standard library so it runs on the agent's default Python, without changing which
+interpreter or virtual environment the calling job has selected.
+"""
 
 import argparse
 from pathlib import Path
 import re
 
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib
+_STRING = r"\"[^\"\\\n]*\"|'[^'\n]*'"
+_COMMENT = r"(?:#.*)?"
+_TABLE = re.compile(r"\[\s*toolchain\s*\]\s*" + _COMMENT)
+_SETTING = re.compile(
+    rf"([A-Za-z0-9_-]+)\s*=\s*(?:({_STRING})|\[((?:\s*(?:{_STRING})\s*,)*\s*(?:{_STRING})?\s*)\])\s*{_COMMENT}"
+)
+
+
+def parse_pin(path):
+    """Parse the [toolchain] table of a rust-toolchain.toml file.
+
+    Accepts only single-line string and string-array settings and fails on anything else, so an
+    unexpected pin file can't be misread.
+    """
+    toolchain = None
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if toolchain is None:
+            if not _TABLE.fullmatch(line):
+                raise ValueError(f"{path}:{number}: expected [toolchain]")
+            toolchain = {}
+            continue
+        setting = _SETTING.fullmatch(line)
+        if not setting:
+            raise ValueError(f"{path}:{number}: unsupported pin syntax: {line}")
+        key, value, values = setting.groups()
+        if key in toolchain:
+            raise ValueError(f"{path}:{number}: duplicate setting {key!r}")
+        toolchain[key] = value[1:-1] if value else [item[1:-1] for item in re.findall(_STRING, values)]
+    if toolchain is None:
+        raise ValueError(f"{path}: missing [toolchain]")
+    return toolchain
 
 
 def read_toolchain(directory):
-    with (directory / "rust-toolchain.toml").open("rb") as source:
-        public = tomllib.load(source)["toolchain"]
-    with (directory / "ms-rust-toolchain.toml").open("rb") as source:
-        internal = tomllib.load(source)["toolchain"]
-    channel = internal["channel"]
+    public = parse_pin(directory / "rust-toolchain.toml")
+    internal = parse_pin(directory / "ms-rust-toolchain.toml")
+    channel = internal.get("channel")
+    if not isinstance(channel, str):
+        raise ValueError(f"Expected a pinned ms-prod channel, got {channel!r}")
     match = re.fullmatch(r"ms-prod-(\d+\.\d+(?:\.\d+)?)", channel)
     if not match:
         raise ValueError(f"Expected a pinned ms-prod channel, got {channel!r}")
