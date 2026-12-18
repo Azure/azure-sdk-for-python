@@ -8,26 +8,12 @@ from opentelemetry.logs import SeverityNumber
 from opentelemetry.sdk.logs import ReadableLogRecord
 from opentelemetry.sdk.logs.export import LogRecordExporter, LogRecordExportResult
 from opentelemetry.semconv.attributes.exception_attributes import (
-    EXCEPTION_ESCAPED,
     EXCEPTION_MESSAGE,
     EXCEPTION_STACKTRACE,
     EXCEPTION_TYPE,
 )
 
-try:
-    from opentelemetry.semconv.logs import (
-        LogRecordAttributes as _SemconvLogRecordAttributes,
-    )
-except ImportError:
-    _SemconvLogRecordAttributes = None
-try:
-    from opentelemetry.semconv._incubating.attributes import (
-        enduser_attributes as _enduser_attributes,
-        session_attributes as _session_attributes,
-    )
-except ImportError:
-    _enduser_attributes = None  # type: ignore
-    _session_attributes = None  # type: ignore
+from opentelemetry.semconv._incubating.attributes import session_attributes, user_attributes
 
 from azure.monitor.opentelemetry.exporter import _utils
 from azure.monitor.opentelemetry.exporter._routing import (
@@ -77,18 +63,6 @@ from azure.monitor.opentelemetry.exporter.statsbeat._state import (
     is_statsbeat_enabled,
     set_statsbeat_custom_events_feature_set,
 )
-
-_ENDUSER_ID_ATTRIBUTE = (
-    getattr(_SemconvLogRecordAttributes, "ENDUSER_ID", None)
-    or getattr(_enduser_attributes, "ENDUSER_ID", None)
-    or "enduser.id"
-)
-_ENDUSER_PSEUDO_ID_ATTRIBUTE = (
-    getattr(_SemconvLogRecordAttributes, "ENDUSER_PSEUDO_ID", None)
-    or getattr(_enduser_attributes, "ENDUSER_PSEUDO_ID", None)
-    or "enduser.pseudo.id"
-)
-_SESSION_ID_ATTRIBUTE = getattr(_session_attributes, "SESSION_ID", None) or "session.id"
 
 _logger = logging.getLogger(__name__)
 
@@ -222,10 +196,7 @@ def _convert_log_to_envelope(
     tags = envelope.tags or {}
     tags.update(_utils._populate_part_a_fields(readable_log_record.resource))  # type: ignore
     tags[ContextTagKeys.AI_OPERATION_ID] = "{:032x}".format(log_record.trace_id or _DEFAULT_TRACE_ID)  # type: ignore
-    if log_record.attributes and _ENDUSER_ID_ATTRIBUTE in log_record.attributes:
-        tags[ContextTagKeys.AI_USER_AUTH_USER_ID] = log_record.attributes[_ENDUSER_ID_ATTRIBUTE]  # type: ignore
-    if log_record.attributes and _ENDUSER_PSEUDO_ID_ATTRIBUTE in log_record.attributes:
-        tags[ContextTagKeys.AI_USER_ID] = log_record.attributes[_ENDUSER_PSEUDO_ID_ATTRIBUTE]  # type: ignore
+    tags.update(_utils._get_user_tags(log_record.attributes))
 
     tags[ContextTagKeys.AI_OPERATION_PARENT_ID] = "{:016x}".format(  # type: ignore
         log_record.span_id or _DEFAULT_SPAN_ID
@@ -238,7 +209,7 @@ def _convert_log_to_envelope(
         tags[ContextTagKeys.AI_OPERATION_NAME] = log_record.attributes.get(  # type: ignore
             ContextTagKeys.AI_OPERATION_NAME
         )
-    session_id = log_record.attributes.get(_SESSION_ID_ATTRIBUTE) if log_record.attributes else None
+    session_id = log_record.attributes.get(session_attributes.SESSION_ID) if log_record.attributes else None
     if isinstance(session_id, str):
         tags[ContextTagKeys.AI_SESSION_ID] = session_id
     if _utils._is_any_synthetic_source(log_record.attributes):
@@ -410,7 +381,7 @@ _IGNORED_ATTRS = frozenset(
         EXCEPTION_TYPE,
         EXCEPTION_MESSAGE,
         EXCEPTION_STACKTRACE,
-        EXCEPTION_ESCAPED,
+        "exception.escaped",
         _APPLICATION_INSIGHTS_EVENT_MARKER_ATTRIBUTE,
         _MICROSOFT_CUSTOM_EVENT_NAME,
         _MICROSOFT_CUSTOM_MEASUREMENTS,
@@ -420,9 +391,11 @@ _IGNORED_ATTRS = frozenset(
         _MICROSOFT_AVAILABILITY_SUCCESS,
         _MICROSOFT_AVAILABILITY_RUN_LOCATION,
         _MICROSOFT_AVAILABILITY_MESSAGE,
-        _ENDUSER_ID_ATTRIBUTE,
-        _ENDUSER_PSEUDO_ID_ATTRIBUTE,
-        _SESSION_ID_ATTRIBUTE,
+        "enduser.id",
+        "enduser.pseudo.id",
+        user_attributes.USER_ID,
+        user_attributes.USER_HASH,
+        session_attributes.SESSION_ID,
     )
 )
 
