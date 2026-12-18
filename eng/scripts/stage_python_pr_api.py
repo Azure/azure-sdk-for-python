@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import re
-import textwrap
 from pathlib import Path
 
 
@@ -23,7 +22,7 @@ def stage_reports(source: Path, destination: Path) -> None:
             raise ValueError(f"{package}: empty API snapshot or api.metadata.yml hash mismatch")
 
         report = (
-            f"## api.metadata.yml\n\n{textwrap.indent(metadata.rstrip(), '    ')}\n\n"
+            f"## api.metadata.yml\n\n```yaml\n{metadata.rstrip()}\n```\n\n"
             f"## api.md\n\n{api.decode('utf-8-sig')}"
         )
         (destination / f"{package}.md").write_text(report, encoding="utf-8", newline="\n")

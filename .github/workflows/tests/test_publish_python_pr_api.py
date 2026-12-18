@@ -70,14 +70,10 @@ def test_copies_the_prebuilt_report_verbatim_for_the_build_head(tmp_path, invoke
     assert f"repos/{publisher.REPOSITORY}/pulls/456/artifacts/azure-example-python-api" in upload.call_args.args[0]
     payload = json.loads(upload.call_args.kwargs["input"])
     assert payload["commit_oid"] == HEAD
-    expected_hash = hashlib.sha256(API).hexdigest()
     assert (
         payload["body"]
         == (reports / "azure-example.md").read_text(encoding="utf-8")
-        == (
-            f"## api.metadata.yml\n\n    apiHash: {expected_hash}\n    packageVersion: 1.0.0\n\n"
-            f"## api.md\n\n{API.decode()}"
-        )
+        == f"## api.metadata.yml\n\n```yaml\n{METADATA}```\n\n## api.md\n\n{API.decode()}"
     )
 
 
