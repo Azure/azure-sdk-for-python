@@ -26,6 +26,9 @@ license file.
 """
 # pylint: disable=protected-access
 
+import base64
+import csv
+import hashlib
 import importlib.util
 import io
 import json
@@ -35,6 +38,7 @@ import sys
 import tarfile
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
@@ -124,6 +128,7 @@ def _configure_test_paths(monkeypatch, tmp_path):
         build_backend, "_PACKAGE_LIBS_DIRECTORY", libs_directory
     )
     monkeypatch.setattr(build_backend, "_STAGING_LOCK_FILE", lock_file)
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "target"))
     monkeypatch.setattr(build_backend, "_STAGING_MANIFEST_FILE", manifest_file)
     monkeypatch.setattr(
         build_backend, "_STAGING_MANIFEST_TEMP_FILE", manifest_temp_file
@@ -420,18 +425,16 @@ def test_editable_build_skips_query_plan_staging(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "wheel_name, extension_name",
+    "wheel_name, extension_name, target",
     [
-        ("azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl", "_rust.pyd"),
-        ("azure_cosmos-4.17.2-cp310-abi3-win_arm64.whl", "_rust.cp310-win_arm64.pyd"),
-        ("azure_cosmos-4.17.2-cp310-abi3-manylinux_2_28_x86_64.whl", "_rust.abi3.so"),
-        ("azure_cosmos-4.17.2-cp310-abi3-manylinux_2_28_aarch64.whl", "_rust.abi3.so"),
-        ("azure_cosmos-4.17.2-cp310-abi3-macosx_11_0_arm64.whl", "_rust.abi3.so"),
+        ("azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl", "_rust.pyd", "x86_64-pc-windows-msvc"),
+        ("azure_cosmos-4.17.2-cp310-abi3-win_arm64.whl", "_rust.cp310-win_arm64.pyd", "aarch64-pc-windows-msvc"),
+        ("azure_cosmos-4.17.2-cp310-abi3-manylinux_2_28_x86_64.whl", "_rust.abi3.so", "x86_64-unknown-linux-gnu"),
+        ("azure_cosmos-4.17.2-cp310-abi3-manylinux_2_28_aarch64.whl", "_rust.abi3.so", "aarch64-unknown-linux-gnu"),
+        ("azure_cosmos-4.17.2-cp310-abi3-macosx_11_0_arm64.whl", "_rust.abi3.so", "aarch64-apple-darwin"),
     ],
 )
-def test_final_wheel_contains_compiled_extension(
-    monkeypatch, tmp_path, wheel_name, extension_name
-):
+def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_name, extension_name, target):
     """A wheel build succeeds when the finished wheel contains the compiled extension
     module.
 
@@ -444,21 +447,223 @@ def test_final_wheel_contains_compiled_extension(
     libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
     config = {"build-args": "--release"}
     metadata = str(tmp_path / "metadata")
+    monkeypatch.delenv("CARGO_BUILD_TARGET", raising=False)
+    info = "azure_cosmos-4.17.2.dist-info"
+    path = f"{info}/sboms/azure_cosmos_rust.cyclonedx.json"
+    selected = "windows" if "windows" in target else "unix"
+    bom = {
+        "metadata": {
+            "tools": [],
+            "component": {"name": "binding", "version": "1", "bom-ref": "root"},
+            "properties": [{"name": "cdx:rustc:sbom:target:all_targets", "value": "true"}],
+        },
+        "components": [
+            {"name": name, "version": "1", "bom-ref": name, "licenses": [{"expression": "MIT"}]}
+            for name in ("windows", "unix", "shared", "target-lexicon")
+        ],
+        "dependencies": [{"ref": "root", "dependsOn": ["windows", "unix", "target-lexicon"]}],
+    }
+
+    monkeypatch.delenv("RUSTC", raising=False)
+    (tmp_path / "libstd-1234567890abcdef.rlib").touch()
+
+    def cargo_tree(command, **_kwargs):
+        if command == ["rustc", "-vV"]:
+            return "release: 1.97.1\ncommit-hash: example\n"
+        assert command[command.index("--target") + 1] == target
+        if command[0] == "rustc":
+            return f"{tmp_path}\n{tmp_path}\n"
+        assert command[command.index("--edges") + 1] == "normal,no-proc-macro"
+        return f"0 binding v1\n1 {selected} v1\n2 shared v1\n1 shared v1 (*)\n"
 
     def fake_build_wheel(wheel_directory, config_settings, metadata_directory):
-        assert config_settings == config
+        args = config_settings["maturin.build-args"]
+        assert args[:-1] == ["--release", "--out", str(Path(wheel_directory) / "maturin"), "--", "-C"]
+        flag = args[-1]
+        prefix = {"win32": "link-arg=/MAP:", "darwin": "link-arg=-Wl,-map,"}.get(sys.platform, "link-arg=-Wl,-Map,")
+        assert flag.startswith(prefix)
+        Path(flag[len(prefix) :]).write_bytes(
+            b"Publics by Value\n 0001:00000010 fn 1234 f libstd-1234567890abcdef:std.o"
+        )
         assert metadata_directory == metadata
         assert (libs_directory / "Cosmos.QueryPlanInterop.dll").is_file()
         with ZipFile(Path(wheel_directory) / wheel_name, "w") as wheel:
             wheel.writestr(f"azure/cosmos/{extension_name}", b"extension fixture")
             wheel.writestr("azure/cosmos/_rust.pyi", b"stub")
-            _write_license_entries(wheel.writestr, "azure_cosmos-4.17.2.dist-info", "METADATA")
+            _write_license_entries(wheel.writestr, info, "METADATA")
+            wheel.writestr(path, json.dumps(bom))
+            wheel.writestr(f"{info}/RECORD", f"{path},sha256=old,1\n{info}/RECORD,,\n")
+            wheel.writestr(f"{info}/sboms/auditwheel.cdx.json", b"other inventory")
         return wheel_name
 
     monkeypatch.setattr(build_backend.maturin, "build_wheel", fake_build_wheel)
+    monkeypatch.setattr(build_backend.subprocess, "check_output", cargo_tree)
     assert build_backend.build_wheel(str(tmp_path), config, metadata) == wheel_name
+    with ZipFile(tmp_path / wheel_name) as wheel:
+        data = wheel.read(path)
+        result = json.loads(data)
+        assert result["components"][:-1] == [c for c in bom["components"] if c["name"] in (selected, "shared")]
+        std = result["components"][-1]
+        assert (std["name"], std["version"]) == ("rust-std", "1.97.1")
+        assert result["metadata"]["properties"] == [
+            {"name": "azure:cosmos:rustc:commit", "value": "example"},
+            {"name": "cdx:rustc:sbom:target:triple", "value": target},
+        ]
+        assert {d["ref"]: set(d["dependsOn"]) for d in result["dependencies"]} == {
+            "root": {selected, "shared", std["bom-ref"]},
+            std["bom-ref"]: set(),
+            selected: {"shared"},
+            "shared": set(),
+        }
+        assert wheel.read(f"{info}/sboms/auditwheel.cdx.json") == b"other inventory"
+        assert wheel.read(f"azure/cosmos/{extension_name}") == b"extension fixture"
+        rows = csv.reader(io.StringIO(wheel.read(f"{info}/RECORD").decode()))
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
+        assert next(rows) == [path, f"sha256={digest}", str(len(data))]
     assert not libs_directory.exists()
     assert not manifest_file.exists()
+
+
+def test_native_sbom_tracks_linked_crates_and_bundled_version(monkeypatch, tmp_path):
+    """Resolve native versions independently of wrapper versions and the project lockfile."""
+    header = tmp_path / "aws-lc" / "include" / "openssl" / "base.h"
+    header.parent.mkdir(parents=True)
+    header.write_text('#define AWSLC_VERSION_NUMBER_STRING "1.2.3"\n', encoding="utf-8")
+    notices = tmp_path / "share" / "doc" / "rust" / "COPYRIGHT-library.html"
+    notices.parent.mkdir(parents=True)
+    notices.write_text(
+        "".join(
+            f'<a href="https://crates.io/crates/{name}/1.0.0"></a><b>License:</b> MIT/Apache-2.0</p>'
+            for name in ("hashbrown", "unused")
+        ),
+        encoding="utf-8",
+    )
+    for name in ("std", "hashbrown", "unused"):
+        (tmp_path / f"lib{name}-1234567890abcdef.rlib").touch()
+    link_map = tmp_path / "extension.map"
+    link_map.write_bytes(
+        b"Publics by Value\n 0001:00000010 fn 1234 f libstd-1234567890abcdef:std.o\n"
+        b" 0001:00000020 fn 1244 f libhashbrown-1234567890abcdef:hashbrown.o\n"
+        b" 0001:00000030 fn 1254 f libunused-0000000000000000:unused.o"
+    )
+
+    def output(command, **kwargs):
+        if command[0] == "cargo":
+            wrapper = {"id": "wrapper", "manifest_path": str(tmp_path / "Cargo.toml"), "license": "ISC AND MIT"}
+            return json.dumps({"packages": [wrapper]})
+        if "-vV" in command:
+            return "release: 1.97.1\ncommit-hash: example\n"
+        return f"{tmp_path}\n{tmp_path}\n"
+
+    monkeypatch.setattr(build_backend.subprocess, "check_output", output)
+    registry = "registry+https://github.com/rust-lang/crates.io-index#"
+    bom = {
+        "metadata": {
+            "component": {"bom-ref": "root", "name": "binding", "version": "1"},
+            "tools": [],
+            "properties": [],
+        },
+        "components": [
+            {"name": "aws-lc-sys", "version": "0.1", "bom-ref": "wrapper"},
+            {"name": "hashbrown", "version": "2.0.0", "bom-ref": registry + "hashbrown@2.0.0"},
+            {
+                "name": "shared",
+                "version": "1.0.0",
+                "bom-ref": registry + "shared@1.0.0",
+                "licenses": [{"expression": "MIT"}],
+            },
+        ],
+    }
+    tree = "0 binding v1\n1 aws-lc-sys v0.1\n1 hashbrown v2.0.0\n1 shared v1.0.0\n"
+    result = json.loads(build_backend._target_sbom(bom, "test", tree, link_map, b"/rust/deps/shared-1.0.0/src"))
+    edges = {item["ref"]: item["dependsOn"] for item in result["dependencies"]}
+    assert edges["wrapper"] == ["pkg:github/aws/aws-lc@v1.2.3"]
+    bundled = next(c for c in result["components"] if c["name"] == "AWS-LC")
+    assert bundled["licenses"] == [{"expression": "ISC AND MIT"}]
+    assert edges["rust-std:test:example"] == [registry + "hashbrown@1.0.0", registry + "shared@1.0.0"]
+    assert registry + "hashbrown@2.0.0" in edges["root"]
+    assert [c["name"] for c in result["components"]].count("shared") == 1
+    assert not any(c["name"] == "unused" for c in result["components"])
+    linked = next(c for c in result["components"] if c["bom-ref"] == registry + "hashbrown@1.0.0")
+    assert linked["licenses"] == [{"expression": "MIT OR Apache-2.0"}]
+    std = next(c for c in result["components"] if c["name"] == "rust-std")
+    assert std["licenses"] == [{"expression": "(MIT OR Apache-2.0) AND Unicode-3.0"}]
+    notices.unlink()
+    with pytest.raises(ValueError, match="Cannot uniquely resolve linked Rust crate hashbrown"):
+        build_backend._rust_library_inventory(bom, edges, "test", link_map, b"")
+
+
+def test_linux_backtrace_crates_missing_from_compiler_notices(monkeypatch, tmp_path):
+    release = "1.97.1"
+
+    def output(command, **kwargs):
+        if "-vV" in command:
+            return f"release: {release}\ncommit-hash: example\n"
+        return f"{tmp_path}\n{tmp_path}\n"
+
+    monkeypatch.setattr(build_backend.subprocess, "check_output", output)
+    link_map = tmp_path / "extension.map"
+    crates = ["std", "adler2", "addr2line", "miniz_oxide", "object", "memchr"]
+    with link_map.open("w", encoding="utf-8") as stream:
+        stream.write("VMA LMA Size Align Out In Symbol\n")
+        for name in crates:
+            archive = tmp_path / f"lib{name}-1234567890abcdef.rlib"
+            archive.touch()
+            stream.write(f" 201160 201160 6 16 {archive.name}(a.o):(.text)\n")
+    target = "x86_64-unknown-linux-gnu"
+    bom = {"metadata": {"component": {"bom-ref": "root"}, "tools": [], "properties": []}, "components": []}
+    edges = {"root": set()}
+    build_backend._rust_library_inventory(bom, edges, target, link_map, b"/rust/deps/adler2-2.0.1/src")
+    linked = [c for c in bom["components"] if c["bom-ref"] in edges[f"rust-std:{target}:example"]]
+    assert sorted(c["name"] for c in linked) == sorted(crates[1:])
+    assert all(c["licenses"][0]["expression"] for c in linked)
+    assert next(c["version"] for c in linked if c["name"] == "memchr") == "2.7.6"
+
+    release = "1.98.0"
+    with pytest.raises(ValueError, match="Cannot uniquely resolve linked Rust crate"):
+        build_backend._rust_library_inventory(bom, edges, target, link_map, b"")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"Discarded input sections\n .text 0x0 0x12 libdead-1234567890abcdef.rlib(a.o)\n"
+        b"Linker script and memory map\nLOAD libdead-1234567890abcdef.rlib\n"
+        b" .text 0x1000 0x12 libstd-1234567890abcdef.rlib(a.o)\n"
+        b" .debug_info 0x0 0x10 libdead-1234567890abcdef.rlib(a.o)\n",
+        b" VMA LMA Size Align Out In Symbol\n 201160 201160 6 16 libstd-1234567890abcdef.rlib(a.o):(.text)\n"
+        b" 0 0 38 1 libdead-1234567890abcdef.rlib(a.o):(.debug_info)\n",
+        b"# Object files:\n[  1] libstd-1234567890abcdef.rlib(a.o)\n[  2] libdead-1234567890abcdef.rlib(b.o)\n"
+        b"# Sections:\n# Symbols:\n0x1000 0x0008 [  1] _std\n# Dead Stripped Symbols:\n<<dead>> 0x0008 [  2] _dead\n",
+        b"libdead-1234567890abcdef:dead.o\nPublics by Value\n 0001:00000010 fn 1234 f libstd-1234567890abcdef:std.o\n",
+    ],
+)
+def test_link_map_ignores_discarded_archives(tmp_path, content):
+    path = tmp_path / "extension.map"
+    path.write_bytes(content)
+    assert build_backend._linked_archives(path) == {b"libstd-1234567890abcdef"}
+
+
+def test_link_map_cache_requires_matching_target_extension_and_map(monkeypatch, tmp_path):
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path))
+    monkeypatch.setenv("CARGO_BUILD_TARGET", "x86_64-pc-windows-msvc")
+    path = build_backend._link_map_path(None)
+    path.write_bytes(b"first link")
+    cached = build_backend._verified_link_map(path, b"first extension")
+    assert build_backend._link_map_path(None) == path
+    assert not path.exists()
+    assert build_backend._verified_link_map(path, b"first extension") == cached
+    monkeypatch.setenv("CARGO_BUILD_TARGET", "aarch64-pc-windows-msvc")
+    assert build_backend._link_map_path(None) != path
+    monkeypatch.setenv("CARGO_BUILD_TARGET", "x86_64-pc-windows-msvc")
+    with pytest.raises(ValueError, match="does not match"):
+        build_backend._verified_link_map(path, b"different extension")
+    assert build_backend._link_map_path(None) != path
+    path.write_bytes(b"second link")
+    cached = build_backend._verified_link_map(path, b"second extension")
+    cached.write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="does not match"):
+        build_backend._verified_link_map(path, b"second extension")
 
 
 @pytest.mark.parametrize(
@@ -552,6 +757,7 @@ def test_wheel_without_license_file_fails(monkeypatch, tmp_path, license_options
         return wheel_name
 
     monkeypatch.delenv("AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR", raising=False)
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "target"))
     monkeypatch.setattr(build_backend.maturin, "build_wheel", fake_build_wheel)
     with pytest.raises(RuntimeError, match=f"{wheel_name} must contain LICENSE"):
         build_backend.build_wheel(str(tmp_path))
@@ -694,3 +900,36 @@ def test_build_without_cargo_requests_compiler_installer(monkeypatch, hook_name)
     # pip runs the hooks from the package folder; Maturin reads pyproject.toml from there.
     monkeypatch.chdir(_BACKEND_PATH.parent)
     assert "puccinialin" in getattr(build_backend, hook_name)()
+
+
+def test_source_install_shares_temporary_cargo_and_restores_environment(monkeypatch, tmp_path):
+    """Both build steps need the temporary compiler, even when pip started without Rust."""
+    monkeypatch.delenv("MATURIN_NO_INSTALL_RUST", raising=False)
+    monkeypatch.delenv("CARGO_HOME", raising=False)
+    monkeypatch.setenv("PATH", "original")
+    monkeypatch.setattr(build_backend.shutil, "which", lambda name: None)
+    installer = SimpleNamespace(setup_rust=lambda: {"PATH": "rust-bin", "CARGO_HOME": "temp-cargo"})
+    monkeypatch.setitem(sys.modules, "puccinialin", installer)
+
+    monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path / "target"))
+
+    def build(directory, **kwargs):
+        assert os.environ["PATH"] == "rust-bin"
+        with ZipFile(Path(directory) / "test.whl", "w") as wheel:
+            wheel.writestr("azure/cosmos/_rust.pyd", b"extension")
+        return "test.whl"
+
+    def scope(*args):
+        assert os.environ["PATH"] == "rust-bin"
+        assert os.environ["CARGO_HOME"] == "temp-cargo"
+        raise RuntimeError("SBOM generation failed")
+
+    monkeypatch.setattr(build_backend.maturin, "build_wheel", build)
+    monkeypatch.setattr(build_backend, "_validate_native_wheel", lambda path: None)
+    monkeypatch.setattr(build_backend, "_validate_wheel_license", lambda path: None)
+    monkeypatch.setattr(build_backend, "_scope_wheel_sbom", scope)
+    with pytest.raises(RuntimeError, match="SBOM generation failed"):
+        build_backend.build_wheel(str(tmp_path))
+    assert not list(tmp_path.rglob("*.whl"))
+    assert os.environ["PATH"] == "original"
+    assert "CARGO_HOME" not in os.environ
