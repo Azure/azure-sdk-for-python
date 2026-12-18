@@ -213,10 +213,10 @@ def _decode_decimal128(buffer: memoryview, _depth: int = 0) -> Tuple[memoryview,
 
     if dec_value[0] & 0x60 == 0x60:
         if dec_value[0] & 0x7C == 0x78:
-            return buffer[16:], decimal.Decimal((sign, (), "F"))
+            return buffer[16:], decimal.Decimal("-Infinity" if sign else "Infinity")
         if dec_value[0] & 0x7C == 0x7C:
             # Signalling NaN is read as quiet NaN: == and hash() raise on a signalling NaN.
-            return buffer[16:], decimal.Decimal((sign, (), "n"))
+            return buffer[16:], decimal.Decimal("-NaN" if sign else "NaN")
         # This form's significand is at least 2**113, more than 34 digits.
         raise ValueError("Invalid AMQP decimal128 encoding: non-canonical significand")
 
