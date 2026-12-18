@@ -17,7 +17,7 @@ from azure.core import MatchConditions
 from azure.core.exceptions import (
     HttpResponseError,
 )
-from azure.core.polling import LROPoller
+from azure.core.polling import LROPoller, NoPolling, PollingMethod
 from azure.core.rest import HttpResponse, HttpRequest
 from azure.core.pipeline import PipelineResponse
 from azure.core.tracing.decorator import distributed_trace
@@ -65,6 +65,24 @@ def _to_timedelta(value: Optional[Union[int, datetime.timedelta]]) -> Optional[d
     if value is None or isinstance(value, datetime.timedelta):
         return value
     return datetime.timedelta(seconds=value)
+
+
+def _select_polling_method(polling: Union[bool, PollingMethod], default: PollingMethod) -> PollingMethod:
+    """Pick the polling method for a long-running operation from the caller's ``polling`` keyword.
+
+    :param polling: True to use the operation's own polling method, False to return after the
+     initial request without polling, or a polling method to use instead.
+    :type polling: bool or ~azure.core.polling.PollingMethod
+    :param default: The operation's own polling method.
+    :type default: ~azure.core.polling.PollingMethod
+    :return: The polling method to give to the poller.
+    :rtype: ~azure.core.polling.PollingMethod
+    """
+    if polling is True:
+        return default
+    if polling is False:
+        return NoPolling()
+    return polling
 
 
 class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
@@ -132,6 +150,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._delete_job_internal(
@@ -155,7 +175,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
             job_id=job_id,
             polling_interval=polling_interval,
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_disable_job(
@@ -220,6 +240,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._disable_job_internal(
@@ -239,7 +261,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = DisableJobPollingMethod(
             self, pipeline_response, None, job_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_enable_job(
@@ -298,6 +320,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._enable_job_internal(
@@ -316,7 +340,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = EnableJobPollingMethod(
             self, pipeline_response, None, job_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_delete_job_schedule(
@@ -374,6 +398,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._delete_job_schedule_internal(
@@ -392,7 +418,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = DeleteJobSchedulePollingMethod(
             self, pipeline_response, None, job_schedule_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_delete_pool(
@@ -458,6 +484,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._delete_pool_internal(
@@ -476,7 +504,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = DeletePoolPollingMethod(
             self, pipeline_response, None, pool_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_deallocate_node(
@@ -518,6 +546,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._deallocate_node_internal(
@@ -534,7 +564,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = DeallocateNodePollingMethod(
             self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_reboot_node(
@@ -576,6 +606,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._reboot_node_internal(
@@ -592,7 +624,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = RebootNodePollingMethod(
             self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_reimage_node(
@@ -638,6 +670,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._reimage_node_internal(
@@ -654,7 +688,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = ReimageNodePollingMethod(
             self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_remove_nodes(
@@ -714,6 +748,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._remove_nodes_internal(
@@ -733,7 +769,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = RemoveNodePollingMethod(
             self, pipeline_response, None, pool_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_resize_pool(
@@ -797,6 +833,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._resize_pool_internal(
@@ -816,7 +854,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = ResizePoolPollingMethod(
             self, pipeline_response, None, pool_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_start_node(
@@ -855,6 +893,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._start_node_internal(
@@ -870,7 +910,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = StartNodePollingMethod(
             self, pipeline_response, None, pool_id, node_id=node_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_stop_pool_resize(
@@ -931,6 +971,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._stop_pool_resize_internal(
@@ -949,7 +991,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = StopPoolResizePollingMethod(
             self, pipeline_response, None, pool_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_terminate_job(
@@ -1016,6 +1058,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._terminate_job_internal(
@@ -1036,7 +1080,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = TerminateJobPollingMethod(
             self, pipeline_response, None, job_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     @distributed_trace
     def begin_terminate_job_schedule(
@@ -1094,6 +1138,8 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         def capture_pipeline_response(pipeline_response, _deserialized, _response_headers):
             return pipeline_response
 
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+
         pipeline_response = cast(
             PipelineResponse,
             self._terminate_job_schedule_internal(
@@ -1113,7 +1159,7 @@ class _BatchClientOperationsMixin(BatchClientOperationsMixinGenerated):
         polling_method = TerminateJobSchedulePollingMethod(
             self, pipeline_response, None, job_schedule_id, polling_interval=polling_interval
         )
-        return LROPoller(self, pipeline_response, lambda _: None, polling_method, **kwargs)
+        return LROPoller(self, pipeline_response, lambda _: None, _select_polling_method(polling, polling_method))
 
     # create_task_collection renamed
     @distributed_trace
