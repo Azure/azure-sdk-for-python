@@ -158,7 +158,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -175,7 +175,7 @@ class ProxyResource(Resource):
     """
 
 
-class AccessPointResource(ProxyResource):
+class AccessPointResource(ProxyResource, total=False):
     """Details of access point record.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -509,7 +509,7 @@ class ConnectorInfoBase(TypedDict, total=False):
     """Connector Status. Known values are: \"PROVISIONING\", \"RUNNING\", \"PAUSED\", and \"FAILED\"."""
 
 
-class ConnectorResource(ProxyResource):
+class ConnectorResource(ProxyResource, total=False):
     """Details of connector record.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1031,7 +1031,7 @@ class MonitorProperties(TypedDict, total=False):
      \"Enabled\" and \"Disabled\"."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1057,7 +1057,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class MonitorResource(TrackedResource):
+class MonitorResource(TrackedResource, total=False):
     """A monitor that defines the Confluent environment, cluster, and topic to which selected Azure
     logs are sent.
 
@@ -1096,7 +1096,7 @@ class MonitorResourceUpdateParameters(TypedDict, total=False):
     """Resource tags."""
 
 
-class MonitorTagRule(ProxyResource):
+class MonitorTagRule(ProxyResource, total=False):
     """A rule set that specifies which Azure logs are sent to a monitor's configured Confluent topic.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1169,7 +1169,7 @@ class NetworkGatewayProperties(TypedDict, total=False):
     """Additional properties for extensibility."""
 
 
-class NetworkGatewayResource(ProxyResource):
+class NetworkGatewayResource(ProxyResource, total=False):
     """Details of network gateway record.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1214,6 +1214,8 @@ class OfferDetail(TypedDict, total=False):
      "InProgress", "Subscribed", "Suspended", "Reinstated", "Succeeded", "Failed", "Unsubscribed",
      and "Updating".
     :vartype status: Union[str, "SaaSOfferStatus"]
+    :ivar saasResourceId: ARM SaaS resource id.
+    :vartype saasResourceId: str
     """
 
     publisherId: Required[str]
@@ -1236,9 +1238,11 @@ class OfferDetail(TypedDict, total=False):
     """SaaS Offer Status. Known values are: \"Started\", \"PendingFulfillmentStart\", \"InProgress\",
      \"Subscribed\", \"Suspended\", \"Reinstated\", \"Succeeded\", \"Failed\", \"Unsubscribed\", and
      \"Updating\"."""
+    saasResourceId: str
+    """ARM SaaS resource id."""
 
 
-class OrganizationResource(TrackedResource):
+class OrganizationResource(TrackedResource, total=False):
     """Organization resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1366,7 +1370,7 @@ class SCClusterNetworkEnvironmentEntity(TypedDict, total=False):
     """CRN reference to the referred resource."""
 
 
-class SCClusterRecord(ProxyResource):
+class SCClusterRecord(ProxyResource, total=False):
     """Details of cluster record.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1452,7 +1456,7 @@ class SCClusterSpecEntity(TypedDict, total=False):
     """Specification of the cluster byok."""
 
 
-class SCEnvironmentRecord(ProxyResource):
+class SCEnvironmentRecord(ProxyResource, total=False):
     """Details about environment name, metadata and environment id of an environment.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1609,7 +1613,7 @@ class TopicProperties(TypedDict, total=False):
     """Replication factor of the topic."""
 
 
-class TopicRecord(ProxyResource):
+class TopicRecord(ProxyResource, total=False):
     """Details of topic record.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
