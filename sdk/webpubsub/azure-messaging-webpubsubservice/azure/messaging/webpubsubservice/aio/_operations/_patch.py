@@ -9,7 +9,6 @@
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
 from typing import Any, Union, Optional, Dict, List, IO, overload
-from functools import wraps
 from azure.core.credentials import AzureKeyCredential
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.exceptions import (
@@ -37,6 +36,10 @@ from ...models import GroupMember
 
 
 class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixinGenerated):
+    _generate_client_token = WebPubSubServiceClientOperationsMixinGenerated.generate_client_token
+    _list_connections_in_group = WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group
+    _check_permission = WebPubSubServiceClientOperationsMixinGenerated.check_permission
+
     @distributed_trace_async
     async def get_client_access_token(  # pylint: disable=arguments-differ
         self,
@@ -113,7 +116,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
                 **kwargs
             )
         else:
-            access_token = await super().generate_client_token(
+            access_token = await self._generate_client_token(
                 user_id=user_id,
                 role=roles,
                 minutes_to_expire=minutes_to_expire,
@@ -129,11 +132,6 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         }
 
     get_client_access_token.metadata = {"url": "/api/hubs/{hub}/:generateToken"}  # type: ignore
-
-    @wraps(WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group)
-    def list_connections_in_group(self, group: str, **kwargs: Any) -> AsyncItemPaged[GroupMember]:
-        _validate_path_parameter("group", group)
-        return super().list_connections_in_group(group, **kwargs)
 
     @distributed_trace
     def list_connections(self, *, group: str, top: Optional[int] = None, **kwargs: Any) -> AsyncItemPaged[GroupMember]:
@@ -164,7 +162,8 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
 
         """
-        paged_json = self.list_connections_in_group(group=group, top=top, **kwargs)
+        _validate_path_parameter("group", group)
+        paged_json = self._list_connections_in_group(group=group, top=top, **kwargs)
 
         class GroupMemberPaged(AsyncItemPaged):
             def __aiter__(self_inner):
@@ -867,7 +866,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         :rtype: bool
         :raises ~azure.core.exceptions.HttpResponseError:
         """
-        return await super().check_permission(
+        return await self._check_permission(
             permission=permission, connection_id=connection_id, target_name=target_name, **kwargs
         )
 
@@ -884,3 +883,6 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
+    for name in ("generate_client_token", "list_connections_in_group", "check_permission"):
+        if name in vars(WebPubSubServiceClientOperationsMixinGenerated):
+            delattr(WebPubSubServiceClientOperationsMixinGenerated, name)

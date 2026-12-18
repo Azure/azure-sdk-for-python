@@ -25,6 +25,44 @@ OPERATIONS = [
 ]
 
 
+@pytest.mark.parametrize("client_type", [WebPubSubServiceClient, AsyncWebPubSubServiceClient])
+def test_public_api_and_released_constructor_order(client_type):
+    endpoint = "https://example.test"
+    credential = AzureKeyCredential("local-test-key")
+    client = client_type(endpoint, "hub", credential)
+    assert client._config.endpoint == endpoint
+    assert client._config.hub == "hub"
+    assert client._config.credential is credential
+    for name in ("generate_client_token", "list_connections_in_group", "check_permission"):
+        assert not hasattr(client_type, name)
+        assert not hasattr(client, name)
+        assert name not in dir(client)
+    for name in ("get_client_access_token", "list_connections", "has_permission"):
+        assert callable(getattr(client, name))
+    from_string = client_type.from_connection_string("Endpoint=https://example.test;AccessKey=test-key", "hub")
+    assert from_string._config.endpoint == endpoint
+    assert from_string._config.hub == "hub"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status,expected", [(200, True), (404, False)])
+@pytest.mark.parametrize(
+    "client_type,mock_type", [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)]
+)
+async def test_has_permission_uses_generated_operation(client_type, mock_type, status, expected):
+    transport = mock_type()
+    transport.send.return_value = Mock(status_code=status, headers={}, content_type=None)
+    transport.send.return_value.text.return_value = ""
+    client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"), transport=transport)
+    result = client.has_permission("sendToGroup", "connection", target_name="group")
+    if client_type is AsyncWebPubSubServiceClient:
+        result = await result
+    assert result is expected
+    request = transport.send.call_args.args[0]
+    assert urlsplit(request.url).path == "/api/hubs/hub/permissions/sendToGroup/connections/connection"
+    assert parse_qs(urlsplit(request.url).query)["targetName"] == ["group"]
+
+
 @pytest.mark.parametrize("value", [".", ".."])
 @pytest.mark.parametrize("operation,parameter,arguments", OPERATIONS)
 def test_rejects_dot_segments(value, operation, parameter, arguments):
@@ -81,16 +119,13 @@ def test_rejects_group_before_iteration(client_type, value):
     client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"), transport=Mock())
     with pytest.raises(ValueError, match="^group cannot be"):
         client.list_connections(group=value)
-    with pytest.raises(ValueError, match="^group cannot be"):
-        client.list_connections_in_group(value)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["list_connections", "list_connections_in_group"])
 @pytest.mark.parametrize(
     "client_type,mock_type", [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)]
 )
-async def test_valid_group_pages_lazily(operation, client_type, mock_type):
+async def test_valid_group_pages_lazily(client_type, mock_type):
     def page(data):
         response = Mock(status_code=200, headers={"content-type": "application/json"}, content_type="application/json")
         response.text.return_value = json.dumps(data)
@@ -108,13 +143,16 @@ async def test_valid_group_pages_lazily(operation, client_type, mock_type):
         AzureKeyCredential("local-test-key-for-path-parameters-only"),
         transport=transport,
     )
-    members = getattr(client, operation)(group="team.blue", top=2)
+    from azure.messaging.webpubsubservice import GroupMember
+
+    members = client.list_connections(group="team.blue", top=2)
     transport.send.assert_not_called()
     if client_type is AsyncWebPubSubServiceClient:
-        result = [member.connection_id async for member in members]
+        result = [member async for member in members]
     else:
-        result = [member.connection_id for member in members]
-    assert result == ["first", "second"]
+        result = list(members)
+    assert [member.connection_id for member in result] == ["first", "second"]
+    assert all(isinstance(member, GroupMember) for member in result)
     assert transport.send.call_count == 2
 
 
@@ -155,10 +193,18 @@ async def test_service_issued_token_uses_same_hub_segment_as_client_url():
         transport = mock_type()
         transport.send.return_value = response
         client = client_type("https://example.test", "team/42", credential, transport=transport)
-        result = client.get_client_access_token()
+        result = client.get_client_access_token(
+            user_id="alice", roles=["webpubsub.sendToGroup"], groups=["team"], minutes_to_expire=10
+        )
         if client_type is AsyncWebPubSubServiceClient:
             result = await result
         assert urlsplit(transport.send.call_args.args[0].url).path == "/api/hubs/team%2F42/:generateToken"
+        query = parse_qs(urlsplit(transport.send.call_args.args[0].url).query)
+        assert query["userId"] == ["alice"]
+        assert query["role"] == ["webpubsub.sendToGroup"]
+        assert query["group"] == ["team"]
+        assert query["minutesToExpire"] == ["10"]
+        assert result["token"] == "test-token"
         assert result["baseUrl"] == "wss://example.test/client/hubs/team%2F42"
 
 
@@ -173,11 +219,11 @@ def test_preserves_token_query_parameters():
         assert query["group"] == [".."]
         raise RequestCaptured()
 
-    client = WebPubSubServiceClient(
-        "https://example.test", "hub", AzureKeyCredential("local-test-key-for-path-parameters-only")
-    )
+    credential = Mock(spec=["get_token"])
+    credential.get_token.return_value = AccessToken("test-token", 4102444800)
+    client = WebPubSubServiceClient("https://example.test", "hub", credential)
     with pytest.raises(RequestCaptured):
-        client.generate_client_token(user_id=".", group=[".."], raw_request_hook=capture)
+        client.get_client_access_token(user_id=".", groups=[".."], raw_request_hook=capture)
 
 
 @pytest.mark.parametrize("value", ["alice.smith", "a..b", "...", "%2e%2e"])

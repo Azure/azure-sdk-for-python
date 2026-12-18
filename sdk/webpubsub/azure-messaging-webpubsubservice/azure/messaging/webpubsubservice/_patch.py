@@ -18,6 +18,7 @@ from azure.core.credentials import AzureKeyCredential
 
 from ._client import WebPubSubServiceClient as WebPubSubServiceClientGenerated
 from ._operations._patch import _validate_path_parameter
+from .models import GroupMember
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,ungrouped-imports
@@ -178,6 +179,7 @@ class WebPubSubServiceClient(WebPubSubServiceClientBase, WebPubSubServiceClientG
 
 __all__: List[str] = [
     "WebPubSubServiceClient",
+    "GroupMember",
 ]  # Add all objects you want publicly available to users at this package level
 
 
