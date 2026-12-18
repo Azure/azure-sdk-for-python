@@ -369,7 +369,6 @@ class _Report:
                 incomplete |= details.request_count != facts.retained
             except _logging_errors():
                 incomplete = True
-        charge = _number(summary.charge)
         outcome = "success" if summary.error_type is None else "error"
         if reason in ("timeout", "cancelled", "transport"):
             outcome = "unknown"
@@ -396,9 +395,7 @@ class _Report:
             "error_type": summary.error_type,
             "configuration": summary.configuration,
             "overrides": summary.overrides,
-            "request_charge": charge if charge is not None else (
-                facts.charge if facts and not summary.missing else None
-            ),
+            "request_charge": details.request_charge,
             "throttled": summary.throttled or (None if incomplete else False),
             "failed_over": summary.failed_over or (None if incomplete else False),
             "retried": summary.retried or (False if routing and not incomplete else None),
@@ -527,18 +524,26 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         except _logging_errors():
             self.missing = True
 
+    def _request_charge(self) -> Optional[float]:
+        charge = _number(self.charge)
+        if charge is not None or self.snapshot is None or self.missing:
+            return charge
+        try:
+            return _number(_Facts(*self.snapshot.facts()).charge)
+        except _logging_errors():
+            self.missing = True
+            return None
+
     def failure_fields(self, details: CosmosDiagnostics) -> dict[str, Any]:
         fields: dict[str, Any] = {
             "sub_status": details.sub_status_code, "requests": details.request_count,
-            "ru": _number(self.charge), "cpu_overloaded": self.host.cpu_overloaded,
+            "ru": details.request_charge, "cpu_overloaded": self.host.cpu_overloaded,
         }
         if self.snapshot is not None:
             try:
                 facts = _Facts(*self.snapshot.facts())
                 if facts.regions:
                     fields["regions"] = ",".join(facts.regions)
-                if fields["ru"] is None and not self.missing:
-                    fields["ru"] = _number(facts.charge)
             except _logging_errors():
                 # Keep the response fields even if the driver summary is unavailable.
                 fields["evidence_incomplete"] = True
@@ -590,7 +595,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             self.operation, round((finished - self.start) * 1000, 2),
             getattr(cosmos_error, "status_code", None) if error is not None else self.status,
             getattr(cosmos_error, "sub_status", None) if error is not None else self.sub_status,
-            self.activity_id, self.requests,
+            self.activity_id, self.requests, self._request_charge(),
         )
         if isinstance(result, _DiagnosticsMixin):
             result._diagnostics = details  # pylint: disable=protected-access

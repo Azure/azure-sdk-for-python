@@ -56,6 +56,9 @@ class CosmosDiagnostics:
 
     Use the properties for application logic. Call ``str()`` on the snapshot to build
     a troubleshooting report. The report format can change.
+
+    :ivar request_charge: Total charge in request units (RUs) for this operation
+        or page fetch, or ``None`` when the charge is unavailable.
     """
 
     operation_name: str
@@ -64,6 +67,7 @@ class CosmosDiagnostics:
     sub_status_code: Optional[int]
     activity_id: Optional[str]
     request_count: Optional[int]
+    request_charge: Optional[float] = None
     _report: ClassVar[Optional[_Evidence]] = None
 
     def __str__(self) -> str:
@@ -74,6 +78,7 @@ class CosmosDiagnostics:
                 "operation_name": self.operation_name, "duration_ms": _ms(self.duration_ms),
                 "status": self.status_code, "sub_status": self.sub_status_code,
                 "activity_id": _activity_id(self.activity_id),
+                "ru": self.request_charge,
                 "evidence_incomplete": True,
             },
             "routing": {"requests": self.request_count, **(

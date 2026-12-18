@@ -24,11 +24,9 @@ def print_summary(result):
 
 
 def run_sync(endpoint: str, key: str) -> None:
-    with CosmosClient(
-        endpoint, key, logger=logging.getLogger("orders.cosmos"), enable_diagnostics_logging=True
-    ) as client:
+    with CosmosClient(endpoint, key, logger=logging.getLogger("orders.cosmos")) as client:
         orders = client.get_database_client("sales").get_container_client("orders")
-        order = orders.read_item("order-42", partition_key="customer-17", enable_diagnostics_logging=False)
+        order = orders.read_item("order-42", partition_key="customer-17")
         print_summary(order)
 
         results = orders.query_items("SELECT c.id FROM c", partition_key="customer-17", max_item_count=10)
@@ -38,11 +36,9 @@ def run_sync(endpoint: str, key: str) -> None:
 
 
 async def run_async(endpoint: str, key: str) -> None:
-    async with AsyncCosmosClient(
-        endpoint, key, logger=logging.getLogger("orders.cosmos"), enable_diagnostics_logging=True
-    ) as client:
+    async with AsyncCosmosClient(endpoint, key, logger=logging.getLogger("orders.cosmos")) as client:
         orders = client.get_database_client("sales").get_container_client("orders")
-        order = await orders.read_item("order-42", partition_key="customer-17", enable_diagnostics_logging=False)
+        order = await orders.read_item("order-42", partition_key="customer-17")
         print_summary(order)
 
         results = orders.query_items("SELECT c.id FROM c", partition_key="customer-17", max_item_count=10)
@@ -55,7 +51,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--async", dest="asynchronous", action="store_true")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig()
+    logging.getLogger("orders.cosmos").setLevel(logging.INFO)
     try:
         if args.asynchronous:
             asyncio.run(run_async(os.environ["ACCOUNT_URI"], os.environ["ACCOUNT_KEY"]))

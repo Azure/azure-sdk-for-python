@@ -418,25 +418,25 @@ See how to read response headers:
 [Sync example](../samples/cosmos_responses_management.py) |
 [Async example](../samples/cosmos_responses_management_async.py).
 
-You don't need to enable logging to read diagnostics. To log operation
-summaries, replace `logging_enable` with `enable_diagnostics_logging`.
-Set `logger` on the client, not on each operation:
+You don't need to enable logging to read diagnostics. Remove `logging_enable`
+and `enable_diagnostics_logging` from client and operation calls. Both raise
+`TypeError` in v5 Python. To log operation summaries, configure the
+`azure.cosmos.diagnostics` logger or pass your own logger to `CosmosClient`:
 
 ```python
 import logging
 
-client = CosmosClient(
-    endpoint,
-    credential=credential,
-    logger=logging.getLogger("orders.cosmos"),
-    enable_diagnostics_logging=True,
-)
+logging.basicConfig()
+logger = logging.getLogger("orders.cosmos")
+logger.setLevel(logging.INFO)
+client = CosmosClient(endpoint, credential=credential, logger=logger)
 ```
 
-Passing `logger` alone doesn't turn logging on. To disable summaries for one
-call, pass `enable_diagnostics_logging=False` on that call. Summaries are
-rate-limited. If you need the request charge for every operation, read it from
-each result rather than counting log entries.
+Set the log level on the logger, not on individual calls. Failures log at
+`WARNING`. Cancellations and successes after a retry, throttling, or a region
+switch log at `INFO`. Ordinary successes don't produce summaries.
+Summaries are rate-limited. To inspect every completed operation or page
+fetch, pass a function as `diagnostics_handler` to `CosmosClient`.
 
 See how to [configure logging and inspect diagnostics for reads, query pages, and errors](../samples/operation_diagnostics.py).
 Run the sample with `--async` for the async client.

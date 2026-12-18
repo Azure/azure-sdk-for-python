@@ -22,6 +22,7 @@ from in_memory_emulator._emulator import ENDPOINT, KEY, create_runtime, requires
 def _basic(result):
     assert {field.name for field in fields(result.diagnostics)} == {
         "operation_name", "duration_ms", "status_code", "sub_status_code", "activity_id", "request_count",
+        "request_charge",
     }
 
 

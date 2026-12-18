@@ -345,6 +345,7 @@ from the `CosmosHttpResponseError` exception.
 | `status_code`, `sub_status_code` | `Optional[int]` | HTTP status and Cosmos DB substatus, when available. |
 | `activity_id` | `Optional[str]` | The activity ID returned by the service, when available. |
 | `request_count` | `Optional[int]` | Number of requests reported for the operation or page, not the number of retries. |
+| `request_charge` | `Optional[float]` | Total request units (RUs) reported for the operation or page fetch. `None` means the charge is unknown, not zero. |
 
 Use `str(diagnostics)` to build a report for troubleshooting. It includes up to 16 request attempts
 and 16 regions and indicates when details are missing or truncated. The report format can change.
