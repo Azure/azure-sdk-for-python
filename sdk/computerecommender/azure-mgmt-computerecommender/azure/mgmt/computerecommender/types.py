@@ -10,13 +10,7 @@ from typing import TYPE_CHECKING, Union
 from typing_extensions import Required, TypedDict
 
 if TYPE_CHECKING:
-    from .models import (
-        SkuMixPlacementAllocationStrategy,
-        SkuMixPlacementCapacityType,
-        SkuMixPlacementOSType,
-        SkuMixPlacementPriority,
-        SkuMixPlacementZonalDistributionStrategy,
-    )
+    from .models import SpotPlacementPriority
 
 
 class ComputePlacementScoresInput(TypedDict, total=False):
@@ -56,148 +50,6 @@ class ResourceSize(TypedDict, total=False):
     """The resource's CRP virtual machine SKU size."""
 
 
-class SkuMixPlacementCapacityProfile(TypedDict, total=False):
-    """Capacity-related properties for the placement request.
-
-    :ivar capacity: The capacity to run the workload. For VMs: [1..10,000]. For vCPUs:
-     [1..100,000]. Required.
-    :vartype capacity: int
-    :ivar capacityType: The unit type for the capacity value. Required. Known values are: "VM" and
-     "VCpu".
-    :vartype capacityType: Union[str, "SkuMixPlacementCapacityType"]
-    :ivar priority: The priority of the VMs to allocate. Required. Known values are: "Regular" and
-     "Spot".
-    :vartype priority: Union[str, "SkuMixPlacementPriority"]
-    :ivar spotPriorityProfile: Contains spot-specific configuration.
-    :vartype spotPriorityProfile: "SkuMixPlacementSpotPriorityProfile"
-    :ivar allocationStrategy: The allocation strategy for determining the optimal SKU split. Known
-     values are: "LowestPrice", "Prioritized", and "EvictionOptimized".
-    :vartype allocationStrategy: Union[str, "SkuMixPlacementAllocationStrategy"]
-    :ivar osType: The OS type. Required when allocationStrategy is LowestPrice because pricing
-     varies by OS. Known values are: "Windows" and "Linux".
-    :vartype osType: Union[str, "SkuMixPlacementOSType"]
-    :ivar zoneAllocationPolicy: Zone allocation policy. Default: BestEffortBalanced.
-    :vartype zoneAllocationPolicy: "SkuMixPlacementZoneAllocationPolicy"
-    """
-
-    capacity: Required[int]
-    """The capacity to run the workload. For VMs: [1..10,000]. For vCPUs: [1..100,000]. Required."""
-    capacityType: Required[Union[str, "SkuMixPlacementCapacityType"]]
-    """The unit type for the capacity value. Required. Known values are: \"VM\" and \"VCpu\"."""
-    priority: Required[Union[str, "SkuMixPlacementPriority"]]
-    """The priority of the VMs to allocate. Required. Known values are: \"Regular\" and \"Spot\"."""
-    spotPriorityProfile: "SkuMixPlacementSpotPriorityProfile"
-    """Contains spot-specific configuration."""
-    allocationStrategy: Union[str, "SkuMixPlacementAllocationStrategy"]
-    """The allocation strategy for determining the optimal SKU split. Known values are:
-     \"LowestPrice\", \"Prioritized\", and \"EvictionOptimized\"."""
-    osType: Union[str, "SkuMixPlacementOSType"]
-    """The OS type. Required when allocationStrategy is LowestPrice because pricing varies by OS.
-     Known values are: \"Windows\" and \"Linux\"."""
-    zoneAllocationPolicy: "SkuMixPlacementZoneAllocationPolicy"
-    """Zone allocation policy. Default: BestEffortBalanced."""
-
-
-class SkuMixPlacementInstanceDescription(TypedDict, total=False):
-    """Describes which VM sizes to consider.
-
-    :ivar vmSizes: The list of VM sizes to consider for placement. Required.
-    :vartype vmSizes: list["SkuMixPlacementVMSize"]
-    """
-
-    vmSizes: Required[list["SkuMixPlacementVMSize"]]
-    """The list of VM sizes to consider for placement. Required."""
-
-
-class SkuMixPlacementRequest(TypedDict, total=False):
-    """Sku Mix Placement API request.
-
-    :ivar zones: Optional logical zones to consider (e.g. ["1","2","3"]). Omitted or empty implies
-     regional deployment.
-    :vartype zones: list[str]
-    :ivar capacityProfile: All capacity-related properties. Required.
-    :vartype capacityProfile: "SkuMixPlacementCapacityProfile"
-    :ivar instanceDescription: Describes how the service should choose candidate VM sizes.
-     Required.
-    :vartype instanceDescription: "SkuMixPlacementInstanceDescription"
-    """
-
-    zones: list[str]
-    """Optional logical zones to consider (e.g. [\"1\",\"2\",\"3\"]). Omitted or empty implies
-     regional deployment."""
-    capacityProfile: Required["SkuMixPlacementCapacityProfile"]
-    """All capacity-related properties. Required."""
-    instanceDescription: Required["SkuMixPlacementInstanceDescription"]
-    """Describes how the service should choose candidate VM sizes. Required."""
-
-
-class SkuMixPlacementSpotPriorityProfile(TypedDict, total=False):
-    """Spot priority configuration.
-
-    :ivar maxPricePerVm: Maximum price per VM the customer is willing to pay. Default: -1 (no price
-     restriction).
-    :vartype maxPricePerVm: float
-    """
-
-    maxPricePerVm: float
-    """Maximum price per VM the customer is willing to pay. Default: -1 (no price restriction)."""
-
-
-class SkuMixPlacementVMSize(TypedDict, total=False):
-    """A VM size with optional rank for prioritization.
-
-    :ivar name: SKU name (e.g. Standard_D2s_v3). Required.
-    :vartype name: str
-    :ivar rank: Rank of the VM size. Lower = higher priority (starting at 0). Only valid with
-     Prioritized strategy.
-    :vartype rank: int
-    """
-
-    name: Required[str]
-    """SKU name (e.g. Standard_D2s_v3). Required."""
-    rank: int
-    """Rank of the VM size. Lower = higher priority (starting at 0). Only valid with Prioritized
-     strategy."""
-
-
-class SkuMixPlacementZoneAllocationPolicy(TypedDict, total=False):
-    """Zone allocation policy for the placement request.
-
-    :ivar distributionStrategy: Distribution strategy for allocating capacity across zones. Known
-     values are: "BestEffortBalanced", "Prioritized", and "BestEffortSingleZone".
-    :vartype distributionStrategy: Union[str, "SkuMixPlacementZonalDistributionStrategy"]
-    :ivar zonePreferences: Per-zone allocation preferences. Used with the Prioritized strategy.
-    :vartype zonePreferences: list["SkuMixPlacementZonePreference"]
-    """
-
-    distributionStrategy: Union[str, "SkuMixPlacementZonalDistributionStrategy"]
-    """Distribution strategy for allocating capacity across zones. Known values are:
-     \"BestEffortBalanced\", \"Prioritized\", and \"BestEffortSingleZone\"."""
-    zonePreferences: list["SkuMixPlacementZonePreference"]
-    """Per-zone allocation preferences. Used with the Prioritized strategy."""
-
-
-class SkuMixPlacementZonePreference(TypedDict, total=False):
-    """Per-zone allocation preference.
-
-    :ivar zone: Logical zone (e.g. "1", "2", "3"). Required.
-    :vartype zone: str
-    :ivar rank: Rank of the zone. Lower values = higher priority (0 is highest).
-    :vartype rank: int
-    :ivar targetMaxCapacity: Best-effort limit to avoid allocating more than this count within the
-     zone. Used with the Prioritized strategy.
-    :vartype targetMaxCapacity: int
-    """
-
-    zone: Required[str]
-    """Logical zone (e.g. \"1\", \"2\", \"3\"). Required."""
-    rank: int
-    """Rank of the zone. Lower values = higher priority (0 is highest)."""
-    targetMaxCapacity: int
-    """Best-effort limit to avoid allocating more than this count within the zone. Used with the
-     Prioritized strategy."""
-
-
 class SpotPlacementScoresInput(TypedDict, total=False):
     """SpotPlacementScores API Input.
 
@@ -211,6 +63,15 @@ class SpotPlacementScoresInput(TypedDict, total=False):
     :vartype desiredCount: int
     :ivar availabilityZones: Defines if the scope is zonal or regional.
     :vartype availabilityZones: bool
+    :ivar priority: The virtual machine priority to generate placement scores for: ``Spot`` scores
+     Classic Spot capacity and ``SpotPlus`` scores Spot Plus capacity. The value is matched
+     case-insensitively and leading or trailing whitespace is not trimmed. An explicit value is
+     honored whether or not Spot Plus placement scores are enabled for the subscription. If omitted
+     or null, ``SpotPlus`` is used when Spot Plus placement scores are enabled for the subscription;
+     otherwise ``Spot`` is used. Any other value, including an empty or whitespace-only string or a
+     non-string value, is rejected with HTTP status 400 and error code ``ParameterValueInvalid``;
+     the error message lists the allowed values. Known values are: "Spot" and "SpotPlus".
+    :vartype priority: Union[str, "SpotPlacementPriority"]
     """
 
     desiredLocations: list[str]
@@ -222,3 +83,12 @@ class SpotPlacementScoresInput(TypedDict, total=False):
     """Desired instance count per region/zone based on the scope. If not set, defaults to 1."""
     availabilityZones: bool
     """Defines if the scope is zonal or regional."""
+    priority: Union[str, "SpotPlacementPriority"]
+    """The virtual machine priority to generate placement scores for: ``Spot`` scores Classic Spot
+     capacity and ``SpotPlus`` scores Spot Plus capacity. The value is matched case-insensitively
+     and leading or trailing whitespace is not trimmed. An explicit value is honored whether or not
+     Spot Plus placement scores are enabled for the subscription. If omitted or null, ``SpotPlus``
+     is used when Spot Plus placement scores are enabled for the subscription; otherwise ``Spot`` is
+     used. Any other value, including an empty or whitespace-only string or a non-string value, is
+     rejected with HTTP status 400 and error code ``ParameterValueInvalid``; the error message lists
+     the allowed values. Known values are: \"Spot\" and \"SpotPlus\"."""

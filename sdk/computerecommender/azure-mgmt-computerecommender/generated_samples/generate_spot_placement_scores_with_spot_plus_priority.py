@@ -15,7 +15,7 @@ from azure.mgmt.computerecommender import RecommenderMgmtClient
     pip install azure-identity
     pip install azure-mgmt-computerecommender
 # USAGE
-    python get_sku_mix_placement_scores.py
+    python generate_spot_placement_scores_with_spot_plus_priority.py
 
     Before run the sample, please set the values of the client ID, tenant ID and client secret
     of the AAD application as environment variables: AZURE_CLIENT_ID, AZURE_TENANT_ID,
@@ -30,12 +30,19 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.sku_mix_placement_scores.get(
+    response = client.spot_placement_scores.post(
         location="eastus",
+        spot_placement_scores_input={
+            "availabilityZones": True,
+            "desiredCount": 1,
+            "desiredLocations": ["eastus", "eastus2"],
+            "desiredSizes": [{"sku": "Standard_D2_v2"}],
+            "priority": "SpotPlus",
+        },
     )
     print(response)
 
 
-# x-ms-original-file: 2026-10-05-preview/GetSkuMixPlacementScores.json
+# x-ms-original-file: 2026-12-05/GenerateSpotPlacementScoresWithSpotPlusPriority.json
 if __name__ == "__main__":
     main()

@@ -1,11 +1,21 @@
 {
-  "apiVersion": "2026-10-05-preview",
+  "apiVersion": "2026-12-05",
   "apiVersions": {
-    "Microsoft.Compute": "2026-10-05-preview"
+    "Microsoft.Compute": "2026-12-05"
   },
-  "commit": "3f0d3c288ec31fa03c2a20c8395f897811d08fa5",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-12-05",
+      "providerNamespace": "Microsoft.Compute",
+      "resourceTypes": [
+        "locations",
+        "locations/placementScores"
+      ]
+    }
+  ],
+  "commit": "07dc4c52e66a1fea817e2a96a0f3281eab8f7d12",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/compute/resource-manager/Microsoft.Compute/Recommender",
-  "emitterVersion": "0.63.10",
-  "httpClientPythonVersion": "0.39.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }
