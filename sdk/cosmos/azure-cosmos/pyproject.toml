@@ -1,6 +1,10 @@
+# Build system. azure_cosmos_package_builder.py wraps Maturin: it can add the
+# query-planning library to a wheel and checks each finished wheel and source
+# archive. Maturin reads `[tool.maturin]` below.
 [build-system]
-requires = ["maturin==1.15.0"]
-build-backend = "maturin"
+requires = ["maturin==1.15.0", "packaging>=24.2"]
+build-backend = "azure_cosmos_package_builder"
+backend-path = ["."]
 
 [project]
 name = "azure-cosmos"
@@ -35,14 +39,99 @@ aio = ["azure-core[aio]>=1.30.0"]
 [project.urls]
 Homepage = "https://github.com/Azure/azure-sdk-for-python"
 
+# Wheels: one per platform, for Python 3.10 and newer. Windows x64 and ARM64,
+# Linux (glibc) x86_64 and aarch64, macOS arm64.
+[tool.cibuildwheel]
+build = ["cp310-*"]
+skip = ["*-musllinux*"]
+test-command = """
+python -I -c "\
+    import json, os, sys; \
+    from importlib.metadata import distribution; \
+    from pathlib import Path; \
+    from importlib.machinery import EXTENSION_SUFFIXES; \
+    from azure.cosmos import CosmosClient, _rust; \
+    from azure.cosmos._backend.request_settings import binding_settings_contract_error; \
+    assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES)); \
+    bom = json.loads(distribution('azure-cosmos').read_text('sboms/azure_cosmos_rust.cyclonedx.json')); \
+    std, = (c for c in bom['components'] if c['name'] == 'rust-std'); \
+    assert any(p['name'] == 'azure:cosmos:rust-std:archive' and p['value'] == 'std' for p in std['properties']); \
+    marker = Path(sys.argv[1]) / 'PYTHON_COMMIT'; \
+    expected = marker.read_text(encoding='utf-8').strip() if marker.exists() else \
+        os.getenv('AZURE_COSMOS_BUILD_PYTHON_COMMIT', '').strip() or os.getenv('BUILD_SOURCEVERSION', '').strip() or 'unknown'; \
+    assert _rust.__python_commit__ == expected, (_rust.__python_commit__, expected); \
+    assert all(callable(getattr(_rust, op + suffix)) for op in \
+        ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor', \
+         'create_database', 'read_database', 'delete_database', 'list_databases', 'query_databases', \
+         'create_container', 'read_container', 'replace_container', 'delete_container', 'list_containers', 'query_containers', \
+         'get_throughput', 'replace_throughput', 'delete_all_items_by_partition_key', \
+         'read_feed_ranges', 'feed_range_from_partition_key') \
+        for suffix in ('', '_async')); \
+    assert callable(_rust.is_feed_range_subset); assert callable(_rust._ItemFeedCursor); \
+    error = binding_settings_contract_error(_rust); assert error is None, error" "{package}"\
+"""
+
+[tool.cibuildwheel.macos]
+archs = ["arm64"]
+environment = { PATH = "$HOME/.msrustup/multiplexers/bin:$PATH" }
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64", "ARM64"]
+
+[tool.cibuildwheel.linux]
+archs = ["x86_64", "aarch64"]
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+# Credentials are supplied by the pipeline, never stored in this file.
+environment-pass = [
+    "BUILD_SOURCEVERSION",
+    "AZURE_COSMOS_BUILD_PYTHON_COMMIT",
+    "PIP_INDEX_URL",
+    "MSRUSTUP_ACCESS_TOKEN",
+    "MSRUSTUP_PAT",
+    "MSRUSTUP_FEED_URL",
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX",
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN",
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
+]
+environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", PATH = "/msrustup/multiplexers/bin:$PATH", CARGO_NET_GIT_FETCH_WITH_CLI = "true" }
+before-all = "dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install && sh /project/scripts/configure-cargo-feed.sh"
+
+# Windows ARM64 is cross-compiled on x64 using the pipeline's ARM64 Python libs.
+[[tool.cibuildwheel.overrides]]
+select = "*-win_arm64"
+environment = { CARGO_BUILD_TARGET = "aarch64-pc-windows-msvc", PYO3_CROSS_LIB_DIR = "$PYTHON_ARM64_LIB_DIR" }
+
 [tool.maturin]
-manifest-path = "azure_cosmos_rust/Cargo.toml"
-module-name = "azure.cosmos._rust"
-python-source = "."
 locked = true
+
+# Cargo.toml of the compiled part of the SDK. Maturin builds it, names the
+# result _rust.pyd or _rust.so, and puts it in azure/cosmos/.
+manifest-path = "azure_cosmos_rust/Cargo.toml"
+
+# Where the Python source tree lives, relative to this pyproject.toml.
+python-source = "."
+
+# The full Python import path of the compiled extension. The last
+# segment (`_rust`) must match the `#[pymodule]` function
+# name in azure_cosmos_rust/src/lib.rs.
+module-name = "azure.cosmos._rust"
+
+# Required for PyO3 to build as a Python extension module (no link to
+# libpython at build time).
+features = ["pyo3/extension-module"]
+
+# Copying QueryPlanInterop is optional. A wheel build copies the library files
+# for the target platform into azure/cosmos/.libs only when
+# AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR is set. Source archives never include them.
+#
 # The scripts folder is left out of the source archive on purpose. The Linux
 # wheel build runs those scripts from the repository checkout, not from the archive.
 include = [
+    { path = "azure/cosmos/_rust.pyi", format = "wheel" },
+    { path = "azure/cosmos/_rust.pyi", format = "sdist" },
+    { path = "azure/cosmos/.libs/*", format = "wheel" },
+    { path = "azure_cosmos_package_builder.py", format = "sdist" },
     { path = "LICENSE", format = "sdist" },
     { path = "rust-toolchain.toml", format = "sdist" },
     { path = "samples/**/*.py", format = "sdist" },
@@ -55,59 +144,28 @@ include = [
     { path = "doc/**/*.rst", format = "sdist" },
     { path = "*.md", format = "sdist" },
 ]
+
+# Do not package IDE metadata, bytecode, test scratch output, or extensions left by local builds.
 exclude = [
-    "tests/workloads/**/artifacts/**",
-    { path = "azure/__init__.py", format = "wheel" },
+    "**/.idea/**",
     "**/__pycache__/**",
     "**/*.py[co]",
+    "tests/workloads/**/artifacts/**",
+    "azure/cosmos/_rust.*.so",
+    "azure/cosmos/_rust.*.pyd",
+    "azure/cosmos/_rust.*.dylib",
+    # The shared azure folder belongs to no single package, so the wheel leaves out azure/__init__.py.
+    { path = "azure/__init__.py", format = "wheel" },
 ]
-
-[tool.cibuildwheel]
-build = ["cp310-*"]
-skip = ["*-musllinux*"]
-test-command = """
-python -I -c "\
-    from importlib.machinery import EXTENSION_SUFFIXES; \
-    from azure.cosmos import CosmosClient, _rust; \
-    from azure.cosmos._backend.request_settings import binding_settings_contract_error; \
-    assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES)); \
-    assert all(callable(getattr(_rust, op + suffix)) for op in \
-        ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor', \
-         'create_database', 'read_database', 'delete_database', 'list_databases', 'query_databases', \
-         'create_container', 'read_container', 'replace_container', 'delete_container', 'list_containers', 'query_containers', \
-         'get_throughput', 'replace_throughput', 'delete_all_items_by_partition_key', \
-         'read_feed_ranges', 'feed_range_from_partition_key') \
-        for suffix in ('', '_async')); \
-    assert callable(_rust.is_feed_range_subset); assert callable(_rust._ItemFeedCursor); \
-    error = binding_settings_contract_error(_rust); assert error is None, error"\
-"""
-
-[tool.cibuildwheel.windows]
-archs = ["AMD64"]
-
-[tool.cibuildwheel.macos]
-archs = ["arm64"]
-environment = { PATH = "$HOME/.msrustup/multiplexers/bin:$PATH" }
-
-[tool.cibuildwheel.linux]
-archs = ["x86_64"]
-manylinux-x86_64-image = "manylinux_2_28"
-environment-pass = [
-    "PIP_INDEX_URL",
-    "MSRUSTUP_ACCESS_TOKEN",
-    "MSRUSTUP_PAT",
-    "MSRUSTUP_FEED_URL",
-    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX",
-    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN",
-    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
-]
-environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", PATH = "/msrustup/multiplexers/bin:$PATH" }
-before-all = "dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install && sh /project/scripts/configure-cargo-feed.sh"
 
 [tool.azure-sdk-build]
 mypy = true
 pyright = false
 pylint = true
+# Windows ARM64 wheels are cross-compiled with a generated PyO3 config. This
+# tells that config to build the stable ABI (abi3) for Python 3.10 and newer,
+# matching pyo3's "abi3-py310" feature and requires-python.
+pyo3-abi3-minimum = "3.10"
 
 [tool.azure-sdk-conda]
 in_bundle = false

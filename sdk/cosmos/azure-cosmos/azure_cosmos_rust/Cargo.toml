@@ -38,8 +38,13 @@ pyo3 = { workspace = true, features = [
 ] }
 
 # The workspace pins the driver to one GitHub commit of azure-sdk-for-rust.
-# A filtered patch must run on the server, which evaluates its SQL condition.
-azure_data_cosmos_driver = { workspace = true, features = ["unstable_patch"] }
+#
+# `__internal_native_query_plan` lets the driver plan queries on the client with
+# the QueryPlanInterop library. It only takes effect when that library is in the
+# package, so keep this feature and the library packaging in step.
+# `unstable_patch` lets the SDK choose how a patch runs. A patch with a filter
+# condition is always sent to the service, which checks the condition.
+azure_data_cosmos_driver = { workspace = true, features = ["__internal_native_query_plan", "unstable_patch"] }
 
 # The Tokio runtime runs the driver's async work. This crate creates it, because
 # sync Python calls must wait for that work to finish.
