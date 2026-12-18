@@ -7,7 +7,7 @@
 
 ### Prequisites
 
-- [Python 3.8+][python] is required to use this package.
+- [Python 3.10+][python] is required to use this package.
 - You need an [Azure subscription][azure_sub] to use this package.
 - An existing Cognitive Services Health Insights instance.
 
@@ -24,6 +24,7 @@ This table shows the relationship between SDK versions and supported API version
 |-------------|----------------------------------|
 | 1.0.0     | 2024-04-01               |
 | 1.1.0     | 2024-10-01               |
+| 1.2.0b1   | 2024-10-01               |
 
 
 ### Authenticate the client
@@ -65,6 +66,12 @@ Methods that support healthcare analysis, custom text analysis, or multiple anal
 The client exposes a `begin_<method-name>` method that returns a poller object. Callers should wait
 for the operation to complete by calling `result()` on the poller object returned from the `begin_<method-name>` method.
 Sample code snippets are provided to illustrate using long-running operations [below](#examples "Examples").
+
+`begin_infer_radiology_insights(...).result()` returns a
+`RadiologyInsightsInferenceResult`, not the containing `RadiologyInsightsJob`.
+If the response omits `result` (for example, when using `polling=False` before
+completion), the generated client returns an empty result model. An explicitly
+null `result` returns `None`.
 
 ## Key concepts
 
