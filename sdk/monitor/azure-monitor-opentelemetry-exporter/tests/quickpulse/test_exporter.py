@@ -15,7 +15,8 @@ from opentelemetry.sdk.metrics.export import (
     Sum,
 )
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
-from opentelemetry.sdk.resources import Resource, ResourceAttributes
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.semconv.attributes.service_attributes import SERVICE_INSTANCE_ID, SERVICE_NAME
 from azure.core.exceptions import HttpResponseError
 from azure.monitor.opentelemetry.exporter._quickpulse._generated.livemetrics.models import (
     MonitoringDataPoint,
@@ -49,8 +50,8 @@ class TestQuickpulse(unittest.TestCase):
         _set_global_quickpulse_state(_QuickpulseState.PING_SHORT)
         cls._resource = Resource.create(
             {
-                ResourceAttributes.SERVICE_INSTANCE_ID: "test_instance",
-                ResourceAttributes.SERVICE_NAME: "test_service",
+                SERVICE_INSTANCE_ID: "test_instance",
+                SERVICE_NAME: "test_service",
             }
         )
         cls._metrics_data = OTMetricsData(

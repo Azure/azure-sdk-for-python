@@ -8,7 +8,17 @@
 
 ### Bugs Fixed
 
+- Preserve trace-based sampling rates on exported logs with OpenTelemetry 1.46.
+  ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
+- Fix a shutdown error with OpenTelemetry 1.46 that could prevent queued logs from being exported or offline storage from closing.
+  ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
+
 ### Other Changes
+
+- Update the required OpenTelemetry API and SDK versions to `~=1.46.1` and adopt the stable OpenTelemetry logging APIs.
+  ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
+- Replace deprecated OpenTelemetry semantic convention APIs and prefer current messaging, RPC, GenAI, and user attributes while retaining support for legacy telemetry.
+  ([#50461](https://github.com/Azure/azure-sdk-for-python/pull/50461))
 
 ## 1.0.0b61 (2026-12-10)
 

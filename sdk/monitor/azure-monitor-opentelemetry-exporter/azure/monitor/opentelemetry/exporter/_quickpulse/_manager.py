@@ -14,7 +14,7 @@ from opentelemetry.sdk.metrics import MeterProvider, Meter
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.id_generator import RandomIdGenerator
-from opentelemetry.semconv.trace import SpanAttributes
+from opentelemetry.semconv.attributes.exception_attributes import EXCEPTION_MESSAGE, EXCEPTION_TYPE
 from opentelemetry.trace import SpanKind
 
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import ContextTagKeys
@@ -369,8 +369,8 @@ class _QuickpulseManager(metaclass=Singleton):
                 exc_type = None
                 log_record = read_write_log_record.log_record
                 if log_record.attributes:
-                    exc_type = log_record.attributes.get(SpanAttributes.EXCEPTION_TYPE)
-                    exc_message = log_record.attributes.get(SpanAttributes.EXCEPTION_MESSAGE)
+                    exc_type = log_record.attributes.get(EXCEPTION_TYPE)
+                    exc_message = log_record.attributes.get(EXCEPTION_MESSAGE)
                     if exc_type is not None or exc_message is not None:
                         self._exception_rate_counter.add(1)  # type: ignore
 

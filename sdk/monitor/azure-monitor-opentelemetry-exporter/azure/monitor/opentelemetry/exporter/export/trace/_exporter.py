@@ -7,28 +7,27 @@ from time import time_ns
 from typing import no_type_check, Any, Dict, List, Sequence, Optional
 from urllib.parse import urlparse
 
+from opentelemetry.semconv.attributes import exception_attributes
 from opentelemetry.semconv.attributes.client_attributes import CLIENT_ADDRESS
 from opentelemetry.semconv.attributes.db_attributes import (
     DB_OPERATION_NAME,
     DB_QUERY_TEXT,
     DB_SYSTEM_NAME,
+    DbSystemNameValues,
 )
 from opentelemetry.semconv.attributes.http_attributes import (
     HTTP_REQUEST_METHOD,
     HTTP_RESPONSE_STATUS_CODE,
+    HTTP_ROUTE,
 )
-from opentelemetry.semconv.trace import DbSystemValues, SpanAttributes
+from opentelemetry.semconv.attributes.rpc_attributes import RPC_SYSTEM_NAME
+from opentelemetry.semconv.trace import DbSystemValues
 from opentelemetry.semconv._incubating.attributes import (
-    gen_ai_attributes,
+    messaging_attributes,
     session_attributes,
+    user_attributes,
 )
 
-try:
-    from opentelemetry.semconv._incubating.attributes import (
-        enduser_attributes as _enduser_attributes,
-    )
-except ImportError:
-    _enduser_attributes = None
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
@@ -82,17 +81,6 @@ _logger = logging.getLogger(__name__)
 
 __all__ = ["AzureMonitorTraceExporter"]
 
-_ENDUSER_ID_ATTRIBUTE = (
-    getattr(SpanAttributes, "ENDUSER_ID", None)
-    or (getattr(_enduser_attributes, "ENDUSER_ID", None) if _enduser_attributes is not None else None)
-    or "enduser.id"
-)
-_ENDUSER_PSEUDO_ID_ATTRIBUTE = (
-    getattr(SpanAttributes, "ENDUSER_PSEUDO_ID", None)
-    or (getattr(_enduser_attributes, "ENDUSER_PSEUDO_ID", None) if _enduser_attributes is not None else None)
-    or "enduser.pseudo.id"
-)
-
 _STANDARD_OPENTELEMETRY_ATTRIBUTE_PREFIXES = [
     "http.",
     "db.",
@@ -107,9 +95,11 @@ _STANDARD_OPENTELEMETRY_ATTRIBUTE_PREFIXES = [
     "fass.",
     "code.",
 ]
-# Avoid session.id attribute from being included in the custom dimensions
+# Avoid session and user attributes in custom dimensions.
 _STANDARD_OPENTELEMETRY_ATTRIBUTES = [
     session_attributes.SESSION_ID,
+    user_attributes.USER_ID,
+    user_attributes.USER_HASH,
 ]
 
 _STANDARD_OPENTELEMETRY_HTTP_ATTRIBUTES = [
@@ -327,10 +317,7 @@ def _convert_span_to_envelope(
     envelope = _utils._create_telemetry_item(start_time)
     envelope.tags.update(_utils._populate_part_a_fields(span.resource))
     envelope.tags[ContextTagKeys.AI_OPERATION_ID] = "{:032x}".format(span.context.trace_id)
-    if _ENDUSER_ID_ATTRIBUTE in span.attributes:
-        envelope.tags[ContextTagKeys.AI_USER_AUTH_USER_ID] = span.attributes[_ENDUSER_ID_ATTRIBUTE]
-    if _ENDUSER_PSEUDO_ID_ATTRIBUTE in span.attributes:
-        envelope.tags[ContextTagKeys.AI_USER_ID] = span.attributes[_ENDUSER_PSEUDO_ID_ATTRIBUTE]
+    envelope.tags.update(_utils._get_user_tags(span.attributes))
     if _utils._is_any_synthetic_source(span.attributes):
         envelope.tags[ContextTagKeys.AI_OPERATION_SYNTHETIC_SOURCE] = "True"
     if span.parent and span.parent.span_id:
@@ -339,6 +326,10 @@ def _convert_span_to_envelope(
     if isinstance(session_id, str):
         envelope.tags[ContextTagKeys.AI_SESSION_ID] = session_id
     measurements = _utils._filter_custom_measurements(span.attributes)
+    messaging_system = span.attributes.get(messaging_attributes.MESSAGING_SYSTEM_NAME) or span.attributes.get(
+        "messaging.system"
+    )
+    gen_ai_provider = trace_utils._get_gen_ai_provider(span.attributes)
     if span.kind in (SpanKind.CONSUMER, SpanKind.SERVER):
         envelope.name = _REQUEST_ENVELOPE_NAME
         data = RequestData(
@@ -368,7 +359,7 @@ def _convert_span_to_envelope(
                         difference = (start_time / 1000000) - enqueued_time
                         total += difference
                 data.measurements["timeSinceEnqueued"] = max(0, total / len(span.links))
-        elif HTTP_REQUEST_METHOD in span.attributes or SpanAttributes.HTTP_METHOD in span.attributes:  # HTTP
+        elif HTTP_REQUEST_METHOD in span.attributes or "http.method" in span.attributes:  # HTTP
             path = ""
             user_agent = trace_utils._get_user_agent(span.attributes)
             if user_agent:
@@ -378,10 +369,10 @@ def _convert_span_to_envelope(
             url = trace_utils._get_url_for_http_request(span.attributes)
             data.url = url
             # Http specific logic for ai.operation.name
-            if SpanAttributes.HTTP_ROUTE in span.attributes:
+            if HTTP_ROUTE in span.attributes:
                 envelope.tags[ContextTagKeys.AI_OPERATION_NAME] = "{} {}".format(
-                    span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get(SpanAttributes.HTTP_METHOD),
-                    span.attributes[SpanAttributes.HTTP_ROUTE],
+                    span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get("http.method"),
+                    span.attributes[HTTP_ROUTE],
                 )
             elif url:
                 try:
@@ -390,14 +381,12 @@ def _convert_span_to_envelope(
                     if not path:
                         path = "/"
                     envelope.tags[ContextTagKeys.AI_OPERATION_NAME] = "{} {}".format(
-                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get(SpanAttributes.HTTP_METHOD),
+                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get("http.method"),
                         path,
                     )
                 except Exception:  # pylint: disable=broad-except
                     pass
-            status_code = span.attributes.get(HTTP_RESPONSE_STATUS_CODE) or span.attributes.get(
-                SpanAttributes.HTTP_STATUS_CODE
-            )
+            status_code = span.attributes.get(HTTP_RESPONSE_STATUS_CODE) or span.attributes.get("http.status_code")
             if status_code:
                 try:
                     status_code = int(status_code)  # type: ignore
@@ -407,20 +396,23 @@ def _convert_span_to_envelope(
                 status_code = 0
             data.response_code = str(status_code)
             data.success = span.status.is_ok and _utils._is_status_code_success(status_code, is_trace=True)
-        elif SpanAttributes.MESSAGING_SYSTEM in span.attributes:  # Messaging
-            if span.attributes.get(SpanAttributes.MESSAGING_DESTINATION):
-                if span.attributes.get(CLIENT_ADDRESS) or span.attributes.get(SpanAttributes.NET_PEER_NAME):
+        elif messaging_system:  # Messaging
+            destination = span.attributes.get(messaging_attributes.MESSAGING_DESTINATION_NAME) or span.attributes.get(
+                "messaging.destination"
+            )
+            if destination:
+                if span.attributes.get(CLIENT_ADDRESS) or span.attributes.get("net.peer.name"):
                     data.source = "{}/{}".format(
-                        span.attributes.get(CLIENT_ADDRESS) or span.attributes.get(SpanAttributes.NET_PEER_NAME),
-                        span.attributes.get(SpanAttributes.MESSAGING_DESTINATION),
+                        span.attributes.get(CLIENT_ADDRESS) or span.attributes.get("net.peer.name"),
+                        destination,
                     )
-                elif span.attributes.get(SpanAttributes.NET_PEER_IP):
+                elif span.attributes.get("net.peer.ip"):
                     data.source = "{}/{}".format(
-                        span.attributes[SpanAttributes.NET_PEER_IP],
-                        span.attributes.get(SpanAttributes.MESSAGING_DESTINATION),
+                        span.attributes["net.peer.ip"],
+                        destination,
                     )
                 else:
-                    data.source = span.attributes.get(SpanAttributes.MESSAGING_DESTINATION, "")
+                    data.source = destination
         # Apply truncation
         # See https://github.com/MohanGsk/ApplicationInsights-Home/tree/master/EndpointSpecs/Schemas/Bond
         if envelope.tags.get(ContextTagKeys.AI_OPERATION_NAME):
@@ -450,15 +442,12 @@ def _convert_span_to_envelope(
         envelope.tags[ContextTagKeys.AI_OPERATION_NAME] = span.name
         target = trace_utils._get_target_for_dependency_from_peer(span.attributes)
         if span.kind is SpanKind.CLIENT:
-            gen_ai_attributes_val = ""
-            if gen_ai_attributes.GEN_AI_SYSTEM in span.attributes:  # GenAI
-                gen_ai_attributes_val = span.attributes[gen_ai_attributes.GEN_AI_SYSTEM]
             if _AZURE_SDK_NAMESPACE_NAME in span.attributes:  # Azure specific resources
                 # Currently only eventhub and servicebus are supported
                 # https://github.com/Azure/azure-sdk-for-python/issues/9256
                 data.type = span.attributes[_AZURE_SDK_NAMESPACE_NAME]
-                data.target = trace_utils._get_azure_sdk_target_source(span.attributes)
-            elif HTTP_REQUEST_METHOD in span.attributes or SpanAttributes.HTTP_METHOD in span.attributes:  # HTTP
+                target = trace_utils._get_azure_sdk_target_source(span.attributes) or target
+            elif HTTP_REQUEST_METHOD in span.attributes or "http.method" in span.attributes:  # HTTP
                 data.type = "HTTP"
                 user_agent = trace_utils._get_user_agent(span.attributes)
                 if user_agent:
@@ -466,10 +455,10 @@ def _convert_span_to_envelope(
                     envelope.tags["ai.user.userAgent"] = user_agent
                 url = trace_utils._get_url_for_http_dependency(span.attributes)
                 # Http specific logic for ai.operation.name
-                if SpanAttributes.HTTP_ROUTE in span.attributes:
+                if HTTP_ROUTE in span.attributes:
                     envelope.tags[ContextTagKeys.AI_OPERATION_NAME] = "{} {}".format(
-                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get(SpanAttributes.HTTP_METHOD),
-                        span.attributes[SpanAttributes.HTTP_ROUTE],
+                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get("http.method"),
+                        span.attributes[HTTP_ROUTE],
                     )
                 # data
                 if url:
@@ -481,16 +470,14 @@ def _convert_span_to_envelope(
                 # http specific logic for name
                 if path:
                     data.name = "{} {}".format(
-                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get(SpanAttributes.HTTP_METHOD),
+                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get("http.method"),
                         path,
                     )
                     envelope.tags[ContextTagKeys.AI_OPERATION_NAME] = "{} {}".format(
-                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get(SpanAttributes.HTTP_METHOD),
+                        span.attributes.get(HTTP_REQUEST_METHOD) or span.attributes.get("http.method"),
                         path,
                     )
-                status_code = span.attributes.get(HTTP_RESPONSE_STATUS_CODE) or span.attributes.get(
-                    SpanAttributes.HTTP_STATUS_CODE
-                )
+                status_code = span.attributes.get(HTTP_RESPONSE_STATUS_CODE) or span.attributes.get("http.status_code")
                 if status_code:
                     try:
                         status_code = int(status_code)  # type: ignore
@@ -499,12 +486,12 @@ def _convert_span_to_envelope(
                 else:
                     status_code = 0
                 data.result_code = str(status_code)
-            elif DB_SYSTEM_NAME in span.attributes or SpanAttributes.DB_SYSTEM in span.attributes:  # Database
+            elif DB_SYSTEM_NAME in span.attributes or "db.system" in span.attributes:  # Database
                 # Prefer the new stable `db.system.name`, fall back to the deprecated `db.system`.
-                db_system = span.attributes.get(DB_SYSTEM_NAME) or span.attributes.get(SpanAttributes.DB_SYSTEM)
-                if db_system == DbSystemValues.MYSQL.value:
+                db_system = span.attributes.get(DB_SYSTEM_NAME) or span.attributes.get("db.system")
+                if db_system == DbSystemNameValues.MYSQL.value:
                     data.type = "mysql"
-                elif db_system == DbSystemValues.POSTGRESQL.value:
+                elif db_system == DbSystemNameValues.POSTGRESQL.value:
                     data.type = "postgresql"
                 elif db_system == DbSystemValues.MONGODB.value:
                     data.type = "mongodb"
@@ -518,43 +505,44 @@ def _convert_span_to_envelope(
                 # Support both stable and deprecated semantic conventions.
                 if DB_QUERY_TEXT in span.attributes:
                     data.data = span.attributes[DB_QUERY_TEXT]
-                elif SpanAttributes.DB_STATEMENT in span.attributes:
-                    data.data = span.attributes[SpanAttributes.DB_STATEMENT]
+                elif "db.statement" in span.attributes:
+                    data.data = span.attributes["db.statement"]
                 elif DB_OPERATION_NAME in span.attributes:
                     data.data = span.attributes[DB_OPERATION_NAME]
-                elif SpanAttributes.DB_OPERATION in span.attributes:
-                    data.data = span.attributes[SpanAttributes.DB_OPERATION]
+                elif "db.operation" in span.attributes:
+                    data.data = span.attributes["db.operation"]
                 # db specific logic for target
                 target = trace_utils._get_target_for_db_dependency(
                     target,  # type: ignore
                     db_system,  # type: ignore
                     span.attributes,
                 )
-            elif SpanAttributes.MESSAGING_SYSTEM in span.attributes:  # Messaging
-                data.type = span.attributes[SpanAttributes.MESSAGING_SYSTEM]
+            elif messaging_system:  # Messaging
+                data.type = messaging_system
                 target = trace_utils._get_target_for_messaging_dependency(
                     target,  # type: ignore
                     span.attributes,
                 )
-            elif SpanAttributes.RPC_SYSTEM in span.attributes:  # Rpc
-                data.type = SpanAttributes.RPC_SYSTEM
+            elif RPC_SYSTEM_NAME in span.attributes or "rpc.system" in span.attributes:  # Rpc
+                # Preserve the existing Application Insights dependency type.
+                data.type = "rpc.system"
                 target = trace_utils._get_target_for_rpc_dependency(
                     target,  # type: ignore
                     span.attributes,
                 )
-            elif gen_ai_attributes.GEN_AI_SYSTEM in span.attributes:  # GenAI
-                data.type = _GEN_AI_ATTRIBUTE_PREFIX.format(gen_ai_attributes_val)
+            elif gen_ai_provider:  # GenAI
+                data.type = _GEN_AI_ATTRIBUTE_PREFIX.format(gen_ai_provider)
             else:
                 data.type = "N/A"
             # gen_ai take precedence over other mappings (ex. HTTP)
             # even if their attributes are also present on the span.
             # following mappings will override the type
-            if gen_ai_attributes_val:
-                data.type = _GEN_AI_ATTRIBUTE_PREFIX.format(gen_ai_attributes_val)
+            if gen_ai_provider:
+                data.type = _GEN_AI_ATTRIBUTE_PREFIX.format(gen_ai_provider)
             # If no fields are available to set target using standard rules,
-            # set Dependency Target to gen_ai.system if present
-            if not target and not data.target and gen_ai_attributes_val:
-                target = gen_ai_attributes_val
+            # set Dependency Target to the GenAI provider if present.
+            if not target and gen_ai_provider:
+                target = gen_ai_provider
         elif span.kind is SpanKind.PRODUCER:  # Messaging
             # Currently only eventhub and servicebus are supported that produce PRODUCER spans
             if _AZURE_SDK_NAMESPACE_NAME in span.attributes:
@@ -562,17 +550,16 @@ def _convert_span_to_envelope(
                 target = trace_utils._get_azure_sdk_target_source(span.attributes)
             else:
                 data.type = "Queue Message"
-                msg_system = span.attributes.get(SpanAttributes.MESSAGING_SYSTEM)
-                if msg_system:
-                    data.type += " | {}".format(msg_system)
+                if messaging_system:
+                    data.type += " | {}".format(messaging_system)
                 target = trace_utils._get_target_for_messaging_dependency(
                     target,  # type: ignore
                     span.attributes,
                 )
         else:  # SpanKind.INTERNAL
             data.type = "InProc"
-            if gen_ai_attributes.GEN_AI_SYSTEM in span.attributes:  # GenAI
-                data.type = _GEN_AI_ATTRIBUTE_PREFIX.format(span.attributes[gen_ai_attributes.GEN_AI_SYSTEM])
+            if gen_ai_provider:  # GenAI
+                data.type = _GEN_AI_ATTRIBUTE_PREFIX.format(gen_ai_provider)
             elif _AZURE_SDK_NAMESPACE_NAME in span.attributes:
                 data.type += " | {}".format(span.attributes[_AZURE_SDK_NAMESPACE_NAME])
         # Apply truncation
@@ -653,9 +640,9 @@ def _convert_span_events_to_envelopes(
             envelope.name = _EXCEPTION_ENVELOPE_NAME
             exc_type = exc_message = stack_trace = None
             if event.attributes:
-                exc_type = event.attributes.get(SpanAttributes.EXCEPTION_TYPE)
-                exc_message = event.attributes.get(SpanAttributes.EXCEPTION_MESSAGE)
-                stack_trace = event.attributes.get(SpanAttributes.EXCEPTION_STACKTRACE)
+                exc_type = event.attributes.get(exception_attributes.EXCEPTION_TYPE)
+                exc_message = event.attributes.get(exception_attributes.EXCEPTION_MESSAGE)
+                stack_trace = event.attributes.get(exception_attributes.EXCEPTION_STACKTRACE)
             if not exc_type:
                 exc_type = "Exception"
             if not exc_message:
