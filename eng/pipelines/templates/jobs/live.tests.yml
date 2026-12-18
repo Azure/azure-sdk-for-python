@@ -206,7 +206,8 @@ jobs:
         condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
         env:
           ${{ if parameters.InstallMsRustToolchain }}:
-            RUST_ENVIRONMENT_PASS: MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+            # Linux wheel builds need the source revision as well as Rust toolchain and feed settings.
+            RUST_ENVIRONMENT_PASS: BUILD_SOURCEVERSION AZURE_COSMOS_BUILD_PYTHON_COMMIT MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
       # Download the Python versions selected by cibuildwheel from the approved feed.
       # This test job builds only for the current machine's architecture, not ARM64.
