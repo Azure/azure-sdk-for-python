@@ -2,9 +2,13 @@
 # Licensed under the MIT License.
 import logging
 import re
+from contextlib import contextmanager
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import pytest
+
+from azure.cosmos import _rust
 
 
 def needs_python_transport(*case):
@@ -64,3 +68,70 @@ class ItemRegions(logging.Handler):
         assert self.responses, "No item responses were logged"
         assert not self.without_regions, "Some diagnostics log entries have no region list"
         assert self.regions == {_region_key(name) for name in expected}
+
+
+needs_account_regions = pytest.mark.skipif(
+    not hasattr(_rust, "_debug_cached_account_regions"),
+    reason="Finding the account's write regions needs a package built with the test-probes feature.",
+)
+
+
+def account_regions(client):
+    """Return the account's (write regions, read regions) as seen by the client.
+
+    Call this after the client has sent at least one request.
+    """
+    handle = client.client_connection.item_client._handle
+    assert handle is not None, "The client has not sent a request yet"
+    return _rust._debug_cached_account_regions(handle)
+
+
+def expected_write_region(regions, expected):
+    """Return the region a write should go to.
+
+    An account with one write region sends every write there. On an account with more
+    than one write region, "Default" means the first write region.
+    """
+    writes, _ = regions
+    assert writes, "The account has no write regions"
+    return writes[0] if len(writes) == 1 or expected == "Default" else expected
+
+
+def contacted_regions(diagnostics):
+    """Return the regions listed in a response's diagnostics summary, in order."""
+    match = _REGIONS.search(str(diagnostics))
+    assert match and match.group(1), f"The diagnostics have no region list: {diagnostics}"
+    return match.group(1).split(",")
+
+
+def assert_regions(regions, expected):
+    """Check that the recorded regions are exactly the expected ones."""
+    assert regions == {_region_key(name) for name in expected}, (regions, expected)
+
+
+@contextmanager
+def record_item_regions(method):
+    """Record the regions that the item requests went to, in the set this yields.
+
+    The regions come from the diagnostics summary each response carries.
+    """
+    send = getattr(_rust, method)
+    regions = set()
+
+    def record(response):
+        diagnostics = response[4]
+        # A query can finish its last page without sending another request.
+        if diagnostics is None:
+            assert method.startswith("fetch_page_with_cursor"), "Missing item request diagnostics"
+            return response
+        regions.update(_region_key(name) for name in contacted_regions(diagnostics))
+        return response
+
+    def sync_send(*args, **kwargs):
+        return record(send(*args, **kwargs))
+
+    async def async_send(*args, **kwargs):
+        return record(await send(*args, **kwargs))
+
+    with patch.object(_rust, method, async_send if method.endswith("_async") else sync_send):
+        yield regions

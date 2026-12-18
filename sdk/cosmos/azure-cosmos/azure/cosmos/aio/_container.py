@@ -124,9 +124,6 @@ class ContainerProxy:
                     await self.read(**kwargs)
         return self.client_connection._container_properties_cache[self.container_link]
 
-    def __get_client_container_caches(self) -> dict[str, dict[str, Any]]:
-        return self.client_connection._container_properties_cache
-
     def _get_document_link(self, item_or_link: Union[str, Mapping[str, Any]]) -> str:
         if isinstance(item_or_link, str):
             return "{}/docs/{}".format(self.container_link, item_or_link)

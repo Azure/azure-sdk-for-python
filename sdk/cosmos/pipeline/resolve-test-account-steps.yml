@@ -21,11 +21,15 @@ parameters:
   - name: AccountsJsonVar
     type: string
     default: 'sub-config-cosmos-azure-cloud-test-resources'
+  - name: Condition
+    type: string
+    default: succeeded()
 
 steps:
   - pwsh: |
       ./sdk/cosmos/pipeline/resolve-cosmos-test-account.ps1
     displayName: 'Resolve fixed Cosmos test account (${{ parameters.AccountSelector }})'
+    condition: ${{ parameters.Condition }}
     env:
       COSMOS_TEST_ACCOUNTS_JSON: $(${{ parameters.AccountsJsonVar }})
       COSMOS_ACCOUNT_SELECTOR: ${{ parameters.AccountSelector }}

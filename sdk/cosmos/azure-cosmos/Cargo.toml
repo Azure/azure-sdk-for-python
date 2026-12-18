@@ -29,11 +29,15 @@ rust-version = "1.97"
 # The binding has no `unsafe` code. Block it so memory-safety bugs can't be added later.
 unsafe_code = "forbid"
 
-# Clippy (the Rust linter) settings. They are the same as in the Azure SDK for Rust.
+# Clippy (the Rust linter) settings. They are the same as in the Azure SDK for Rust,
+# plus one PyO3 workaround at the end.
 [workspace.lints.clippy]
 large_futures = "deny"
 style = { level = "allow", priority = -1 }
 uninlined_format_args = "allow"
+# PyO3 0.22 makes this lint fire on every #[pyfunction] that returns PyResult,
+# although the code has no extra conversion. PyO3 0.23.5 fixes it.
+useless_conversion = "allow"
 
 # -----------------------------------------------------------------------------
 # Workspace-level dependencies. Used by the binding crate (azure_cosmos_rust)

@@ -10,6 +10,8 @@
 //! turn the result into a Python tuple with the GIL held.
 
 use std::future::Future;
+#[cfg(any(test, feature = "test-probes"))]
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +21,8 @@ use pyo3::types::PyTuple;
 
 use azure_data_cosmos_driver::driver::CosmosDriver;
 
+#[cfg(any(test, feature = "test-probes"))]
+use super::diagnostics::OPERATION_COUNT;
 use super::errors::{catch_operation_panic, operation_join_error};
 use super::AbortOnDrop;
 use crate::runtime::require_runtime_context;
@@ -73,6 +77,8 @@ where
     R: Send,
 {
     catch_operation_panic(|| {
+        #[cfg(any(test, feature = "test-probes"))]
+        OPERATION_COUNT.fetch_add(1, Ordering::Relaxed);
         let driver = driver_handle.driver();
         let future = prepare(driver)?;
         let runtime_ctx = require_runtime_context(operation_name)?;
@@ -94,6 +100,8 @@ where
     Fut: Future<Output = R> + Send + 'static,
     R: Send + 'static,
 {
+    #[cfg(any(test, feature = "test-probes"))]
+    OPERATION_COUNT.fetch_add(1, Ordering::Relaxed);
     let driver = driver_handle.driver();
     let future = catch_operation_panic(|| prepare(driver))?;
     let runtime_ctx = require_runtime_context(operation_name)?;

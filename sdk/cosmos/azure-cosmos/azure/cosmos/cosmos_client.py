@@ -23,7 +23,7 @@
 """
 
 from copy import copy
-from typing import Any, Mapping, Optional, Union, Callable, overload, Literal, TYPE_CHECKING
+from typing import Any, Mapping, Optional, Union, Callable, overload, Literal, TYPE_CHECKING, cast
 
 from azure.core.credentials import TokenCredential
 from azure.core.paging import ItemPaged
@@ -73,19 +73,20 @@ _CONNECTION_STRING_CREDENTIAL_ERROR = (
 )
 
 
-def _build_auth(credential: Any, *, allow_async: bool) -> CredentialDict:
+def _build_auth(credential: Any) -> CredentialDict:
     """Check the credential and return it in the form the client connection expects.
+
+    An async token credential is rejected.
 
     :param credential: An account key, a dictionary with "masterKey", or a token credential.
     :type credential: typing.Any
-    :keyword bool allow_async: Whether an async token credential is accepted.
     :return: The account key under "masterKey", or the token credential under "clientSecretCredential".
     :rtype: dict
     """
-    master_key, token_credential = resolve_credential(credential, allow_async=allow_async)
+    master_key, token_credential = resolve_credential(credential, allow_async=False)
     if master_key is not None:
         return {"masterKey": master_key}
-    return {"clientSecretCredential": token_credential}
+    return {"clientSecretCredential": cast(TokenCredential, token_credential)}
 
 def _default_connection_retry_policy(policy_type: Any) -> Any:
     """Build the semantic reranker's connection retry policy from default values only.
@@ -270,7 +271,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     ) -> None:
         """Instantiate a new CosmosClient.
         """
-        auth = _build_auth(credential, allow_async=False)
+        auth = _build_auth(credential)
         reject_removed_options(kwargs)
         kwargs = resolve_connection_policy_kwargs(kwargs)
         reject_unsupported_connection_options(kwargs)

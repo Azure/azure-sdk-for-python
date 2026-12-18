@@ -126,7 +126,14 @@ HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADER
 
 
 def check_timeout(timeout, name="timeout"):
-    """Raise if timeout is not None or a number of seconds from 1 up to, but not including, 2**64."""
+    """Raise if timeout is not None or a number of seconds from 1 up to, but not including, 2**64.
+
+    :param timeout: The timeout in seconds, or None for no timeout.
+    :type timeout: float or int or None
+    :param str name: The option name to use in error messages.
+    :raises TypeError: The timeout is not a number.
+    :raises ValueError: The timeout is out of range.
+    """
     if timeout is None:
         return
     if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):

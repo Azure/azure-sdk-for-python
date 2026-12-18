@@ -20,6 +20,26 @@ mod wire;
 
 #[pymodule]
 fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    #[cfg(feature = "test-probes")]
+    {
+        m.add_function(wrap_pyfunction!(runtime::_debug_cached_account_regions, m)?)?;
+        m.add_function(wrap_pyfunction!(
+            runtime::_debug_fault_injection_rule_hit_count,
+            m
+        )?)?;
+        m.add_function(wrap_pyfunction!(
+            runtime::_debug_set_fault_injection_rule_enabled,
+            m
+        )?)?;
+        m.add_function(wrap_pyfunction!(wire::operation_count, m)?)?;
+        m.add_function(wrap_pyfunction!(wire::attempt_count, m)?)?;
+        m.add_function(wrap_pyfunction!(wire::retry_count, m)?)?;
+        m.add_class::<wire::lifecycle::AsyncOperationProbe>()?;
+        m.add_function(wrap_pyfunction!(
+            driver_runtime::create_in_memory_emulator_runtime,
+            m
+        )?)?;
+    }
     m.add_class::<driver_runtime::RuntimeHandle>()?;
     m.add_class::<runtime::DriverHandle>()?;
     m.add_class::<wire::read_many::ReadItemsCursor>()?;

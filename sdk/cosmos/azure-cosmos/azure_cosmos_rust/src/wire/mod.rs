@@ -12,6 +12,8 @@ mod errors;
 pub(crate) mod feed_range;
 pub(crate) mod item_feed;
 mod items;
+#[cfg(any(test, feature = "test-probes"))]
+pub(crate) mod lifecycle;
 mod offers;
 pub(crate) mod partition_key_input;
 pub(crate) mod read_many;
@@ -37,6 +39,8 @@ pub(crate) use databases::{
     run_query_databases_operation, run_query_databases_operation_async,
     run_read_database_operation, run_read_database_operation_async,
 };
+#[cfg(feature = "test-probes")]
+pub(crate) use diagnostics::{attempt_count, operation_count, retry_count};
 pub use errors::{_DriverResponseError, _DriverTransportError, _UnsupportedQueryFeatureError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
 pub(crate) use offers::{
