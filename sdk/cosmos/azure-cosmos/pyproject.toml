@@ -2,7 +2,7 @@
 # query-planning library to a wheel and checks each finished wheel and source
 # archive. Maturin reads `[tool.maturin]` below.
 [build-system]
-requires = ["maturin==1.15.0"]
+requires = ["maturin==1.15.0", "packaging>=24.2"]
 build-backend = "azure_cosmos_package_builder"
 backend-path = ["."]
 
@@ -46,12 +46,16 @@ build = ["cp310-*"]
 skip = ["*-musllinux*"]
 test-command = """
 python -I -c "\
-    import os, sys; \
+    import json, os, sys; \
+    from importlib.metadata import distribution; \
     from pathlib import Path; \
     from importlib.machinery import EXTENSION_SUFFIXES; \
     from azure.cosmos import CosmosClient, _rust; \
     from azure.cosmos._backend.request_settings import binding_settings_contract_error; \
     assert _rust.__file__.endswith(tuple(EXTENSION_SUFFIXES)); \
+    bom = json.loads(distribution('azure-cosmos').read_text('sboms/azure_cosmos_rust.cyclonedx.json')); \
+    std, = (c for c in bom['components'] if c['name'] == 'rust-std'); \
+    assert any(p['name'] == 'azure:cosmos:rust-std:archive' and p['value'] == 'std' for p in std['properties']); \
     marker = Path(sys.argv[1]) / 'PYTHON_COMMIT'; \
     expected = marker.read_text(encoding='utf-8').strip() if marker.exists() else \
         os.getenv('AZURE_COSMOS_BUILD_PYTHON_COMMIT', '').strip() or os.getenv('BUILD_SOURCEVERSION', '').strip() or 'unknown'; \
