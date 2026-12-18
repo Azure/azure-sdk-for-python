@@ -4,6 +4,9 @@
 
 ### Bugs Fixed
 
+- Fixed pyAMQP session-window exhaustion on long-lived connections and rejected negative unsigned AMQP values. ([#49232](https://github.com/Azure/azure-sdk-for-python/issues/49232))
+- Fixed pyAMQP receive-window recovery after a link handler raises or is cancelled. Replenishment happens after delivery and only while the session is mapped, so closing sessions do not advertise new receive capacity.
+
 - Fixed a leak of `aiohttp.ClientSession` instances when the async `AmqpOverWebsocket` transport could not connect or its WebSocket failed while closing. ([#49131](https://github.com/Azure/azure-sdk-for-python/issues/49131))
 - Bounded the element count of AMQP compound types (lists, arrays, and maps) in the pyAMQP decoder at 65,536, the same limit the azure-uamqp-c decoder applies. The decoder now rejects a frame whose declared count exceeds this limit before it allocates storage, so a small frame can no longer demand a multi-gigabyte allocation. The frame decoder also reads the list32 COUNT field as the unsigned 32-bit value defined by AMQP 1.0 (it was previously read as a signed integer), and the map decoders now reject an odd element count instead of flooring it, which left a trailing key without a value. ([#46953](https://github.com/Azure/azure-sdk-for-python/pull/46953))
 - Bounded the nesting depth of AMQP compound types (lists, maps, arrays, and described types) in the pyAMQP decoder to a maximum of 64. A payload nested deeper than that is now rejected early with a `ValueError`; previously such payloads were bounded only by the Python recursion limit and raised `RecursionError`.
