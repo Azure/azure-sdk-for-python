@@ -25,7 +25,7 @@ from azure.servicebus._common.constants import (
     ServiceBusReceiveMode,
 )
 from azure.servicebus._common import mgmt_handlers
-from azure.servicebus._base_handler import BaseHandler
+from azure.servicebus._base_handler import BaseHandler, _attempt_handler
 from azure.servicebus.aio._base_handler_async import BaseHandler as AsyncBaseHandler
 from azure.servicebus._pyamqp._encode import encode_payload
 from azure.servicebus._pyamqp.client import AMQPClient
@@ -161,10 +161,15 @@ def _receiver(receiver_type, session_id=None):
     receiver._session_id = session_id
     receiver._session = object() if session_id else None
     receiver._handler = MagicMock()
+    receiver._running = True
+    is_async = receiver_type is AsyncServiceBusReceiver
+    receiver._shutdown = asyncio.Event() if is_async else threading.Event()
+    # As in __init__: the async handler creates its lock on first use.
+    receiver._handler_lock = None if is_async else threading.Lock()
     receiver._config = MagicMock(try_timeout=None, custom_endpoint_address=None)
     receiver._handle_exception = (
-        AsyncMock(side_effect=lambda error: error)
-        if receiver_type is AsyncServiceBusReceiver else MagicMock(side_effect=lambda error: error)
+        AsyncMock(side_effect=lambda error, _ran_on: error)
+        if receiver_type is AsyncServiceBusReceiver else MagicMock(side_effect=lambda error, _ran_on: error)
     )
     receiver._amqp_transport = MagicMock()
     receiver._amqp_transport.AMQP_INT_VALUE = lambda value: value
@@ -266,6 +271,38 @@ async def test_batch_delete_dispatch_translates_connection_failure(is_async, ses
     if session:
         assert receiver._session._lock_lost is True
     receiver._mgmt_request_response_with_retry.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("replaced", [False, True])
+async def test_batch_delete_failure_closes_only_the_handler_it_ran_on(is_async, replaced):
+    receiver = _receiver(AsyncServiceBusReceiver if is_async else ServiceBusReceiver)
+    base = AsyncBaseHandler if is_async else BaseHandler
+    receiver._handle_exception = base._handle_exception.__get__(receiver)
+    transport = PyamqpTransportAsync if is_async else PyamqpTransport
+    receiver._amqp_transport.create_servicebus_exception = transport.create_servicebus_exception
+    receiver._amqp_transport.AMQP_ERROR = transport.AMQP_ERROR
+    receiver._close_handler = AsyncMock() if is_async else MagicMock()
+
+    def fail(*_args, **_kwargs):
+        if replaced:
+            # Another operation closed the handler and opened a new one while the request ran.
+            receiver._handler = MagicMock()
+        raise AMQPConnectionError(condition=b"amqp:connection:forced")
+
+    receiver._mgmt_request_response = AsyncMock(side_effect=fail) if is_async else MagicMock(side_effect=fail)
+    # A handler recorded by an earlier operation in this context is not the one the request ran on.
+    token = _attempt_handler.set(MagicMock())
+    try:
+        with pytest.raises(ServiceBusConnectionError):
+            if is_async:
+                await receiver.delete_messages(1)
+            else:
+                receiver.delete_messages(1)
+    finally:
+        _attempt_handler.reset(token)
+    assert receiver._close_handler.call_count == (0 if replaced else 1)
 
 
 @pytest.mark.parametrize("cleanup_error", [None, RuntimeError("close failed")])
@@ -530,8 +567,8 @@ async def test_async_management_setup_deadline_prevents_dispatch(phase):
     receiver._mgmt_target = "$management"
     receiver._handler = client
     receiver._amqp_transport = PyamqpTransportAsync
-    receiver._open_with_timeout = AsyncMock()
-    receiver._handle_exception = AsyncMock(side_effect=lambda error: error)
+    receiver._open_with_timeout = AsyncMock(return_value=client)
+    receiver._handle_exception = AsyncMock(side_effect=lambda error, _ran_on: error)
     receiver._mgmt_request_response = AsyncMock()
     receiver._open_mgmt_link_with_retry = AsyncServiceBusReceiver._open_mgmt_link_with_retry.__get__(receiver)
     try:
@@ -566,7 +603,7 @@ class TestDeleteMessages:
         receiver = _receiver(ServiceBusReceiver, session_id=session_id)
         receiver._config = MagicMock(retry_total=0)
         receiver._container_id = "receiver"
-        receiver._handle_exception = lambda error: error
+        receiver._handle_exception = lambda error, _ran_on: error
 
         def time_out():
             raise OperationTimeoutError()
@@ -680,7 +717,8 @@ class TestDeleteMessages:
         )
         receiver._container_id = "receiver"
         receiver._mgmt_target = "$management"
-        receiver._open_with_timeout = MagicMock()
+        opened = MagicMock()
+        receiver._open_with_timeout = MagicMock(return_value=opened)
         receiver._amqp_transport.mgmt_client_setup = MagicMock()
 
         with patch(
@@ -694,7 +732,7 @@ class TestDeleteMessages:
         assert 0 < receiver_timeout <= 2
         receiver._amqp_transport.mgmt_client_setup.assert_called_once()
         setup_args = receiver._amqp_transport.mgmt_client_setup.call_args
-        assert setup_args.args == (receiver._handler,)
+        assert setup_args.args == (opened,)
         assert setup_args.kwargs["node"] == receiver._mgmt_target.encode("UTF-8")
         assert setup_args.kwargs["timeout"] == pytest.approx(receiver_timeout - 0.5)
 
@@ -744,7 +782,7 @@ class TestDeleteMessages:
             "azure.servicebus._servicebus_receiver.time.sleep"
         ):
             with pytest.raises(OperationTimeoutError):
-                receiver._open(timeout=0.5)
+                receiver._open_handler(timeout=0.5)
 
     def test_open_authentication_consumes_timeout(self):
         receiver = _receiver(ServiceBusReceiver)
@@ -761,7 +799,7 @@ class TestDeleteMessages:
             side_effect=[10.0, 11.0],
         ):
             with pytest.raises(OperationTimeoutError):
-                receiver._open(timeout=0.5)
+                receiver._open_handler(timeout=0.5)
 
         receiver._create_handler.assert_not_called()
 
@@ -913,7 +951,7 @@ class TestDeleteMessagesAsync:
         receiver._config = MagicMock(retry_total=0)
         receiver._container_id = "receiver"
 
-        async def handle_exception(error):
+        async def handle_exception(error, _ran_on):
             return error
 
         async def time_out():
@@ -1048,7 +1086,7 @@ class TestDeleteMessagesAsync:
             new=AsyncMock(),
         ):
             with pytest.raises(OperationTimeoutError):
-                await receiver._open(timeout=0.5)
+                await receiver._open_handler(timeout=0.5)
 
     @pytest.mark.asyncio
     async def test_open_authentication_consumes_timeout(self):
@@ -1075,7 +1113,7 @@ class TestDeleteMessagesAsync:
             side_effect=authentication_timeout,
         ):
             with pytest.raises(OperationTimeoutError):
-                await receiver._open(timeout=0.5)
+                await receiver._open_handler(timeout=0.5)
 
         receiver._create_handler.assert_not_called()
 
@@ -1098,7 +1136,7 @@ class TestDeleteMessagesAsync:
             side_effect=OperationTimeoutError(),
         ):
             with pytest.raises(OperationTimeoutError):
-                await receiver._open(timeout=0.5)
+                await receiver._open_handler(timeout=0.5)
 
         authentication.assert_not_called()
 
@@ -1157,9 +1195,11 @@ class TestDeleteMessagesAsync:
         receiver._container_id = "receiver"
         receiver._mgmt_target = "$management"
         clock = MagicMock(return_value=10.0)
+        opened = MagicMock()
 
         async def open_receiver(_timeout):
             clock.return_value = 10.5
+            return opened
 
         receiver._open_with_timeout = AsyncMock(side_effect=open_receiver)
         receiver._amqp_transport.mgmt_client_setup_async = AsyncMock()
@@ -1177,7 +1217,7 @@ class TestDeleteMessagesAsync:
         assert 0 < receiver_timeout <= 2
         receiver._amqp_transport.mgmt_client_setup_async.assert_awaited_once()
         setup_args = receiver._amqp_transport.mgmt_client_setup_async.await_args
-        assert setup_args.args == (receiver._handler,)
+        assert setup_args.args == (opened,)
         assert setup_args.kwargs["node"] == receiver._mgmt_target.encode("UTF-8")
         assert setup_args.kwargs["timeout"] == pytest.approx(receiver_timeout - 0.5)
 
