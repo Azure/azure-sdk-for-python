@@ -32,7 +32,7 @@ from ..._operations._patch import (
     build_web_pub_sub_service_send_to_user_request,
     build_web_pub_sub_service_send_to_group_request,
 )
-from ...models import GroupMember
+from ..._models import GroupMember
 
 
 class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixinGenerated):
@@ -148,7 +148,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
          the connections in a group are returned. Default value is None.
         :paramtype top: int
         :return: An iterator like instance of GroupMember object
-        :rtype: ~azure.core.async_paging.AsyncItemPaged[GroupMember]
+        :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.messaging.webpubsubservice.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
 
         Example:

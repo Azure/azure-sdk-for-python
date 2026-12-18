@@ -17,8 +17,8 @@ from azure.core.pipeline.policies import SansIOHTTPPolicy, ProxyPolicy
 from azure.core.credentials import AzureKeyCredential
 
 from ._client import WebPubSubServiceClient as WebPubSubServiceClientGenerated
+from ._models import GroupMember
 from ._operations._patch import _validate_path_parameter
-from .models import GroupMember
 
 if TYPE_CHECKING:
     # pylint: disable=unused-import,ungrouped-imports

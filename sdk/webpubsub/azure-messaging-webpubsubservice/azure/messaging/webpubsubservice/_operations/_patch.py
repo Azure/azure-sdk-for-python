@@ -32,7 +32,7 @@ from ._operations import (
     ClsType,
 )
 from .._utils.serialization import Serializer
-from ..models import GroupMember
+from .._models import GroupMember
 
 
 def _validate_path_parameter(name: str, value: str) -> None:
@@ -618,7 +618,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
          the connections in a group are returned. Default value is None.
         :paramtype top: int
         :return: An iterator like instance of GroupMember object
-        :rtype: ~azure.core.paging.ItemPaged[GroupMember]
+        :rtype: ~azure.core.paging.ItemPaged[~azure.messaging.webpubsubservice.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
 
         Example:
