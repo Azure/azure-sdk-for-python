@@ -31,14 +31,14 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.accounts.create_or_update(
+    response = client.accounts.begin_create_or_update(
         resource_group_name="myResourceGroup",
         account_name="myMapsAccount",
         maps_account={
             "identity": {
                 "type": "UserAssigned",
                 "userAssignedIdentities": {
-                    "/subscriptions/21a9967a-e8a9-4656-a70b-96ff1c4d05a0/resourceGroups/myResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identityName": {}
+                    "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/myResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identityName": {}
                 },
             },
             "kind": "Gen2",
@@ -48,7 +48,7 @@ def main():
                     "customerManagedKeyEncryption": {
                         "keyEncryptionKeyIdentity": {
                             "identityType": "userAssignedIdentity",
-                            "userAssignedIdentityResourceId": "/subscriptions/21a9967a-e8a9-4656-a70b-96ff1c4d05a0/resourceGroups/myResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identityName",
+                            "userAssignedIdentityResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/myResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identityName",
                         },
                         "keyEncryptionKeyUrl": "https://contosovault.vault.azure.net/keys/contosokek",
                     }
@@ -56,10 +56,10 @@ def main():
             },
             "sku": {"name": "G2"},
         },
-    )
+    ).result()
     print(response)
 
 
-# x-ms-original-file: 2025-10-01-preview/CreateAccountEncryption.json
+# x-ms-original-file: 2026-12-01/CreateAccountEncryption.json
 if __name__ == "__main__":
     main()
