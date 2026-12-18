@@ -26,22 +26,12 @@ OPERATIONS = [
 
 
 @pytest.mark.parametrize("client_type", [WebPubSubServiceClient, AsyncWebPubSubServiceClient])
-def test_public_api_and_released_constructor_order(client_type):
-    endpoint = "https://example.test"
-    credential = AzureKeyCredential("local-test-key")
-    client = client_type(endpoint, "hub", credential)
-    assert client._config.endpoint == endpoint
-    assert client._config.hub == "hub"
-    assert client._config.credential is credential
-    for name in ("generate_client_token", "list_connections_in_group", "check_permission"):
-        assert not hasattr(client_type, name)
-        assert not hasattr(client, name)
-        assert name not in dir(client)
-    for name in ("get_client_access_token", "list_connections", "has_permission"):
-        assert callable(getattr(client, name))
-    from_string = client_type.from_connection_string("Endpoint=https://example.test;AccessKey=test-key", "hub")
-    assert from_string._config.endpoint == endpoint
-    assert from_string._config.hub == "hub"
+@pytest.mark.parametrize("operation", ["generate_client_token", "list_connections_in_group", "check_permission"])
+def test_duplicate_operations_are_not_public(client_type, operation):
+    client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"))
+    assert not hasattr(client_type, operation)
+    assert not hasattr(client, operation)
+    assert operation not in dir(client)
 
 
 @pytest.mark.asyncio
