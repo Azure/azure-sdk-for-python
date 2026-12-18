@@ -1,5 +1,11 @@
 # Release History
 
+## 1.11.0b1 (2026-12-04)
+
+### Bugs Fixed
+
+- Incorporated the Microsoft Entra ID authentication audience inference fixes from versions `1.10.0` and `1.10.1` while retaining preview feature flag support.
+
 ## 1.10.1 (2026-11-19)
 
 ### Other Changes
@@ -11,6 +17,20 @@
 ### Other Changes
 
 - Improved Microsoft Entra ID authentication audience detection for sovereign clouds. When `audience` is not set, the client now derives it from the App Configuration endpoint hostname. An explicitly configured audience continues to override detection.
+
+## 1.10.0b1 (2026-08-19)
+
+### Features Added
+
+- Added `FeatureFlagClient` (sync and async) for managing feature flags through a dedicated endpoint (requires API version `2026-05-01-preview` or later):
+  - Exposes `set_feature_flag()`, `get_feature_flag()`, `list_feature_flags()`, `delete_feature_flag()`, `add_feature_flag()`, `list_feature_flag_revisions()`, and `list_labels()`.
+  - `FeatureFlagClient` is available from `azure.appconfiguration` (sync) and `azure.appconfiguration.aio` (async).
+  - Added the `FeatureFlag` model along with `FeatureFlagConditions`, `FeatureFilter`, `FeatureFlagVariantDefinition`, `FeatureFlagAllocation`, `FeatureFlagTelemetryConfiguration`, `PercentileAllocation`, `UserAllocation`, and `GroupAllocation`, plus the `RequirementType` and `StatusOverride` enums.
+  - `FeatureFlagClient.list_labels()` always lists feature-flag labels, while `AzureAppConfigurationClient.list_labels()` always lists key-value labels.
+
+### Other Changes
+
+- Updated the default service API version to `2026-05-01-preview`.
 
 ## 1.9.0 (2026-06-18)
 
