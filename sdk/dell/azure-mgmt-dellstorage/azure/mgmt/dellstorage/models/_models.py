@@ -1,4 +1,4 @@
-# pylint: disable=line-too-long,useless-suppression
+# pylint: disable=line-too-long,useless-suppression,too-many-lines
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class Capacity(_Model):
+class Capacity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Capacity for a Resource.
 
     :ivar min: Minimum Capacity.
@@ -60,7 +60,7 @@ class Capacity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EncryptionIdentityProperties(_Model):
+class EncryptionIdentityProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """EncryptionIdentityProperties of Dell FileSystem resource.
 
     :ivar identity_type: Identity type - SystemAssigned/UserAssigned - Only UserAssigned is
@@ -101,7 +101,7 @@ class EncryptionIdentityProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EncryptionIdentityUpdateProperties(_Model):
+class EncryptionIdentityUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """EncryptionIdentityUpdateProperties of Dell FileSystem resource.
 
     :ivar identity_type: Identity type - SystemAssigned/UserAssigned - Only UserAssigned is
@@ -142,7 +142,7 @@ class EncryptionIdentityUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EncryptionProperties(_Model):
+class EncryptionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """EncryptionProperties of Dell FileSystem resource.
 
     :ivar encryption_type: Encryption Type - MMK/CMK. Required. Known values are:
@@ -190,7 +190,7 @@ class EncryptionProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EncryptionUpdateProperties(_Model):
+class EncryptionUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """EncryptionUpdateProperties of Dell FileSystem resource.
 
     :ivar encryption_type: Encryption Type - MMK/CMK. Known values are: "Microsoft-managed keys
@@ -282,7 +282,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -338,7 +338,7 @@ class Resource(_Model):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -382,7 +382,7 @@ class TrackedResource(Resource):
         super().__init__(*args, **kwargs)
 
 
-class FileSystemResource(TrackedResource):
+class FileSystemResource(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Concrete tracked resource types can be created by aliasing this type using a specific property
     type.
 
@@ -437,7 +437,7 @@ class FileSystemResource(TrackedResource):
         super().__init__(*args, **kwargs)
 
 
-class FileSystemResourceProperties(_Model):
+class FileSystemResourceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties specific to the Dell File System resource.
 
     :ivar capacity: Capacity for Dell Filesystem, Will be received as part of Job Status.
@@ -529,7 +529,7 @@ class FileSystemResourceProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class FileSystemResourceUpdate(_Model):
+class FileSystemResourceUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The type used for update operations of the FileSystemResource.
 
     :ivar identity: The managed service identities assigned to this resource.
@@ -571,7 +571,7 @@ class FileSystemResourceUpdate(_Model):
         super().__init__(*args, **kwargs)
 
 
-class FileSystemResourceUpdateProperties(_Model):
+class FileSystemResourceUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The updatable properties of the FileSystemResource.
 
     :ivar delegated_subnet_id: Delegated subnet id for Vnet injection.
@@ -613,7 +613,44 @@ class FileSystemResourceUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ManagedServiceIdentity(_Model):
+class LatestLinkedSaaSResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Response of get latest linked SaaS resource operation.
+
+    :ivar saa_s_resource_id: SaaS resource id.
+    :vartype saa_s_resource_id: str
+    :ivar is_hidden_saa_s: Flag indicating if the SaaS resource is hidden.
+    :vartype is_hidden_saa_s: bool
+    """
+
+    saa_s_resource_id: Optional[str] = rest_field(
+        name="saaSResourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """SaaS resource id."""
+    is_hidden_saa_s: Optional[bool] = rest_field(
+        name="isHiddenSaaS", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Flag indicating if the SaaS resource is hidden."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        saa_s_resource_id: Optional[str] = None,
+        is_hidden_saa_s: Optional[bool] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ManagedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed service identity (system assigned and/or user assigned identities).
 
     :ivar principal_id: The service principal ID of the system assigned identity. This property
@@ -665,7 +702,7 @@ class ManagedServiceIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ManagedServiceIdentityUpdate(_Model):
+class ManagedServiceIdentityUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed service identity (system assigned and/or user assigned identities).
 
     :ivar type: The type of managed identity assigned to this resource. Known values are: "None",
@@ -705,20 +742,20 @@ class ManagedServiceIdentityUpdate(_Model):
         super().__init__(*args, **kwargs)
 
 
-class MarketplaceDetails(_Model):
+class MarketplaceDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """MarketplaceDetails of Dell FileSystem resource.
 
     :ivar marketplace_subscription_id: Marketplace Subscription Id.
     :vartype marketplace_subscription_id: str
-    :ivar plan_id: Plan Id. Required.
+    :ivar plan_id: Plan Id.
     :vartype plan_id: str
-    :ivar offer_id: Offer Id. Required.
+    :ivar offer_id: Offer Id.
     :vartype offer_id: str
     :ivar publisher_id: Publisher Id.
     :vartype publisher_id: str
     :ivar private_offer_id: Private Offer Id.
     :vartype private_offer_id: str
-    :ivar plan_name: Plan Name. Required.
+    :ivar plan_name: Plan Name.
     :vartype plan_name: str
     :ivar marketplace_subscription_status: Marketplace subscription status. Known values are:
      "PendingFulfillmentStart", "Subscribed", "Suspended", and "Unsubscribed".
@@ -728,16 +765,18 @@ class MarketplaceDetails(_Model):
     :vartype end_date: str
     :ivar term_unit: Term Unit.
     :vartype term_unit: str
+    :ivar saas_resource_id: SaaS Resource Id for the marketplace subscription.
+    :vartype saas_resource_id: str
     """
 
     marketplace_subscription_id: Optional[str] = rest_field(
         name="marketplaceSubscriptionId", visibility=["read", "create", "update", "delete", "query"]
     )
     """Marketplace Subscription Id."""
-    plan_id: str = rest_field(name="planId", visibility=["read", "create", "update", "delete", "query"])
-    """Plan Id. Required."""
-    offer_id: str = rest_field(name="offerId", visibility=["read", "create", "update", "delete", "query"])
-    """Offer Id. Required."""
+    plan_id: Optional[str] = rest_field(name="planId", visibility=["read", "create", "update", "delete", "query"])
+    """Plan Id."""
+    offer_id: Optional[str] = rest_field(name="offerId", visibility=["read", "create", "update", "delete", "query"])
+    """Offer Id."""
     publisher_id: Optional[str] = rest_field(
         name="publisherId", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -746,8 +785,8 @@ class MarketplaceDetails(_Model):
         name="privateOfferId", visibility=["read", "create", "update", "delete", "query"]
     )
     """Private Offer Id."""
-    plan_name: str = rest_field(name="planName", visibility=["read", "create", "update", "delete", "query"])
-    """Plan Name. Required."""
+    plan_name: Optional[str] = rest_field(name="planName", visibility=["read", "create", "update", "delete", "query"])
+    """Plan Name."""
     marketplace_subscription_status: Optional[Union[str, "_models.MarketplaceSubscriptionStatus"]] = rest_field(
         name="marketplaceSubscriptionStatus", visibility=["read"]
     )
@@ -757,19 +796,24 @@ class MarketplaceDetails(_Model):
     """End Date of the subscription."""
     term_unit: Optional[str] = rest_field(name="termUnit", visibility=["read", "create", "update", "delete", "query"])
     """Term Unit."""
+    saas_resource_id: Optional[str] = rest_field(
+        name="saasResourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """SaaS Resource Id for the marketplace subscription."""
 
     @overload
     def __init__(
         self,
         *,
-        plan_id: str,
-        offer_id: str,
-        plan_name: str,
         marketplace_subscription_id: Optional[str] = None,
+        plan_id: Optional[str] = None,
+        offer_id: Optional[str] = None,
         publisher_id: Optional[str] = None,
         private_offer_id: Optional[str] = None,
+        plan_name: Optional[str] = None,
         end_date: Optional[str] = None,
         term_unit: Optional[str] = None,
+        saas_resource_id: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -783,7 +827,7 @@ class MarketplaceDetails(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Operation(_Model):
+class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """REST API Operation.
 
     :ivar name: The name of the operation, as per Resource-Based Access Control (RBAC). Examples:
@@ -841,7 +885,7 @@ class Operation(_Model):
 
 
 class OperationDisplay(_Model):
-    """Localized display information for and operation.
+    """Localized display information for an operation.
 
     :ivar provider: The localized friendly form of the resource provider name, e.g. "Microsoft
      Monitoring Insights" or "Microsoft Compute".
@@ -871,7 +915,7 @@ class OperationDisplay(_Model):
      views."""
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -953,7 +997,7 @@ class UserAssignedIdentity(_Model):
     """The client ID of the assigned identity."""
 
 
-class UserDetails(_Model):
+class UserDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """User Details of Dell FileSystem resource.
 
     :ivar email: User Email. Required.
