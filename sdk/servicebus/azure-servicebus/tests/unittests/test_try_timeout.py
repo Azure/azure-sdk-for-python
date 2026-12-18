@@ -983,7 +983,7 @@ class TestPyamqpManagementRequestReadiness:
         module = pyamqp_async_client_module if asynchronous else pyamqp_client_module
         client_type = module.AMQPClientAsync if asynchronous else module.AMQPClient
         client = client_type.__new__(client_type)
-        mgmt_link = MagicMock()
+        mgmt_link = MagicMock(failed=False)
         client._mgmt_links = {"$management": mgmt_link}
         auth_times = []
 
@@ -1026,7 +1026,7 @@ class TestPyamqpManagementRequestReadiness:
         client._mgmt_link_lock = MagicMock()
         client._mgmt_link_lock.__enter__.return_value = None
         client._mgmt_link_lock.__exit__.return_value = None
-        mgmt_link = MagicMock()
+        mgmt_link = MagicMock(failed=False)
         mgmt_link.ready.return_value = True
         mgmt_link.execute.return_value = (200, "OK", "response")
         client._mgmt_links = {"$management": mgmt_link}
@@ -1046,7 +1046,7 @@ class TestPyamqpManagementRequestReadiness:
         client._mgmt_link_lock = MagicMock()
         client._mgmt_link_lock.__enter__.return_value = None
         client._mgmt_link_lock.__exit__.return_value = None
-        mgmt_link = MagicMock()
+        mgmt_link = MagicMock(failed=False)
         mgmt_link.ready.return_value = False
         client._mgmt_links = {"$management": mgmt_link}
         client.auth_complete = MagicMock(return_value=True)
@@ -1067,7 +1067,7 @@ class TestPyamqpManagementRequestReadiness:
         client._mgmt_link_lock = MagicMock()
         client._mgmt_link_lock.__enter__.return_value = None
         client._mgmt_link_lock.__exit__.return_value = None
-        mgmt_link = MagicMock()
+        mgmt_link = MagicMock(failed=False)
         mgmt_link.ready.return_value = True
 
         def execute(*args, **kwargs):
@@ -1102,6 +1102,7 @@ class TestPyamqpManagementRequestReadiness:
         operation._mgmt_link = mgmt_link
         operation._responses = {}
         operation._mgmt_error = None
+        operation._mgmt_link_failed = False
         operation._connection = MagicMock()
         operation._connection.listen.side_effect = TimeoutError("transport timed out")
 
@@ -1254,6 +1255,7 @@ class TestPyamqpManagementRequestReadiness:
         operation._mgmt_link = mgmt_link
         operation._responses = {}
         operation._mgmt_error = None
+        operation._mgmt_link_failed = False
         operation._network_trace_params = {}
         operation._connection = MagicMock()
         operation._connection.listen = listen
@@ -1347,7 +1349,7 @@ class TestPyamqpManagementRequestReadiness:
 
         client = AMQPClientAsync.__new__(AMQPClientAsync)
         client._mgmt_link_lock_async = asyncio.Lock()
-        mgmt_link = MagicMock()
+        mgmt_link = MagicMock(failed=False)
 
         async def ready():
             return True
@@ -1377,7 +1379,7 @@ class TestPyamqpManagementRequestReadiness:
         listen_calls = 0
         client = AMQPClientAsync.__new__(AMQPClientAsync)
         client._mgmt_link_lock_async = asyncio.Lock()
-        mgmt_link = MagicMock()
+        mgmt_link = MagicMock(failed=False)
 
         async def ready():
             return False

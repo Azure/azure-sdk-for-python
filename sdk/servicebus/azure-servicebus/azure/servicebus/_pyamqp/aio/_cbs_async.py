@@ -178,16 +178,13 @@ class CBSAuthenticator:  # pylint:disable=too-many-instance-attributes, disable=
                 if put_timeout:
                     self.auth_state = CbsAuthState.TIMEOUT
 
-    async def _cbs_link_ready(self) -> Optional[bool]:
+    async def _cbs_link_ready(self) -> bool:
         if self.state == CbsState.OPEN:
             return True
-        if self.state != CbsState.OPEN:
-            return False
         if self.state in (CbsState.CLOSED, CbsState.ERROR):
-            raise TokenAuthFailure(
-                status_code=ErrorCondition.ClientError,
-                status_description="CBS authentication link is in broken status, please recreate the cbs link.",
-            )
+            # A failed $cbs link pair doesn't recover, so waiting for it would never end.
+            raise self._mgmt_link.failure_cause()
+        return False
 
     async def open(self) -> None:
         self.state = CbsState.OPENING
