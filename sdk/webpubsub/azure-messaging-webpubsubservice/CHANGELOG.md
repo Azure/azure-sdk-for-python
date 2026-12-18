@@ -1,5 +1,12 @@
 # Release History
 
+## 1.3.1 (2026-12-18)
+
+### Bugs Fixed
+
+- Added stricter validation for URL path parameters.
+- Fixed hub name encoding in client access URLs and token audiences.
+
 ## 1.3.0 (2025-07-07)
 
 ### Features Added

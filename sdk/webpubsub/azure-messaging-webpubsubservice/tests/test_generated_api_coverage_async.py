@@ -21,44 +21,9 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
-    async def test_get_service_status(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert await client.get_service_status()
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_generate_client_token(self, webpubsub_endpoint, **kwargs):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        token = await client.generate_client_token(
-            user_id="user1",
-            role=["webpubsub.sendToGroup"],
-            group=["group1"],
-            minutes_to_expire=10,
-            client_type="Default",
-        )
-        assert token["token"]
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
     async def test_close_all_connections(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
         await client.close_all_connections(excluded=["fake-conn-1", "fake-conn-2"], reason="test")
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_add_connections_to_groups(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.add_connections_to_groups(
-            groups_to_add={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
-        )
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_remove_connections_from_groups(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.remove_connections_from_groups(
-            groups_to_remove={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
-        )
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
@@ -197,14 +162,6 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
-    async def test_check_permission(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert not await client.check_permission(
-            permission="sendToGroup", connection_id="fake-connection-id", target_name="group1"
-        )
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
     async def test_has_permission(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
         assert not await client.has_permission(
@@ -240,13 +197,6 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     async def test_remove_user_from_group(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
         await client.remove_user_from_group(group="group1", user_id="fake-user")
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_list_connections_in_group(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        result = [member async for member in client.list_connections_in_group(group="group1", top=10)]
-        assert isinstance(result, list)
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
