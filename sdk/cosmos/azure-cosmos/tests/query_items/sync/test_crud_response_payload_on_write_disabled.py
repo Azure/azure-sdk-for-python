@@ -10,7 +10,6 @@ container (``/pk``, 30000 RU/s). Known SDK gaps are skipped at the failing step.
 import unittest
 import uuid
 from types import SimpleNamespace
-from typing import Any, Dict, Optional
 
 import pytest
 from azure.core import MatchConditions
@@ -20,14 +19,6 @@ from azure.cosmos.http_constants import StatusCodes
 from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
-
-
-class CosmosResponseHeaderEnvelope:
-    def __init__(self):
-        self.headers: Optional[Dict[str, Any]] = None
-
-    def capture_response_headers(self, headers: Dict[str, Any], response: Dict[str, Any]):
-        self.headers = headers
 
 
 @pytest.mark.cosmosLong
@@ -77,11 +68,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                'key': 'value',
                                'pk': 'pk'}
 
-        headerEnvelope=CosmosResponseHeaderEnvelope()
-        no_response = created_collection.create_item(
-            body=document_definition,
-            response_hook=headerEnvelope.capture_response_headers
-        )
+        no_response = created_collection.create_item(body=document_definition)
 
         self.assertDictEqual(no_response, {})
 
@@ -91,7 +78,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             partition_key=document_definition.get('pk')
         )
 
-        self.assertEqual(headerEnvelope.headers['etag'], read_document['_etag'])
+        self.assertEqual(no_response.get_response_headers()['etag'], read_document['_etag'])
         self.assertEqual(read_document.get('id'), document_definition.get('id'))
         self.assertEqual(read_document.get('key'), document_definition.get('key'))
 
@@ -105,7 +92,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         no_response = created_collection.replace_item(
             item=read_document,
             body=document_definition,
-            response_hook=headerEnvelope.capture_response_headers
         )
         self.assertDictEqual(no_response, {})
 
@@ -115,14 +101,14 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             partition_key=document_definition.get('pk')
         )
 
-        self.assertEqual(headerEnvelope.headers['etag'], replaced_document.get('_etag'))
+        self.assertEqual(no_response.get_response_headers()['etag'], replaced_document.get('_etag'))
         self.assertEqual(replaced_document.get('key'), document_definition.get('key'))
 
         # upsert document(create scenario)
         document_definition['id'] = 'document2'
         document_definition['key'] = 'value2'
 
-        no_response = created_collection.upsert_item(body=document_definition, response_hook=headerEnvelope.capture_response_headers)
+        no_response = created_collection.upsert_item(body=document_definition)
         self.assertDictEqual(no_response, {})
 
         upserted_document = created_collection.read_item(
@@ -130,7 +116,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             partition_key=document_definition.get('pk')
         )
 
-        self.assertEqual(headerEnvelope.headers['etag'], upserted_document.get('_etag'))
+        self.assertEqual(no_response.get_response_headers()['etag'], upserted_document.get('_etag'))
         self.assertEqual(upserted_document.get('id'), document_definition.get('id'))
         self.assertEqual(upserted_document.get('key'), document_definition.get('key'))
 
@@ -354,13 +340,10 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                'pk': 'pk',
                                'id': id}
         
-        headerEnvelope = CosmosResponseHeaderEnvelope()
-        self.assertIsNone(headerEnvelope.headers)
-        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=False, response_hook=headerEnvelope.capture_response_headers)
+        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=False)
         self.assertDictEqual(created_document, {})
-        self.assertIsNotNone(headerEnvelope.headers)
-        
-        expectedEtag = headerEnvelope.headers['etag']
+
+        expectedEtag = created_document.get_response_headers()['etag']
         read_document = created_collection.read_item(item=id, partition_key=document_definition['pk'])
 
         self.assertIsNotNone(read_document)
@@ -407,17 +390,17 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         replaced_document = created_collection.replace_item(
             item=to_be_replaced_document['id'],
             body=to_be_replaced_document,
-            response_hook=headerEnvelope.capture_response_headers
         )
 
         self.assertDictEqual(replaced_document, {})
+        replace_etag = replaced_document.get_response_headers()['etag']
         read_document = created_collection.read_item(item=id, partition_key=document_definition['pk'])
 
         self.assertIsNotNone(read_document)
         self.assertEqual(id, read_document['id'])
-        self.assertNotEqual(expectedEtag, headerEnvelope.headers['etag'])
+        self.assertNotEqual(expectedEtag, replace_etag)
         self.assertNotEqual(expectedEtag, read_document['_etag'])
-        self.assertEqual(headerEnvelope.headers['etag'], read_document['_etag'])
+        self.assertEqual(replace_etag, read_document['_etag'])
         self.assertEqual(read_document['name'], to_be_replaced_document['name'])
         self.assertEqual(read_document['spam'], to_be_replaced_document['spam'])
 

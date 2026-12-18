@@ -56,14 +56,18 @@ def test_constructor_rejects_namer_before_client_setup(
     item_client.assert_not_called()
 
 
-def test_other_tracing_options_are_allowed():
-    """Leaving `network_span_namer` out is fine, and other tracing options are still
-    accepted.
-    """
-    reject_unsupported_client_arguments({})
-    reject_unsupported_client_arguments(
-        {"tracing_attributes": {"bank.component": "orders"}, "tracing_options": {"enabled": True}}
-    )
+@pytest.mark.parametrize("from_connection_string", [False, True])
+@pytest.mark.parametrize("keyword,value", [
+    ("tracing_attributes", {"bank.component": "orders"}), ("tracing_options", {"enabled": True}),
+])
+def test_operation_tracing_settings_are_not_client_options(client_module, from_connection_string, keyword, value):
+    with pytest.raises(TypeError, match=keyword):
+        if from_connection_string:
+            client_module.CosmosClient.from_connection_string(
+                "AccountEndpoint=https://naming.invalid;AccountKey=ZmFrZQ==;", **{keyword: value}
+            )
+        else:
+            client_module.CosmosClient("https://naming.invalid", "ZmFrZQ==", **{keyword: value})
 
 
 @pytest.mark.parametrize("value", [None, False, "orders-get"])
@@ -95,7 +99,7 @@ def test_public_operations_reject_namer_before_work(async_mode, location, owner,
     if operation == "read_item":
         kwargs["partition_key"] = "customer-17"
     extension = FailingExtension()
-    with pytest.raises(TypeError, match="network_span_namer"):
+    with pytest.raises(TypeError, match="network_span_namer" if location == "keyword" else location):
         call_operation(async_mode, owner, operation, args, kwargs, extension)
     callback.assert_not_called()
     assert extension.calls == []

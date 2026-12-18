@@ -284,14 +284,13 @@ class TestPatchWithoutResponse(_PatchSetup):
             self.assertEqual(e.status_code, StatusCodes.PRECONDITION_FAILED)
 
         # Run patch operations with correct filter
-        headers = {}
         filter_predicate = "from root where root.number = " + str(item.get("number"))
         none_Response = created_container.patch_item(item="conditional_patch_item",
                                                     partition_key=pkValue,
                                                     patch_operations=operations,
-                                                    filter_predicate=filter_predicate,
-                                                    response_hook=lambda response_headers, _: headers.update(response_headers))
+                                                    filter_predicate=filter_predicate)
         self.assertDictEqual(none_Response, {})
+        headers = none_Response.get_response_headers()
 
         patched_item = created_container.read_item(item="conditional_patch_item", partition_key=pkValue)
         self.assertEqual(headers['etag'], patched_item['_etag'])

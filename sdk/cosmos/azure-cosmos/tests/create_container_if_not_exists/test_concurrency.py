@@ -4,8 +4,8 @@
 
 Each caller's first read is held until all eight have seen "not found", so all eight
 try to create the container. One create succeeds and the others read the existing
-container. Every caller must get back the same container, and each caller's response
-hook must run once.
+container. Every caller must get back the same container, with the response headers
+of the request that produced it.
 """
 
 import asyncio
@@ -31,24 +31,21 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
     database_id = unique_database_id("ContainerRace")
     initial_read = ContextVar("initial_read", default=False)
 
-    def options(hooks):
-        def hook(headers, properties):
-            hooks.append((dict(headers), dict(properties)))
-        return dict(return_properties=True, response_hook=hook, timeout=30)
+    options = dict(return_properties=True, timeout=30)
 
-    def verify(result, hooks):
+    def verify(result):
         container, properties = result
         assert container.id == properties["id"] == "orders"
         assert properties["partitionKey"]["paths"] == ["/pk"]
-        assert len(hooks) == 1
-        assert hooks[0][1]["_rid"] == properties["_rid"]
-        assert hooks[0][0]["x-ms-activity-id"] == properties.get_response_headers()["x-ms-activity-id"]
+        headers = properties.get_response_headers()
+        assert headers["x-ms-activity-id"]
+        assert float(headers["x-ms-request-charge"]) > 0
         return properties["_rid"]
 
     async def async_steps():
         all_callers_ready = asyncio.Event()
         missing_reads = 0
-        original_read = AsyncContainerProxy.read
+        original_read = AsyncContainerProxy._read
 
         async def read_then_wait(container, *args, **kwargs):
             nonlocal missing_reads
@@ -69,15 +66,14 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
             database = await client.create_database(database_id)
             try:
                 async def create():
-                    hooks = []
                     initial_read.set(True)
                     result = await database.create_container_if_not_exists(
-                        "orders", PartitionKey(path="/pk"), **options(hooks)
+                        "orders", PartitionKey(path="/pk"), **options
                     )
-                    return verify(result, hooks)
+                    return verify(result)
 
                 # Hold each caller's first read until all eight have seen "not found".
-                with patch.object(AsyncContainerProxy, "read", read_then_wait):
+                with patch.object(AsyncContainerProxy, "_read", read_then_wait):
                     results = await asyncio.gather(*[create() for _ in range(8)], return_exceptions=True)
                 assert missing_reads == 8
                 assert all(isinstance(result, str) for result in results), results
@@ -90,7 +86,7 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
         return
 
     all_callers_ready = Barrier(8)
-    original_read = ContainerProxy.read
+    original_read = ContainerProxy._read
 
     def read_then_wait(container, *args, **kwargs):
         is_initial_read = initial_read.get()
@@ -106,15 +102,15 @@ def test_concurrent_container_creation_returns_same_resource(asynchronous):
         database = client.create_database(database_id)
         try:
             def create():
-                hooks = []
                 initial_read.set(True)
                 result = database.create_container_if_not_exists(
-                    "orders", PartitionKey(path="/pk"), **options(hooks)
+                    "orders", PartitionKey(path="/pk"), **options
                 )
-                return verify(result, hooks)
+                assert not initial_read.get()
+                return verify(result)
 
             # Hold each caller's first read until all eight have seen "not found".
-            with patch.object(ContainerProxy, "read", read_then_wait):
+            with patch.object(ContainerProxy, "_read", read_then_wait):
                 with ThreadPoolExecutor(max_workers=8) as pool:
                     results = list(pool.map(lambda _: create(), range(8)))
             assert len(set(results)) == 1

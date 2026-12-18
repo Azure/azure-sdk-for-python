@@ -163,7 +163,9 @@ mod tests {
     fn item_calls_reject_partitionless_and_container_wide_keys() {
         pyo3::prepare_freethreaded_python();
         Python::with_gil(|py| {
-            let error = BindingPartitionKey::EmptySentinel.into_item_key().unwrap_err();
+            let error = BindingPartitionKey::EmptySentinel
+                .into_item_key()
+                .unwrap_err();
             assert!(error.is_instance_of::<PyValueError>(py));
             assert!(error
                 .to_string()

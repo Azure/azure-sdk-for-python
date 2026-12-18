@@ -13,19 +13,16 @@ from ._write_body import serialize_body_to_bytes
 from ._write_request import PreparedWrite, validate_write_options
 
 
-def prepare_batch(container, operations, partition_key, kwargs, hook, default_timeout, client_headers=None):
+def prepare_batch(container, operations, partition_key, kwargs, default_timeout, client_headers=None):
     started = time.monotonic()
     op = "execute_item_batch"
-    for key in ("etag", "match_condition"):
-        if kwargs.pop(key, None) is not None:
-            raise TypeError(f"{op}() does not support batch-wide {key}; set a condition on an individual entry.")
     validate_write_options(op, kwargs)
     options = kwargs.get("request_options", kwargs.get("feed_options")) or {}
     if kwargs.get("timeout", options.get("timeout")) is None:
         kwargs["timeout"] = default_timeout
     connection = container.client_connection
     headers, settings, deadline = item_settings(
-        kwargs, hook, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
+        kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
         client_headers=client_headers,
     )
     body = _format_batch_operations(list(operations))

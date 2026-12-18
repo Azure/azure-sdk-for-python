@@ -124,3 +124,6 @@ async def _exercise(surface, topology):
             manual = updated.get_response_headers()[TOKEN]
             assert manual == "0:-1#7"
             await check("GET", DOCS + "/second", manual, container.read_item, "second", "customer", session_token=manual)
+            fresh = await open_client()
+            fresh_container = fresh.get_database_client("db").get_container_client("coll")
+            await check("POST", DOCS, manual if multi else None, fresh_container.create_item, ITEM, session_token=manual)

@@ -286,30 +286,28 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert count == 3
         assert len(all_fetched_res) == 13
 
-    def test_hybrid_search_cross_partition_query_response_hook(self):
+    def test_hybrid_search_cross_partition_query_response_headers(self):
         item_vector = self.test_container.read_item('50', '1')['vector']
-        hook_pages = []
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(
-            query, enable_cross_partition_query=True, response_hook=lambda _, body: hook_pages.append(body["Documents"])
-        )
-        pages = [list(page) for page in results.by_page()]
+        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        pages = []
+        for page in results.by_page():
+            pages.append(list(page))
+            # Each page reports the request charge the service sent for it.
+            assert float(results.get_response_headers()["x-ms-request-charge"]) > 0
         assert sum(len(page) for page in pages) == 10
-        # The hook runs once per backend page; empty pages are never shown to the caller.
-        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
-    def test_hybrid_search_partitioned_query_response_hook(self):
+    def test_hybrid_search_partitioned_query_response_headers(self):
         item_vector = self.test_container.read_item('50', '1')['vector']
-        response_hook = test_config.ResponseHookCaller()
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, partition_key='1', response_hook=response_hook)
+        results = self.test_container.query_items(query, partition_key='1')
         result_list = list(results)
         assert len(result_list) == 10
-        assert response_hook.count == 1
+        assert float(results.get_response_headers()["x-ms-request-charge"]) > 0
 
     def test_hybrid_search_weighted_reciprocal_rank_fusion(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
@@ -450,17 +448,15 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
 
-    def test_weighted_reciprocal_rank_fusion_with_response_hook(self):
-        response_hook = test_config.ResponseHookCaller()
+    def test_weighted_reciprocal_rank_fusion_response_headers(self):
         query_weighted_rrf = """
             SELECT TOP 10 c.index, c.title FROM c
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 0.5])
         """
-        results = self.test_container.query_items(query_weighted_rrf, enable_cross_partition_query=True,
-                                                  response_hook=response_hook)
+        results = self.test_container.query_items(query_weighted_rrf, enable_cross_partition_query=True)
         result_list = list(results)
         assert len(result_list) == 10
-        assert response_hook.count > 0  # Ensure the response hook was called
+        assert float(results.get_response_headers()["x-ms-request-charge"]) > 0
 
     def test_hybrid_search_query_with_params_equivalence(self):
         # Literal hybrid query
@@ -490,7 +486,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         assert len(literal_indices) == len(param_indices) == 3
         assert set(literal_indices) == set(param_indices) == {2, 85, 57}
 
-    def test_weighted_rrf_hybrid_search_with_params_and_response_hook(self):
+    def test_weighted_rrf_hybrid_search_with_params(self):
         # Literal weighted RRF hybrid query
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
@@ -500,8 +496,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         literal_results = list(literal_results)
         literal_indices = [res["index"] for res in literal_results]
 
-        # Parameterized weighted RRF hybrid query (+ response hook)
-        response_hook = test_config.ResponseHookCaller()
+        # Parameterized weighted RRF hybrid query
         param_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "ORDER BY RANK RRF(FullTextScore(c.title, @titleTerm), FullTextScore(c.text, @textTerm), @weights)"
@@ -512,15 +507,14 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             {"name": "@weights", "value": [1, 0.5]},
         ]
         param_results = self.test_container.query_items(
-            param_query, parameters=params, enable_cross_partition_query=True, response_hook=response_hook
+            param_query, parameters=params, enable_cross_partition_query=True
         )
         param_results = list(param_results)
         param_indices = [res["index"] for res in param_results]
 
-        # Checks: number of results, equality against literal, and hook invoked
+        # Checks: number of results and equality against literal
         assert len(literal_indices) == len(param_indices) == 10
         assert set(literal_indices) == set(param_indices)
-        assert response_hook.count > 0
 
     def test_hybrid_and_non_hybrid_param_queries_equivalence(self):
         # Hybrid query with vector distance (literal vs param) and compare equality

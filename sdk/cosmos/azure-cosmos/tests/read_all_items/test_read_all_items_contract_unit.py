@@ -3,8 +3,6 @@
 """Offline read_all_items paging and request contracts."""
 
 import asyncio
-import json
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from azure.core.exceptions import ServiceResponseError
@@ -30,9 +28,9 @@ def test_read_all_inherits_client_defaults(feed, kwargs, priority, bucket):
     assert all(timeout == 10 for _, _, timeout in feed.calls)
 
 
-def test_read_all_timeout_none_uses_the_client_default_not_the_options(feed):
+def test_read_all_timeout_none_uses_the_client_default(feed):
     feed.backend._default_timeout = 10
-    feed.collect(feed.proxy.read_all_items(timeout=None, request_options={"timeout": 2}))
+    feed.collect(feed.proxy.read_all_items(timeout=None))
     assert feed.calls
     assert all(timeout == 10 for _, _, timeout in feed.calls)
 
@@ -71,19 +69,18 @@ def test_first_page_fetch_starts_when_page_iterator_advances(feed):
 
 @pytest.mark.parametrize("status", [429, 503])
 def test_initial_setup_service_error_can_retry_same_iterator(feed, status):
-    hook = MagicMock()
-    pages = feed.proxy.read_all_items(response_hook=hook).by_page()
+    pager = feed.proxy.read_all_items()
+    pages = pager.by_page()
     feed.setup_status = status
     with pytest.raises(CosmosHttpResponseError) as caught:
         feed.next_page(pages)
     assert caught.value.status_code == status
     cursor = pages.state.cursor
     assert cursor is not None and not pages.state.failed
-    hook.assert_not_called()
     feed.setup_status = 0
     assert feed.next_page(pages) == [{"id": "a", "nested": [1]}]
     assert all(call[1] is cursor for call in feed.calls)
-    hook.assert_called_once()
+    assert float(pager.get_response_headers()["x-ms-request-charge"]) == 2
 
 
 def test_first_execution_service_error_invalidates(feed):
@@ -154,13 +151,11 @@ def test_pager_retains_its_original_item_client(feed):
 
 
 @pytest.mark.parametrize("token", ["", "plain-token", "c1.driver", "c2.driver"])
-@pytest.mark.parametrize("location", ["by_page", "continuation", "request_options"])
+@pytest.mark.parametrize("location", ["by_page", "continuation"])
 def test_all_continuations_are_rejected_without_fetch(feed, token, location):
-    with pytest.raises(ValueError, match="does not support continuation"):
+    with pytest.raises(ValueError if location == "by_page" else TypeError, match="continuation"):
         if location == "by_page":
             feed.proxy.read_all_items().by_page(continuation_token=token)
-        elif location == "request_options":
-            feed.proxy.read_all_items(request_options={"continuation": token})
         else:
             feed.proxy.read_all_items(continuation=token)
     assert not feed.calls
@@ -183,11 +178,11 @@ def test_bookmark_property_is_explicitly_unsupported(feed):
     ({"max_item_count": 0}, ValueError), ({"max_item_count": -2}, ValueError),
     ({"max_item_count": True}, TypeError), ({"max_item_count": 1.5}, TypeError),
     ({"max_item_count": 2**32}, ValueError),
-    ({"feed_options": {"maxItemCount": 2**64}}, ValueError),
+    ({"max_item_count": 2**64}, ValueError),
     ({"max_integrated_cache_staleness_in_ms": False}, TypeError),
     ({"max_integrated_cache_staleness_in_ms": -1}, ValueError),
     ({"timeout": float("nan")}, ValueError), ({"timeout": -1}, ValueError),
-    ({"timeout": True}, TypeError), ({"response_hook": 4}, TypeError),
+    ({"timeout": True}, TypeError),
     ({"availability_strategy": True}, TypeError),
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 100}}}, TypeError),
     ({"feed_options": {"availabilityStrategy": True}}, TypeError),
@@ -201,7 +196,7 @@ def test_bookmark_property_is_explicitly_unsupported(feed):
     ({"read_timeout": None}, TypeError),
     ({"raw_response_hook": None}, TypeError),
     ({"feed_options": {"availabilityStrategy": True}, "request_options": {}}, TypeError),
-    ({"feed_options": {"continuation": "saved"}, "request_options": {}}, ValueError),
+    ({"feed_options": {"continuation": "saved"}, "request_options": {}}, TypeError),
     ({"request_options": {"read_timeout": 25}}, TypeError),
 ])
 def test_invalid_or_unsupported_options_do_not_send(feed, kwargs, error):
@@ -213,9 +208,8 @@ def test_invalid_or_unsupported_options_do_not_send(feed, kwargs, error):
 @pytest.mark.parametrize("kwargs,name", [
     ({"no_response": True}, "no_response"),
     ({"content_type": "application/json"}, "content_type"),
-    ({"feed_options": {"responsePayloadOnWriteDisabled": False}, "request_options": {}}, "no_response"),
-    ({"request_options": {"populateIndexMetrics": True}}, "populate_index_metrics"),
-    ({"request_options": {"custom_typo": None}}, "custom_typo"),
+    ({"populate_index_metrics": True}, "populate_index_metrics"),
+    ({"custom_typo": None}, "custom_typo"),
 ])
 def test_unsupported_read_all_option_names_are_public(feed, kwargs, name):
     with pytest.raises(TypeError) as error:
@@ -225,33 +219,12 @@ def test_unsupported_read_all_option_names_are_public(feed, kwargs, name):
 
 
 @pytest.mark.parametrize("kwargs", [
-    {"feed_options": {"partitionKey": "a"}}, {"request_options": {"partitionKey": None}}, {"partition_key": "a"},
-    {"feed_options": {"partitionKey": "a"}, "request_options": {}},
+    {"partition_key": "a"}, {"partition_key": None},
 ])
 def test_scoped_read_requires_query(feed, kwargs):
-    with pytest.raises(TypeError, match="use query_items with partition_key"):
+    with pytest.raises(TypeError, match="partition_key"):
         feed.proxy.read_all_items(**kwargs)
     feed.backend._acquire.assert_not_called()
-
-
-def test_async_hook_rejected_before_iteration(feed):
-    hook = AsyncMock()
-    with pytest.raises(TypeError, match="read_all_items response_hook must be .*synchronous"):
-        feed.proxy.read_all_items(response_hook=hook)
-    hook.assert_not_called()
-    assert not feed.calls
-
-
-def test_reused_hook_history(feed):
-    class Capture(list):
-        def __call__(self, _headers, body):
-            self.extend(row["id"] for row in body["Documents"])
-
-    hook = Capture(["previous"])
-    pager = feed.proxy.read_all_items(response_hook=hook)
-    assert hook == []
-    feed.collect(pager)
-    assert hook == ["a", "b"]
 
 
 def test_positional_settings_rejected(feed):
@@ -259,10 +232,9 @@ def test_positional_settings_rejected(feed):
         feed.proxy.read_all_items(1)
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
 @pytest.mark.parametrize("value", [None, False, True, {"threshold_ms": 100}])
-def test_explicit_hedging_is_rejected_before_fetch(feed, source, value):
-    options = {"availability_strategy": value} if source == "keyword" else {source: {"availabilityStrategy": value}}
+def test_explicit_hedging_is_rejected_before_fetch(feed, value):
+    options = {"availability_strategy": value}
     with pytest.raises(TypeError, match="availability_strategy"):
         feed.proxy.read_all_items(**options)
     feed.backend._acquire.assert_not_called()
@@ -282,37 +254,14 @@ def test_standard_initial_headers_are_passed_on(feed, header):
     assert headers[header.lower()] == "custom"
 
 
-def test_snapshot_options_and_isolate_falsey_hook(feed):
-    options = {"maxItemCount": 1, "initialHeaders": {"x-test": "before"}}
-    calls = []
-
-    class Hook:
-        def __bool__(self):
-            return False
-
-        def __call__(self, headers, body):
-            calls.append(dict(headers))
-            headers["x-ms-continuation"] = "corrupt"
-            body["Documents"].clear()
-
-    pager = feed.proxy.read_all_items(request_options=options, response_hook=Hook())
-    options["initialHeaders"]["x-test"] = "after"
+def test_options_are_copied_when_the_pager_is_created(feed):
+    options = {"max_item_count": 1, "initial_headers": {"x-test": "before"}}
+    pager = feed.proxy.read_all_items(**options)
+    options["initial_headers"]["x-test"] = "after"
     assert len(feed.collect(pager)) == 2
     assert feed.calls[0][0].headers["x-test"] == "before"
-    assert calls and all("x-ms-continuation" not in headers for headers in calls)
-    assert options == {"maxItemCount": 1, "initialHeaders": {"x-test": "after"}}
-
-
-@pytest.mark.parametrize("error", [TimeoutError("customer hook"), StopIteration("hook")])
-def test_hook_failure_is_not_replayed_or_silent_exhaustion(feed, error):
-    hook = MagicMock(side_effect=error)
-    pages = feed.proxy.read_all_items(response_hook=hook).by_page()
-    with pytest.raises(RuntimeError if isinstance(error, StopIteration) else TimeoutError):
-        feed.next_page(pages)
-    with pytest.raises(RuntimeError, match="pager failed"):
-        feed.next_page(pages)
-    assert len(feed.calls) == 1
-    hook.assert_called_once()
+    assert "x-ms-continuation" not in pager.get_response_headers()
+    assert options == {"max_item_count": 1, "initial_headers": {"x-test": "after"}}
 
 
 def test_per_public_page_budget_includes_internal_empty_pages(feed):
@@ -340,26 +289,27 @@ def test_empty_pages_cannot_restart_budget(feed):
 
 
 def test_internal_page_charges_accumulate_without_continuation(feed):
-    calls = []
-    pager = feed.proxy.read_all_items(response_hook=lambda h, _: calls.append(h))
+    pager = feed.proxy.read_all_items()
     pages = pager.by_page()
     feed.next_page(pages)
+    assert float(pager.get_response_headers()["x-ms-request-charge"]) == 2
     feed.next_page(pages)
-    assert float(calls[1]["x-ms-request-charge"]) == 4
-    assert "x-ms-continuation" not in calls[1]
-    assert "x-ms-continuation" not in pager.get_response_headers()
+    headers = pager.get_response_headers()
+    assert float(headers["x-ms-request-charge"]) == 4
+    assert "x-ms-continuation" not in headers
 
 
-def test_empty_container_notifies_once_and_releases_cursor(feed):
+def test_empty_container_reports_charge_once_and_releases_cursor(feed):
     feed.pages = [[], []]
-    hook = MagicMock()
-    pager = feed.proxy.read_all_items(response_hook=hook)
+    pager = feed.proxy.read_all_items()
     pages = pager.by_page()
     with pytest.raises((StopIteration, StopAsyncIteration)):
         feed.next_page(pages)
-    hook.assert_called_once()
     assert pages.state.cursor is None
-    assert "x-ms-continuation" not in pager.get_response_headers()
+    assert len(feed.calls) == 2
+    headers = pager.get_response_headers()
+    assert float(headers["x-ms-request-charge"]) == 4
+    assert "x-ms-continuation" not in headers
 
 
 @pytest.mark.parametrize("feed", [True], ids=["async"], indirect=True)
@@ -388,25 +338,3 @@ def test_async_cancellation_drains_work_and_prevents_replay(feed):
             await pages.__anext__()
 
     asyncio.run(scenario())
-
-
-def test_hook_preserves_envelope_and_cannot_mutate_rows(feed):
-    calls = []
-    original = feed.compiled_module.fetch_page_with_cursor.side_effect
-
-    def with_envelope(*args, **kwargs):
-        status, substatus, headers, body, diagnostics = original(*args, **kwargs)
-        envelope = json.loads(body)
-        envelope.update(_rid="container-rid", _count=len(envelope["Documents"]))
-        return status, substatus, headers, json.dumps(envelope).encode(), diagnostics
-
-    feed.compiled_module.fetch_page_with_cursor.side_effect = with_envelope
-    feed.compiled_module.fetch_page_with_cursor_async.side_effect = with_envelope
-
-    def hook(headers, body):
-        calls.append((body["_rid"], body["_count"]))
-        if body["Documents"]:
-            body["Documents"][0]["id"] = "hook-change"
-
-    assert [row["id"] for row in feed.collect(feed.proxy.read_all_items(response_hook=hook))] == ["a", "b"]
-    assert calls[:2] == [("container-rid", 1), ("container-rid", 1)]

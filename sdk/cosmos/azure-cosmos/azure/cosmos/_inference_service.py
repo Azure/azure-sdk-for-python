@@ -34,7 +34,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from . import exceptions
 from ._constants import _Constants as Constants
-from ._cosmos_http_logging_policy import CosmosHttpLoggingPolicy
+from ._diagnostic_logging import record_response, record_timeout
 from ._cosmos_responses import CosmosDict
 from ._inference_auth_policy import InferenceServiceBearerTokenPolicy
 from ._response_decoding import decode_response_body_for_status
@@ -102,7 +102,7 @@ class _InferenceService:
                                              self.RETRY_BACKOFF_FACTOR)
             )
         elif isinstance(connection_policy.ConnectionRetryConfiguration, int):
-            retry_policy = ConnectionRetryPolicy(total=connection_policy.ConnectionRetryConfiguration)
+            retry_policy = ConnectionRetryPolicy(retry_total=connection_policy.ConnectionRetryConfiguration)
         elif isinstance(connection_policy.ConnectionRetryConfiguration, Retry):
             # Convert a urllib3 retry policy to a Pipeline policy
             retry_policy = ConnectionRetryPolicy(
@@ -128,9 +128,6 @@ class _InferenceService:
             CustomHookPolicy(),
             NetworkTraceLoggingPolicy(),
             DistributedTracingPolicy(),
-            CosmosHttpLoggingPolicy(
-                enable_diagnostics_logging=self._client_connection._enable_diagnostics_logging,
-            ),
         ]
 
         return PipelineClient(
@@ -184,6 +181,7 @@ class _InferenceService:
                 data=json.dumps(body, separators=(",", ":"))
             )
 
+            record_timeout(self._inference_request_timeout)
             pipeline_response = self._inference_pipeline_client._pipeline.run(
                 request,
                 connection_timeout=self._inference_request_timeout,
@@ -191,6 +189,7 @@ class _InferenceService:
             )
             response = pipeline_response.http_response
             response_headers = cast(CaseInsensitiveDict, response.headers)
+            record_response(response.status_code, None, response_headers, None)
 
             data = response.body()
             if data:

@@ -7,7 +7,6 @@ import inspect
 import time
 import uuid
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -47,7 +46,7 @@ async def test_full_container_paging_and_empty_container(read_database, asynchro
         await client.__aenter__()
     try:
         container = client.get_database_client(read_database.id).get_container_client("items")
-        captured, hooks = [], []
+        captured, page_headers = [], []
         name = "fetch_page_with_cursor_async" if asynchronous else "fetch_page_with_cursor"
         original = getattr(_rust, name)
 
@@ -67,19 +66,28 @@ async def test_full_container_paging_and_empty_container(read_database, asynchro
 
         monkeypatch.setattr(_rust, name, execute_async if asynchronous else execute)
 
-        def hook(headers, body):
-            hooks.append(dict(headers))
-            # Changes made by the hook must not reach the caller or the next page.
-            headers["x-ms-continuation"] = "corrupt"
-            body["Documents"].clear()
-
-        rows = await collect(container, asynchronous, max_item_count=4, response_hook=hook)
+        pager = container.read_all_items(max_item_count=4)
+        rows = []
+        if asynchronous:
+            async for items in pager.by_page():
+                rows.extend([row async for row in items])
+                page_headers.append(pager.get_response_headers())
+        else:
+            for items in pager.by_page():
+                rows.extend(items)
+                page_headers.append(pager.get_response_headers())
         identities = {(row["id"], key_identity(row.get("pk", NonePartitionKeyValue))) for row in rows}
         assert len(rows) == len(identities) == 76
         assert len(captured) > 2 and captured[-1].has_more is False
         assert all(page.continuation_supported is False for page in captured)
-        assert all("x-ms-continuation" not in headers for headers in hooks)
-        assert sum(float(h.get("x-ms-request-charge", 0)) for h in hooks) == pytest.approx(
+        assert all("x-ms-continuation" not in headers for headers in page_headers)
+        # When the last response is empty, it produces no page, but its headers are still
+        # available after the last page. Count them too.
+        final_headers = pager.get_response_headers()
+        if final_headers.get("x-ms-activity-id") != page_headers[-1].get("x-ms-activity-id"):
+            page_headers.append(final_headers)
+        # Each page's request charge includes every response used to build it, so the totals match.
+        assert sum(float(h.get("x-ms-request-charge", 0)) for h in page_headers) == pytest.approx(
             sum(float((p.headers or {}).get("x-ms-request-charge", 0)) for p in captured)
         )
         monkeypatch.undo()
@@ -136,9 +144,8 @@ async def test_read_all_faults_and_fresh_enumeration(read_database, asynchronous
             # Warm the query path before measuring the injected page delay.
             assert len(await collect(container, asynchronous)) == 76
             _rust._debug_set_fault_injection_rule_enabled(_client_handle(client), identifier, True)
-        hook = MagicMock()
         pages = container.read_all_items(
-            max_item_count=1, response_hook=hook, timeout=1 if failure == "timeout" else 10
+            max_item_count=1, timeout=1 if failure == "timeout" else 10
         ).by_page()
 
         async def take_page():
@@ -157,7 +164,6 @@ async def test_read_all_faults_and_fresh_enumeration(read_database, asynchronous
             else:
                 assert caught.value.status_code == 429
                 assert caught.value.headers["x-ms-substatus"] == "32001"
-            assert hook.call_count == (1 if failure == "later-page" else 0)
             with pytest.raises(RuntimeError, match="pager failed"):
                 await take_page()
         else:

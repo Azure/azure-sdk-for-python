@@ -78,7 +78,7 @@ def test_patch_requires_each_rejection(asynchronous, operation, outcome):
     database.get_container_client.return_value = container
     case = unittest.TestCase()
     case.databaseForTest = case.database_for_test = database
-    case.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID="orders")
+    case.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID="orders", WRITE_LOCATION="")
 
     def invoke():
         result = method(case)
@@ -165,7 +165,7 @@ def test_patch_requires_removed_and_moved_fields_absent(asynchronous, outcome):
     database.get_container_client.return_value = container
     case = unittest.TestCase()
     case.databaseForTest = case.database_for_test = database
-    case.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID="orders")
+    case.configs = SimpleNamespace(TEST_MULTI_PARTITION_CONTAINER_ID="orders", WRITE_LOCATION="")
 
     def invoke():
         result = method(case)

@@ -1050,12 +1050,12 @@ async fn create_uses_lazy_resolution_and_driver_cached_session_policy() {
         let tokens = observed.item_tokens.lock().unwrap();
         assert_eq!(tokens.len(), 4);
         assert!(tokens[0].is_none());
-        // The driver adds its saved token to writes only for multi-region writes.
+        // For creates, both cached and explicit tokens apply only to multi-region writes.
         assert_eq!(tokens[1].is_some(), write_mode == WriteMode::Multi);
-        assert_eq!(
-            tokens[2], saved_token,
-            "a given session token is sent as is"
-        );
+        match write_mode {
+            WriteMode::Single => assert!(tokens[2].is_none()),
+            WriteMode::Multi => assert_eq!(tokens[2], saved_token),
+        }
         assert!(
             tokens[3].is_some(),
             "the driver still sends its saved token on reads"

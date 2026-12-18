@@ -1,6 +1,5 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-import logging
 import re
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -33,43 +32,6 @@ def _region_key(name):
     return name.replace(" ", "").lower()
 
 
-class ItemRegions(logging.Handler):
-    """Collect the regions that item requests went to, using the client's diagnostics log.
-
-    Pass ``client_options()`` to the client, run the operation, then call ``check``.
-    """
-
-    def __init__(self):
-        super().__init__(logging.DEBUG)
-        self.logger = logging.getLogger(f"cosmos.tests.item_regions.{id(self)}")
-        self.logger.setLevel(logging.DEBUG)
-        self.logger.propagate = False
-        self.logger.addHandler(self)
-        self.responses = 0
-        self.without_regions = 0
-        self.regions = set()
-
-    def client_options(self):
-        return {"enable_diagnostics_logging": True, "logger": self.logger}
-
-    def emit(self, record):
-        # The same logger also receives HTTP logs for account and container requests; skip those.
-        if getattr(record, "diagnostics", None) is None:
-            return
-        # The SDK hides errors raised by log handlers, so count problems here and check them later.
-        self.responses += 1
-        match = _REGIONS.search(str(record.diagnostics))
-        if not match:
-            self.without_regions += 1
-            return
-        self.regions.update(_region_key(name) for name in match.group(1).split(",") if name)
-
-    def check(self, expected):
-        assert self.responses, "No item responses were logged"
-        assert not self.without_regions, "Some diagnostics log entries have no region list"
-        assert self.regions == {_region_key(name) for name in expected}
-
-
 needs_account_regions = pytest.mark.skipif(
     not hasattr(_rust, "_debug_cached_account_regions"),
     reason="Finding the account's write regions needs a package built with the test-probes feature.",
@@ -99,6 +61,8 @@ def expected_write_region(regions, expected):
 
 def contacted_regions(diagnostics):
     """Return the regions listed in a response's diagnostics summary, in order."""
+    if isinstance(diagnostics, tuple):
+        diagnostics = diagnostics[1]
     match = _REGIONS.search(str(diagnostics))
     assert match and match.group(1), f"The diagnostics have no region list: {diagnostics}"
     return match.group(1).split(",")

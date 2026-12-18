@@ -7,16 +7,16 @@ from typing import Union
 
 from .._base import _deserialize_throughput, _replace_throughput
 from .._backend._resource_request import (
-    nested_options, notify, prepare, request, request_async, resource_options, ResourceLog, validate_hook,
+    nested_options, prepare, request, request_async, resource_options,
 )
-from .._cosmos_responses import CosmosDict, CosmosList
+from .._cosmos_responses import CosmosDict
 from ..exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 from ..http_constants import SubStatusCodes
 from ..offer import ThroughputProperties
 
 
 class OfferOperation:
-    def __init__(self, proxy, throughput, hook, kwargs, *, replace):
+    def __init__(self, proxy, throughput, kwargs, *, replace):
         self.connection = proxy.client_connection
         self.container = hasattr(proxy, "container_link")
         self.link = proxy.container_link if self.container else proxy.database_link
@@ -24,8 +24,6 @@ class OfferOperation:
         self.replace = replace
         if replace:
             validate_replacement_throughput(throughput)
-        self.hook = hook
-        validate_hook(hook)
         operation = "replace_throughput" if replace else "get_throughput"
         for options in (kwargs, kwargs.get("request_options"), kwargs.get("feed_options"), kwargs.get("options")):
             if isinstance(options, Mapping):
@@ -37,8 +35,6 @@ class OfferOperation:
         self.nested = nested_options(self.connection, kwargs)
         self.options = resource_options(kwargs)
         self.kwargs = dict(kwargs, _resource_deadline=self.nested["_resource_deadline"])
-        self.log = ResourceLog(self.connection, kwargs, operation)
-        self.kwargs["_resource_log"] = self.log
         prepare(self.connection, operation, self.link, None, self.options, self.kwargs)
 
     def cached(self, proxy):
@@ -67,15 +63,8 @@ class OfferOperation:
 
     def finish(self, response):
         headers = response.get_response_headers()
-        if self.replace:
-            body = response
-            offer = response
-        else:
-            body = CosmosList(response["Offers"], response_headers=headers)
-            offer = CosmosDict(body[0], response_headers=headers)
-        result = _deserialize_throughput([offer])
-        notify(self.hook, headers.copy(), deepcopy(body))
-        return result
+        offer = response if self.replace else CosmosDict(response["Offers"][0], response_headers=headers)
+        return _deserialize_throughput([offer])
 
     def recoverable(self, error):
         return self.container and (error.status_code, error.sub_status) in {
@@ -88,60 +77,58 @@ class OfferOperation:
                                            message=f"Could not find ThroughputProperties for {self.link}")
 
 
-def throughput_operation(proxy, throughput, hook, kwargs, *, replace=False):
-    op = OfferOperation(proxy, throughput, hook, kwargs, replace=replace)
-    with op.log:
-        properties = op.cached(proxy) or (
-            proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
-        )
-        for attempt in range(2):
-            stale = None
-            try:
-                offers = request(*op.lookup(properties))
-            except CosmosHttpResponseError as error:
-                if attempt or not op.recoverable(error):
-                    raise
-                stale = error
-            else:
-                if op.offers(offers):
-                    return op.finish(request(*op.replacement(offers["Offers"][0])) if replace else offers)
-            if attempt or not op.container:
-                break
-            refreshed = proxy.read(**op.nested)
-            if refreshed["_rid"] == properties["_rid"]:
-                if stale:
-                    raise stale
-                break
-            properties = refreshed
-        raise op.missing_error()
+def throughput_operation(proxy, throughput, kwargs, *, replace=False):
+    op = OfferOperation(proxy, throughput, kwargs, replace=replace)
+    properties = op.cached(proxy) or (
+        proxy._get_properties(**op.nested) if op.container else proxy._read(**op.nested)  # pylint: disable=protected-access
+    )
+    for attempt in range(2):
+        stale = None
+        try:
+            offers = request(*op.lookup(properties))
+        except CosmosHttpResponseError as error:
+            if attempt or not op.recoverable(error):
+                raise
+            stale = error
+        else:
+            if op.offers(offers):
+                return op.finish(request(*op.replacement(offers["Offers"][0])) if replace else offers)
+        if attempt or not op.container:
+            break
+        refreshed = proxy._read(**op.nested)
+        if refreshed["_rid"] == properties["_rid"]:
+            if stale:
+                raise stale
+            break
+        properties = refreshed
+    raise op.missing_error()
 
 
-async def throughput_operation_async(proxy, throughput, hook, kwargs, *, replace=False):
-    op = OfferOperation(proxy, throughput, hook, kwargs, replace=replace)
-    with op.log:
-        properties = op.cached(proxy) or await (
-            proxy._get_properties(**op.nested) if op.container else proxy.read(**op.nested)  # pylint: disable=protected-access
-        )
-        for attempt in range(2):
-            stale = None
-            try:
-                offers = await request_async(*op.lookup(properties))
-            except CosmosHttpResponseError as error:
-                if attempt or not op.recoverable(error):
-                    raise
-                stale = error
-            else:
-                if op.offers(offers):
-                    return op.finish(await request_async(*op.replacement(offers["Offers"][0])) if replace else offers)
-            if attempt or not op.container:
-                break
-            refreshed = await proxy.read(**op.nested)
-            if refreshed["_rid"] == properties["_rid"]:
-                if stale:
-                    raise stale
-                break
-            properties = refreshed
-        raise op.missing_error()
+async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False):
+    op = OfferOperation(proxy, throughput, kwargs, replace=replace)
+    properties = op.cached(proxy) or await (
+        proxy._get_properties(**op.nested) if op.container else proxy._read(**op.nested)  # pylint: disable=protected-access
+    )
+    for attempt in range(2):
+        stale = None
+        try:
+            offers = await request_async(*op.lookup(properties))
+        except CosmosHttpResponseError as error:
+            if attempt or not op.recoverable(error):
+                raise
+            stale = error
+        else:
+            if op.offers(offers):
+                return op.finish(await request_async(*op.replacement(offers["Offers"][0])) if replace else offers)
+        if attempt or not op.container:
+            break
+        refreshed = await proxy._read(**op.nested)
+        if refreshed["_rid"] == properties["_rid"]:
+            if stale:
+                raise stale
+            break
+        properties = refreshed
+    raise op.missing_error()
 
 
 def validate_replacement_throughput(

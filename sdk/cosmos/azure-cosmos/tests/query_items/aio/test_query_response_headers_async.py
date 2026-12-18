@@ -374,8 +374,8 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_query_response_headers_concurrent_async(self):
         """Each concurrent query must see only its own response headers.
-        Each task installs a response_hook that records every page it sees;
-        the iterator's final headers must match that task's own last hook payload."""
+        Each task records the headers of every page it fetches; no response
+        may show up in more than one task."""
         cid = "test_headers_concurrent_async_" + str(uuid.uuid4())
 
         created_collection = await self._create_container_for_test(cid, PartitionKey(path="/pk"))
@@ -391,12 +391,6 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
             async def run_query(partition_key: str, query_id: int):
                 """Run a query and capture its headers."""
-                # Per-task hook: records what this iterator received.
-                captured_pages = []
-
-                def hook(headers, _result):
-                    captured_pages.append(dict(headers))
-
                 query = "SELECT * FROM c WHERE c.pk = @pk"
                 query_iterable = created_collection.query_items(
                     query=query,
@@ -404,10 +398,14 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
                     partition_key=partition_key,
                     max_item_count=2,
                     populate_query_metrics=True,
-                    response_hook=hook,
                 )
 
-                items = [item async for item in query_iterable]
+                # Record the headers of each page this iterator fetched.
+                captured_pages = []
+                items = []
+                async for page in query_iterable.by_page():
+                    items.extend([item async for item in page])
+                    captured_pages.append(query_iterable.get_response_headers())
                 headers = query_iterable.get_response_headers()
 
                 return {
@@ -434,17 +432,22 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
                 assert "x-ms-request-charge" in result["headers"], \
                     f"Query {result['query_id']} headers missing x-ms-request-charge"
 
-                # The iterator's final headers must match this task's own
-                # last hook payload, otherwise header state is shared.
-                assert len(result["captured_pages"]) > 0, \
-                    f"Query {result['query_id']} hook never fired"
-                last_hook = result["captured_pages"][-1]
-                assert result["headers"].get("x-ms-activity-id") == last_hook.get("x-ms-activity-id"), (
-                    f"Query {result['query_id']} got headers that did not come from its own response."
-                )
-                assert result["headers"].get("x-ms-request-charge") == last_hook.get("x-ms-request-charge"), (
-                    f"Query {result['query_id']} got a request charge that did not come from its own response."
-                )
+                assert len(result["captured_pages"]) > 1, \
+                    f"Query {result['query_id']} should have fetched more than one page"
+                for page_headers in result["captured_pages"]:
+                    assert "x-ms-request-charge" in page_headers
+                assert result["headers"] == result["captured_pages"][-1]
+
+            # No response may be seen by more than one task.
+            seen_by = {}
+            for result in results:
+                for page_headers in result["captured_pages"]:
+                    activity_id = page_headers.get("x-ms-activity-id")
+                    owner = seen_by.setdefault(activity_id, result["query_id"])
+                    assert owner == result["query_id"], (
+                        f"Queries {owner} and {result['query_id']} both got the response with activity id "
+                        f"{activity_id}."
+                    )
 
             # Each task holds its own headers dict, not a shared object.
             if len(results) >= 2:
@@ -476,25 +479,23 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
             async def run_synchronized_query(query_id: int):
                 """Run a query with synchronization to maximize overlap."""
-                # Per-task hook: records what this iterator received.
-                captured_pages = []
-
-                def hook(headers, _result):
-                    captured_pages.append(dict(headers))
-
                 query_iterable = created_collection.query_items(
                     query="SELECT * FROM c WHERE c.pk = @pk",
                     parameters=[{"name": "@pk", "value": "shared"}],
                     partition_key="shared",
                     max_item_count=5,
                     populate_query_metrics=True,
-                    response_hook=hook,
                 )
 
                 # Wait so all tasks start fetching at the same moment.
                 await start_event.wait()
 
-                items = [item async for item in query_iterable]
+                # Record the headers of each page this iterator fetched.
+                captured_pages = []
+                items = []
+                async for page in query_iterable.by_page():
+                    items.extend([item async for item in page])
+                    captured_pages.append(query_iterable.get_response_headers())
                 headers = query_iterable.get_response_headers()
 
                 return {
@@ -523,14 +524,9 @@ class TestQueryResponseHeadersAsync(unittest.IsolatedAsyncioTestCase):
                 assert result["request_charge"] > 0, \
                     f"Query {result['query_id']} should have positive request charge"
 
-                # The iterator's final headers must match this task's own
-                # last hook payload (compared on activity id, unique per request).
-                assert len(result["captured_pages"]) > 0, \
-                    f"Query {result['query_id']} hook never fired"
-                last_hook = result["captured_pages"][-1]
-                assert result["headers"].get("x-ms-activity-id") == last_hook.get("x-ms-activity-id"), (
-                    f"Query {result['query_id']} got headers that did not come from its own response."
-                )
+                assert len(result["captured_pages"]) > 1, \
+                    f"Query {result['query_id']} should have fetched more than one page"
+                assert result["headers"] == result["captured_pages"][-1]
 
             # Each task sent its own requests, so all activity ids must be distinct.
             final_ids = [r["headers"].get("x-ms-activity-id") for r in results]

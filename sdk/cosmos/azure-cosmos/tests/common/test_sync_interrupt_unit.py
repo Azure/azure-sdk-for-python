@@ -27,7 +27,7 @@ def test_sync_wait_honors_sigint(phase):
 
     Covers waiting for client setup (then reusing or closing the client), reading
     and creating an item, reading container details, reading a page of items, and
-    reading throughput. The response hook must not run.
+    reading throughput.
     """
     result = subprocess.run(
         sdk_python_command(
@@ -72,7 +72,6 @@ def _interrupt_case(phase, continue_after_signal=False):
     sent = []
     requests = []
     handled = []
-    hook = MagicMock()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # pylint: disable=invalid-name
@@ -158,11 +157,11 @@ def _interrupt_case(phase, continue_after_signal=False):
             return wait_for_handle(4 if phase == "setup-close" else None)
         if phase == "read-item":
             return client.get_database_client("db").get_container_client("items").read_item(
-                "one", partition_key="A", timeout=4, response_hook=hook
+                "one", partition_key="A", timeout=4
             )
         if phase == "create-item":
             return client.get_database_client("db").get_container_client("items").create_item(
-                {"id": "one", "pk": "A"}, timeout=4, response_hook=hook
+                {"id": "one", "pk": "A"}, timeout=4
             )
         if phase == "metadata":
             return client.get_database_client("db").get_container_client("items").read(timeout=4)
@@ -188,7 +187,6 @@ def _interrupt_case(phase, continue_after_signal=False):
             invoke()
         elapsed = time.monotonic() - sent[0]
         assert elapsed < 1.5, f"{phase}: SIGINT took {elapsed:.3f}s"
-        hook.assert_not_called()
         print(f"{phase}: SIGINT raised KeyboardInterrupt after {elapsed:.3f}s")
         if phase.startswith("setup-"):
             pending = item_client._acquisition

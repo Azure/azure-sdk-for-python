@@ -75,13 +75,16 @@ async def test_one_container_per_page_resumes_from_continuation_token_async(data
         async def target():
             item_client = client.client_connection.item_client
             with patch.object(item_client, "_send_raw_async", wraps=item_client._send_raw_async) as fetch:
-                pages = database.query_containers(
-                    query, response_hook=lambda headers, _results: page_headers.append(dict(headers)), **options
-                ).by_page()
+                pager = database.query_containers(query, **options)
+                pages = pager.by_page()
                 first = [item async for item in await pages.__anext__()]
+                page_headers.append(dict(pager.get_response_headers()))
                 token = pages.continuation_token
-                remaining_pages = [[item async for item in page] async for page in pages]
-            assert len(page_headers) == fetch.call_count >= CONTAINER_COUNT
+                remaining_pages = []
+                async for page in pages:
+                    remaining_pages.append([item async for item in page])
+                    page_headers.append(dict(pager.get_response_headers()))
+            assert fetch.call_count >= len(page_headers) == CONTAINER_COUNT
             assert_live_page_headers(page_headers)
             replay = [
                 item

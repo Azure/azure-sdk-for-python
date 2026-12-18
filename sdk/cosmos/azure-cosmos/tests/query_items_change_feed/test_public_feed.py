@@ -82,7 +82,7 @@ async def test_query_items_change_feed_none_options(containers, asynchronous):
     for key in (None, "other"):
         await result(container.create_item({"id": str(key), "pk": key}))
     rows, _ = await poll(container, max_item_count=None, start_time="Beginning", partition_key=None,
-                         priority=None, mode=None, response_hook=None)
+                         priority=None, mode=None)
     assert [row["pk"] for row in rows] == [None]
 
 

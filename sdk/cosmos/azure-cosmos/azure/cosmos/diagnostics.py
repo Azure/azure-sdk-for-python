@@ -20,86 +20,86 @@
 # SOFTWARE.
 
 """Diagnostic tools for Azure Cosmos database service operations.
-IMPORTANT: This file has been marked for deprecation and will be removed in the future. To log diagnostics, pass
-``logging_enable=True`` or ``enable_diagnostics_logging=True`` to the client, as described in the README.
+
+``RecordDiagnostics`` has been removed. Read ``diagnostics`` on a result, Cosmos error or pager
+independently of logging. Service headers remain available through ``get_response_headers()``.
 """
-import warnings
+from dataclasses import dataclass
+import json
+from math import isfinite
+from typing import Any, ClassVar, Optional, Protocol
+from uuid import UUID
 
-from azure.core.utils import CaseInsensitiveDict
+
+def _activity_id(value: Optional[str]) -> Optional[str]:
+    try:
+        return str(UUID(value)) if value else None
+    except ValueError:
+        return None
 
 
-class _RecordDiagnostics(object):
-    """This file is currently deprecated and will be removed in the future. To log diagnostics, pass
-    ``logging_enable=True`` or ``enable_diagnostics_logging=True`` to the client, as described in the README.
+def _ms(value: Optional[float]) -> Optional[float]:
+    return round(value, 2) if value is not None and isfinite(value) else None
 
-    Record Response headers from Cosmos read operations.
 
-    The full response headers are stored in the ``headers`` property.
+def _compact_json(report: dict[str, Any]) -> str:
+    return json.dumps(report, separators=(",", ":"), allow_nan=False)
 
-    Examples:
 
-        >>> rh = RecordDiagnostics()
+class _Evidence(Protocol):
+    def describe(self, details: "CosmosDiagnostics") -> str: ...
 
-        >>> col = b.create_container(
-        ...     id="some_container",
-        ...     partition_key=PartitionKey(path='/id', kind='Hash'),
-        ...     response_hook=rh)
 
-        >>> rh.headers['x-ms-activity-id']
-        '6243eeed-f06a-413d-b913-dcf8122d0642'
+@dataclass(frozen=True)
+class CosmosDiagnostics:
+    """A snapshot of one operation or page fetch.
 
+    Use the properties for application logic. Call ``str()`` on the snapshot to build
+    a troubleshooting report. The report format can change.
     """
 
-    _common = {
-        "x-ms-activity-id",
-        "x-ms-session-token",
-        "x-ms-item-count",
-        "x-ms-request-quota",
-        "x-ms-resource-usage",
-        "x-ms-retry-after-ms",
-    }
+    operation_name: str
+    duration_ms: float
+    status_code: Optional[int]
+    sub_status_code: Optional[int]
+    activity_id: Optional[str]
+    request_count: Optional[int]
+    _report: ClassVar[Optional[_Evidence]] = None
 
-    def __init__(self):
-        self._headers = CaseInsensitiveDict()
-        self._body = None
-        self._request_charge = 0
+    def __str__(self) -> str:
+        if self._report is not None:
+            return self._report.describe(self)
+        return _compact_json({
+            "summary": {
+                "operation_name": self.operation_name, "duration_ms": _ms(self.duration_ms),
+                "status": self.status_code, "sub_status": self.sub_status_code,
+                "activity_id": _activity_id(self.activity_id),
+                "evidence_incomplete": True,
+            },
+            "routing": {"requests": self.request_count, **(
+                {"attempts_omitted": self.request_count} if self.request_count else {}
+            )},
+            "attempts": [],
+        })
+
+
+class _DiagnosticsMixin:
+    _diagnostics: Optional[CosmosDiagnostics] = None
 
     @property
-    def headers(self):
-        return CaseInsensitiveDict(self._headers)
+    def diagnostics(self) -> Optional[CosmosDiagnostics]:
+        """The operation summary, or None if this object was not returned by an operation."""
+        return self._diagnostics
 
-    @property
-    def body(self):
-        return self._body
 
-    @property
-    def request_charge(self):
-        return self._request_charge
-
-    def clear(self):
-        self._request_charge = 0
-
-    def __call__(self, headers, body):
-        self._headers = headers
-        self._body = body
-
-        self._request_charge += float(headers.get("x-ms-request-charge", 0))
-
-    def __getattr__(self, name):
-        key = "x-ms-" + name.replace("_", "-")
-        if key in self._common:
-            return self._headers[key]
-        raise AttributeError(name)
+_RECORD_DIAGNOSTICS_REMOVED = (
+    "RecordDiagnostics was removed in this version of the SDK, together with response_hook. "
+    "Call get_response_headers() on an operation's result or pager to read the response headers, "
+    "such as the request charge."
+)
 
 
 def __getattr__(name):
-    if name == 'RecordDiagnostics':
-        warnings.warn(
-            "RecordDiagnostics is deprecated and should not be used. " +
-            "To log diagnostics, pass logging_enable=True or enable_diagnostics_logging=True to the client. " +
-            "For more information, see the README.",
-            DeprecationWarning
-        )
-        return _RecordDiagnostics
-
+    if name == "RecordDiagnostics":
+        raise AttributeError(_RECORD_DIAGNOSTICS_REMOVED)
     raise AttributeError(f"module 'azure.cosmos.diagnostics' has no attribute {name}")

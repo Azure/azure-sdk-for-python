@@ -14,7 +14,6 @@ from dataclasses import replace
 from datetime import datetime, timezone
 import json
 import math
-import sys
 import warnings
 
 from azure.core.utils import CaseInsensitiveDict
@@ -24,8 +23,10 @@ from .._backend.item_client import _remaining
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings
 from .._cosmos_responses import CosmosItemPaged
+from .._diagnostic_logging import PageLogging
 from .._response_decoding import decode_response_body
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
+from . import _caller_stacklevel
 from ._feed_options import take_options, validate_feed_options
 from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
 from ._feed_request import _COMMON_KEYWORDS, PreparedFeed, _feed_range, _page_size, _reject_options
@@ -57,18 +58,6 @@ _UNSUPPORTED: dict[tuple[str, ...], str] = {
         "retry_on_methods",
     )},
 }
-
-
-def _caller_stacklevel():
-    """Find the application code that should receive the deprecation warning.
-
-    :return: Stack level of the first caller outside the SDK and azure-core.
-    :rtype: int
-    """
-    frame, level = sys._getframe(1), 1  # pylint: disable=protected-access
-    while frame is not None and frame.f_globals.get("__name__", "").startswith(("azure.cosmos.", "azure.core.")):
-        frame, level = frame.f_back, level + 1
-    return level
 
 
 def _reject_unsupported(kwargs, supplied):
@@ -195,6 +184,7 @@ class ChangeFeedConfig:
         _reject_unsupported(kwargs, supplied)
         self.container_link = proxy.container_link
         self.connection = proxy.client_connection
+        self.logging = PageLogging()
         self.client = getattr(self.connection, "item_client", None)
         if self.client is None:
             raise RuntimeError(f"{OPERATION} requires a container client created from a CosmosClient.")
@@ -213,9 +203,8 @@ class ChangeFeedConfig:
                               stacklevel=_caller_stacklevel())
         self.tracing = {
             key: deepcopy(kwargs[key]) if key in ("tracing_options", "tracing_attributes") else kwargs[key]
-            for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable") if key in kwargs
+            for key in ("tracing_options", "tracing_attributes") if key in kwargs
         }
-        self.hook = kwargs.pop("response_hook", None)
 
         def take(public, internal):
             nested, explicit = options.pop(internal, None), kwargs.pop(public, None)
@@ -233,7 +222,7 @@ class ChangeFeedConfig:
         bucket_header = "x-ms-cosmos-throughput-bucket"
         if bucket_header in defaults:
             defaults[bucket_header] = int(defaults[bucket_header])
-        headers, settings, _ = item_settings(kwargs, self.hook, defaults, operation=OPERATION,
+        headers, settings, _ = item_settings(kwargs, defaults, operation=OPERATION,
                                             client_headers=self.client._config["headers"])
         count = _page_size(OPERATION, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
@@ -241,9 +230,6 @@ class ChangeFeedConfig:
             OPERATION, self.container_link, b"", BindingPartitionKey("cross_partition"), None, headers,
             replace(settings, query=QuerySettings(max_item_count=count)),
         )
-        clear = getattr(self.hook, "clear", None)
-        if callable(clear):
-            clear()
         self.resolve(self.token)
 
     def resolve(self, token):
@@ -373,10 +359,6 @@ class ChangeFeedPageState(FeedPageState):
         if "etag" not in headers:
             final.pop("etag", None)
         final["x-ms-continuation"] = self.token
-        envelope = dict(body, Documents=rows)
-        if "_count" in envelope:
-            envelope["_count"] = len(rows)
-        self.notify(final, envelope)
         self.headers.clear()
         self.headers.update(final)
         self.config.connection.last_response_headers = deepcopy(final)

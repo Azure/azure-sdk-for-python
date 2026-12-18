@@ -21,7 +21,6 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos import CosmosClient, DatabaseProxy, http_constants
 from query_items._distinct_helpers import check_mixed_distinct
 from azure.cosmos.partition_key import PartitionKey
-from common._test_helpers import ResponseHookCaller
 from config.clients import create_data_client
 from config.settings import TestSettings, unique_database_id
 
@@ -77,19 +76,14 @@ class TestCrossPartitionQuery(unittest.TestCase):
         for item_id in ids:
             self.created_container.create_item({"id": item_id, "pk": item_id})
 
-        hook_pages = []
-
-        def capture(headers, body):
-            self.assertNotIn("x-ms-continuation", headers)
-            hook_pages.append([row["id"] for row in body["Documents"]])
-
-        result = self.created_container.read_all_items(max_item_count=7, response_hook=capture)
+        result = self.created_container.read_all_items(max_item_count=7)
         pages = result.by_page()
-        observed = [[row["id"] for row in page] for page in pages]
+        observed = []
+        for page in pages:
+            observed.append([row["id"] for row in page])
+            self.assertNotIn("x-ms-continuation", result.get_response_headers())
         self.assertCountEqual([row for page in observed for row in page], ids)
-        self.assertGreater(len(hook_pages), 1)
-        self.assertEqual(hook_pages, observed)
-        self.assertNotIn("x-ms-continuation", result.get_response_headers())
+        self.assertGreater(len(observed), 1)
         with self.assertRaisesRegex(ValueError, "cannot be resumed"):
             _ = pages.continuation_token
 
@@ -376,9 +370,9 @@ class TestCrossPartitionQuery(unittest.TestCase):
         # verify a second time
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
-    def test_cross_partition_query_response_hook(self):
+    def test_cross_partition_query_response_headers(self):
         created_collection_ref = self.key_db.create_container_if_not_exists(
-            id="query_response_hook_test" + str(uuid.uuid4()),
+            id="query_response_headers_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=12000
         )
@@ -395,10 +389,10 @@ class TestCrossPartitionQuery(unittest.TestCase):
         for item in items:
             created_collection.create_item(body=item)
 
-        response_hook = ResponseHookCaller()
-        item_list = [item for item in created_collection.query_items("select * from c", enable_cross_partition_query=True, response_hook=response_hook)]
+        pager = created_collection.query_items("select * from c", enable_cross_partition_query=True)
+        item_list = [item for item in pager]
         assert len(item_list) == 6
-        assert response_hook.count == 2
+        assert float(pager.get_response_headers()["x-ms-request-charge"]) > 0
         self.key_db.delete_container(created_collection.id)
 
     def test_cross_partition_query_pagination_with_max_item_count(self):

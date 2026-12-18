@@ -51,8 +51,9 @@ def test_continuation_token_replays_second_page(database_ids):
     try:
         page_headers = []
 
-        def consume(page):
+        def consume(page, iterable):
             rows = list(page)
+            page_headers.append(dict(iterable.get_response_headers()))
             assert (
                 page_headers[-1]["x-ms-activity-id"]
                 == client.client_connection.last_response_headers["x-ms-activity-id"]
@@ -70,13 +71,12 @@ def test_continuation_token_replays_second_page(database_ids):
                 timeout=10,
                 throughput_bucket=1,
                 initial_headers={"x-query-databases-test": "sync"},
-                response_hook=lambda headers: page_headers.append(dict(headers)),
             )
             pager = iterable.by_page()
-            first_page = consume(next(pager))
+            first_page = consume(next(pager), iterable)
             continuation = pager.continuation_token
-            second_page = consume(next(pager))
-            remaining_pages = [consume(page) for page in pager]
+            second_page = consume(next(pager), iterable)
+            remaining_pages = [consume(page, iterable) for page in pager]
             rows = first_page + second_page + [row for page in remaining_pages for row in page]
             assert sorted(row["id"] for row in rows) == sorted(database_ids)
             assert len(page_headers) == 2 + len(remaining_pages) >= 3

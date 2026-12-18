@@ -3,14 +3,13 @@
 """Tests for how container list and container query pages track their continuation
 token.
 
-Each pager keeps its own continuation token. A response hook, another listing, or a
-second pager cannot change it. A failed pager stops and must be resumed from the
-last token it delivered.
+Each pager keeps its own continuation token. Changing the returned headers, running
+another listing, or using a second pager cannot change it. A failed pager stops and
+must be resumed from the last token it delivered.
 """
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 from common.async_test_helpers import run_async
@@ -28,7 +27,7 @@ def _page(ids, continuation=None, status=200, body=None):
 
     The containers are under the `DocumentCollections` key, which is where a
     container feed puts them. The activity id is set from the container names, so a
-    test can tell pages apart in the headers a hook receives.
+    test can tell pages apart in the response headers.
     """
     headers = {"x-ms-request-charge": "2", "x-ms-activity-id": ",".join(ids) or "empty"}
     if continuation:
@@ -115,7 +114,7 @@ def _next(case, pages):
 
 def test_strategy_snapshot_reaches_every_metadata_page(metadata_case):
     options = {"read_consistency_strategy": "LatestCommitted"}
-    pages = metadata_case.listing(request_options=options).by_page()
+    pages = metadata_case.listing(**options).by_page()
     assert _next(metadata_case, pages) == [{"id": "c1"}]
     options["read_consistency_strategy"] = "Default"
     assert _next(metadata_case, pages) == [{"id": "c2"}]
@@ -124,56 +123,72 @@ def test_strategy_snapshot_reaches_every_metadata_page(metadata_case):
     ]
 
 
-def test_hook_cannot_change_the_continuation_token(metadata_case):
-    """The hook sees the page's continuation token. Clearing the headers or changing
-    the client's last response headers inside the hook does not change the token
-    that the pager keeps.
+def test_returned_headers_cannot_change_the_continuation_token(metadata_case):
+    """The page's headers include its continuation token. Clearing the returned
+    headers or changing the client's last response headers does not change the
+    token that the pager keeps.
     """
     case = metadata_case
-
-    def hook(headers, results):
-        assert results is result
-        assert headers["x-ms-continuation"] == "next"
-        headers.clear()
-        case.connection.last_response_headers = CaseInsensitiveDict({"x-ms-continuation": "other-operation"})
-
-    result = case.listing(response_hook=hook)
+    result = case.listing()
     pages = result.by_page()
     assert _next(case, pages) == [{"id": "c1"}]
+    headers = result.get_response_headers()
+    assert headers["x-ms-continuation"] == "next"
+    headers.clear()
+    case.connection.last_response_headers = CaseInsensitiveDict({"x-ms-continuation": "other-operation"})
     assert pages.continuation_token == "next"
+    assert result.get_response_headers()["x-ms-continuation"] == "next"
+    assert _next(case, pages) == [{"id": "c2"}]
 
 
 def test_final_empty_page_clears_continuation_token(metadata_case):
     """When the last page is empty and has no continuation token, the pager stops,
-    clears its token, and still calls the hook for that page.
+    clears its token, and reports the headers of that last response.
     """
     case = metadata_case
     case.responses["next"] = _page([])
-    hook = MagicMock()
-    pages = case.listing(response_hook=hook).by_page()
+    result = case.listing()
+    pages = result.by_page()
     assert _next(case, pages) == [{"id": "c1"}]
     assert pages.continuation_token == "next"
     with pytest.raises(StopAsyncIteration if case.is_async else StopIteration):
         _next(case, pages)
     assert pages.continuation_token is None
-    assert hook.call_count == 2
+    assert result.get_response_headers()["x-ms-activity-id"] == "empty"
     assert len(case.requests) == 2
 
 
-@pytest.mark.parametrize("listing_case", ["sync"], indirect=True)
-def test_listing_inside_hook_keeps_outer_continuation_token(metadata_case):
-    """A sync hook can run a full listing of its own. The outer pager still keeps its
-    own continuation token.
+def test_listing_between_pages_keeps_outer_continuation_token(metadata_case):
+    """A full listing run between two pages of another pager does not change the
+    outer pager's continuation token or headers.
     """
     case = metadata_case
-
-    def hook(headers, _results):
-        assert headers["x-ms-continuation"] == "next"
-        assert _drain(case, case.listing()) == [{"id": "c1"}, {"id": "c2"}]
-
-    pages = case.listing(response_hook=hook).by_page()
+    result = case.listing()
+    pages = result.by_page()
     assert _next(case, pages) == [{"id": "c1"}]
+    assert _drain(case, case.listing()) == [{"id": "c1"}, {"id": "c2"}]
     assert pages.continuation_token == "next"
+    assert result.get_response_headers()["x-ms-activity-id"] == "c1"
+    assert _next(case, pages) == [{"id": "c2"}]
+
+
+def test_page_failure_keeps_continuation_token_and_stops_pager(metadata_case):
+    """If the second page fails, the error reaches the caller and the continuation
+    token stays at the last delivered page. The pager then refuses further use
+    without sending another request.
+    """
+    case = metadata_case
+    case.responses["next"] = _page([], status=503)
+    pages = case.listing().by_page()
+    assert _next(case, pages) == [{"id": "c1"}]
+    with pytest.raises(CosmosHttpResponseError) as raised:
+        _next(case, pages)
+    assert raised.value.status_code == 503
+    assert pages.continuation_token == "next"
+    assert len(case.requests) == 2
+    with pytest.raises(RuntimeError, match="page iterator failed; start a new iterator to resume"):
+        _next(case, pages)
+    assert len(case.requests) == 2
 
 
 def test_pager_resumed_from_saved_token_does_not_change_other_pagers(metadata_case):
@@ -191,6 +206,103 @@ def test_pager_resumed_from_saved_token_does_not_change_other_pagers(metadata_ca
     assert _next(case, original) == [{"id": "c2"}]
 
 
+def _stop(case):
+    return StopAsyncIteration if case.is_async else StopIteration
+
+
+def test_page_charge_includes_skipped_empty_responses(metadata_case):
+    """The service can return an empty page before the page that holds results. The
+    pager skips the empty one, and the page it returns reports the charge of both
+    responses (2 + 2 RU). The other headers come from the response that held the
+    results.
+    """
+    case = metadata_case
+    case.responses[""] = _page([], "next")
+    result = case.listing()
+    pages = result.by_page()
+    assert _next(case, pages) == [{"id": "c2"}]
+    headers = result.get_response_headers()
+    assert float(headers["x-ms-request-charge"]) == 4
+    assert headers["x-ms-activity-id"] == "c2"
+    assert "x-ms-continuation" not in headers
+    assert len(case.requests) == 2
+
+
+def test_page_keeps_known_charge_when_its_last_response_has_none(metadata_case):
+    """If a skipped empty response reported 2 RU and the response holding the results
+    reported no charge, the page still reports the 2 RU that is known.
+    """
+    case = metadata_case
+    case.responses[""] = _page([], "next")
+    page = _page(["c2"])
+    del page[2]["x-ms-request-charge"]
+    case.responses["next"] = page
+    result = case.listing()
+    pages = result.by_page()
+    assert _next(case, pages) == [{"id": "c2"}]
+    headers = result.get_response_headers()
+    assert float(headers["x-ms-request-charge"]) == 2
+    assert headers["x-ms-activity-id"] == "c2"
+
+
+def test_page_charge_does_not_carry_over_to_the_next_page(metadata_case):
+    """Each page reports only its own charge, not a running total for the listing."""
+    case = metadata_case
+    result = case.listing()
+    pages = result.by_page()
+    for expected in ([{"id": "c1"}], [{"id": "c2"}]):
+        assert _next(case, pages) == expected
+        assert float(result.get_response_headers()["x-ms-request-charge"]) == 2
+
+
+def test_trailing_empty_response_charge_is_reported_after_the_last_page(metadata_case):
+    """When the request that finds the end of the feed returns no results, its charge
+    is still available after iteration stops. It replaces the previous page's charge
+    instead of being added to it.
+    """
+    case = metadata_case
+    case.responses["next"] = _page([])
+    result = case.listing()
+    pages = result.by_page()
+    assert _next(case, pages) == [{"id": "c1"}]
+    with pytest.raises(_stop(case)):
+        _next(case, pages)
+    headers = result.get_response_headers()
+    assert float(headers["x-ms-request-charge"]) == 2
+    assert headers["x-ms-activity-id"] == "empty"
+    assert len(case.requests) == 2
+
+
+def test_feed_with_only_empty_responses_reports_their_total_charge(metadata_case):
+    """A listing whose responses are all empty yields no pages, but its charge is
+    available after iteration stops.
+    """
+    case = metadata_case
+    case.responses[""] = _page([], "next")
+    case.responses["next"] = _page([])
+    result = case.listing()
+    assert _drain(case, result) == []
+    assert float(result.get_response_headers()["x-ms-request-charge"]) == 4
+    assert len(case.requests) == 2
+
+
+def test_asking_again_after_the_end_sends_no_request_and_keeps_headers(metadata_case):
+    """Once the feed has ended, asking for another page sends no request and does not
+    change the reported headers or charge.
+    """
+    case = metadata_case
+    result = case.listing()
+    pages = result.by_page()
+    assert _next(case, pages) == [{"id": "c1"}]
+    assert _next(case, pages) == [{"id": "c2"}]
+    before = dict(result.get_response_headers())
+    for _ in range(2):
+        with pytest.raises(_stop(case)):
+            _next(case, pages)
+    assert dict(result.get_response_headers()) == before
+    assert len(case.requests) == 2
+
+
 def test_empty_page_with_unchanged_continuation_token_is_an_error(metadata_case):
     """An empty page that returns the same continuation token it was given raises an
     error after one request instead of looping forever. The pager then refuses
@@ -205,28 +317,6 @@ def test_empty_page_with_unchanged_continuation_token_is_an_error(metadata_case)
     with pytest.raises(RuntimeError, match="page iterator failed"):
         _next(case, pages)
     assert len(case.requests) == 1
-
-
-@pytest.mark.parametrize("hook_error", [StopIteration, StopAsyncIteration, ValueError])
-def test_hook_failure_keeps_continuation_token_and_stops_pager(metadata_case, hook_error):
-    """If the hook fails on the second page, the error reaches the caller and the
-    continuation token stays at the last delivered page. A hook that raises
-    `StopIteration` or `StopAsyncIteration` is reported as a `RuntimeError` so it
-    cannot silently end the loop. The pager then refuses further use without sending
-    another request.
-    """
-    case = metadata_case
-    hook = MagicMock()
-    pages = case.listing(response_hook=hook).by_page()
-    assert _next(case, pages) == [{"id": "c1"}]
-    hook.side_effect = hook_error("response hook failed")
-    with pytest.raises(ValueError if hook_error is ValueError else RuntimeError):
-        _next(case, pages)
-    assert pages.continuation_token == "next"
-    assert len(case.requests) == 2
-    with pytest.raises(RuntimeError, match="page iterator failed; start a new iterator to resume"):
-        _next(case, pages)
-    assert len(case.requests) == 2
 
 
 @pytest.mark.parametrize("status", [429, 503])

@@ -70,8 +70,8 @@ class TestVectorSimilarityQuery(unittest.TestCase):
             ("created_diskANN_dotproduct_container", "diskANN", "dotproduct", 128),
         )
         if self._testMethodName in (
-            "test_vector_query_pagination", "test_vector_query_cross_partition_response_hook",
-            "test_vector_query_partitioned_response_hook",
+            "test_vector_query_pagination", "test_vector_query_cross_partition_response_headers",
+            "test_vector_query_partitioned_response_headers",
         ):
             profiles = profiles[:1]
         elif self._testMethodName in (
@@ -177,7 +177,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         assert len(all_fetched_res) == 8
         verify_ordering(all_fetched_res, "cosine")
 
-    def test_vector_query_cross_partition_response_hook(self):
+    def test_vector_query_cross_partition_response_headers(self):
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -185,18 +185,18 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
                 "'cosine'}})".format(vector_string, vector_string)
 
-        hook_pages = []
         query_iterable = self.created_quantized_cosine_container.query_items(
             query=query,
             enable_cross_partition_query=True,
-            response_hook=lambda _, body: hook_pages.append(body["Documents"]),
         )
-        pages = [list(page) for page in query_iterable.by_page()]
+        pages = []
+        for page in query_iterable.by_page():
+            pages.append(list(page))
+            # Each page reports the request charge the service sent for it.
+            assert float(query_iterable.get_response_headers()["x-ms-request-charge"]) > 0
         assert sum(len(page) for page in pages) == 5
-        # The hook runs once per backend page; empty pages are never shown to the caller.
-        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
-    def test_vector_query_partitioned_response_hook(self):
+    def test_vector_query_partitioned_response_headers(self):
         # load up previously calculated embedding for the given string
         vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
 
@@ -204,13 +204,10 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}], false, {{'distanceFunction': " \
                 "'cosine'}})".format(vector_string, vector_string)
 
-        response_hook = test_config.ResponseHookCaller()
-        query_iterable = self.created_quantized_cosine_container.query_items(query=query,
-                                                                             partition_key='1',
-                                                                             response_hook=response_hook)
+        query_iterable = self.created_quantized_cosine_container.query_items(query=query, partition_key='1')
         result_list = list(query_iterable)
         assert len(result_list) == 4
-        assert response_hook.count == 1
+        assert float(query_iterable.get_response_headers()["x-ms-request-charge"]) > 0
 
     @pytest.mark.skip(
         reason="driver-gap: the SDK rejects cross-partition DISTINCT combined with vector "

@@ -74,7 +74,6 @@ def assert_creation_outcome(
     hit_limit,
     error,
     returned,
-    hooks,
     elapsed,
     hits,
     stored,
@@ -103,12 +102,12 @@ def assert_creation_outcome(
         )
         proxy, properties = returned if return_properties else (returned, None)
         assert proxy.id == stored["id"]
-        assert len(hooks) == 1
-        for result in ([properties] if return_properties else []) + [hooks[0][1]]:
+        if return_properties:
             for field in ("id", "_rid", "partitionKey", "defaultTtl"):
-                assert result[field] == stored[field]
+                assert properties[field] == stored[field]
+            assert properties.get_response_headers()["x-ms-activity-id"]
         return
-    assert returned is None and not hooks
+    assert returned is None
     if fault != "timeout-after-service" and existing_properties is None:
         assert (
             stored is None

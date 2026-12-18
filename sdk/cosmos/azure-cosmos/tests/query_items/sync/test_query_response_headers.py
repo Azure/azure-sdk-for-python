@@ -363,9 +363,8 @@ class TestQueryResponseHeaders(unittest.TestCase):
 
     def test_query_response_headers_thread_safety(self):
         """Each concurrent query must see only its own response headers.
-        Each worker installs a response_hook that records every page it
-        sees; the iterator's final headers must match that worker's own
-        last hook payload."""
+        Each worker records the headers of every page it fetches; no response
+        may show up in more than one worker."""
         container_id = "test_headers_thread_" + str(uuid.uuid4())
         created_collection = self._create_container_for_test(container_id, PartitionKey(path="/pk"))
         try:
@@ -385,12 +384,6 @@ class TestQueryResponseHeaders(unittest.TestCase):
             def run_query(partition_key: str, thread_id: int):
                 """Run a query and capture its headers."""
                 try:
-                    # Per-thread hook: records what this iterator received.
-                    captured_pages = []
-
-                    def hook(headers, _result):
-                        captured_pages.append(dict(headers))
-
                     query = "SELECT * FROM c WHERE c.pk = @pk"
                     query_iterable = created_collection.query_items(
                         query=query,
@@ -398,10 +391,14 @@ class TestQueryResponseHeaders(unittest.TestCase):
                         partition_key=partition_key,
                         max_item_count=2,
                         populate_query_metrics=True,
-                        response_hook=hook,
                     )
 
-                    items = list(query_iterable)
+                    # Record the headers of each page this iterator fetched.
+                    captured_pages = []
+                    items = []
+                    for page in query_iterable.by_page():
+                        items.extend(page)
+                        captured_pages.append(query_iterable.get_response_headers())
                     headers = query_iterable.get_response_headers()
 
                     with lock:
@@ -433,23 +430,20 @@ class TestQueryResponseHeaders(unittest.TestCase):
                 self.assertIn("x-ms-request-charge", result["headers"],
                     f"Thread {thread_id} headers missing x-ms-request-charge")
 
-                # The iterator's final headers must match this thread's own
-                # last hook payload, otherwise header state is shared.
-                self.assertGreater(
-                    len(result["captured_pages"]), 0,
-                    f"Thread {thread_id} hook never fired",
-                )
-                last_hook = result["captured_pages"][-1]
-                self.assertEqual(
-                    result["headers"].get("x-ms-activity-id"),
-                    last_hook.get("x-ms-activity-id"),
-                    f"Thread {thread_id} got headers that did not come from its own response.",
-                )
-                self.assertEqual(
-                    result["headers"].get("x-ms-request-charge"),
-                    last_hook.get("x-ms-request-charge"),
-                    f"Thread {thread_id} got a request charge that did not come from its own response.",
-                )
+                self.assertGreater(len(result["captured_pages"]), 1,
+                    f"Thread {thread_id} should have fetched more than one page")
+                for page_headers in result["captured_pages"]:
+                    self.assertIn("x-ms-request-charge", page_headers)
+                self.assertEqual(result["headers"], result["captured_pages"][-1])
+
+            # No response may be seen by more than one thread.
+            seen_by = {}
+            for thread_id, result in results.items():
+                for page_headers in result["captured_pages"]:
+                    activity_id = page_headers.get("x-ms-activity-id")
+                    owner = seen_by.setdefault(activity_id, thread_id)
+                    self.assertEqual(owner, thread_id,
+                        f"Threads {owner} and {thread_id} both got the response with activity id {activity_id}.")
 
             # Each thread holds its own headers dict, not a shared object.
             thread_ids = list(results.keys())
@@ -487,25 +481,23 @@ class TestQueryResponseHeaders(unittest.TestCase):
             def run_synchronized_query(thread_id: int):
                 """Run a query with synchronization to maximize overlap."""
                 try:
-                    # Per-thread hook: records what this iterator received.
-                    captured_pages = []
-
-                    def hook(headers, _result):
-                        captured_pages.append(dict(headers))
-
                     query_iterable = created_collection.query_items(
                         query="SELECT * FROM c WHERE c.pk = @pk",
                         parameters=[{"name": "@pk", "value": "shared"}],
                         partition_key="shared",
                         max_item_count=5,
                         populate_query_metrics=True,
-                        response_hook=hook,
                     )
 
                     # Wait so all threads start fetching at the same moment.
                     barrier.wait()
 
-                    items = list(query_iterable)
+                    # Record the headers of each page this iterator fetched.
+                    captured_pages = []
+                    items = []
+                    for page in query_iterable.by_page():
+                        items.extend(page)
+                        captured_pages.append(query_iterable.get_response_headers())
                     headers = query_iterable.get_response_headers()
 
                     with lock:
@@ -537,18 +529,9 @@ class TestQueryResponseHeaders(unittest.TestCase):
                 self.assertGreater(result["request_charge"], 0,
                     f"Thread {thread_id} should have positive request charge")
 
-                # The iterator's final headers must match this thread's own
-                # last hook payload (compared on activity id, unique per request).
-                self.assertGreater(
-                    len(result["captured_pages"]), 0,
-                    f"Thread {thread_id} hook never fired",
-                )
-                last_hook = result["captured_pages"][-1]
-                self.assertEqual(
-                    result["headers"].get("x-ms-activity-id"),
-                    last_hook.get("x-ms-activity-id"),
-                    f"Thread {thread_id} got headers that did not come from its own response.",
-                )
+                self.assertGreater(len(result["captured_pages"]), 1,
+                    f"Thread {thread_id} should have fetched more than one page")
+                self.assertEqual(result["headers"], result["captured_pages"][-1])
 
             # Each thread sent its own requests, so all activity ids must be distinct.
             final_ids = [r["headers"].get("x-ms-activity-id") for r in results.values()]

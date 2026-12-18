@@ -27,21 +27,16 @@ def database_id():
             yield database.id
 
 
-async def test_replace_database_throughput_hook_cannot_change_result_async(database_id):
-    """The hook runs once; editing its headers or offer body changes neither the returned nor stored 2000 RU/s."""
-    calls = []
-
-    def hook(headers, offer):
-        calls.append(offer["content"]["offerThroughput"])
-        headers.clear()
-        offer["content"]["offerThroughput"] = 999
-
+async def test_replace_database_throughput_returns_new_value_and_headers_async(database_id):
+    """The returned offer reports 2000 RU/s with response headers, and clearing the headers copy leaves them intact."""
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
-        updated = await run_operation_async(client, lambda: database.replace_throughput(2000, response_hook=hook))
+        updated = await run_operation_async(client, lambda: database.replace_throughput(2000))
 
-        assert calls == [2000]
         assert updated.offer_throughput == 2000
         assert updated.properties["content"]["offerThroughput"] == 2000
-        assert updated.get_response_headers()
+        headers = updated.get_response_headers()
+        assert float(headers["x-ms-request-charge"]) > 0
+        headers.clear()
+        assert updated.get_response_headers()["x-ms-activity-id"]
         assert (await database.get_throughput()).offer_throughput == 2000

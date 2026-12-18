@@ -5,14 +5,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
-import inspect
 import time
 from typing import Any, ClassVar, Optional
 
 from azure.core import MatchConditions
 
 from .._base import _get_match_headers, validate_cache_staleness_value
+from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._availability_strategy_config import DEFAULT_THRESHOLD_MS
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from .partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
@@ -243,14 +242,12 @@ def _operation_options(operation):
 
 
 def item_settings(  # pylint: disable=too-many-branches,too-many-statements
-    kwargs: dict[str, Any], hook, default_headers, *, operation="read_item", started=None, client_headers=None,
+    kwargs: dict[str, Any], default_headers, *, operation="read_item", started=None, client_headers=None,
 ):
     """Check the request options shared by item reads and writes before doing any network work.
 
     :param kwargs: The keyword arguments passed to the item operation. Options that are used are removed.
     :type kwargs: dict[str, Any]
-    :param hook: The response hook, or None.
-    :type hook: Callable or None
     :param default_headers: The client's default request headers.
     :type default_headers: Mapping[str, str]
     :keyword str operation: The name of the item operation, such as "read_item" or "create_item".
@@ -264,21 +261,12 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     if started is None:
         started = time.monotonic()
     is_read, supported, unsupported_headers = _operation_options(operation)
-    if hook is not None:
-        candidate = hook
-        while isinstance(candidate, partial):
-            candidate = candidate.func
-        if not callable(hook) or any(
-            inspect.iscoroutinefunction(f) or inspect.isasyncgenfunction(f)
-            for f in (candidate, getattr(candidate, "__call__", None))
-        ):
-            raise TypeError(f"{operation} response_hook must be a synchronous callable.")
 
     options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
     for key in ("connection_timeout", "retry_write"):
         if key in kwargs or key in options:
             raise TypeError(f"{operation}() does not support per-call {key}.")
-    for key in ("tracing_options", "tracing_attributes", "logger", "logging_enable"):
+    for key in ("tracing_options", "tracing_attributes"):
         kwargs.pop(key, None)
     headers: dict[str, str] = {}
     conditions: list[tuple[str, str]] = []
@@ -337,7 +325,10 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         condition = conditions[0][1] if conditions else None
 
     settings = _build_item_settings(options, headers, default_headers, operation, is_read, condition)
+    if settings.excluded_locations is not None:
+        record_excluded_locations(settings.excluded_locations)
     timeout = settings.timeout_seconds
+    record_timeout(timeout)
     return headers, settings, started + timeout if timeout is not None else None
 
 

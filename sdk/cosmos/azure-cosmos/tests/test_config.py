@@ -601,14 +601,6 @@ def post_split_hook(response):
     assert session_token.count(':') == 2
     assert session_token.count(',') == 1
 
-class ResponseHookCaller:
-    def __init__(self):
-        self.count = 0
-
-    def __call__(self, *args, **kwargs):
-        self.count += 1
-
-
 class FakeResponse:
     def __init__(self, headers):
         self.headers = headers
@@ -631,14 +623,6 @@ class FakeHttpResponse:
 
     def body(self):
         return None
-
-def no_token_response_hook(raw_response):
-    request_headers = raw_response.http_request.headers
-    assert request_headers.get(HttpHeaders.SessionToken) is None
-
-def token_response_hook(raw_response):
-    request_headers = raw_response.http_request.headers
-    assert request_headers.get(HttpHeaders.SessionToken) is not None
 
 
 @contextmanager

@@ -47,8 +47,9 @@ async def test_continuation_token_replays_second_page_async(database_ids):
     async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         page_headers = []
 
-        async def consume(page):
+        async def consume(page, iterable):
             rows = [item async for item in page]
+            page_headers.append(dict(iterable.get_response_headers()))
             assert (
                 page_headers[-1]["x-ms-activity-id"]
                 == client.client_connection.last_response_headers["x-ms-activity-id"]
@@ -66,13 +67,12 @@ async def test_continuation_token_replays_second_page_async(database_ids):
                 timeout=10,
                 throughput_bucket=1,
                 initial_headers={"x-query-databases-test": "async"},
-                response_hook=lambda headers: page_headers.append(dict(headers)),
             )
             pager = iterable.by_page()
-            first_page = await consume(await pager.__anext__())
+            first_page = await consume(await pager.__anext__(), iterable)
             continuation = pager.continuation_token
-            second_page = await consume(await pager.__anext__())
-            remaining_pages = [await consume(page) async for page in pager]
+            second_page = await consume(await pager.__anext__(), iterable)
+            remaining_pages = [await consume(page, iterable) async for page in pager]
             rows = first_page + second_page + [row for page in remaining_pages for row in page]
             assert sorted(row["id"] for row in rows) == sorted(database_ids)
             assert len(page_headers) == 2 + len(remaining_pages) >= 3

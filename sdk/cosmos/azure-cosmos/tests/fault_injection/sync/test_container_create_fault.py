@@ -44,7 +44,6 @@ def test_container_create_fault(
         database = client.get_database_client(database_id)
         database.read(timeout=30)
         assert fault_rule_hit_count(client, rule_id) == 0
-        hooks = []
         error, returned = None, None
         before = _binding_operation_count()
         set_rule_enabled(client, rule_id, True)
@@ -57,9 +56,6 @@ def test_container_create_fault(
                     default_ttl=90,
                     return_properties=return_properties,
                     timeout=30 if fault == "throttle" else OPERATION_TIMEOUT,
-                    response_hook=lambda headers, body: hooks.append(
-                        (dict(headers), dict(body))
-                    ),
                 )
             except (
                 exceptions.CosmosHttpResponseError,
@@ -99,7 +95,6 @@ def test_container_create_fault(
             hit_limit=hit_limit,
             error=error,
             returned=returned,
-            hooks=hooks,
             elapsed=elapsed,
             hits=hits,
             stored=stored,

@@ -281,30 +281,30 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert count == 3
         assert len(all_fetched_res) == 13
 
-    async def test_hybrid_search_cross_partition_query_response_hook_async(self):
+    async def test_hybrid_search_cross_partition_query_response_headers_async(self):
         item = await self.test_container.read_item('50', '1')
         item_vector = item['vector']
-        hook_pages = []
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, response_hook=lambda _, body: hook_pages.append(body["Documents"]))
-        pages = [[item async for item in page] async for page in results.by_page()]
+        results = self.test_container.query_items(query)
+        pages = []
+        async for page in results.by_page():
+            pages.append([item async for item in page])
+            # Each page reports the request charge the service sent for it.
+            assert float(results.get_response_headers()["x-ms-request-charge"]) > 0
         assert sum(len(page) for page in pages) == 10
-        # The hook runs once per backend page; empty pages are never shown to the caller.
-        assert [page for page in hook_pages if page] == [page for page in pages if page]
 
-    async def test_hybrid_search_partitioned_query_response_hook_async(self):
+    async def test_hybrid_search_partitioned_query_response_headers_async(self):
         item = await self.test_container.read_item('50', '1')
         item_vector = item['vector']
-        response_hook = test_config.ResponseHookCaller()
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, partition_key='1', response_hook=response_hook)
+        results = self.test_container.query_items(query, partition_key='1')
         result_list = [item async for item in results]
         assert len(result_list) == 10
-        assert response_hook.count == 1
+        assert float(results.get_response_headers()["x-ms-request-charge"]) > 0
 
     async def test_hybrid_search_weighted_reciprocal_rank_fusion_async(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
@@ -445,16 +445,15 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
 
-    async def test_weighted_reciprocal_rank_fusion_with_response_hook_async(self):
-        response_hook = test_config.ResponseHookCaller()
+    async def test_weighted_reciprocal_rank_fusion_response_headers_async(self):
         query_weighted_rrf = """
             SELECT TOP 10 c.index, c.title FROM c
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 0.5])
         """
-        results = self.test_container.query_items(query_weighted_rrf, response_hook=response_hook)
+        results = self.test_container.query_items(query_weighted_rrf)
         result_list = [item async for item in results]
         assert len(result_list) == 10
-        assert response_hook.count > 0  # Ensure the response hook was called
+        assert float(results.get_response_headers()["x-ms-request-charge"]) > 0
 
     async def test_hybrid_search_query_with_params_equivalence_async(self):
         # Literal hybrid query
@@ -484,7 +483,7 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         assert len(literal_indices) == len(param_indices) == 3
         assert set(literal_indices) == set(param_indices) == {2, 85, 57}
 
-    async def test_weighted_rrf_hybrid_search_with_params_and_response_hook_async(self):
+    async def test_weighted_rrf_hybrid_search_with_params_async(self):
         # Literal weighted RRF hybrid query
         literal_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
@@ -494,8 +493,7 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         literal_results = [res async for res in literal_results]
         literal_indices = [res["index"] for res in literal_results]
 
-        # Parameterized weighted RRF hybrid query (+ response hook)
-        response_hook = test_config.ResponseHookCaller()
+        # Parameterized weighted RRF hybrid query
         param_query = (
             "SELECT TOP 10 c.index, c.title FROM c "
             "ORDER BY RANK RRF(FullTextScore(c.title, @titleTerm), FullTextScore(c.text, @textTerm), @weights)"
@@ -506,15 +504,14 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
             {"name": "@weights", "value": [1, 0.5]},
         ]
         param_results = self.test_container.query_items(
-            param_query, parameters=params, response_hook=response_hook
+            param_query, parameters=params
         )
         param_results = [res async for res in param_results]
         param_indices = [res["index"] for res in param_results]
 
-        # Checks: number of results, equality against literal, and hook invoked
+        # Checks: number of results and equality against literal
         assert len(literal_indices) == len(param_indices) == 10
         assert set(literal_indices) == set(param_indices)
-        assert response_hook.count > 0
 
     async def test_hybrid_and_non_hybrid_param_queries_equivalence_async(self):
         # Hybrid query with vector distance (literal vs param) and compare equality

@@ -60,16 +60,17 @@ def test_listed_databases_include_created_ones_with_system_properties(client, da
     def target():
         rows = []
         page_count = 0
-        for page in client.list_databases(
+        pager = client.list_databases(
             max_item_count=2,
             content_type=content_type,
             timeout=10,
             throughput_bucket=1,
             initial_headers={"x-list-databases-test": "sync"},
-            response_hook=lambda headers: page_headers.append(dict(headers)),
-        ).by_page():
+        )
+        for page in pager.by_page():
             rows.extend(page)
             page_count += 1
+            page_headers.append(dict(pager.get_response_headers()))
             assert len(page_headers) == page_count
             assert (
                 page_headers[-1]["x-ms-activity-id"]

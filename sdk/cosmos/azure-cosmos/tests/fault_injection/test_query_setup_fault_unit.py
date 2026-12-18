@@ -52,7 +52,7 @@ def setup_evidence():
         error=error,
         pages=pages,
         cursor=cursor,
-        hooks=[],
+        page_headers={},
         metadata_hits=1,
         guard_hits=0,
         elapsed=0.1,
@@ -74,7 +74,7 @@ def test_setup_failure_accepts_unstarted_retryable_cursor():
         "query-execution-started",
         "failed-iterator",
         "lost-cursor",
-        "hook-called",
+        "page-headers-recorded",
         "advanced-token",
         "advanced-error-token",
         "timeout",
@@ -99,8 +99,8 @@ def test_setup_failure_rejects_false_evidence(change):
         evidence["pages"].state.failed = True
     elif change == "lost-cursor":
         evidence["pages"].state.cursor = None
-    elif change == "hook-called":
-        evidence["hooks"].append({})
+    elif change == "page-headers-recorded":
+        evidence["page_headers"]["x-ms-activity-id"] = "activity-1"
     elif change == "advanced-token":
         evidence["pages"].continuation_token = "q1.invalid"
     elif change == "advanced-error-token":

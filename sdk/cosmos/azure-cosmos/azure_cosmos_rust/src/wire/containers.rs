@@ -29,8 +29,7 @@ use super::deadline::{
 use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
 use super::request::{build_operation_options, with_request_ids, RequestHeadersAndOptions};
 use super::response::{
-    tuple_from_container_feed_result, tuple_from_container_read_result,
-    tuple_from_query_containers_result, tuple_from_result,
+    tuple_from_container_feed_result, tuple_from_query_containers_result, tuple_from_result,
 };
 
 /// Create a container. Used by `DatabaseProxy.create_container` and
@@ -104,7 +103,7 @@ pub(crate) fn run_read_container_operation<'py>(
         driver_handle,
         operation_name,
         move |driver| read_container(driver, modifiers, database_id, container_id, timeout),
-        |py, result| tuple_from_container_read_result(py, result?),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -125,7 +124,7 @@ pub(crate) fn run_read_container_operation_async<'py>(
         driver_handle,
         operation_name,
         move |driver| read_container(driver, modifiers, database_id, container_id, timeout),
-        |py, result| tuple_from_container_read_result(py, result?),
+        |py, result| tuple_from_result(py, result?),
     )
 }
 
@@ -911,11 +910,6 @@ mod tests {
         .unwrap();
         assert_eq!(u16::from(response.status().status_code()), 200);
         assert!(slow_ranges.hit_count() >= 1);
-        Python::with_gil(|py| {
-            let result = tuple_from_container_read_result(py, Ok(response)).unwrap();
-            let diagnostics = result.get_item(4).unwrap().extract::<String>().unwrap();
-            assert!(diagnostics.contains("complete=false metadata_refresh_included=false"));
-        });
     }
 
     #[tokio::test]

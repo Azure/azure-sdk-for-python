@@ -10,7 +10,6 @@ container (``/pk``, 30000 RU/s). Known SDK gaps are skipped at the failing step.
 import unittest
 import uuid
 from types import SimpleNamespace
-from typing import Any, Dict, Optional
 
 import pytest
 from azure.core import MatchConditions
@@ -20,14 +19,6 @@ from azure.cosmos.http_constants import StatusCodes
 from common.priority_contract import assert_priority_contract_async
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
-
-
-class CosmosResponseHeaderEnvelope:
-    def __init__(self):
-        self.headers: Optional[Dict[str, Any]] = None
-
-    def capture_response_headers(self, headers: Dict[str, Any], response: Dict[str, Any]):
-        self.headers = headers
 
 
 @pytest.mark.cosmosLong
@@ -304,21 +295,19 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             pass
 
         # should pass for most recent etag
-        headerEnvelope=CosmosResponseHeaderEnvelope()
-        replaced_document_conditional = await created_collection.replace_item(
+        replace_response = await created_collection.replace_item(
             match_condition=MatchConditions.IfNotModified,
             etag=replaced_document['_etag'],
             item=replaced_document['id'],
             body=replaced_document,
-            response_hook=headerEnvelope.capture_response_headers
         )
-        self.assertDictEqual(replaced_document_conditional, {})
+        self.assertDictEqual(replace_response, {})
         replaced_document_conditional = await created_collection.read_item(
             item=replaced_document['id'],
             partition_key=replaced_document['pk'])
 
         assert replaced_document_conditional is not None
-        assert replaced_document_conditional['_etag'] == headerEnvelope.headers["etag"]
+        assert replaced_document_conditional['_etag'] == replace_response.get_response_headers()["etag"]
         assert replaced_document_conditional['name'] == 'replaced document based on condition'
         assert replaced_document_conditional['spam'] == 'new spam field'
         assert replaced_document_conditional['id'] == replaced_document['id']

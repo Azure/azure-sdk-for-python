@@ -22,17 +22,16 @@
 """
 import threading
 from datetime import datetime
-from typing import Any, Callable, cast, Mapping, Optional, overload, Sequence, Tuple, Union, TYPE_CHECKING
+from typing import Any, cast, Mapping, Optional, overload, Sequence, Tuple, Union, TYPE_CHECKING
 from typing_extensions import Literal
 
 from azure.core import MatchConditions
-from azure.core.paging import ItemPaged
 from azure.core.tracing.decorator import distributed_trace
 
-from ._helpers._resource_conditions import check_conditions, reject_item_conditions, IF_NONE_MATCH
+from ._helpers._arguments import call_options, UNSET, Unset
+from ._helpers._resource_conditions import resource_arguments, reject_item_conditions, IF_NONE_MATCH
 from ._backend._resource_request import budget, locked, resource_options, request as resource_request
 from ._helpers._resource_throughput import throughput_operation
-from . import _utils as utils
 from ._helpers._feed_paging import feed_pager
 from ._helpers._change_feed import change_feed_pager
 from ._helpers import _feed_ranges as feed_ranges
@@ -46,7 +45,14 @@ from .exceptions import CosmosHttpResponseError
 from .offer import ThroughputProperties
 from .partition_key import (PartitionKeyType, _return_undefined_or_empty_partition_key,
                             NonePartitionKeyValue, NullPartitionKeyValue)
-from ._helpers._removed_attributes import REMOVED_CONTAINER_ATTRIBUTES, missing_attribute
+from ._helpers._removed_attributes import (
+    REMOVED_CONTAINER_ATTRIBUTES,
+    DELETE_HEADERS,
+    PAGER_HEADERS,
+    RESULT_HEADERS,
+    missing_attribute,
+    validate_operation_keywords,
+)
 
 __all__ = ("ContainerProxy",)
 
@@ -112,7 +118,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             lock = self.client_connection.item_client.metadata_lock(self.container_link, self.container_cache_lock)
             with locked(lock, kwargs.get("_resource_deadline")):
                 if self.container_link not in self.__get_client_container_caches():
-                    self.read(**kwargs)
+                    self._read(**kwargs)
         return self.__get_client_container_caches()[self.container_link]
 
     def _get_document_link(self, item_or_link: Union[str, Mapping[str, Any]]) -> str:
@@ -134,8 +140,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def __get_client_container_caches(self) -> dict[str, dict[str, Any]]:
         return self.client_connection._container_properties_cache
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    @check_conditions(IF_NONE_MATCH)
     def read(  # pylint:disable=docstring-missing-param
         self,
         *,
@@ -143,17 +149,24 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         populate_quota_info: Optional[bool] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        etag: Optional[str] = None,
+        match_condition: Optional[MatchConditions] = None,
+        if_none_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        content_type: Optional[str] = None,
+        throughput_bucket: Optional[int] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Read the container properties.
 
         All optional arguments must be passed by keyword. Session/query-metrics
         options are rejected.
         Unsupported settings raise ``TypeError``.
-        The response hook receives independent copies of the response headers
-        and container properties, including nested values.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword bool populate_partition_key_range_statistics: Include partition key range
@@ -163,31 +176,38 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A response hook invoked after success with copied headers and properties,
-            or ``None`` for the properties when the container is not modified (HTTP 304).
-            Must be synchronous; non-callable values and async hooks are rejected before sending the request.
-        :paramtype response_hook: Callable[[Mapping[str, str], Optional[dict[str, Any]]], None]
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be retrieved.
             This includes if the container does not exist.
-        :raises TypeError: A positional argument, retired option, unsupported setting, or invalid hook is supplied.
+        :raises TypeError: A positional argument, retired option, or unsupported setting is supplied.
             ``no_response`` and ``max_item_count`` are rejected for any value, including inside
             ``request_options`` or ``feed_options``: this reads one resource's properties.
         :returns: Container properties with response headers available through ``get_response_headers()``.
         :rtype: ~azure.cosmos.CosmosDict
         """
+        kwargs = resource_arguments("read", IF_NONE_MATCH,
+            initial_headers=initial_headers, etag=etag, match_condition=match_condition,
+            if_none_match=if_none_match, access_condition=access_condition,
+            availability_strategy=availability_strategy, content_type=content_type,
+            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
+        )
         if priority is not None:
-            kwargs['priority'] = priority
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
+            kwargs["priority"] = priority
         if read_consistency_strategy is not None:
-            kwargs['read_consistency_strategy'] = read_consistency_strategy
-        request_options = resource_options(kwargs)
+            kwargs["read_consistency_strategy"] = read_consistency_strategy
         if populate_partition_key_range_statistics is not None:
-            request_options["populatePartitionKeyRangeStatistics"] = populate_partition_key_range_statistics
+            kwargs["populate_partition_key_range_statistics"] = populate_partition_key_range_statistics
         if populate_quota_info is not None:
-            request_options["populateQuotaInfo"] = populate_quota_info
+            kwargs["populate_quota_info"] = populate_quota_info
+        return self._read(**kwargs)
+
+    def _read(self, **kwargs):
+        statistics = kwargs.pop("populate_partition_key_range_statistics", None)
+        quota = kwargs.pop("populate_quota_info", None)
+        request_options = resource_options(kwargs)
+        if statistics is not None:
+            request_options["populatePartitionKeyRangeStatistics"] = statistics
+        if quota is not None:
+            request_options["populateQuotaInfo"] = quota
         _, deadline = budget(self.client_connection, kwargs, request_options)
         kwargs["_resource_deadline"] = deadline
         refresh_options = dict(request_options, _resource_deadline=deadline)
@@ -202,6 +222,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             self.container_link, container.get("_rid"), refresh_options)
         return container
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def read_item(  # pylint:disable=docstring-missing-param
         self,
@@ -216,9 +237,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        if_none_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Get the item identified by `item`.
 
@@ -233,15 +260,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
-        :keyword bool logging_enable: Log response diagnostics at DEBUG, or INFO when the client
-            enables diagnostics logging.
-        :keyword ~logging.Logger logger: Logger to use for this read's diagnostics instead of the client's logger.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
             It verifies the server certificate even when ``connection_verify=False``.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: Synchronous callback invoked once on success with independent headers and body.
-        :paramtype response_hook: Callable[[dict[str, str], dict[str, Any]], None]
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
@@ -270,14 +292,19 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 :dedent: 0
                 :caption: Get an item from the database and update one of its properties:
         """
+        kwargs = call_options(
+            if_none_match=if_none_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return self.client_connection.item_client.read(
-            self, item, partition_key, response_hook, etag=etag, match_condition=match_condition,
+            self, item, partition_key, etag=etag, match_condition=match_condition,
             session_token=session_token, initial_headers=initial_headers, priority=priority,
             throughput_bucket=throughput_bucket, availability_strategy=availability_strategy,
             max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
             read_consistency_strategy=read_consistency_strategy, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def read_items(
             self,
@@ -291,7 +318,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket: Optional[int] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
-            **kwargs: Any
+            max_item_count: Optional[int] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosList:
         """Reads multiple items from the container.
 
@@ -320,8 +351,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
-        :keyword response_hook: Optional synchronous callback receiving independent header and CosmosList snapshots once
-            after success if any items were requested, even if none were found. Empty input skips the callback.
         :keyword float timeout: Time limit in seconds for the whole operation, including the container
             lookup and all result pages.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The read-many operation failed.
@@ -332,6 +361,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             Repeated pairs produce one result per occurrence. Empty input performs no network calls.
         :rtype: ~azure.cosmos.CosmosList
         """
+        kwargs = call_options(
+            max_item_count=max_item_count, utf8_decoding_mode=utf8_decoding_mode, timeout=timeout,
+        )
         client = getattr(self.client_connection, "item_client", None)
         if client is None:
             raise RuntimeError("read_items requires a container client created from a CosmosClient.")
@@ -344,6 +376,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
 
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     def read_all_items(  # pylint:disable=docstring-missing-param
         self,
@@ -354,10 +387,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosItemPaged:
         """List all the items in the container.
 
         Metadata and pages are fetched lazily. All arguments are keyword-only.
@@ -376,10 +412,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             Use a positive integer, -1 for a service-selected size, or None for the default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: Called once per fetched public page with independent
-            headers and a deep copy of the Documents envelope. Callback failures
-            make the iterator unusable; a new enumeration starts from the beginning.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
@@ -394,8 +426,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :raises TypeError: ``availability_strategy`` was passed, even as ``None`` or ``False``.
             This option is not supported here.
         :returns: An Iterable of items (dicts).
-        :rtype: Iterable[dict[str, Any]]
+        :rtype: CosmosItemPaged
         """
+        kwargs = call_options(
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+            tracing_options=tracing_options, tracing_attributes=tracing_attributes,
+        )
         if read_consistency_strategy is not None:
             kwargs["read_consistency_strategy"] = read_consistency_strategy
         if session_token is not None:
@@ -406,8 +442,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             kwargs['priority'] = priority
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
-        if response_hook is not None:
-            kwargs['response_hook'] = response_hook
         if max_item_count is not None:
             kwargs["max_item_count"] = max_item_count
         if max_integrated_cache_staleness_in_ms is not None:
@@ -423,10 +457,19 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosItemPaged:
         """Read the changes for one partition key.
 
         :keyword partition_key: Read the changes for this partition key only. Pass None for items whose
@@ -447,10 +490,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :keyword response_hook: A synchronous function that receives the headers and body of each page.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
-        :rtype: Iterable[dict[str, Any]]
+        :rtype: CosmosItemPaged
         """
         ...
 
@@ -463,10 +504,19 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosItemPaged:
         """Read the changes for one feed range.
 
         :keyword dict[str, Any] feed_range: Read the changes for this feed range only. Use a feed range returned by
@@ -486,10 +536,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :keyword response_hook: A synchronous function that receives the headers and body of each page.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
-        :rtype: Iterable[dict[str, Any]]
+        :rtype: CosmosItemPaged
         """
         ...
 
@@ -500,10 +548,18 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             continuation: str,
             max_item_count: Optional[int] = None,
             priority: Optional[Literal["High", "Low"]] = None,
-            response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosItemPaged:
         """Resume reading changes from a continuation token.
 
         :keyword str continuation: A token returned by this method for the same container. The token sets the
@@ -516,10 +572,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :keyword response_hook: A synchronous function that receives the headers and body of each page.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
-        :rtype: Iterable[dict[str, Any]]
+        :rtype: CosmosItemPaged
         """
         ...
 
@@ -531,10 +585,19 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             mode: Optional[Literal["LatestVersion", "AllVersionsAndDeletes"]] = None,
-            response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosItemPaged:
         """Read the changes for the whole container.
 
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
@@ -552,13 +615,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :keyword response_hook: A synchronous function that receives the headers and body of each page.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
-        :rtype: Iterable[dict[str, Any]]
+        :rtype: CosmosItemPaged
         """
         ...
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     @reject_item_conditions(
         hint="To resume a change feed, use continuation with a token returned by query_items_change_feed."
@@ -567,8 +629,24 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             self,
             *,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
+            partition_key: Union[PartitionKeyType, Unset] = UNSET,
+            max_item_count: Optional[int] = None,
+            start_time: Optional[Union[datetime, Literal['Now', 'Beginning']]] = None,
+            priority: Optional[Literal['High', 'Low']] = None,
+            mode: Optional[Literal['LatestVersion', 'AllVersionsAndDeletes']] = None,
+            feed_range: Optional[dict[str, Any]] = None,
+            continuation: Optional[str] = None,
+            partition_key_range_id: Optional[str] = None,
+            is_start_from_beginning: Optional[bool] = None,
+            session_token: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            throughput_bucket: Optional[int] = None,
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosItemPaged:
         """Read the changes made to items in this container.
 
         Changes are in order within a logical partition, but not across the whole container.
@@ -606,15 +684,22 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :keyword response_hook: A synchronous function that receives the headers and body of each page.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword float timeout: Time limit in seconds for reading one page.
         :raises TypeError: max_integrated_cache_staleness_in_ms or availability_strategy is passed, even as None.
         :returns: An Iterable of items (dicts), or change records for AllVersionsAndDeletes.
-        :rtype: Iterable[dict[str, Any]]
+        :rtype: CosmosItemPaged
         """
-        if read_consistency_strategy is not None:
-            kwargs["read_consistency_strategy"] = read_consistency_strategy
+        kwargs = call_options(
+            read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count,
+            start_time=start_time, priority=priority, mode=mode, feed_range=feed_range, continuation=continuation,
+            partition_key_range_id=partition_key_range_id, is_start_from_beginning=is_start_from_beginning,
+            session_token=session_token, utf8_decoding_mode=utf8_decoding_mode,
+            throughput_bucket=throughput_bucket, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout, tracing_options=tracing_options,
+            tracing_attributes=tracing_attributes,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return change_feed_pager(self, kwargs)
 
     @overload
@@ -635,12 +720,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             populate_index_metrics: Optional[bool] = None,
             populate_query_advice: Optional[bool] = None,
             priority: Optional[Literal["High", "Low"]] = None,
-            response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
 
@@ -690,8 +779,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
@@ -741,12 +828,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             populate_query_metrics: Optional[bool] = None,
             populate_query_advice: Optional[bool] = None,
             priority: Optional[Literal["High", "Low"]] = None,
-            response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
             session_token: Optional[str] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
-            **kwargs: Any
+            continuation: Optional[str] = None,
+            utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
 
@@ -793,8 +884,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
@@ -826,12 +915,36 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """
         ...
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     def query_items(  # pylint:disable=docstring-missing-param,too-many-statements
         self,
-        *args: Any,
+        query: str,
+        parameters: Optional[list[dict[str, object]]] = None,
+        partition_key: PartitionKeyType = None,
+        enable_cross_partition_query: Optional[bool] = None,
+        max_item_count: Optional[int] = None,
+        enable_scan_in_query: Optional[bool] = None,
+        populate_query_metrics: Optional[bool] = None,
+        *,
+        continuation_token_limit: Optional[int] = None,
+        full_text_score_scope: Optional[Literal['Local', 'Global']] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        max_integrated_cache_staleness_in_ms: Optional[int] = None,
+        populate_index_metrics: Optional[bool] = None,
+        populate_query_advice: Optional[bool] = None,
+        priority: Optional[Literal['High', 'Low']] = None,
+        session_token: Optional[str] = None,
+        throughput_bucket: Optional[int] = None,
+        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
+        feed_range: Optional[dict[str, Any]] = None,
         read_consistency_strategy: Optional[str] = None,
-        **kwargs: Any
+        continuation: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """Return all results matching the given `query`.
 
@@ -855,7 +968,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param Any args: args
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -902,8 +1014,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             False (disable hedging even if client has it enabled),
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :returns: An Iterable of items (dicts).
@@ -925,13 +1035,23 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
                 :dedent: 0
                 :caption: Parameterized query to get all products that have been discontinued:
         """
-        if read_consistency_strategy is not None:
-            kwargs["read_consistency_strategy"] = read_consistency_strategy
-        original_positional_arg_names = ["query", "parameters", "partition_key", "enable_cross_partition_query",
-                                         "max_item_count", "enable_scan_in_query", "populate_query_metrics"]
-        utils.add_args_to_kwargs(original_positional_arg_names, args, kwargs)
+        kwargs = call_options(
+            query=query, parameters=parameters, partition_key=partition_key,
+            enable_cross_partition_query=enable_cross_partition_query, max_item_count=max_item_count,
+            enable_scan_in_query=enable_scan_in_query, populate_query_metrics=populate_query_metrics,
+            continuation_token_limit=continuation_token_limit, full_text_score_scope=full_text_score_scope,
+            initial_headers=initial_headers,
+            max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
+            populate_index_metrics=populate_index_metrics, populate_query_advice=populate_query_advice,
+            priority=priority, session_token=session_token, throughput_bucket=throughput_bucket,
+            availability_strategy=availability_strategy, feed_range=feed_range,
+            read_consistency_strategy=read_consistency_strategy, continuation=continuation,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+            tracing_options=tracing_options, tracing_attributes=tracing_attributes,
+        )
         return feed_pager(self, kwargs, "query_items")
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def semantic_rerank(
         self,
@@ -977,6 +1097,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         return result
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def replace_item(  # pylint:disable=docstring-missing-param
         self,
@@ -990,8 +1111,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
-        **kwargs: Any
+        partition_key: Union[PartitionKeyType, Unset] = UNSET,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Replaces the specified item if it exists in the container.
 
@@ -1007,14 +1135,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            kwargs or when also not specified there from client-level kwargs.
+            sending response payloads.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1031,13 +1156,20 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return self.client_connection.item_client.write(
-            self, "replace_item", response_hook,
+            self, "replace_item",
             item=item, body=body, session_token=session_token, initial_headers=initial_headers, etag=etag,
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def upsert_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1050,8 +1182,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
-        **kwargs: Any
+        partition_key: Union[PartitionKeyType, Unset] = UNSET,
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Insert or update the specified item.
 
@@ -1065,14 +1204,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
-            response payloads. When not specified explicitly here, the default value will be determined from kwargs or
-            when also not specified there from client-level kwargs.
+            response payloads.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1087,13 +1223,20 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return self.client_connection.item_client.write(
-            self, "upsert_item", response_hook,
+            self, "upsert_item",
             body=body, session_token=session_token, initial_headers=initial_headers, etag=etag,
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def create_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1106,8 +1249,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
-        **kwargs: Any
+        partition_key: Union[PartitionKeyType, Unset] = UNSET,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """Create an item in the container.
 
@@ -1132,39 +1280,40 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool enable_automatic_id_generation: Enable automatic id generation if no id present.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: Called once on success with independent header and CosmosDict snapshots.
-            The body is empty with ``no_response=True``; callback exceptions propagate without replay.
-            Must be synchronous; async functions and async callable objects are rejected before dispatch.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
-            response payloads. When not specified explicitly here, the default value will be determined from kwargs or
-            when also not specified there from client-level kwargs.
+            response payloads.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
-        :raises TypeError: A retired keyword, invalid body type, non-string ID, or non-callable or async
-            response hook was supplied, or an unsupported retry setting, connection timeout,
-            or write-hedging strategy was supplied.
+        :raises TypeError: A retired keyword, invalid body type, or non-string ID was supplied,
+            or an unsupported retry setting, connection timeout, or write-hedging strategy was supplied.
         :raises ValueError: The ID, JSON body, or timeout is invalid.
         :raises ~azure.cosmos.exceptions.CosmosResourceExistsError: The ID already exists in the logical partition.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        kwargs = call_options(
+            content_type=content_type, utf8_decoding_mode=utf8_decoding_mode,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
+        if partition_key is not UNSET:
+            kwargs["partition_key"] = partition_key
         return self.client_connection.item_client.write(
-            self, "create_item", response_hook,
+            self, "create_item",
             body=body, indexing_directive=indexing_directive,
             enable_automatic_id_generation=enable_automatic_id_generation, session_token=session_token,
             initial_headers=initial_headers, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def patch_item(
         self,
@@ -1179,16 +1328,22 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = None,
-        **kwargs: Any
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosDict:
         """ Patches the specified item with the provided operations if it
          exists in the container.
 
         ``etag`` with ``match_condition`` checks (If-Match) and ``filter_predicate``
         are supported. An If-None-Match condition raises ``TypeError``.
-        One ``timeout`` covers the whole operation. The response hook gets its own
-        copies of the headers and body, and it runs once, only after success.
+        One ``timeout`` covers the whole operation.
 
         If the item does not already exist in the container, an exception is raised.
 
@@ -1203,14 +1358,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], dict[str, Any]], None]
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Indicates whether service should be instructed to skip sending
-            response payloads. When not specified explicitly here, the default value will be determined from kwargs or
-            when also not specified there from client-level kwargs.
+            response payloads.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1225,14 +1377,20 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
         return self.client_connection.item_client.write(
-            self, "patch_item", response_hook,
+            self, "patch_item",
             item=item, partition_key=partition_key, patch_operations=patch_operations,
             filter_predicate=filter_predicate, session_token=session_token, etag=etag,
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def execute_item_batch(
         self,
@@ -1242,8 +1400,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         session_token: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], list[dict[str, Any]]], None]] = None,
-        **kwargs: Any
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosList:
         """ Executes the transactional batch for the specified partition key.
 
@@ -1260,8 +1423,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword response_hook: A synchronous callback that receives the headers and results of a successful batch.
-        :paramtype response_hook: Callable[[Mapping[str, str], list[dict[str, Any]]], None]
         :raises TypeError: A create, upsert or replace body is not a mapping, or ``retry_write``
             (even ``None``) or ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :returns: A CosmosList representing the items after the batch operations went through.
@@ -1269,6 +1430,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
+        kwargs = call_options(
+            content_type=content_type, utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
         if session_token is not None:
             kwargs['session_token'] = session_token
         if priority is not None:
@@ -1276,10 +1441,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
         return self.client_connection.item_client.write(
-            self, "execute_item_batch", response_hook, batch_operations=batch_operations,
+            self, "execute_item_batch", batch_operations=batch_operations,
             partition_key=partition_key, **kwargs,
         )
 
+    @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
     def delete_item(  # pylint:disable=docstring-missing-param
         self,
@@ -1292,9 +1458,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
-        **kwargs: Any
-    ) -> None:
+        if_match: Optional[str] = None,
+        access_condition: Optional[Mapping[str, str]] = None,
+        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosDict:
         """Delete the specified item from the container.
 
         If the item does not already exist in the container, an exception is raised.
@@ -1317,58 +1489,70 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str], None], None]
         :raises TypeError: An option is not supported for delete, such as ``retry_write`` (even ``None``)
             or ``availability_strategy`` (even ``None`` or ``False``).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The item wasn't deleted successfully.
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item does not exist in the container.
-        :return: None after the item is deleted.
-        :rtype: None
+        :return: An empty CosmosDict after the item is deleted.
+            Call ``get_response_headers()`` on it to read the response headers, such as the request charge.
+        :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        kwargs = call_options(
+            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
+        )
         return self.client_connection.item_client.write(
-            self, "delete_item", response_hook,
+            self, "delete_item",
             item=item, partition_key=partition_key, session_token=session_token,
             initial_headers=initial_headers, etag=etag, match_condition=match_condition, priority=priority,
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    @check_conditions()
     def get_throughput(
             self,
             *,
-            response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = None,
-            **kwargs: Any) -> ThroughputProperties:
+            initial_headers: Optional[dict[str, str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
+            content_type: Optional[str] = None,
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> ThroughputProperties:
         """Get the ThroughputProperties object for this container.
 
         This reads dedicated container throughput, not shared database throughput.
         Missing dedicated throughput raises CosmosResourceNotFoundError. If the
         container was deleted and created again with the same name, the SDK reads
         the container once more to get its new identity and repeats the offer lookup.
-        Unsupported options and an invalid response hook raise before any request is sent.
-        The result retains the final offer-response headers; callback changes do
-        not change the returned throughput or the customer app's input options.
+        Unsupported options raise before any request is sent. The result carries
+        the headers of the final offer response.
 
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, Any], list[dict[str, Any]]], None]
         :returns: Throughput for the container.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exists for the container or
             the throughput properties could not be retrieved.
-        :raises TypeError: An unsupported option was supplied, or the response hook or an
-            options dictionary is invalid.
+        :raises TypeError: An unsupported option was supplied, or an options dictionary is invalid.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
-        return throughput_operation(self, None, response_hook, kwargs)
+        kwargs = resource_arguments("get_throughput",
+            content_type=content_type,
+            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        )
+        return throughput_operation(self, None, kwargs)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    @check_conditions()
     def replace_throughput(
         self,
         throughput: Union[int, ThroughputProperties],
         *,
-        response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = None,
-        **kwargs: Any,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        content_type: Optional[str] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> ThroughputProperties:
         """Replace the container's throughput.
 
@@ -1376,23 +1560,26 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         Missing dedicated throughput raises CosmosResourceNotFoundError. A stale
         container identity can be refreshed once during offer lookup, before the
         write. Write failures are not replayed. Unsupported inputs fail before
-        requests, and callback mutation cannot change the returned settings.
+        any request is sent.
 
         :param throughput: The throughput to be set.
         :type throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, Any], CosmosDict], None]
         :returns: ThroughputProperties for the container, updated with new throughput.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
             or the throughput properties could not be updated.
         :raises TypeError: A request option is unsupported, such as `priority` or `throughput_bucket`,
-            or the response hook or an options dictionary is invalid.
+            or an options dictionary is invalid.
         :raises ValueError: Manual and autoscale settings were combined or do not match the existing throughput mode,
             or neither a manual value nor a maximum autoscale throughput was set.
         :rtype: ~azure.cosmos.ThroughputProperties
         """
-        return throughput_operation(self, throughput, response_hook, kwargs, replace=True)
+        kwargs = resource_arguments("replace_throughput",
+            content_type=content_type,
+            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        )
+        return throughput_operation(self, throughput, kwargs, replace=True)
 
+    @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
     @reject_item_conditions()
     def delete_all_items_by_partition_key(
@@ -1401,9 +1588,13 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         *,
         session_token: Optional[str] = None,
         throughput_bucket: Optional[int] = None,
-        response_hook: Optional[Callable[[Mapping[str, str], None], None]] = None,
-        **kwargs: Any
-    ) -> None:
+        priority: Optional[Literal["High", "Low"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        excluded_locations: Optional[Sequence[str]] = None,
+        timeout: Optional[float] = None,
+        tracing_options: Optional[Mapping[str, Any]] = None,
+        tracing_attributes: Optional[Mapping[str, Any]] = None,
+    ) -> CosmosDict:
         """Start deleting all items that have the given partition key.
 
         The service deletes the items in the background, so they may still be readable for a while after this
@@ -1417,28 +1608,34 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword Sequence[str] excluded_locations: Regions to skip for this request, such as 'West US'. This list
             replaces the client's excluded regions for this request.
-        :keyword response_hook: Called with the response headers and None after the service accepts the request.
-        :paramtype response_hook: Callable[[Mapping[str, str], None], None]
         :raises TypeError: An option is not supported for this method, such as ``etag``, ``match_condition``,
             ``pre_trigger_include`` or ``no_response``, or a header sets the partition key or partition key
             range, or belongs to an option this method does not accept.
         :raises ValueError: ``partition_key`` is ``NonePartitionKeyValue`` and the container was created without
             a partition key. This SDK does not support such containers.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The service did not accept the request.
-        :return: None after the service accepts the request.
-        :rtype: None
+        :return: An empty CosmosDict after the service accepts the request.
+            Call ``get_response_headers()`` on it to read the response headers, such as the request charge.
+        :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
+        kwargs = call_options(
+            priority=priority, initial_headers=initial_headers, excluded_locations=excluded_locations,
+            timeout=timeout,
+        )
         return self.client_connection.item_client.write(
-            self, "delete_all_items_by_partition_key", response_hook, partition_key=partition_key,
+            self, "delete_all_items_by_partition_key", partition_key=partition_key,
             session_token=session_token, throughput_bucket=throughput_bucket, **kwargs,
         )
 
+    @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
     def read_feed_ranges(
             self,
             *,
             force_refresh: bool = False,
-            **kwargs: Any
+            timeout: Optional[float] = None,
+            tracing_options: Optional[Mapping[str, Any]] = None,
+            tracing_attributes: Optional[Mapping[str, Any]] = None,
     ) -> CosmosItemPaged:
         """List the feed ranges of this container, to split query or change-feed work into parts.
 
@@ -1450,9 +1647,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             client has saved. The default is False.
         :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
             client's time limit. Must be a number of at least 1.
-        :keyword logger: Logger to use for this call.
-        :paramtype logger: ~logging.Logger
-        :keyword bool logging_enable: Turn on debug logging for this call.
         :returns: An iterable of feed-range dictionaries. ``get_response_headers()`` returns the headers of the
             response the ranges came from.
         :rtype: CosmosItemPaged
@@ -1465,6 +1659,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
           are present. It therefore should only be treated as an opaque value.
 
         """
+        kwargs = call_options(timeout=timeout)
         return feed_ranges.read_feed_ranges(self, force_refresh, kwargs)
 
     def get_latest_session_token(
@@ -1498,15 +1693,18 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """
         return get_latest_session_token(feed_ranges_to_session_tokens, target_feed_range)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]:
+    def feed_range_from_partition_key(
+        self, partition_key: PartitionKeyType
+    ) -> CosmosDict:
         """Get the feed range that holds the given partition key.
 
         :param partition_key: The partition key. Pass ``None`` for a JSON null key. For a hierarchical key, pass
             only the first levels to get the range that holds all keys starting with those levels.
         :type partition_key: PartitionKeyType
         :returns: The feed range for the partition key.
-        :rtype: dict[str, Any]
+        :rtype: ~azure.cosmos.CosmosDict
 
         .. warning::
           The structure of the dict representation of a feed range may vary, including which keys
@@ -1516,6 +1714,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         partition_key_value = self._set_partition_key(partition_key)
         return feed_ranges.feed_range_from_partition_key(self, partition_key_value)
 
+    @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
     def is_feed_range_subset(self, parent_feed_range: dict[str, Any], child_feed_range: dict[str, Any]) -> bool:
         """Check whether one feed range is fully inside another.
