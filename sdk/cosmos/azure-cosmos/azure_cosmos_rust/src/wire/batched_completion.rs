@@ -1,20 +1,24 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Profiling experiment: hand finished async results to Python without Tokio
-//! worker threads taking the GIL.
+//! Hand finished async results to Python without Tokio worker threads taking
+//! the GIL.
 //!
 //! For example, 32 concurrent `read_item` calls finish on Tokio workers. Each
 //! worker appends its raw driver result to its event loop's completion list
 //! and writes one wake-up byte only when none is already unread. The event
-//! loop's reader callback, which already holds the GIL, then converts every
-//! listed result and completes its asyncio future.
+//! loop's reader callback completes one future and schedules another wake-up
+//! if results remain, so other Python tasks can run between completions.
 //!
-//! Enabled with `COSMOS_RUST_BATCHED_COMPLETIONS=1` on Unix event loops that
-//! support `add_reader`; otherwise callers use the pyo3-async-runtimes bridge.
+//! On by default for Unix event loops that support `add_reader`; other loops
+//! use the pyo3-async-runtimes bridge. Setting
+//! `AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED` to `false` or `0` also selects
+//! the bridge.
+//!
 //! Used by point operations and by retained feed pages (query, read_all,
 //! change feed, read_items) fetched with `fetch_page_with_cursor_async`.
 
+use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::UnixStream;
@@ -29,10 +33,19 @@ use pyo3::types::PyTuple;
 use super::driver_runner::async_task_error;
 use super::errors::catch_operation_panic;
 
-const ENV_FLAG: &str = "COSMOS_RUST_BATCHED_COMPLETIONS";
+const ENV_FLAG: &str = "AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED";
+
+/// Read once; later changes to the variable have no effect.
 pub(super) fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var(ENV_FLAG).is_ok_and(|value| value == "1"))
+    *ENABLED.get_or_init(|| enabled_from(std::env::var(ENV_FLAG).ok().as_deref()))
+}
+
+fn enabled_from(value: Option<&str>) -> bool {
+    !value.is_some_and(|value| {
+        let value = value.trim();
+        value.eq_ignore_ascii_case("false") || value == "0"
+    })
 }
 
 type Completion = Box<dyn for<'py> FnOnce(Python<'py>) -> PyResult<PyObject> + Send>;
@@ -43,7 +56,7 @@ struct Pending {
 }
 
 struct Shared {
-    pending: Mutex<Vec<Pending>>,
+    pending: Mutex<VecDeque<Pending>>,
     // True from a wake-up byte's write until the loop starts draining.
     wake_pending: AtomicBool,
     wake_tx: UnixStream,
@@ -56,7 +69,7 @@ impl Shared {
         wake_tx.set_nonblocking(true)?;
         wake_rx.set_nonblocking(true)?;
         Ok(Self {
-            pending: Mutex::new(Vec::new()),
+            pending: Mutex::new(VecDeque::new()),
             wake_pending: AtomicBool::new(false),
             wake_tx,
             wake_rx,
@@ -68,10 +81,11 @@ impl Shared {
         self.pending
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .push(item);
-        // The append happens before this swap, and the drain clears the flag
-        // before taking the list, so every appended item is drained by the
-        // wake-up that is pending or by the one written here.
+            .push_back(item);
+        self.wake();
+    }
+
+    fn wake(&self) {
         if !self.wake_pending.swap(true, Ordering::SeqCst) {
             // At most one unread byte exists, so the socket buffer cannot fill.
             (&self.wake_tx)
@@ -99,15 +113,21 @@ impl CompletionQueue {
                 Err(_) => break,
             }
         }
+        // Clear before checking the queue so a concurrent push either becomes
+        // visible here or requests its own wake-up.
         self.shared.wake_pending.store(false, Ordering::SeqCst);
-        let items = std::mem::take(
-            &mut *self
-                .shared
-                .pending
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()),
-        );
-        for item in items {
+        let mut pending = self
+            .shared
+            .pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let item = pending.pop_front();
+        let more = !pending.is_empty();
+        drop(pending);
+        if more {
+            self.shared.wake();
+        }
+        if let Some(item) = item {
             if let Err(error) = complete_future(py, item) {
                 error.print(py);
             }
@@ -265,6 +285,72 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enabled_unless_turned_off() {
+        for value in [None, Some(""), Some("true"), Some("1")] {
+            assert!(enabled_from(value), "{value:?}");
+        }
+        for value in ["false", "FALSE", " False ", "0"] {
+            assert!(!enabled_from(Some(value)), "{value:?}");
+        }
+    }
+
+    #[pyfunction]
+    fn enqueue_all(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Vec<PyObject>> {
+        let shared = queue_for(py, event_loop)?.expect("the selector loop supports batching");
+        let mut futures = Vec::new();
+        for value in 0..256 {
+            let future = event_loop.call_method0("create_future")?;
+            shared.push(Pending {
+                future: future.clone().unbind(),
+                complete: Box::new(move |py| Ok(value.into_py(py))),
+            });
+            futures.push(future.unbind());
+        }
+        Ok(futures)
+    }
+
+    #[test]
+    fn drains_one_result_per_callback_without_another_reply() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+import asyncio
+
+async def run(enqueue_all):
+    loop = asyncio.get_running_loop()
+    register = loop.add_reader
+    completed = []
+
+    def observe(fd, callback):
+        def drain():
+            callback()
+            completed.append(sum(f.done() for f in futures))
+        register(fd, drain)
+
+    loop.add_reader = observe
+    futures = enqueue_all(loop)
+    assert not completed
+    assert await asyncio.wait_for(asyncio.gather(*futures), 5) == list(range(256))
+    assert completed == list(range(1, 257))
+
+def check(enqueue_all):
+    asyncio.run(run(enqueue_all))
+"#,
+                "completion_wake_test.py",
+                "completion_wake_test",
+            )
+            .unwrap();
+            module
+                .getattr("check")
+                .unwrap()
+                .call1((pyo3::wrap_pyfunction_bound!(enqueue_all, py).unwrap(),))
+                .unwrap();
+        });
+    }
 
     #[pyfunction]
     fn submit(py: Python<'_>, value: i32) -> PyResult<Bound<'_, PyAny>> {

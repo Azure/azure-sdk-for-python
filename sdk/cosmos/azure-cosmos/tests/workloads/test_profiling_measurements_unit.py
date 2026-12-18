@@ -2669,6 +2669,16 @@ def test_harness_client_calls_bind_to_real_v5_cosmos_client(modules):
             pytest.fail(f"{path}:{node.lineno} {client.__module__}: {exc}")
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_diagnostics_logging_switch_is_legacy_only(modules, monkeypatch, enabled):
+    import harness_sdk_compat
+
+    monkeypatch.setattr(harness_sdk_compat, "PURE_PYTHON_SDK", True)
+    assert harness_sdk_compat.diagnostics_logging_kwargs(enabled) == {"enable_diagnostics_logging": enabled}
+    monkeypatch.setattr(harness_sdk_compat, "PURE_PYTHON_SDK", False)
+    assert harness_sdk_compat.diagnostics_logging_kwargs(enabled) == {}
+
+
 @pytest.mark.parametrize("pure_python, expected", [(True, {"enable_cross_partition_query": True}), (False, {})])
 def test_cross_partition_keyword_is_sent_only_to_legacy_python_v4(modules, monkeypatch, pure_python, expected):
     import harness_sdk_compat

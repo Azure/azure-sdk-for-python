@@ -6,6 +6,7 @@ import os
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos.aio import CosmosClient as AsyncClient
 
+from harness_sdk_compat import diagnostics_logging_kwargs
 from workload_configs import (
     COSMOS_CONTAINER,
     COSMOS_DATABASE,
@@ -36,8 +37,8 @@ async def run_workload(client_id: str):
     # Key always needs to be used for the initial setup to create the database and container as aad for control plane
     # operations using the dataplane sdk is not supported.
     async with AsyncClient(COSMOS_URI, COSMOS_KEY, preferred_locations=PREFERRED_LOCATIONS,
-                           enable_diagnostics_logging=True, logger=logger,
-                           user_agent_suffix=get_user_agent_suffix(client_id)) as client:
+                           logger=logger, user_agent_suffix=get_user_agent_suffix(client_id),
+                           **diagnostics_logging_kwargs(True)) as client:
         db = await client.create_database_if_not_exists(COSMOS_DATABASE)
         cont = await db.create_container_if_not_exists(COSMOS_CONTAINER, PartitionKey("/" + PARTITION_KEY),
                                                        offer_throughput=ThroughputProperties(int(throughput)))

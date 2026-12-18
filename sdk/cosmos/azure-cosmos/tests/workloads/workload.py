@@ -40,7 +40,7 @@ import time
 
 from azure.cosmos.aio import CosmosClient as AsyncClient
 from azure.cosmos import CosmosClient as SyncClient
-from harness_sdk_compat import PURE_PYTHON_RUNTIME, PURE_PYTHON_SDK, resolve_backend_name
+from harness_sdk_compat import PURE_PYTHON_RUNTIME, PURE_PYTHON_SDK, diagnostics_logging_kwargs, resolve_backend_name
 
 import perf_backend_counters as backend_counters
 from workload_configs import (
@@ -336,9 +336,9 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
             COSMOS_URI, COSMOS_CREDENTIAL,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
-            enable_diagnostics_logging=ENABLE_DIAGNOSTICS_LOGGING,
             logger=client_logger,
             user_agent_suffix=get_user_agent_suffix(client_id),
+            **diagnostics_logging_kwargs(ENABLE_DIAGNOSTICS_LOGGING),
         )
         if WORKLOAD_MANAGE_CLIENT_LIFECYCLE:
             await client.__aenter__()
@@ -488,9 +488,9 @@ def run_workload_sync(client_id, client_logger):
             COSMOS_CREDENTIAL,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
-            enable_diagnostics_logging=ENABLE_DIAGNOSTICS_LOGGING,
             logger=client_logger,
             user_agent_suffix=get_user_agent_suffix(client_id),
+            **diagnostics_logging_kwargs(ENABLE_DIAGNOSTICS_LOGGING),
         ) as client:
             db = client.get_database_client(COSMOS_DATABASE)
             cont = db.get_container_client(COSMOS_CONTAINER)

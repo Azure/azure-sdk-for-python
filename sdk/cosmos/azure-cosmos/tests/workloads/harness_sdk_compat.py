@@ -34,6 +34,11 @@ def core_python_client_kwargs():
     raise RuntimeError("This SDK checkout has no core-python backend")
 
 
+def diagnostics_logging_kwargs(enabled):
+    """Only legacy Python v4 accepts this switch. v5 uses the logger's level."""
+    return {"enable_diagnostics_logging": enabled} if PURE_PYTHON_SDK else {}
+
+
 def cross_partition_query_kwargs():
     """Keyword arguments a SYNC query_items call needs to read across partitions.
 

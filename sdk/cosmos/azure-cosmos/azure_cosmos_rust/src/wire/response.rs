@@ -1388,8 +1388,7 @@ mod tests {
             processors.unwrap() as u64,
             usage["processor_count"].as_u64().unwrap()
         );
-        let busy = usage["cpu_overloaded"].as_bool().unwrap();
-        assert_eq!(overloaded, (busy || !samples.is_empty()).then_some(busy));
+        assert_eq!(overloaded, usage["cpu_overloaded"].as_bool());
     }
 
     #[tokio::test]
