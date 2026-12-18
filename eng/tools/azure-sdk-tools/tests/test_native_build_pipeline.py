@@ -101,8 +101,19 @@ def test_rust_support_is_disabled_by_default_and_forwarded():
             continue
         assert job[timeout_gate]["timeoutInMinutes"] == 240
         assert job["${{ else }}"]["timeoutInMinutes"] == "${{ parameters.BuildTimeoutInMinutes }}"
-        forwarded = job["steps"][0]["parameters"]
+        forwarded = template_step(job, "build-package-artifacts.yml")["parameters"]
         assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in RUST_PARAMETERS)
+
+
+def template_step(job, name):
+    # Match by template rather than position; jobs may add steps around the build.
+    return next(
+        step for step in job["steps"] if isinstance(step, dict) and step.get("template", "").endswith("/" + name)
+    )
+
+
+def extended_build_step(job):
+    return template_step(job, "build-extended-artifacts.yml")
 
 
 def test_sbom_timeout_is_preserved_with_rust_documentation_configuration():
@@ -117,7 +128,7 @@ def test_sbom_timeout_is_preserved_with_rust_documentation_configuration():
     for job in jobs["jobs"]:
         if job.get("job") not in ("Build_Extended", "Build_Documentation"):
             continue
-        assert job["steps"][-1]["parameters"]["SbomGenerationTimeoutInMinutes"] == (
+        assert extended_build_step(job)["parameters"]["SbomGenerationTimeoutInMinutes"] == (
             "${{ parameters.SbomGenerationTimeoutInMinutes }}"
         )
 
@@ -351,12 +362,12 @@ def test_live_test_container_forwarding_preserves_non_rust_builds(enabled):
 def test_documentation_forwards_host_rust_configuration():
     jobs = load_template("jobs/ci.yml")
     documentation = next(job for job in jobs["jobs"] if job.get("job") == "Build_Documentation")
-    forwarded = documentation["steps"][-1]["parameters"]
+    forwarded = extended_build_step(documentation)["parameters"]
     assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in RUST_PARAMETERS[:3])
     assert "MsRustAdditionalTargets" not in forwarded
 
     extended = next(job for job in jobs["jobs"] if job.get("job") == "Build_Extended")
-    assert "InstallMsRustToolchain" not in extended["steps"][-1]["parameters"]
+    assert "InstallMsRustToolchain" not in extended_build_step(extended)["parameters"]
 
     build = load_template("steps/build-extended-artifacts.yml")
     defaults = {parameter["name"]: parameter["default"] for parameter in build["parameters"]}
@@ -544,7 +555,7 @@ def test_container_forwarding_preserves_non_rust_builds(enabled):
 
 @pytest.mark.parametrize("missing", ["feed", "directory", "public", "internal"])
 def test_rust_installation_requires_explicit_configuration(tmp_path, missing):
-    validation = load_template("steps/install-msrust-toolchain.yml")["steps"][0]["pwsh"]
+    validation = install_step("Validate Rust build configuration")
     write_rust_pins(tmp_path)
     if missing in ("public", "internal"):
         (tmp_path / ("rust-toolchain.toml" if missing == "public" else "ms-rust-toolchain.toml")).unlink()
@@ -561,7 +572,7 @@ def test_rust_installation_requires_explicit_configuration(tmp_path, missing):
 
 @pytest.mark.parametrize("additional_targets", ["", "aarch64-pc-windows-msvc aarch64-apple-darwin"])
 def test_rust_installation_accepts_explicit_configuration(tmp_path, additional_targets):
-    validation = load_template("steps/install-msrust-toolchain.yml")["steps"][0]["pwsh"]
+    validation = install_step("Validate Rust build configuration")
     write_rust_pins(
         tmp_path,
         settings='components = ["rustfmt"]\ntargets = ["aarch64-apple-darwin"]\n',
@@ -883,7 +894,7 @@ rustc() { echo "rustc $TEST_RUSTC"; }
 
 
 def test_cargo_feed_configuration_does_not_overwrite_existing_config(tmp_path):
-    configure = load_template("steps/install-msrust-toolchain.yml")["steps"][3]["pwsh"]
+    configure = install_step("Configure Rust build feeds")
     feed = "sparse+https://pkgs.dev.azure.com/azure-sdk/public/_packaging/example/Cargo/index/"
     result = run_powershell(
         configure, CARGO_HOME=str(tmp_path), CARGO_FEED_URL=feed, RUST_TOOLCHAIN_FEED="example-feed"
@@ -903,7 +914,7 @@ def test_cargo_feed_configuration_does_not_overwrite_existing_config(tmp_path):
 
 
 def test_cargo_feed_configuration_uses_default_cargo_home(tmp_path):
-    configure = load_template("steps/install-msrust-toolchain.yml")["steps"][3]["pwsh"]
+    configure = install_step("Configure Rust build feeds")
     feed = "sparse+https://pkgs.dev.azure.com/azure-sdk/public/_packaging/example/Cargo/index/"
 
     result = run_powershell(
