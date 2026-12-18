@@ -2,8 +2,6 @@
 
 ## 15.1.0b2 (2026-12-17)
 
-tool can't generate changelog for this release, please update manually.
-
 ### Features Added
 
   - Package API versions: Microsoft.CognitiveServices: `2026-11-15-preview`.
