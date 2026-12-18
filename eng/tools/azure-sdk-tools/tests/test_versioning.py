@@ -10,7 +10,12 @@ from packaging.requirements import Requirement
 from ci_tools import functions
 from ci_tools.parsing import ParsedSetup
 from ci_tools.versioning.version_set_dev import set_dev_version
-from ci_tools.versioning.version_shared import get_classification, DEV_STATUS_REGEX
+from ci_tools.versioning.version_shared import (
+    DEV_STATUS_REGEX,
+    StaticVersionRewriteError,
+    get_classification,
+    set_version_py,
+)
 
 integration_folder = os.path.join(os.path.dirname(__file__), "integration")
 setup_folder = os.path.join(integration_folder, "scenarios", "setup_py_project_def")
@@ -95,6 +100,72 @@ def test_set_dev_version_on_setup():
     # Expect version to have 'a' suffix with zero-padded build id
     assert parsed_after.version == "1.0.0a20250813001"
     assert "Development Status :: 4 - Beta" in parsed_after.classifiers
+
+
+@pytest.mark.parametrize("quote", [b"'", b'"'])
+def test_set_static_pyproject_version_preserves_bytes(tmp_path, quote):
+    pyproject = tmp_path / "pyproject.toml"
+    version_line = b"\tversion\t =  " + quote + b"1.2.3" + quote + b"\t# release version"
+    original = (
+        b"[tool.foo]\r\nversion = '1.2.3'\n"
+        b"description = '''\r\n[project]\r\nversion = '1.2.3' # inside a literal\r\n'''\r\n"
+        b"[ project ] # metadata\r\nname = 'demo'\r\ndependencies = [\r\n]\r\n"
+        b'description = """\r\n[tool.fake]\r\nversion = "1.2.3"\r\n"""\r\n'
+        + version_line
+        + b"\r\n[project.optional-dependencies]\r\nversion = ['demo-extra']"
+    )
+    pyproject.write_bytes(original)
+
+    set_version_py(str(pyproject), "1.2.3a20261208001")
+
+    assert pyproject.read_bytes() == original.replace(
+        version_line, version_line.replace(b"1.2.3", b"1.2.3a20261208001")
+    )
+    assert ParsedSetup.from_path(str(pyproject)).version == "1.2.3a20261208001"
+
+
+@pytest.mark.parametrize(
+    "project_version",
+    [b'dynamic = ["version"]\r\n', b"", b'version = "1.2.3"\r\ndynamic = ["version"]\r\n'],
+)
+def test_set_version_py_leaves_nonstatic_pyproject_unchanged(tmp_path, project_version):
+    pyproject = tmp_path / "pyproject.toml"
+    original = b"[project]\r\nname = 'demo'\r\n" + project_version + b"[tool.foo]\r\nversion = '1.2.3'\r\n"
+    pyproject.write_bytes(original)
+    version_file = tmp_path / "version.py"
+    version_file.write_text('VERSION = "1.2.3"\n', encoding="utf-8")
+
+    set_version_py(str(pyproject), "1.2.4")
+
+    assert pyproject.read_bytes() == original
+    assert version_file.read_text(encoding="utf-8") == 'VERSION = "1.2.4"\n'
+
+
+def test_set_static_pyproject_version_also_updates_python(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_bytes(b'[project]\nname = "demo"\ndependencies = []\nversion = "1.2.3"\n')
+    version_file = tmp_path / "_version.py"
+    version_file.write_text('VERSION = "1.2.2"\n', encoding="utf-8")
+
+    set_version_py(str(pyproject), "1.2.4")
+
+    assert ParsedSetup.from_path(str(pyproject)).version == "1.2.4"
+    assert version_file.read_text(encoding="utf-8") == 'VERSION = "1.2.4"\n'
+
+
+def test_set_dev_version_fails_if_static_assignment_cannot_be_rewritten(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    original = b'project.name = "demo"\nproject.dependencies = []\nproject.version = "1.2.3"\n'
+    pyproject.write_bytes(original)
+    version_file = tmp_path / "_version.py"
+    version_file.write_text('VERSION = "1.2.3"\n', encoding="utf-8")
+    parsed = ParsedSetup.from_path(str(pyproject))
+
+    with pytest.raises(StaticVersionRewriteError, match=r"expected exactly one single-line \[project\]\.version"):
+        set_dev_version([parsed], "20261208001")
+
+    assert pyproject.read_bytes() == original
+    assert version_file.read_text(encoding="utf-8") == 'VERSION = "1.2.3"\n'
 
 
 @pytest.mark.parametrize("filename", ["setup.py", "pyproject.toml"])
