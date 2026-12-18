@@ -1,5 +1,11 @@
 # Release History
 
+## 15.1.0b2 (2026-12-17)
+
+### Features Added
+
+  - Package API versions: Microsoft.CognitiveServices: `2026-11-15-preview`.
+
 ## 15.1.0b1 (2026-11-16)
 
 ### Features Added

@@ -3,9 +3,59 @@
   "apiVersions": {
     "Microsoft.CognitiveServices": "2026-11-15-preview"
   },
-  "commit": "3ca134952a69fbe31834f205f6f10633c9d70e3e",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-11-15-preview",
+      "providerNamespace": "Microsoft.CognitiveServices",
+      "resourceTypes": [
+        "accounts",
+        "accounts/adapterDeployments",
+        "accounts/arcDeployments",
+        "accounts/attachedAksClusters",
+        "accounts/capabilityHosts",
+        "accounts/commitmentPlans",
+        "accounts/computes",
+        "accounts/connections",
+        "accounts/costControls",
+        "accounts/defenderForAISettings",
+        "accounts/deployments",
+        "accounts/encryptionScopes",
+        "accounts/managedComputeDeployments",
+        "accounts/managedNetworks",
+        "accounts/managedNetworks/outboundRules",
+        "accounts/networkSecurityPerimeterConfigurations",
+        "accounts/privateEndpointConnections",
+        "accounts/projects",
+        "accounts/projects/applications",
+        "accounts/projects/applications/agentDeployments",
+        "accounts/projects/capabilityHosts",
+        "accounts/projects/connections",
+        "accounts/projects/costControls",
+        "accounts/projects/workbenches",
+        "accounts/raiBindings",
+        "accounts/raiBlocklists",
+        "accounts/raiBlocklists/raiBlocklistItems",
+        "accounts/raiPolicies",
+        "accounts/raiRegos",
+        "accounts/raiToolLabels",
+        "accounts/raitopics",
+        "accounts/testRaiExternalSafetyProvider",
+        "commitmentPlans",
+        "commitmentPlans/accountAssociations",
+        "locations",
+        "locations/computeOperations",
+        "locations/raiContentFilters",
+        "locations/resourceGroups",
+        "locations/resourceGroups/deletedAccounts",
+        "quotaTiers",
+        "raiExternalSafetyProviders",
+        "raiPolicy"
+      ]
+    }
+  ],
+  "commit": "fec8bb7523e78258f3e84a9c0d799584c5b414cf",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/cognitiveservices/resource-manager/Microsoft.CognitiveServices/CognitiveServices",
-  "emitterVersion": "0.63.11",
-  "httpClientPythonVersion": "0.40.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

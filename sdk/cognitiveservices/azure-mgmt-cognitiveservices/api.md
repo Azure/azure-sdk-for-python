@@ -15132,7 +15132,7 @@ namespace azure.mgmt.cognitiveservices.types
         useWorkspaceManagedIdentity: bool
 
 
-    class azure.mgmt.cognitiveservices.types.Account(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.Account(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('Identity', module='types')
@@ -15156,7 +15156,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: str
 
 
-    class azure.mgmt.cognitiveservices.types.AccountCostControl(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.AccountCostControl(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -15276,7 +15276,7 @@ namespace azure.mgmt.cognitiveservices.types
         userOwnedStorage: list[UserOwnedStorage]
 
 
-    class azure.mgmt.cognitiveservices.types.AdapterDeployment(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.AdapterDeployment(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -15317,7 +15317,7 @@ namespace azure.mgmt.cognitiveservices.types
         targetDeploymentName: str
 
 
-    class azure.mgmt.cognitiveservices.types.AgentApplication(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.AgentApplication(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[AgenticApplicationProperties]
@@ -15330,7 +15330,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: str
 
 
-    class azure.mgmt.cognitiveservices.types.AgentDeployment(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.AgentDeployment(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[AgentDeploymentProperties]
@@ -15382,7 +15382,7 @@ namespace azure.mgmt.cognitiveservices.types
         agentName: str
 
 
-    class azure.mgmt.cognitiveservices.types.AgenticApplicationProperties(ResourceBase):
+    class azure.mgmt.cognitiveservices.types.AgenticApplicationProperties(ResourceBase, total=False):
         key "agentIdentityBlueprint": Optional[AssignedIdentity]
         key "agents": Optional[list[AgentReferenceProperties]]
         key "authorizationPolicy": Optional[ApplicationAuthorizationPolicy]
@@ -15466,7 +15466,7 @@ namespace azure.mgmt.cognitiveservices.types
         rules: list[TrafficRoutingRule]
 
 
-    class azure.mgmt.cognitiveservices.types.ArcDeployment(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.ArcDeployment(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -15615,7 +15615,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: Union[str, IdentityManagementType]
 
 
-    class azure.mgmt.cognitiveservices.types.AttachedAksCluster(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.AttachedAksCluster(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[AttachedAksClusterProperties]
@@ -15877,7 +15877,7 @@ namespace azure.mgmt.cognitiveservices.types
         rules: list[ThrottlingRule]
 
 
-    class azure.mgmt.cognitiveservices.types.CapabilityHost(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.CapabilityHost(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[CapabilityHostProperties]
@@ -15890,7 +15890,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: str
 
 
-    class azure.mgmt.cognitiveservices.types.CapabilityHostProperties(ResourceBase):
+    class azure.mgmt.cognitiveservices.types.CapabilityHostProperties(ResourceBase, total=False):
         key "aiServicesConnections": Optional[list[str]]
         key "capabilityHostKind": Union[str, CapabilityHostKind]
         key "customerSubnet": Optional[str]
@@ -15981,7 +15981,7 @@ namespace azure.mgmt.cognitiveservices.types
         tier: str
 
 
-    class azure.mgmt.cognitiveservices.types.CommitmentPlan(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.CommitmentPlan(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "kind": str
@@ -16003,7 +16003,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: str
 
 
-    class azure.mgmt.cognitiveservices.types.CommitmentPlanAccountAssociation(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.CommitmentPlanAccountAssociation(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -16058,7 +16058,7 @@ namespace azure.mgmt.cognitiveservices.types
         unit: str
 
 
-    class azure.mgmt.cognitiveservices.types.Compute(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.Compute(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('Identity', module='types')
@@ -16152,7 +16152,7 @@ namespace azure.mgmt.cognitiveservices.types
         pat: str
 
 
-    class azure.mgmt.cognitiveservices.types.ConnectionPropertiesV2BasicResource(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.ConnectionPropertiesV2BasicResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[ConnectionPropertiesV2]
@@ -16364,7 +16364,7 @@ namespace azure.mgmt.cognitiveservices.types
         startDate: str
 
 
-    class azure.mgmt.cognitiveservices.types.CustomBlocklistConfig(RaiBlocklistConfig):
+    class azure.mgmt.cognitiveservices.types.CustomBlocklistConfig(RaiBlocklistConfig, total=False):
         key "blocking": bool
         key "blocklistName": str
         key "source": Union[str, RaiPolicyContentSource]
@@ -16406,7 +16406,7 @@ namespace azure.mgmt.cognitiveservices.types
         useWorkspaceManagedIdentity: bool
 
 
-    class azure.mgmt.cognitiveservices.types.DefenderForAISetting(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.DefenderForAISetting(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -16427,7 +16427,7 @@ namespace azure.mgmt.cognitiveservices.types
         state: Union[str, DefenderForAISettingState]
 
 
-    class azure.mgmt.cognitiveservices.types.Deployment(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.Deployment(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -16535,7 +16535,7 @@ namespace azure.mgmt.cognitiveservices.types
         keyVaultProperties: KeyVaultProperties
 
 
-    class azure.mgmt.cognitiveservices.types.EncryptionScope(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.EncryptionScope(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -16551,7 +16551,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: str
 
 
-    class azure.mgmt.cognitiveservices.types.EncryptionScopeProperties(Encryption):
+    class azure.mgmt.cognitiveservices.types.EncryptionScopeProperties(Encryption, total=False):
         key "keySource": Union[str, KeySource]
         key "keyVaultProperties": ForwardRef('KeyVaultProperties', module='types')
         key "provisioningState": Union[str, EncryptionScopeProvisioningState]
@@ -16716,7 +16716,7 @@ namespace azure.mgmt.cognitiveservices.types
         workloadIdentityResourceId: str
 
 
-    class azure.mgmt.cognitiveservices.types.ManagedComputeDeployment(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.ManagedComputeDeployment(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -16833,7 +16833,7 @@ namespace azure.mgmt.cognitiveservices.types
         status: ManagedNetworkProvisionStatus
 
 
-    class azure.mgmt.cognitiveservices.types.ManagedNetworkSettingsBasicResource(Resource):
+    class azure.mgmt.cognitiveservices.types.ManagedNetworkSettingsBasicResource(Resource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('ManagedNetworkSettings', module='types')
@@ -16846,7 +16846,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: str
 
 
-    class azure.mgmt.cognitiveservices.types.ManagedNetworkSettingsEx(ManagedNetworkSettings):
+    class azure.mgmt.cognitiveservices.types.ManagedNetworkSettingsEx(ManagedNetworkSettings, total=False):
         key "firewallPublicIpAddress": Optional[str]
         key "firewallSku": Union[str, FirewallSku]
         key "isolationMode": Union[str, IsolationMode]
@@ -16873,7 +16873,7 @@ namespace azure.mgmt.cognitiveservices.types
         provisioningState: Union[str, ManagedNetworkProvisioningState]
 
 
-    class azure.mgmt.cognitiveservices.types.ManagedNetworkSettingsPropertiesBasicResource(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.ManagedNetworkSettingsPropertiesBasicResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('ManagedNetworkSettingsProperties', module='types')
@@ -16985,7 +16985,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: Literal[BuiltInAuthorizationScheme.ORGANIZATION_SCOPE]
 
 
-    class azure.mgmt.cognitiveservices.types.OutboundRuleBasicResource(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.OutboundRuleBasicResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[OutboundRule]
@@ -17036,7 +17036,7 @@ namespace azure.mgmt.cognitiveservices.types
         tags: dict[str, str]
 
 
-    class azure.mgmt.cognitiveservices.types.PatchResourceTagsAndSku(PatchResourceTags):
+    class azure.mgmt.cognitiveservices.types.PatchResourceTagsAndSku(PatchResourceTags, total=False):
         key "sku": ForwardRef('Sku', module='types')
         sku: Sku
         tags: dict[str, str]
@@ -17058,7 +17058,7 @@ namespace azure.mgmt.cognitiveservices.types
         id: str
 
 
-    class azure.mgmt.cognitiveservices.types.PrivateEndpointConnection(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.PrivateEndpointConnection(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -17116,7 +17116,7 @@ namespace azure.mgmt.cognitiveservices.types
         status: Union[str, PrivateEndpointServiceConnectionStatus]
 
 
-    class azure.mgmt.cognitiveservices.types.Project(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.Project(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('Identity', module='types')
@@ -17136,7 +17136,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: str
 
 
-    class azure.mgmt.cognitiveservices.types.ProjectCapabilityHost(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.ProjectCapabilityHost(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[ProjectCapabilityHostProperties]
@@ -17162,7 +17162,7 @@ namespace azure.mgmt.cognitiveservices.types
         vectorStoreConnections: list[str]
 
 
-    class azure.mgmt.cognitiveservices.types.ProjectCostControl(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.ProjectCostControl(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17193,7 +17193,7 @@ namespace azure.mgmt.cognitiveservices.types
         toolControls: ToolControls
 
 
-    class azure.mgmt.cognitiveservices.types.ProxyResource(Resource):
+    class azure.mgmt.cognitiveservices.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -17212,7 +17212,7 @@ namespace azure.mgmt.cognitiveservices.types
         rules: list[ThrottlingRule]
 
 
-    class azure.mgmt.cognitiveservices.types.QuotaTier(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.QuotaTier(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('QuotaTierProperties', module='types')
@@ -17392,7 +17392,7 @@ namespace azure.mgmt.cognitiveservices.types
         tool_name_from: Union[str, RaiAcsToolNameSelector]
 
 
-    class azure.mgmt.cognitiveservices.types.RaiBinding(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiBinding(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17415,7 +17415,7 @@ namespace azure.mgmt.cognitiveservices.types
         targetPolicyName: str
 
 
-    class azure.mgmt.cognitiveservices.types.RaiBlocklist(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiBlocklist(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17438,7 +17438,7 @@ namespace azure.mgmt.cognitiveservices.types
         blocklistName: str
 
 
-    class azure.mgmt.cognitiveservices.types.RaiBlocklistItem(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiBlocklistItem(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17554,7 +17554,7 @@ namespace azure.mgmt.cognitiveservices.types
         secretKey: str
 
 
-    class azure.mgmt.cognitiveservices.types.RaiExternalSafetyProviderSchema(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiExternalSafetyProviderSchema(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17598,7 +17598,7 @@ namespace azure.mgmt.cognitiveservices.types
         identityClientId: str
 
 
-    class azure.mgmt.cognitiveservices.types.RaiPolicy(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiPolicy(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17660,7 +17660,7 @@ namespace azure.mgmt.cognitiveservices.types
         type: Union[str, RaiPolicyType]
 
 
-    class azure.mgmt.cognitiveservices.types.RaiRego(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiRego(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17695,7 +17695,7 @@ namespace azure.mgmt.cognitiveservices.types
         safetyProviderName: str
 
 
-    class azure.mgmt.cognitiveservices.types.RaiToolLabel(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiToolLabel(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17730,7 +17730,7 @@ namespace azure.mgmt.cognitiveservices.types
         project: str
 
 
-    class azure.mgmt.cognitiveservices.types.RaiTopic(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.RaiTopic(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -17844,7 +17844,7 @@ namespace azure.mgmt.cognitiveservices.types
         useWorkspaceManagedIdentity: bool
 
 
-    class azure.mgmt.cognitiveservices.types.SafetyProviderConfig(RaiSafetyProviderConfig):
+    class azure.mgmt.cognitiveservices.types.SafetyProviderConfig(RaiSafetyProviderConfig, total=False):
         key "blocking": bool
         key "safetyProviderName": str
         key "source": Union[str, RaiPolicyContentSource]
@@ -18058,7 +18058,7 @@ namespace azure.mgmt.cognitiveservices.types
         useWorkspaceManagedIdentity: bool
 
 
-    class azure.mgmt.cognitiveservices.types.VersionedAgentReference(AgentReferenceProperties):
+    class azure.mgmt.cognitiveservices.types.VersionedAgentReference(AgentReferenceProperties, total=False):
         key "agentId": Optional[str]
         key "agentName": Optional[str]
         key "agentVersion": Optional[str]
@@ -18076,7 +18076,7 @@ namespace azure.mgmt.cognitiveservices.types
         state: str
 
 
-    class azure.mgmt.cognitiveservices.types.Workbench(ProxyResource):
+    class azure.mgmt.cognitiveservices.types.Workbench(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('Identity', module='types')
