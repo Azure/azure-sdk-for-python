@@ -1,0 +1,11 @@
+{
+  "apiVersion": "2026-10-01-preview",
+  "apiVersions": {
+    "Microsoft.CloudHealth.HealthIntelligence.DataPlane": "2026-10-01-preview"
+  },
+  "commit": "c1be9bb012dd7d584f0f34d220eb330abe6480a1",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/cloudhealth/data-plane/CloudHealth",
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
+}
