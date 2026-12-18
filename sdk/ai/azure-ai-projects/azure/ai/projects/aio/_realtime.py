@@ -807,6 +807,8 @@ class AsyncRealtimeConnection(  # pylint: disable=too-many-instance-attributes
         :type event: ~azure.ai.projects.aio.ClientEvent or str
         :raises ValueError: If ``event`` is a ``str`` that is not valid JSON.
         """
+        if not isinstance(event, (dict, _Model)) and isinstance(event, Mapping):
+            event = dict(event)
         await super().send(event)
 
     async def close(self, *, code: int = 1000, reason: str = "") -> None:
@@ -972,7 +974,7 @@ class _BaseWebSocketConnectionManager(Generic[_ConnectionT]):  # pylint: disable
         if self._agent_session_id is not None:
             params["agent_session_id"] = self._agent_session_id
         if self._structured_inputs is not None:
-            params["structured_inputs"] = json.dumps(self._structured_inputs, cls=SdkJSONEncoder)
+            params["structured_inputs"] = json.dumps(dict(self._structured_inputs), cls=SdkJSONEncoder)
         params.update(self._extra_query)
         if self._transport is not None:
             params["transport"] = self._transport
