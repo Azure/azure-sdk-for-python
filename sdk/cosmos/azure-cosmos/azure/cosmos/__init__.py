@@ -21,7 +21,6 @@
 
 from ._version import VERSION
 from ._cosmos_responses import CosmosDict, CosmosList
-from ._retry_utility import ConnectionRetryPolicy
 from .container import ContainerProxy
 from .cosmos_client import CosmosClient
 from .runtime import ConnectionPoolOptions, CosmosRuntime
@@ -50,7 +49,6 @@ __all__ = (
     "DataType",
     "IndexKind",
     "IndexingMode",
-    "ConnectionRetryPolicy",
     "ThroughputProperties",
     "ThroughputPoller",
     "CosmosDict",

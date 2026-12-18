@@ -302,7 +302,7 @@ def test_connection_policy_timeout_is_also_rejected(client_type):
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_default_connection_policy_is_accepted(client_type):
-    """A `ConnectionPolicy` that keeps the default `RequestTimeout` is still accepted."""
+    """A policy without an explicit RequestTimeout is accepted."""
     client = client_type("https://runtime.invalid", "key", connection_policy=ConnectionPolicy())
     close(client)
 

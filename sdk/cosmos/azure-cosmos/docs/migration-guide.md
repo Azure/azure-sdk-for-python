@@ -57,12 +57,16 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 
 | If your app uses | What to do in 5.0.0b1 |
 |---|---|
-| `read_timeout` or `request_timeout` | Use `timeout` in seconds for the whole operation, including retries. There's no separate timeout for waiting for response data. |
+| `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
+| `request_timeout` | To limit the whole operation, including retries and waits, set `timeout` in seconds. |
 | `connection_timeout` on the client | Set it on `ConnectionPoolOptions` as shown below. |
+| `RequestTimeout`, `DBAConnectionTimeout` or `MaxBackoff` on `ConnectionPolicy` | Remove them. To limit how long opening a connection takes, set `connection_timeout` on the runtime's `ConnectionPoolOptions`. |
+| The `ConnectionRetryPolicy` import or the `ConnectionPolicy` fields `ConnectionRetryConfiguration` and `RetryNonIdempotentWrites` | Remove them. The client retries failed connections and chooses which writes to retry. |
+| `RetryOptions` with a fixed retry interval or a positional wait limit | Remove the interval and pass the wait limit by name, for example `RetryOptions(9, max_wait_time_in_seconds=30)`. |
 | `retry_throttle_backoff_max` | Rename it to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds. |
 | `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. For HTTP 429 responses, use `retry_throttle_total` for the retry count and `throttle_retry_wait_threshold_seconds` for the combined wait threshold. These settings don't control other failures. |
 | `consistency_level` | Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
-| `enable_endpoint_discovery` or `multiple_write_locations` | Remove both. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
+| The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
 | `threshold_steps_ms` | Use one `threshold_ms` value in `availability_strategy`. |
 | `proxies` or `proxy_config` | Configure the proxy in the environment and set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true` to allow it for the process. |
 | `connection_verify`, `ssl_config`, `connection_cert`, or `transport` | Remove these arguments. Make sure your environment trusts the account's certificate. |

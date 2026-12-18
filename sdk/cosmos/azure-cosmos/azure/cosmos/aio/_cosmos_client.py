@@ -22,7 +22,6 @@
 """Create, read, and delete databases in the Azure Cosmos DB SQL API service.
 """
 
-from copy import copy
 import logging
 from typing import Any, Callable, Sequence, Optional, Union, Mapping, overload, Literal, TYPE_CHECKING, cast
 
@@ -41,25 +40,20 @@ from .._helpers._resource_create import create_if_absent_async as create_if_abse
 from .._backend.credentials import resolve_credential
 from ._cosmos_client_connection_async import CosmosClientConnection, CredentialDict
 from ._database import DatabaseProxy, _get_database_link
-from ._retry_utility_async import _ConnectionRetryPolicy
 from .._base import _set_throughput_options
-from .._constants import _Constants as Constants
 from .._backend.item_client import ItemOperationClient
 from .._backend.runtime_settings import validate_client_runtime_settings
 from .._cosmos_responses import CosmosDict, CosmosAsyncItemPaged
 from .._connection_policy import (
-    copy_connection_policy,
+    build_connection_policy,
     reject_removed_options,
     validate_client_keywords,
     reject_unsupported_client_arguments,
     reject_unsupported_connection_options,
     resolve_connection_policy_kwargs,
-    resolve_retry_option,
 )
 from .._connection_string import parse_connection_string
-from ..cosmos_client import (
-    _CONNECTION_STRING_CREDENTIAL_ERROR, _default_connection_retry_policy,
-)
+from ..cosmos_client import _CONNECTION_STRING_CREDENTIAL_ERROR
 from ..diagnostics import CosmosDiagnostics
 from ..documents import ConnectionPolicy
 from ..runtime import CosmosRuntime
@@ -88,41 +82,6 @@ def _build_auth(credential: Any) -> CredentialDict:
     if master_key is not None:
         return {"masterKey": master_key}
     return {"clientSecretCredential": cast(AsyncTokenCredential, token_credential)}
-
-def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
-    # pylint: disable=protected-access
-    policy = copy_connection_policy(kwargs.pop('connection_policy', None))
-
-    # Connection config
-    policy.ConnectionMode = kwargs.pop('connection_mode', policy.ConnectionMode)
-    if 'enable_endpoint_discovery' in kwargs:
-        policy.EnableEndpointDiscovery = kwargs.pop('enable_endpoint_discovery')
-    policy.PreferredLocations = copy(kwargs.pop('preferred_locations', policy.PreferredLocations))
-    policy.ExcludedLocations = copy(kwargs.pop('excluded_locations', policy.ExcludedLocations))
-    if 'multiple_write_locations' in kwargs:
-        policy.UseMultipleWriteLocations = kwargs.pop('multiple_write_locations')
-
-    # Retry config
-    retry_options = policy.RetryOptions
-    throttle_count = resolve_retry_option(
-        kwargs, 'retry_throttle_total', 'retry_total', retry_options.MaxRetryAttemptCount
-    )
-    throttle_wait = resolve_retry_option(
-        kwargs, 'throttle_retry_wait_threshold_seconds', 'retry_backoff_max', retry_options.MaxWaitTimeInSeconds
-    )
-    kwargs.pop('retry_throttle_total', None)
-    retry_options._max_retry_attempt_count = throttle_count
-    retry_options._fixed_retry_interval_in_milliseconds = kwargs.pop('retry_fixed_interval', None) or \
-        retry_options._fixed_retry_interval_in_milliseconds
-    kwargs.pop('throttle_retry_wait_threshold_seconds', None)
-    retry_options._max_wait_time_in_seconds = throttle_wait
-    policy.RetryOptions = retry_options
-    # The semantic reranker uses its own HTTP pipeline and needs a connection retry policy.
-    # It is built from defaults only and set on the copy, so the caller's policy is unchanged.
-    policy.ConnectionRetryConfiguration = _default_connection_retry_policy(_ConnectionRetryPolicy)
-    policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', policy.ResponsePayloadOnWriteDisabled)
-    policy.RetryNonIdempotentWrites = kwargs.pop(Constants.Kwargs.RETRY_WRITE, False)
-    return policy
 
 
 class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
@@ -193,7 +152,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword ~azure.cosmos.documents.ConnectionPolicy connection_policy:
         Grouped client settings. The preferred and excluded regions and the HTTP 429 retry
         limits are used; a keyword setting wins over the same policy field, and zero retry
-        limits are kept. Changing ``RequestTimeout``, or setting removed fields such as
+        limits are kept. Setting removed fields such as ``RequestTimeout``,
         ``ReadTimeout`` or the proxy and TLS fields, raises ``TypeError``; set connection
         timeouts with ConnectionPoolOptions on a CosmosRuntime. The policy object is not changed.
     :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
@@ -297,7 +256,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         validate_client_runtime_settings(dict(kwargs, runtime=runtime))
         reject_unsupported_client_arguments(kwargs, strategy=availability_strategy)
         item_client = ItemOperationClient(kwargs, read_consistency_strategy, availability_strategy, runtime)
-        connection_policy = _build_connection_policy(kwargs)
+        connection_policy = build_connection_policy(kwargs)
         self.client_connection = CosmosClientConnection(
             url_connection=url,
             auth=auth,

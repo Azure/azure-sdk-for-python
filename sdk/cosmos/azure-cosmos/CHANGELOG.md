@@ -19,6 +19,12 @@
 * Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
 
 #### Breaking Changes
+* Removed `ConnectionRetryPolicy`. The client retries failed connections itself.
+* Removed the `ConnectionPolicy` fields `RequestTimeout`, `DBAConnectionTimeout`, `MaxBackoff`,
+  `EnableEndpointDiscovery`, `UseMultipleWriteLocations`, `ConnectionRetryConfiguration` and
+  `RetryNonIdempotentWrites`. Passing a policy with any of these fields set raises `TypeError`,
+  even if you set the field to its old default.
+* `RetryOptions` no longer accepts a fixed retry interval. Pass `max_wait_time_in_seconds` by name.
 * Removed `replace_throughput()` from database and container clients. Use `begin_replace_throughput()`
   and call `result()` on the returned poller. On the async client, await both calls.
 * Removed `enable_diagnostics_logging` and `logging_enable`. Configure `azure.cosmos.diagnostics` or pass

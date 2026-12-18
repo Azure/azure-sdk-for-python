@@ -24,7 +24,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from azure.cosmos import ConnectionRetryPolicy, CosmosClient, PartitionKey, ThroughputProperties, exceptions
+import azure.cosmos
+from azure.cosmos import CosmosClient, PartitionKey, ThroughputProperties, exceptions
 from azure.cosmos._backend.item_client import _Response
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
@@ -262,18 +263,16 @@ _CLASSES = {
 
 
 @pytest.mark.parametrize("factory,args", [
-    (PartitionKey, ("/pk",)), (ThroughputProperties, (400,)), (ConnectionRetryPolicy, ()),
+    (PartitionKey, ("/pk",)), (ThroughputProperties, (400,)),
 ])
 def test_configuration_rejects_undeclared_keywords(factory, args):
     with pytest.raises(TypeError, match="timout"):
         factory(*args, timout=1)
 
 
-def test_connection_retry_policy_preserves_zero_and_omits_none():
-    policy = ConnectionRetryPolicy(retry_total=0, retry_read=None, timeout=12)
-    assert policy.total_retries == 0
-    assert policy.read_retries == ConnectionRetryPolicy().read_retries
-    assert policy.timeout == 12
+def test_connection_retry_policy_is_not_public():
+    assert "ConnectionRetryPolicy" not in azure.cosmos.__all__
+    assert not hasattr(azure.cosmos, "ConnectionRetryPolicy")
 
 
 @pytest.mark.parametrize("method,args", [

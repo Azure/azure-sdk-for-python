@@ -58,7 +58,7 @@ def _configure_timeout(request: PipelineRequest, absolute: Optional[int], per_re
         request.context.options['connection_timeout'] = per_request
 
 
-class ConnectionRetryPolicy(RetryPolicy):
+class _ConnectionRetryPolicy(RetryPolicy):
 
     def __init__(
         self,

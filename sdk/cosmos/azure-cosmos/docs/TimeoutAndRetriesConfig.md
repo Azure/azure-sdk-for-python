@@ -8,13 +8,18 @@ operations that accept `timeout`, a non-`None` value overrides the client
 default; `None` inherits it. For paged results, each public page fetch gets its
 own budget. The budget does not apply to the entire iteration.
 
+The client default must be at least one second. On an individual call,
+`timeout=0` and `timeout=0.5` both give the call one second. A negative
+timeout raises `ValueError`. A retry uses the remaining time, not a new
+one-second budget.
+
 To limit individual connections and HTTP attempts, pass `ConnectionPoolOptions`
 to `CosmosRuntime.create()` (`await CosmosRuntime.create_async()` for an async
 runtime). All values below are finite numbers of seconds.
 
 | Setting | What it limits | Accepted range |
 |---|---|---|
-| `timeout` | One operation or page fetch | At least 1 and less than `2**64` |
+| `timeout` | One operation or page fetch | At least 1 on the client or 0 on a call, and less than `2**64` |
 | `connection_timeout` | Establishing a connection | 0.1 to 6; default 5 |
 | `data_http_request_timeout` | One data request attempt | At least 0.1; default 6 |
 | `metadata_http_request_timeout` | One metadata request attempt | 0.1 to 65; default 65 |
@@ -62,8 +67,7 @@ client = CosmosClient(
 ```
 
 Use `throttle_retry_wait_threshold_seconds` instead of `retry_throttle_backoff_max`;
-the unit is seconds. Omit `retry_fixed_interval` and leave
-`connection_policy.RetryOptions.FixedRetryIntervalInMilliseconds` at `None`.
+the unit is seconds. Omit `retry_fixed_interval`. `RetryOptions` has no fixed retry interval.
 
 ## Connection failures and write retries
 

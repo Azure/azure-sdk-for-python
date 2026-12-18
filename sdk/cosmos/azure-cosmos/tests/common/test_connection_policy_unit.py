@@ -53,10 +53,7 @@ CONNECTION_STRING = "AccountEndpoint=https://policy.invalid;AccountKey=ZmFrZQ==;
 
 @pytest.fixture(params=[sync_client, async_client], ids=["sync", "async"])
 def client_module(request):
-    """Run each test with the sync client module and then the async one.
-
-    The two clients have separate code that reads the same options.
-    """
+    """Run each test with the sync client module and then the async one."""
     return request.param
 
 
@@ -90,7 +87,7 @@ def setup_spies(client_module, monkeypatch):
     spies = MagicMock()
     monkeypatch.setattr(client_module, "ItemOperationClient", spies.item_client)
     monkeypatch.setattr(client_module, "CosmosClientConnection", spies.connection)
-    monkeypatch.setattr(client_module, "_build_connection_policy", spies.build_policy)
+    monkeypatch.setattr(client_module, "build_connection_policy", spies.build_policy)
     return spies
 
 
@@ -260,21 +257,16 @@ def test_policy_can_be_reused_without_modification(construct_client):
 
 
 def test_default_policy_can_build_two_clients(construct_client):
-    """One default policy can build two clients.
-
-    Each client keeps its own copy of the policy with a default connection retry
-    policy for semantic reranking. The caller's policy keeps
-    ``ConnectionRetryConfiguration`` at ``None``, so the second client is not refused.
-    """
+    """Reusing a policy never exposes the reranker's internal retry configuration."""
     policy = ConnectionPolicy()
     first = construct_client(connection_policy=policy)
     second = construct_client(connection_policy=policy)
-    assert policy.ConnectionRetryConfiguration is None
     first_policy = first.client_connection.connection_policy
     second_policy = second.client_connection.connection_policy
     assert first_policy is not policy and second_policy is not policy
-    assert first_policy.ConnectionRetryConfiguration is not None
-    assert second_policy.ConnectionRetryConfiguration is not None
+    for current in (policy, first_policy, second_policy):
+        assert not hasattr(current, "ConnectionRetryConfiguration")
+        assert not hasattr(current, "RetryNonIdempotentWrites")
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
@@ -286,6 +278,7 @@ def test_default_policy_can_build_two_clients(construct_client):
         (False, 500),
         (False, False),
         (False, "500"),
+        (True, None),
         (True, 0),
         (True, 500),
         (True, False),
@@ -295,17 +288,10 @@ def test_default_policy_can_build_two_clients(construct_client):
 def test_fixed_throttled_retry_wait_is_refused(
     client_module, setup_spies, from_connection_string, grouped, value
 ):
-    """A fixed wait between throttled retries is refused.
-
-    It can be given as the ``retry_fixed_interval`` keyword or as the policy field
-    ``RetryOptions.FixedRetryIntervalInMilliseconds``. The keyword is refused with
-    any value, even ``None``; the policy field is refused when it is not ``None``.
-    The error must come before any client setup, and the caller's retry options
-    must not change.
-    """
+    """Reject fixed waits before client setup, even when explicitly set to None."""
     policy = configured_policy()
     if grouped:
-        policy.RetryOptions = RetryOptions(fixed_retry_interval_in_milliseconds=value)
+        policy.RetryOptions.FixedRetryIntervalInMilliseconds = value
         kwargs = {"connection_policy": policy}
     else:
         kwargs = {"retry_fixed_interval": value}
@@ -314,6 +300,13 @@ def test_fixed_throttled_retry_wait_is_refused(
         construct(client_module, from_connection_string, **kwargs)
     assert_no_setup(setup_spies)
     assert vars(policy.RetryOptions) == retry_options_before
+
+
+def test_removed_fixed_interval_cannot_be_mistaken_for_max_wait():
+    with pytest.raises(TypeError, match="fixed_retry_interval_in_milliseconds"):
+        RetryOptions(fixed_retry_interval_in_milliseconds=500)
+    with pytest.raises(TypeError):
+        RetryOptions(3, 500)
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
@@ -337,17 +330,22 @@ def test_connection_retry_keywords_are_refused(
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
-@pytest.mark.parametrize("custom_policy", [0, False, 4, MagicMock()])
-def test_client_refuses_policy_connection_retry(
-    client_module, setup_spies, from_connection_string, custom_policy,
+@pytest.mark.parametrize("attribute", [
+    "RetryNonIdempotentWrites", "ConnectionRetryConfiguration", "DBAConnectionTimeout",
+    "MaxBackoff", "RequestTimeout",
+])
+@pytest.mark.parametrize("value", [None, 0, False, 5])
+def test_client_refuses_removed_policy_settings(
+    client_module, setup_spies, from_connection_string, attribute, value,
 ):
     """Reject the override before client setup without modifying the caller's policy."""
     policy = ConnectionPolicy()
-    policy.ConnectionRetryConfiguration = custom_policy
-    with pytest.raises(TypeError, match=r"connection_policy\.ConnectionRetryConfiguration"):
+    assert not hasattr(policy, attribute)
+    setattr(policy, attribute, value)
+    with pytest.raises(TypeError, match=rf"connection_policy\.{attribute}"):
         construct(client_module, from_connection_string, connection_policy=policy)
     assert_no_setup(setup_spies)
-    assert policy.ConnectionRetryConfiguration is custom_policy
+    assert getattr(policy, attribute) is value
 
 
 def test_connection_string_keeps_policy_settings(construct_client):
@@ -488,9 +486,16 @@ def test_removed_raw_hooks_are_refused(
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("value", [None, 5])
 def test_read_timeout_is_refused(client_module, setup_spies, from_connection_string, value):
-    """``read_timeout`` is refused with any value, and the error points to ``timeout``."""
-    with pytest.raises(TypeError, match="read_timeout has been removed; use timeout instead"):
+    """The error distinguishes per-attempt limits from the whole operation timeout."""
+    with pytest.raises(TypeError, match="read_timeout has been removed") as exc:
         construct(client_module, from_connection_string, read_timeout=value)
+    message = str(exc.value)
+    assert "no direct replacement" in message
+    assert "one HTTP attempt" in message
+    assert "data_http_request_timeout for data requests" in message
+    assert "metadata_http_request_timeout for metadata requests" in message
+    assert "runtime's ConnectionPoolOptions" in message
+    assert "timeout to limit the whole operation" in message
     assert_no_setup(setup_spies)
 
 
@@ -627,10 +632,12 @@ def test_resolving_settings_changes_nothing_and_repeats_same_result():
     again on its own result must give the same result.
     """
     policy = configured_policy()
-    options = {"connection_policy": policy, "retry_total": 0}
+    options = {"connection_policy": policy, "retry_throttle_total": 0}
     original = dict(vars(policy.RetryOptions))
     resolved = resolve_connection_policy_kwargs(options)
-    assert options == {"connection_policy": policy, "retry_total": 0}
+    assert options == {"connection_policy": policy, "retry_throttle_total": 0}
+    assert resolved["retry_throttle_total"] == 0
+    assert resolved["throttle_retry_wait_threshold_seconds"] == 12
     assert vars(policy.RetryOptions) == original
     assert resolve_connection_policy_kwargs(resolved) == resolved
 

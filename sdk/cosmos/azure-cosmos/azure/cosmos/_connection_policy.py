@@ -39,6 +39,7 @@ _CALL_SETTING_HEADERS = frozenset({
 _REMOVED_POLICY_FIELDS = (
     "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout",
     "ProxyConfiguration", "SSLConfiguration", "DisableSSLVerification",
+    "DBAConnectionTimeout", "MaxBackoff",
 )
 
 
@@ -81,7 +82,13 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
                 "use throttle_retry_wait_threshold_seconds with the same value in seconds."
             )
         if "read_timeout" in options:
-            raise TypeError("read_timeout has been removed; use timeout instead.")
+            raise TypeError(
+                "read_timeout has been removed. There is no direct replacement for limiting how long "
+                "to wait for response data. "
+                "To limit one HTTP attempt, set data_http_request_timeout for data requests or "
+                "metadata_http_request_timeout for metadata requests on the runtime's ConnectionPoolOptions. "
+                "Use timeout to limit the whole operation, including retries and waits."
+            )
         for name in ("raw_request_hook", "raw_response_hook"):
             if name in options:
                 raise TypeError(
@@ -299,13 +306,18 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
             "The SDK manages requests to other regions itself."
         )
     policy = kwargs.get("connection_policy")
-    if policy is not None and policy.ConnectionRetryConfiguration is not None:
+    if policy is not None and hasattr(policy, "RetryNonIdempotentWrites"):
+        raise TypeError(
+            "connection_policy.RetryNonIdempotentWrites is not supported; omit this field. "
+            "The SDK chooses which write failures to retry."
+        )
+    if policy is not None and hasattr(policy, "ConnectionRetryConfiguration"):
         raise TypeError(
             "connection_policy.ConnectionRetryConfiguration is not supported by this SDK; "
-            "leave this field at None. The SDK retries failed connections itself."
+            "omit this field. The SDK retries failed connections itself."
         )
     if "retry_fixed_interval" in kwargs or (
-        policy is not None and policy.RetryOptions.FixedRetryIntervalInMilliseconds is not None
+        policy is not None and hasattr(policy.RetryOptions, "FixedRetryIntervalInMilliseconds")
     ):
         raise TypeError(
             "Fixed throttle retry intervals are not supported by this SDK; "
@@ -321,14 +333,7 @@ def reject_unsupported_connection_options(kwargs: Mapping[str, Any], *, is_async
                 f"{keyword} is not supported by this SDK; "
                 "the SDK chooses regions from the account settings."
             )
-        if policy is not None and (
-            attribute in vars(policy)
-            or any(
-                attribute in cls.__dict__
-                for cls in type(policy).__mro__
-                if cls is not ConnectionPolicy
-            )
-        ):
+        if policy is not None and hasattr(policy, attribute):
             raise TypeError(
                 f"connection_policy.{attribute} is not supported by this SDK; "
                 "leave this field unset; the SDK chooses regions from the account settings."
@@ -359,26 +364,24 @@ def copy_connection_policy(policy: Optional[ConnectionPolicy]) -> ConnectionPoli
     return result
 
 
-def resolve_retry_option(
-    kwargs: Mapping[str, Any], throttle_keyword: str, generic_keyword: str, default: Any
-) -> Any:
-    """Choose the throttle setting, then the generic retry setting, then the default.
+def build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
+    """Apply the resolved client settings to a private copy of the policy.
 
-    A value of zero is an explicit setting, not a request for the default.
-
-    :param kwargs: Client options containing the candidate retry settings.
-    :type kwargs: Mapping[str, Any]
-    :param str throttle_keyword: Preferred throttle-specific option name.
-    :param str generic_keyword: Fallback generic retry option name.
-    :param default: Value used when both options are absent or None.
-    :type default: Any
-    :return: First non-None option value, or the supplied default.
-    :rtype: Any
+    :param kwargs: Resolved client settings. Policy options are removed from this dictionary.
+    :type kwargs: dict[str, Any]
+    :return: The client's copy of the connection policy.
+    :rtype: ~azure.cosmos.documents.ConnectionPolicy
     """
-    value = kwargs.get(throttle_keyword)
-    if value is None:
-        value = kwargs.get(generic_keyword)
-    return default if value is None else value
+    policy = copy_connection_policy(kwargs.pop("connection_policy", None))
+    policy.ConnectionMode = kwargs.pop("connection_mode", policy.ConnectionMode)
+    policy.PreferredLocations = copy(kwargs.pop("preferred_locations", policy.PreferredLocations))
+    policy.ExcludedLocations = copy(kwargs.pop("excluded_locations", policy.ExcludedLocations))
+    policy.ResponsePayloadOnWriteDisabled = kwargs.pop("no_response_on_write", policy.ResponsePayloadOnWriteDisabled)
+    retry = policy.RetryOptions
+    # pylint: disable=protected-access
+    retry._max_retry_attempt_count = kwargs.pop("retry_throttle_total", retry.MaxRetryAttemptCount)
+    retry._max_wait_time_in_seconds = kwargs.pop("throttle_retry_wait_threshold_seconds", retry.MaxWaitTimeInSeconds)
+    return policy
 
 
 def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any]:
@@ -416,13 +419,13 @@ def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any
         if keyword not in resolved and value != getattr(stock, attribute):
             resolved[keyword] = value
 
-    for throttle_keyword, generic_keyword, attribute in (
-        ("retry_throttle_total", "retry_total", "MaxRetryAttemptCount"),
-        ("throttle_retry_wait_threshold_seconds", "retry_backoff_max", "MaxWaitTimeInSeconds"),
+    for keyword, attribute in (
+        ("retry_throttle_total", "MaxRetryAttemptCount"),
+        ("throttle_retry_wait_threshold_seconds", "MaxWaitTimeInSeconds"),
     ):
+        if resolved.get(keyword) is not None:
+            continue
         policy_value = getattr(policy.RetryOptions, attribute)
-        default = None if policy_value == getattr(stock.RetryOptions, attribute) else policy_value
-        value = resolve_retry_option(kwargs, throttle_keyword, generic_keyword, default)
-        if value is not None:
-            resolved[throttle_keyword] = value
+        if policy_value is not None and policy_value != getattr(stock.RetryOptions, attribute):
+            resolved[keyword] = policy_value
     return resolved

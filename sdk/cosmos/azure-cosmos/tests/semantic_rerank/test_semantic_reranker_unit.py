@@ -56,9 +56,9 @@ class TestInferenceServiceTimeout(unittest.TestCase):
     def _create_mock_connection(self, inference_request_timeout=5):
         """Create a mock cosmos client connection with configurable inference timeout."""
         mock_connection = MagicMock()
+        mock_connection._closed = False
         mock_connection.aad_credentials = MagicMock()
         mock_connection.connection_policy.InferenceRequestTimeout = inference_request_timeout
-        mock_connection.connection_policy.ConnectionRetryConfiguration = 3
         mock_connection._user_agent = "test-agent"
         return mock_connection
 

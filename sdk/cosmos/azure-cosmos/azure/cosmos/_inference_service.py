@@ -22,12 +22,11 @@
 import json
 import os
 from typing import Any, cast, Optional
-from urllib3.util.retry import Retry
 
 from azure.core import PipelineClient
 from azure.core.exceptions import DecodeError, ServiceRequestError, ServiceResponseError
 from azure.core.pipeline.policies import (ContentDecodePolicy, CustomHookPolicy, DistributedTracingPolicy,
-                                          HeadersPolicy, HTTPPolicy, NetworkTraceLoggingPolicy,
+                                          HeadersPolicy, NetworkTraceLoggingPolicy,
                                           UserAgentPolicy)
 from azure.core.pipeline.transport import HttpRequest
 from azure.core.utils import CaseInsensitiveDict
@@ -38,7 +37,7 @@ from ._diagnostic_logging import record_response, record_timeout
 from ._cosmos_responses import CosmosDict
 from ._inference_auth_policy import InferenceServiceBearerTokenPolicy
 from ._response_decoding import decode_response_body_for_status
-from ._retry_utility import ConnectionRetryPolicy
+from ._retry_utility import _ConnectionRetryPolicy
 from .http_constants import HttpHeaders
 
 
@@ -85,38 +84,12 @@ class _InferenceService:
         access_token = self._aad_credentials
         auth_policy = InferenceServiceBearerTokenPolicy(access_token, self._token_scope)
 
-        connection_policy = self._client_connection.connection_policy
-        retry_policy = None
-        if isinstance(connection_policy.ConnectionRetryConfiguration, HTTPPolicy):
-            retry_policy = ConnectionRetryPolicy(
-                retry_total=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_total',
-                                    self.TOTAL_RETRIES),
-                retry_connect=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_connect', None),
-                retry_read=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_read', None),
-                retry_status=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_status', None),
-                retry_backoff_max=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_backoff_max',
-                                          self.RETRY_BACKOFF_MAX),
-                retry_on_status_codes=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_on_status_codes',
-                                              self.RETRY_AFTER_STATUS_CODES),
-                retry_backoff_factor=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_backoff_factor',
-                                             self.RETRY_BACKOFF_FACTOR)
-            )
-        elif isinstance(connection_policy.ConnectionRetryConfiguration, int):
-            retry_policy = ConnectionRetryPolicy(retry_total=connection_policy.ConnectionRetryConfiguration)
-        elif isinstance(connection_policy.ConnectionRetryConfiguration, Retry):
-            # Convert a urllib3 retry policy to a Pipeline policy
-            retry_policy = ConnectionRetryPolicy(
-                retry_total=connection_policy.ConnectionRetryConfiguration.total,
-                retry_connect=connection_policy.ConnectionRetryConfiguration.connect,
-                retry_read=connection_policy.ConnectionRetryConfiguration.read,
-                retry_status=connection_policy.ConnectionRetryConfiguration.status,
-                retry_backoff_max=connection_policy.ConnectionRetryConfiguration.DEFAULT_BACKOFF_MAX,
-                retry_on_status_codes=list(connection_policy.ConnectionRetryConfiguration.status_forcelist),
-                retry_backoff_factor=connection_policy.ConnectionRetryConfiguration.backoff_factor
-            )
-        else:
-            raise TypeError(
-                "Unsupported retry policy. Must be an azure.cosmos.ConnectionRetryPolicy, int, or urllib3.Retry")
+        retry_policy = _ConnectionRetryPolicy(
+            retry_total=self.TOTAL_RETRIES,
+            retry_backoff_max=self.RETRY_BACKOFF_MAX,
+            retry_on_status_codes=self.RETRY_AFTER_STATUS_CODES,
+            retry_backoff_factor=self.RETRY_BACKOFF_FACTOR,
+        )
 
         self._user_agent: str = self._client_connection._user_agent
         policies = [
