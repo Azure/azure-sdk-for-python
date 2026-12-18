@@ -16,7 +16,8 @@
 ### Other Changes
 
 - Update the required OpenTelemetry API and SDK versions to `~=1.46.1` and use the public OpenTelemetry logging modules throughout the exporter.
-  ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
+  ([#50463](https://github.com/Azure/azure-sdk-for-python/pull/50463))
+  ([#50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
 - Replace deprecated OpenTelemetry semantic convention APIs and prefer current messaging, RPC, GenAI, and user attributes while retaining support for legacy telemetry.
   ([#50461](https://github.com/Azure/azure-sdk-for-python/pull/50461))
 
