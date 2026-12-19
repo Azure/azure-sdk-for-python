@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Live read_all_items tests: paging over a whole container, injected faults and cancellation."""
+"""Live query_items tests: paging over a whole container, injected faults and cancellation."""
 
 import asyncio
 import inspect
@@ -12,9 +12,6 @@ import pytest
 
 from azure.cosmos import CosmosClient, PartitionKey, _rust
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
-from azure.cosmos._backend.partition_key_input import BindingPartitionKey as RequestPartitionKey
-from azure.cosmos._backend.request_settings import QuerySettings, RequestSettings
-from azure.cosmos._helpers._feed_request import PreparedFeed
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from azure.cosmos.partition_key import NonePartitionKeyValue
 from config.settings import TestSettings
@@ -32,8 +29,41 @@ def read_database():
 
 
 async def collect(container, asynchronous, **kwargs):
-    pager = container.read_all_items(**kwargs)
+    pager = container.query_items("SELECT * FROM c", **kwargs)
     return [row async for row in pager] if asynchronous else list(pager)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_feed_fan_out_is_checked_before_returning_items(read_database, asynchronous):
+    source = read_database.create_container(
+        id="fan-out-" + uuid.uuid4().hex, partition_key=PartitionKey(path="/pk"), offer_throughput=11000,
+    )
+    source.create_item({"id": "order", "pk": "customer"})
+    width = len(list(source.read_feed_ranges()))
+    assert width > 1
+    client = (AsyncCosmosClient if asynchronous else CosmosClient)(TestSettings.host, TestSettings.masterKey)
+    if asynchronous:
+        await client.__aenter__()
+    try:
+        container = client.get_database_client(read_database.id).get_container_client(source.id)
+        pager = container.query_items("SELECT * FROM c", max_fan_out=1)
+        with pytest.raises(CosmosHttpResponseError, match=r"query_items\(max_fan_out") as exc:
+            if asynchronous:
+                await anext(pager.__aiter__())
+            else:
+                next(iter(pager))
+        assert (exc.value.status_code, exc.value.sub_status) == (400, 20118)
+        pager = container.query_items("SELECT * FROM c", max_fan_out=width, max_item_count=1)
+        ids = [row["id"] async for row in pager] if asynchronous else [row["id"] for row in pager]
+        assert ids == ["order"]
+        pager = container.query_items("SELECT * FROM c", partition_key="customer", max_fan_out=1)
+        ids = [row["id"] async for row in pager] if asynchronous else [row["id"] for row in pager]
+        assert ids == ["order"]
+    finally:
+        closed = client.close()
+        if inspect.isawaitable(closed):
+            await closed
 
 
 @pytest.mark.asyncio
@@ -52,21 +82,21 @@ async def test_full_container_paging_and_empty_container(read_database, asynchro
 
         def page(cursor, result):
             captured.append(SimpleNamespace(
-                has_more=cursor.has_more, continuation_supported=cursor.continuation_supported, headers=result[2],
+                has_more=cursor.has_more, headers=result[2],
             ))
             return result
 
         def execute(handle, prepared, cursor, **kwargs):
-            assert prepared.op == "read_all_items" and prepared.body_bytes == b""
+            assert prepared.op == "query_items"
             return page(cursor, original(handle, prepared, cursor, **kwargs))
 
         async def execute_async(handle, prepared, cursor, **kwargs):
-            assert prepared.op == "read_all_items" and prepared.body_bytes == b""
+            assert prepared.op == "query_items"
             return page(cursor, await original(handle, prepared, cursor, **kwargs))
 
         monkeypatch.setattr(_rust, name, execute_async if asynchronous else execute)
 
-        pager = container.read_all_items(max_item_count=4)
+        pager = container.query_items("SELECT * FROM c", max_item_count=4)
         rows = []
         if asynchronous:
             async for items in pager.by_page():
@@ -79,8 +109,6 @@ async def test_full_container_paging_and_empty_container(read_database, asynchro
         identities = {(row["id"], key_identity(row.get("pk", NonePartitionKeyValue))) for row in rows}
         assert len(rows) == len(identities) == 76
         assert len(captured) > 2 and captured[-1].has_more is False
-        assert all(page.continuation_supported is False for page in captured)
-        assert all("x-ms-continuation" not in headers for headers in page_headers)
         # When the last response is empty, it produces no page, but its headers are still
         # available after the last page. Count them too.
         final_headers = pager.get_response_headers()
@@ -101,29 +129,9 @@ async def test_full_container_paging_and_empty_container(read_database, asynchro
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("method", ["fetch_page_with_cursor", "fetch_page_with_cursor_async"])
-@pytest.mark.parametrize("token", ["", "saved-bookmark", "c1.driver", "c2.driver"])
-async def test_driver_read_all_rejects_resume_tokens(read_database, method, token):
-    container = read_database.get_container_client("items")
-    # The page iterator rejects tokens before sending; this checks the request path below it.
-    container.read_item("0", partition_key="p")
-    handle = _client_handle(read_database)
-    prepared = PreparedFeed(
-        op="read_all_items", container_link=container.container_link, body_bytes=b"",
-        partition_key=RequestPartitionKey("cross_partition"), query_scope=None, headers={},
-        settings=RequestSettings(query=QuerySettings(continuation=token)),
-    )
-    with pytest.raises(ValueError, match="does not support continuation"):
-        result = getattr(_rust, method)(handle, prepared, _rust._ItemFeedCursor())
-        if inspect.isawaitable(result):
-            await result
-    assert not hasattr(_rust, "read_all_items") and not hasattr(_rust, "read_all_items_async")
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("failure", ["retry", "gone", "failure", "later-page", "timeout"])
-async def test_read_all_faults_and_fresh_enumeration(read_database, asynchronous, failure):
+async def test_query_faults_and_fresh_enumeration(read_database, asynchronous, failure):
     identifier = uuid.uuid4().hex
     rule = {
         "id": identifier, "operation_type": "QueryItem", "container_id": "items",
@@ -144,7 +152,8 @@ async def test_read_all_faults_and_fresh_enumeration(read_database, asynchronous
             # Warm the query path before measuring the injected page delay.
             assert len(await collect(container, asynchronous)) == 76
             _rust._debug_set_fault_injection_rule_enabled(_client_handle(client), identifier, True)
-        pages = container.read_all_items(
+        pages = container.query_items(
+            "SELECT * FROM c",
             max_item_count=1, timeout=1 if failure == "timeout" else 10
         ).by_page()
 
@@ -179,7 +188,7 @@ async def test_read_all_faults_and_fresh_enumeration(read_database, asynchronous
 
 
 @pytest.mark.asyncio
-async def test_read_all_cancellation_releases_cursor(read_database):
+async def test_query_cancellation_releases_cursor(read_database):
     identifier = uuid.uuid4().hex
     rule = {
         "id": identifier, "operation_type": "QueryItem", "container_id": "items",
@@ -190,7 +199,7 @@ async def test_read_all_cancellation_releases_cursor(read_database):
         _fault_injection_rules=[rule],
     ) as client:
         container = client.get_database_client(read_database.id).get_container_client("items")
-        pages = container.read_all_items().by_page()
+        pages = container.query_items("SELECT * FROM c").by_page()
         pending = asyncio.create_task(pages.__anext__())
         try:
             async def started():
@@ -200,7 +209,7 @@ async def test_read_all_cancellation_releases_cursor(read_database):
                     # The client is still connecting.
                     return False
 
-            await wait_for_evidence(started, 5, "The read-all fault was not reached.")
+            await wait_for_evidence(started, 5, "The query fault was not reached.")
             prepared, cursor = pages.state.config.prepared, pages.state.cursor
             pending.cancel()
             with pytest.raises(asyncio.CancelledError):

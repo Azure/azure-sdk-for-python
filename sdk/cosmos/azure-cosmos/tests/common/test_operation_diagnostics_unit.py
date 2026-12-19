@@ -903,16 +903,13 @@ def test_unconfigured_logger_does_not_write_to_stderr(capsys):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_query_measurement_starts_on_fetch_and_groups_empty_pages(monkeypatch, caplog, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
     ctx.diagnostics = (1, "private-driver-text")
     monkeypatch.setattr(diagnostics, "monotonic", ctx.clock.monotonic)
     caplog.set_level(logging.INFO, logger="azure.cosmos")
-    if asynchronous:
-        pager = ctx.proxy.query_items("SELECT * FROM c", enable_cross_partition_query=True, max_item_count=5)
-    else:
-        pager = ctx.proxy.query_items("SELECT * FROM c", None, None, True, 5)
+    pager = ctx.proxy.query_items("SELECT * FROM c", max_item_count=5)
     pages = pager.by_page()
     ctx.clock.now += 10
     assert pager.diagnostics is None and not seen
@@ -927,9 +924,7 @@ def test_query_measurement_starts_on_fetch_and_groups_empty_pages(monkeypatch, c
     text = str(pager.diagnostics)
     report = json.loads(text)
     assert report["summary"]["operation_name"] == "query_items" and report["summary"]["duration_ms"] == 3000
-    assert report["request_overrides"] == {
-        "enable_cross_partition_query": True, "max_item_count": 5,
-    }
+    assert report["request_overrides"] == {"max_item_count": 5}
     assert report["summary"]["reason"] == "success" and report["timing"]["driver_wall_ms"] is None
     assert "private-" not in text
     last = pager.diagnostics
@@ -943,7 +938,7 @@ def test_query_measurement_starts_on_fetch_and_groups_empty_pages(monkeypatch, c
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("has_rows", [False, True])
-@pytest.mark.parametrize("feed", ["query_items", "read_all_items", "list_databases"])
+@pytest.mark.parametrize("feed", ["query_items", "list_databases"])
 def test_terminal_empty_fetch_keeps_headers_and_diagnostics_together(monkeypatch, asynchronous, has_rows, feed):
     seen = []
     if feed == "list_databases":
@@ -955,13 +950,12 @@ def test_terminal_empty_fetch_keeps_headers_and_diagnostics_together(monkeypatch
         ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
         pager = ctx.client.list_databases()
     else:
-        ctx = scripted_feed(feed, asynchronous, monkeypatch)
+        ctx = scripted_feed(asynchronous, monkeypatch)
         ctx.pages = [[{"id": "a"}], []] if has_rows else [[]]
-        if feed == "query_items":
-            ctx.pages.append(None)
+        ctx.pages.append(None)
         next_page = ctx.next_page
         ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
-        pager = ctx.proxy.read_all_items() if feed == "read_all_items" else ctx.proxy.query_items("SELECT * FROM c")
+        pager = ctx.proxy.query_items("SELECT * FROM c")
     pages = pager.by_page()
     if has_rows:
         assert next_page(pages)
@@ -978,7 +972,7 @@ def test_terminal_empty_fetch_keeps_headers_and_diagnostics_together(monkeypatch
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_empty_second_iteration_does_not_reuse_first_iteration_diagnostics(monkeypatch, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
     pager = ctx.proxy.query_items("SELECT * FROM c")
@@ -998,7 +992,7 @@ def test_empty_second_iteration_does_not_reuse_first_iteration_diagnostics(monke
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_failed_query_page_has_its_own_summary(monkeypatch, caplog, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
     caplog.set_level(logging.INFO, logger="azure.cosmos")

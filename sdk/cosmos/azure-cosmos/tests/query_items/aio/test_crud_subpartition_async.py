@@ -50,7 +50,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(error.exception.status_code, 400)
         with partition_delete_enabled():
             await container.delete_all_items_by_partition_key(["T", "R", "one"])
-        await assert_remaining_items_async(container.read_all_items, [survivor])
+        await assert_remaining_items_async(lambda: container.query_items("SELECT * FROM c"), [survivor])
 
     async def test_partitioned_collection_document_crud_and_query_subpartition_async(self):
         # Container create/delete uses key_database (control-plane).
@@ -65,7 +65,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                'city': 'Redmond',
                                'zipcode': '98052'}
 
-        created_document = await created_collection.create_item(body=document_definition)
+        created_document = await created_collection.create_item(body=document_definition, no_response=False)
 
         assert created_document.get('id') == document_definition.get('id')
         assert created_document.get('key') == document_definition.get('key')
@@ -84,7 +84,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         assert read_document.get('zipcode') == created_document.get('zipcode')
 
         # Read document feed doesn't require partitionKey as it's always a cross partition query
-        documentlist = [document async for document in created_collection.read_all_items()]
+        documentlist = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert 1 == len(documentlist)
 
         # replace document
@@ -92,7 +92,8 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
 
         replaced_document = await created_collection.replace_item(
             item=read_document,
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         assert replaced_document.get('key') == document_definition.get('key')
@@ -103,22 +104,20 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
         document_definition['city'] = 'Atlanta'
         document_definition['zipcode'] = '30363'
 
-        upserted_document = await created_collection.upsert_item(body=document_definition)
+        upserted_document = await created_collection.upsert_item(body=document_definition, no_response=False)
 
         assert upserted_document.get('id') == document_definition.get('id')
         assert upserted_document.get('key') == document_definition.get('key')
         assert upserted_document.get('city') == document_definition.get('city')
         assert upserted_document.get('zipcode') == document_definition.get('zipcode')
 
-        documentlist = [document async for document in created_collection.read_all_items()]
+        documentlist = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert 2 == len(documentlist)
 
         # delete document
         await created_collection.delete_item(item=upserted_document, partition_key=[upserted_document.get('city'),
                                                                                     upserted_document.get('zipcode')])
 
-        # query document on the partition key specified in the predicate will pass even without setting
-        # enableCrossPartitionQuery or passing in the partitionKey value
         documentlist = [document async for document in created_collection.query_items(
             query='SELECT * FROM root r WHERE r.city=\'' + replaced_document.get(
                 'city') + '\' and r.zipcode=\'' + replaced_document.get('zipcode') + '\''
@@ -166,7 +165,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                            'key': 'value4',
                            'city': None,
                            'zipcode': 1000}
-        created_mixed_type_doc = await created_collection.create_item(body=doc_mixed_types)
+        created_mixed_type_doc = await created_collection.create_item(body=doc_mixed_types, no_response=False)
         assert doc_mixed_types.get('city') == created_mixed_type_doc.get('city')
         assert doc_mixed_types.get('zipcode') == created_mixed_type_doc.get('zipcode')
         await self.key_database.delete_container(created_collection_ref.id)
@@ -281,39 +280,9 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                                                                        , partition_key=[0xFF, 0xFF])]
         assert 0 == len(document_list)
 
-        # Negative Test, prefix query should not work if no partition is given (empty list is given)
-        try:
-            document_list = [
-                document
-                async for document in created_collection.query_items(
-                    query="Select * from c", partition_key=[]
-                )
-            ]
-            self.fail("Test did not fail as expected")
-        except exceptions.CosmosHttpResponseError as error:
-            assert error.status_code == StatusCodes.BAD_REQUEST
-            assert "Cross partition query is required but disabled" in error.message
+        with self.assertRaisesRegex(ValueError, "at least one component"):
+            created_collection.query_items("SELECT * FROM c", partition_key=[])
 
-        with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
-            _ = [
-                document
-                async for document in created_collection.query_items(
-                    query="Select * from c",
-                    partition_key=[],
-                    enable_cross_partition_query=False,
-                )
-            ]
-        assert caught.value.status_code == StatusCodes.BAD_REQUEST
-        assert "Cross partition query is required but disabled" in caught.value.message
-        document_list = [
-            document
-            async for document in created_collection.query_items(
-                query="Select * from c",
-                partition_key=[],
-                enable_cross_partition_query=True,
-            )
-        ]
-        assert len(document_list) == len(document_definitions)
 
         await self.key_database.delete_container(created_collection_ref.id)
 
@@ -440,7 +409,7 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                'city': 'Oxnard',
                                'zipcode': '93033'}
 
-        created_document = await created_collection.create_item(body=document_definition)
+        created_document = await created_collection.create_item(body=document_definition, no_response=False)
         assert created_document.get('id') == document_definition.get('id')
 
         # Query using tuple instead of list

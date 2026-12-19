@@ -142,7 +142,7 @@ class TestEncoding(unittest.TestCase):
                     'id': doc_id,
                     'pk': '日本',
                     'content': 'create café 日本 🎉',
-                })
+                }, no_response=False)
             for request in requests:
                 capture_body(request)
             self.assertEqual(created['content'], 'create café 日本 🎉')
@@ -155,7 +155,7 @@ class TestEncoding(unittest.TestCase):
             created['content'] = 'upsert مرحبا 日本 🚀'  # cspell:disable-line
             with capture_requests(container, resource_type='docs') as requests:
                 upserted = container.upsert_item(
-                    created,
+                    created, no_response=False,
                 )
             for request in requests:
                 capture_body(request)
@@ -166,7 +166,7 @@ class TestEncoding(unittest.TestCase):
             with capture_requests(container, resource_type='docs') as requests:
                 replaced = container.replace_item(
                     doc_id,
-                    upserted,
+                    upserted, no_response=False,
                 )
             for request in requests:
                 capture_body(request)
@@ -229,6 +229,7 @@ class TestEncoding(unittest.TestCase):
                 read_batch_result = container.execute_item_batch(
                     [('read', (batch_id,))],
                     partition_key='日本',
+                    no_response=False,
                 )
             for request in requests:
                 capture_body(request)

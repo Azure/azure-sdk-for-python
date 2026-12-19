@@ -104,7 +104,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         read_container = created_db.get_container_client(created_properties)
         assert read_container.id == created_container.id
 
-        created_item = await created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'})
+        created_item = await created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'}, no_response=False)
         await sleep(5)
 
         # read item with id

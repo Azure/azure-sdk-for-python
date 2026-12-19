@@ -56,6 +56,7 @@ def demonstrate_read_items(container: ContainerProxy) -> None:
     print("\n--- 2. Reading a large selection of known items ---")
     # For a long list, the SDK sends several requests and returns all the items in one list.
     large_items_list = create_items(container, 1100)
+    # The limit counts physical partitions, not items. A long list alone does not require max_fan_out.
     large_read_results = container.read_items(items=large_items_list)
     print(f"Successfully read {len(large_read_results)} items.")
     headers = large_read_results.get_response_headers()

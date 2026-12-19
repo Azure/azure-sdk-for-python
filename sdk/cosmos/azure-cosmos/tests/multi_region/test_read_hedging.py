@@ -82,7 +82,7 @@ async def test_per_call_read_hedging(read_targets, asynchronous, case):
             with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
                 if case in ("single-partition-query", "cross-partition-query"):
                     scope = (dict(partition_key=key) if case == "single-partition-query"
-                             else dict(enable_cross_partition_query=True))
+                             else {})
                     rows = container.query_items("SELECT * FROM c", availability_strategy=strategy, **scope)
                     if asynchronous:
                         async for _ in rows:

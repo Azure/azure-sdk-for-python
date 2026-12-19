@@ -35,7 +35,6 @@ except:
     print("no urllib3")
 
 SPLIT_TIMEOUT = 60*10  # timeout test at 10 minutes
-SLEEP_TIME = 30  # sleep for 30 seconds
 
 # The shared run ID, database names and container names come from config.settings, so tests
 # that use either module work with the same shared database and containers.
@@ -155,7 +154,7 @@ def create_change_feed_test_item(container, item, partition_key):
         if delay:
             time.sleep(delay)
         try:
-            return container.create_item(body=item)
+            return container.create_item(body=item, no_response=False)
         except exceptions.CosmosResourceExistsError:
             if not delay:
                 raise
@@ -486,47 +485,19 @@ class TestConfig(object):
 
     @staticmethod
     def trigger_split(container, throughput):
-        print("Triggering a split in session token helpers")
-        # Use a single control-plane attempt to avoid masking contention failures.
-        container.replace_throughput(throughput)
-        print(f"changed offer to {throughput}")
-        print("--------------------------------")
-        print("Waiting for split to complete")
-        start_time = time.time()
-
-        while True:
-            offer = container.get_throughput()
-            if offer.properties['content'].get('isOfferReplacePending', False):
-                if time.time() - start_time > SPLIT_TIMEOUT:  # timeout test at 10 minutes
-                    raise unittest.SkipTest("Partition split didn't complete in time")
-                else:
-                    print("Waiting for split to complete")
-                    time.sleep(SLEEP_TIME)
-            else:
-                break
-        print("Split in session token helpers has completed")
+        poller = container.begin_replace_throughput(throughput)
+        poller.wait(timeout=SPLIT_TIMEOUT)
+        if not poller.done():
+            raise unittest.SkipTest("Partition split didn't complete in time")
+        poller.result()
 
     @staticmethod
     async def trigger_split_async(container, throughput):
-        print("Triggering a split in session token helpers")
-        # Use a single control-plane attempt to avoid masking contention failures.
-        await container.replace_throughput(throughput)
-        print(f"changed offer to {throughput}")
-        print("--------------------------------")
-        print("Waiting for split to complete")
-        start_time = time.time()
-
-        while True:
-            offer = await container.get_throughput()
-            if offer.properties['content'].get('isOfferReplacePending', False):
-                if time.time() - start_time > SPLIT_TIMEOUT:  # timeout test at 10 minutes
-                    raise unittest.SkipTest("Partition split didn't complete in time")
-                else:
-                    print("Waiting for split to complete")
-                    await asyncio.sleep(SLEEP_TIME)
-            else:
-                break
-        print("Split in session token helpers has completed")
+        poller = await container.begin_replace_throughput(throughput)
+        await poller.wait(timeout=SPLIT_TIMEOUT)
+        if not poller.done():
+            raise unittest.SkipTest("Partition split didn't complete in time")
+        await poller.result()
 
 
 def get_vector_indexing_policy(embedding_type):

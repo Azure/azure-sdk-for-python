@@ -10,7 +10,6 @@ cosmosAAD* runs). Each class owns one fresh database.
 import os
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
@@ -60,19 +59,10 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         cls.key_client.delete_database(cls.database_id)
         print(f"\nDeleted owned hybrid query database: {cls.database_id}")
 
-    def setUp(self):
-        if self._testMethodName == "test_hybrid_search_env_variables":
-            name = "AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"
-            previous = os.environ.get(name)
-            if previous is None:
-                self.addCleanup(os.environ.pop, name, None)
-            else:
-                self.addCleanup(os.environ.__setitem__, name, previous)
-
     def test_wrong_hybrid_search_queries(self):
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
-            results = self.test_container.query_items(query, enable_cross_partition_query=True)
+            results = self.test_container.query_items(query)
             list(results)
             pytest.fail("Attempting to project RRF in a query should fail.")
         except exceptions.CosmosHttpResponseError as e:
@@ -84,7 +74,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         try:
             query = "SELECT TOP 10 c.index FROM c WHERE FullTextContains(c.title, 'John')" \
                     " ORDER BY RANK FullTextScore(c.title, 'John') DESC"
-            results = self.test_container.query_items(query, enable_cross_partition_query=True)
+            results = self.test_container.query_items(query)
             list(results)
             pytest.fail("Attempting to set an ordering direction in a full text score query should fail.")
         except exceptions.CosmosHttpResponseError as e:
@@ -95,7 +85,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         try:
             query = "SELECT TOP 10 c.index FROM c WHERE FullTextContains(c.title, 'John')" \
                     " ORDER BY RANK RRF(FullTextScore(c.title, 'John'), VectorDistance(c.vector, [1,2,3])) DESC"
-            results = self.test_container.query_items(query, enable_cross_partition_query=True)
+            results = self.test_container.query_items(query)
             list(results)
             pytest.fail("Attempting to set an ordering direction in a hybrid search query should fail.")
         except exceptions.CosmosHttpResponseError as e:
@@ -104,83 +94,27 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             assert ("One of the input values is invalid" in e.message or
                     "Specifying a sort order (ASC or DESC) in the ORDER BY RANK clause is not allowed." in e.message)
 
-    def test_hybrid_search_env_variables(self):
-        os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "0"
-        try:
-            query = "SELECT TOP 1 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
-                    "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
-            results = self.test_container.query_items(query, enable_cross_partition_query=True)
-            [item for item in results]
-            pytest.fail("Config was not applied properly.")
-        except ValueError as e:
-            assert e.args[0] == ("Executing a hybrid search query with more items than the max is not allowed. "
-                                 "Please ensure you are using a limit smaller than the max, or change the max.")
-        finally:
-            os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
-
     def test_hybrid_search_default_limit(self):
-        # Default/overridden hybrid limits and real results; the environment test only sets max to zero.
-        item_vector = self.test_container.read_item("50", "1")["vector"]
-        missing_limit = (
-            "Executing a hybrid search query without TOP or LIMIT can consume many"
-            " RUs very fast and have long runtimes. Please ensure you are using one"
-            " of the two filters with your hybrid search query."
-        )
-        oversized_limit = (
-            "Executing a hybrid search query with more items than the max is not allowed. "
-            "Please ensure you are using a limit smaller than the max, or change the max."
-        )
-        with patch.dict(os.environ):
-            os.environ.pop("AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS", None)
-            os.environ.pop("AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH", None)
-            for ranking in (
-                "FullTextScore(c.text, 'United States')",
-                f"RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {item_vector}))",
-            ):
-                for top, window, expected_count, expected_error in (
-                    ("TOP 1001 ", "", None, oversized_limit),
-                    ("", "", None, missing_limit),
-                    ("", " OFFSET 500 LIMIT 600", 0, None),
-                    ("TOP 5 ", "", 5, None),
-                    (
-                        "TOP 1000 ",
-                        "",
-                        len(hybrid_search_data.get_hybrid_search_items()["items"]),
-                        None,
-                    ),
-                ):
-                    with self.subTest(ranking=ranking, top=top, window=window):
-                        query = f"SELECT {top}c.index, c.title FROM c ORDER BY RANK {ranking}{window}"
-                        results = self.test_container.query_items(
-                            query, enable_cross_partition_query=True
-                        )
-                        if expected_error is not None:
-                            with pytest.raises(ValueError) as error:
-                                list(results)
-                            assert error.value.args == (expected_error,)
-                        else:
-                            assert len(list(results)) == expected_count
-
-            os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1200"
-            os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
-            query = (
-                "SELECT TOP 1001 c.index, c.title FROM c "
-                "ORDER BY RANK FullTextScore(c.text, 'United States')"
-            )
-            results = list(
-                self.test_container.query_items(
-                    query, enable_cross_partition_query=True
-                )
-            )
-            assert len(results) == len(
-                hybrid_search_data.get_hybrid_search_items()["items"]
-            )
+        item = self.test_container.read_item("50", "1")
+        for ranking in (
+            "FullTextScore(c.text, 'United States')",
+            f"RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {item['vector']}))",
+        ):
+            sql = f"SELECT c.index FROM c ORDER BY RANK {ranking} OFFSET 500 LIMIT 600"
+            with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+                list(self.test_container.query_items(sql))
+            assert list(self.test_container.query_items(sql, max_buffered_query_window=1100)) == []
+            sql = f"SELECT TOP 5 c.index FROM c ORDER BY RANK {ranking}"
+            assert len(list(self.test_container.query_items(sql))) == 5
+            sql = f"SELECT c.index FROM c ORDER BY RANK {ranking}"
+            with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+                list(self.test_container.query_items(sql, max_buffered_query_window=1100))
 
     def test_hybrid_search_queries(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 3
         for res in result_list:
@@ -188,7 +122,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John')" \
                 " OR FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 3
         for res in result_list:
@@ -196,7 +130,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
         query = "SELECT c.index, c.title FROM c WHERE FullTextContains(c.title, 'John')" \
                 " OR FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John') OFFSET 1 LIMIT 5"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 2
         for res in result_list:
@@ -205,7 +139,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT TOP 20 c.index, c.title, c.text FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') OR FullTextContains(c.text, 'United States') " \
                 "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'))"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 13
         # Tied component scores receive distinct ordinal ranks based on service-assigned RIDs,
@@ -217,7 +151,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                 "FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR " \
                 "FullTextContains(c.text, 'United States') ORDER BY RANK RRF(FullTextScore(c.title, 'John')," \
                 " FullTextScore(c.text, 'United States'))"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 10
         result_indices = {res['index'] for res in result_list}
@@ -227,7 +161,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT c.index, c.title FROM c WHERE FullTextContains(c.title, 'John')" \
                 " OR FullTextContains(c.text, 'John') OR FullTextContains(c.text, 'United States') ORDER BY " \
                 "RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States')) OFFSET 5 LIMIT 10"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 8
         # Same query as the ranking captured above, only with OFFSET/LIMIT applied. The SDK must
@@ -241,20 +175,20 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         }
         query = "SELECT TOP 10 c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'))"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 10
         result_indices = {res['index'] for res in result_list}
         assert len(result_indices) == 10
         assert result_indices <= expected_unfiltered_indices
         paged_results = self.test_container.query_items(
-            query, enable_cross_partition_query=True, max_item_count=3)
+            query, max_item_count=3)
         assert [res['index'] for res in paged_results] == [res['index'] for res in result_list]
 
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States')) " \
                 "OFFSET 0 LIMIT 13"
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 13
         result_indices = {res['index'] for res in result_list}
@@ -265,7 +199,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = list(results)
         assert len(result_list) == 10
         result_indices = {res['index'] for res in result_list}
@@ -276,7 +210,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States')) " \
                 "OFFSET 0 LIMIT 13"
-        query_iterable = self.test_container.query_items(query, enable_cross_partition_query=True, max_item_count=5)
+        query_iterable = self.test_container.query_items(query, max_item_count=5)
         all_fetched_res = []
         count = 0
         item_pages = query_iterable.by_page()
@@ -291,7 +225,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         pages = []
         for page in results.by_page():
             pages.append(list(page))
@@ -318,7 +252,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                     WHERE FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR FullTextContains(c.text, 'United States')
                     ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 1])
                 """
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = [res['Index'] for res in results]
         assert len(result_list) == 13
         assert set(result_list) == expected_rrf_indices
@@ -331,7 +265,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                     WHERE FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR FullTextContains(c.text, 'United States')
                     ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [10, 10])
                 """
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = [res['Index'] for res in results]
         # [10, 10] is a positive uniform scaling of [1, 1], so every RRF score is multiplied by the
         # same constant and the ranking must be identical. This is an SDK invariant that holds
@@ -346,14 +280,14 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                     WHERE FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR FullTextContains(c.text, 'United States')
                     ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [0.1, 0.1])
                 """
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = [res['Index'] for res in results]
         assert len(result_list) == 10
         assert len(set(result_list)) == 10
         assert set(result_list) <= expected_rrf_indices
         # Keep TOP identical so both queries use the same component candidate limits.
         reference_query = query.replace("[0.1, 0.1]", "[1, 1]")
-        reference_results = self.test_container.query_items(reference_query, enable_cross_partition_query=True)
+        reference_results = self.test_container.query_items(reference_query)
         assert result_list == [res['Index'] for res in reference_results]
 
         # Test case 4
@@ -363,7 +297,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                     WHERE FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') OR FullTextContains(c.text, 'United States')
                     ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [-1, -1])
                 """
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list = [res['Index'] for res in results]
         assert len(result_list) == 13
         assert set(result_list) == expected_rrf_indices
@@ -373,13 +307,13 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list_without_weights = [res['index'] for res in results]
 
         query = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {}), [1,1]) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        results = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query)
         result_list_with_equal_weights = [res['index'] for res in results]
         assert len(result_list_with_equal_weights) == 10
         assert result_list_with_equal_weights == result_list_without_weights
@@ -387,7 +321,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
     def test_invalid_hybrid_search_queries_weighted_reciprocal_rank_fusion(self):
         try:
             query = "SELECT c.index, RRF(VectorDistance(c.vector, [1,2,3]), FullTextScore(c.text, 'test') FROM c"
-            results = self.test_container.query_items(query, enable_cross_partition_query=True)
+            results = self.test_container.query_items(query)
             list(results)
             pytest.fail("Attempting to project RRF in a query should fail.")
         except exceptions.CosmosHttpResponseError as e:
@@ -399,7 +333,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             SELECT TOP 10 c.index, c.title FROM c
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'))
         """
-        results_non_weighted = self.test_container.query_items(query_non_weighted, enable_cross_partition_query=True)
+        results_non_weighted = self.test_container.query_items(query_non_weighted)
         result_list_non_weighted = [res['index'] for res in results_non_weighted]
 
         # Weighted RRF query with equal weights
@@ -408,7 +342,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 1])
         """
         results_weighted_equal = self.test_container.query_items(query_weighted_equal,
-                                                                 enable_cross_partition_query=True)
+                                                                 )
         result_list_weighted_equal = [res['index'] for res in results_weighted_equal]
 
         # Weighted RRF query with different direction weights
@@ -417,7 +351,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, -0.5])
         """
         results_weighted_different = self.test_container.query_items(query_weighted_different,
-                                                                     enable_cross_partition_query=True)
+                                                                     )
         result_list_weighted_different = [res['index'] for res in results_weighted_different]
 
         # Assertions
@@ -432,7 +366,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                 ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1])
             """
             
-            res = self.test_container.query_items(query_missing_weight, enable_cross_partition_query=True)
+            res = self.test_container.query_items(query_missing_weight)
             list(res)
             pytest.fail("Query with missing weights should fail.")
         except exceptions.CosmosHttpResponseError as e:
@@ -443,7 +377,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                     SELECT TOP 10 c.index, c.title FROM c
                     ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 1, 1])
             """
-            list(self.test_container.query_items(query_extra_weight, enable_cross_partition_query=True))
+            list(self.test_container.query_items(query_extra_weight))
             pytest.fail("Query with extra weights should fail.")
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
@@ -453,7 +387,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             SELECT TOP 10 c.index, c.title FROM c
             ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 0.5])
         """
-        results = self.test_container.query_items(query_weighted_rrf, enable_cross_partition_query=True)
+        results = self.test_container.query_items(query_weighted_rrf)
         result_list = list(results)
         assert len(result_list) == 10
         assert float(results.get_response_headers()["x-ms-request-charge"]) > 0
@@ -465,7 +399,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             "WHERE FullTextContains(c.title, 'John') OR FullTextContains(c.text, 'John') "
             "ORDER BY RANK FullTextScore(c.title, 'John')"
         )
-        literal_results = self.test_container.query_items(literal_query, enable_cross_partition_query=True)
+        literal_results = self.test_container.query_items(literal_query)
         literal_results = list(literal_results)
         literal_indices = [res["index"] for res in literal_results]
 
@@ -477,7 +411,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         )
         params = [{"name": "@term", "value": "John"}]
         param_results = self.test_container.query_items(
-            param_query, parameters=params, enable_cross_partition_query=True
+            param_query, parameters=params
         )
         param_results = list(param_results)
         param_indices = [res["index"] for res in param_results]
@@ -492,7 +426,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             "SELECT TOP 10 c.index, c.title FROM c "
             "ORDER BY RANK RRF(FullTextScore(c.title, 'John'), FullTextScore(c.text, 'United States'), [1, 0.5])"
         )
-        literal_results = self.test_container.query_items(literal_query, enable_cross_partition_query=True)
+        literal_results = self.test_container.query_items(literal_query)
         literal_results = list(literal_results)
         literal_indices = [res["index"] for res in literal_results]
 
@@ -507,7 +441,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             {"name": "@weights", "value": [1, 0.5]},
         ]
         param_results = self.test_container.query_items(
-            param_query, parameters=params, enable_cross_partition_query=True
+            param_query, parameters=params
         )
         param_results = list(param_results)
         param_indices = [res["index"] for res in param_results]
@@ -523,7 +457,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         literal_hybrid = "SELECT c.index, c.title FROM c " \
                 "ORDER BY RANK RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {})) " \
                 "OFFSET 0 LIMIT 10".format(item_vector)
-        literal_hybrid_results = self.test_container.query_items(literal_hybrid, enable_cross_partition_query=True)
+        literal_hybrid_results = self.test_container.query_items(literal_hybrid)
         literal_hybrid_results = list(literal_hybrid_results)
         literal_hybrid_indices = [res["index"] for res in literal_hybrid_results]
 
@@ -537,7 +471,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
             {"name": "@vec", "value": item_vector},
         ]
         param_hybrid_results = self.test_container.query_items(
-            param_hybrid, parameters=params_hybrid, enable_cross_partition_query=True
+            param_hybrid, parameters=params_hybrid
         )
         param_hybrid_results = list(param_hybrid_results)
         param_hybrid_indices = [res["index"] for res in param_hybrid_results]
@@ -548,14 +482,14 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
 
         # Non-hybrid parameterized query equivalence on same container
         literal_simple = "SELECT TOP 5 c.index FROM c WHERE c.pk = '1' ORDER BY c.index"
-        literal_simple_results = self.test_container.query_items(literal_simple, enable_cross_partition_query=True)
+        literal_simple_results = self.test_container.query_items(literal_simple)
         literal_simple_results = list(literal_simple_results)
         literal_simple_indices = [res["index"] for res in literal_simple_results]
 
         param_simple = "SELECT TOP 5 c.index FROM c WHERE c.pk = @pk ORDER BY c.index"
         params_simple = [{"name": "@pk", "value": "1"}]
         param_simple_results = self.test_container.query_items(
-            param_simple, parameters=params_simple, enable_cross_partition_query=True
+            param_simple, parameters=params_simple
         )
         param_simple_indices = [res["index"] for res in param_simple_results]
 
@@ -568,11 +502,11 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
         # Default (no scope)
-        results_default = self.test_container.query_items(query, enable_cross_partition_query=True)
+        results_default = self.test_container.query_items(query)
         result_list_default = [res['index'] for res in results_default]
 
         # Explicit Global scope
-        results_global = self.test_container.query_items(query, enable_cross_partition_query=True,
+        results_global = self.test_container.query_items(query,
                                                          full_text_score_scope="Global")
         result_list_global = [res['index'] for res in results_global]
 
@@ -584,7 +518,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT TOP 10 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
-        results_local = self.test_container.query_items(query, enable_cross_partition_query=True,
+        results_local = self.test_container.query_items(query,
                                                         full_text_score_scope="Local")
         result_list_local = [res['index'] for res in results_local]
         assert len(result_list_local) == 3
@@ -611,7 +545,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         query = "SELECT TOP 10 c.index FROM c WHERE FullTextContains(c.title, 'John') " \
                 "ORDER BY RANK FullTextScore(c.title, 'John')"
         with pytest.raises(ValueError, match="full_text_score_scope must be 'Local' or 'Global'"):
-            list(self.test_container.query_items(query, enable_cross_partition_query=True,
+            list(self.test_container.query_items(query,
                                                  full_text_score_scope="invalid"))
 
     def test_hybrid_search_rrf_with_full_text_score_scope_local(self):
@@ -621,7 +555,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                 "FullTextContains(c.text, 'United States') ORDER BY RANK RRF(FullTextScore(c.title, 'John')," \
                 " FullTextScore(c.text, 'United States'))"
 
-        results_local = self.test_container.query_items(query, enable_cross_partition_query=True,
+        results_local = self.test_container.query_items(query,
                                                         full_text_score_scope="Local")
         result_list_local = list(results_local)
         assert len(result_list_local) == 10
@@ -634,7 +568,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
                 "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
 
         for scope in ["Local", "Global"]:
-            results = self.test_container.query_items(query, enable_cross_partition_query=True,
+            results = self.test_container.query_items(query,
                                                       full_text_score_scope=scope)
             result_list = list(results)
             assert len(result_list) > 0, f"Expected results for scope={scope}, got none."
@@ -653,7 +587,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         """
 
         for scope in ["Local", "Global"]:
-            results = self.test_container.query_items(query, enable_cross_partition_query=True,
+            results = self.test_container.query_items(query,
                                                       full_text_score_scope=scope)
             result_list = [res['Index'] for res in results]
             assert len(result_list) > 0, f"Expected results for scope={scope}, got none."
@@ -670,7 +604,7 @@ class TestFullTextHybridSearchQuery(unittest.TestCase):
         params = [{"name": "@term", "value": "John"}]
 
         results_local = self.test_container.query_items(
-            param_query, parameters=params, enable_cross_partition_query=True,
+            param_query, parameters=params,
             full_text_score_scope="Local"
         )
         result_list_local = [res['index'] for res in results_local]

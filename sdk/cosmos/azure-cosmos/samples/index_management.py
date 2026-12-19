@@ -55,7 +55,7 @@ def query_entities(parent, entity_type, id = None):
                 entities = list(parent.query_containers(find_entity_by_id_query))
         elif entity_type == 'document':
             if id == None:
-                entities = list(parent.read_all_items())
+                entities = list(parent.query_items("SELECT * FROM c"))
             else:
                 entities = list(parent.query_items(find_entity_by_id_query))
         else:
@@ -88,7 +88,7 @@ def fetch_all_databases(client):
 
 def query_documents_with_custom_query(container, query_with_optional_parameters, message = "Document(s) found by query: "):
     try:
-        results = list(container.query_items(query_with_optional_parameters, enable_cross_partition_query=True))
+        results = list(container.query_items(query_with_optional_parameters))
         print(message)
         for doc in results:
             print(doc)
@@ -124,7 +124,7 @@ def explicitly_exclude_from_index(db):
 
         # Create a document and query on it immediately.
         # Will work as automatic indexing is still True
-        doc = created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" })
+        doc = created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" }, no_response=False)
         print("\n" + "-" * 25 + "Document doc1 created with order1" +  "-" * 25)
         print(doc)
 
@@ -140,7 +140,8 @@ def explicitly_exclude_from_index(db):
         # BUT, the document is there and doing a ReadDocument by Id will prove it
         doc2 = created_Container.create_item(
             body={ "id" : "doc2", "orderId" : "order2" },
-            indexing_directive=documents.IndexingDirective.Exclude
+            indexing_directive=documents.IndexingDirective.Exclude,
+            no_response=False,
         )
         print("\n" + "-" * 25 + "Document doc2 created with order2" +  "-" * 25)
         print(doc2)
@@ -188,7 +189,7 @@ def use_manual_indexing(db):
         # Then query for that document
         # We should find nothing, because automatic indexing on the container level is False
         # BUT, the document is there and doing a ReadDocument by Id will prove it
-        doc = created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" })
+        doc = created_Container.create_item(body={ "id" : "doc1", "orderId" : "order1" }, no_response=False)
         print("\n" + "-" * 25 + "Document doc1 created with order1" +  "-" * 25)
         print(doc)
 
@@ -205,7 +206,8 @@ def use_manual_indexing(db):
         # Query for the document again and this time we should find it because we manually included the document in the index
         doc2 = created_Container.create_item(
             body={ "id" : "doc2", "orderId" : "order2" },
-            indexing_directive=documents.IndexingDirective.Include
+            indexing_directive=documents.IndexingDirective.Include,
+            no_response=False,
         )
         print("\n" + "-" * 25 + "Document doc2 created with order2" +  "-" * 25)
         print(doc2)
@@ -268,7 +270,7 @@ def exclude_paths_from_index(db):
         print_dictionary_items(properties["indexingPolicy"])
 
         # The effect of the above IndexingPolicy is that only id, foo, and the subDoc/searchable are indexed
-        doc = created_Container.create_item(body=doc_with_nested_structures)
+        doc = created_Container.create_item(body=doc_with_nested_structures, no_response=False)
         print("\n" + "-" * 25 + "Document doc1 created with nested structures" +  "-" * 25)
         print(doc)
 
@@ -330,9 +332,9 @@ def range_scan_on_hash_index(db):
         print("\n" + "-" * 25 + "\n5. Container created with index policy")
         print_dictionary_items(properties["indexingPolicy"])
 
-        doc1 = created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 })
-        doc2 = created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 })
-        doc3 = created_Container.create_item(body={ "id" : "dyn3", "length" : 2 })
+        doc1 = created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 }, no_response=False)
+        doc2 = created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 }, no_response=False)
+        doc3 = created_Container.create_item(body={ "id" : "dyn3", "length" : 2 }, no_response=False)
         print("Three docs created with ids : ", doc1["id"], doc2["id"], doc3["id"])
 
         # Query for length > 5 - fail, this is a range based query on a Hash index only document
@@ -346,7 +348,6 @@ def range_scan_on_hash_index(db):
         results = list(created_Container.query_items(
             query,
             enable_scan_in_query=True,
-            enable_cross_partition_query=True
         ))
         print("Printing documents queried by range by providing enableScanInQuery = True")
         for doc in results: print(doc["id"])
@@ -461,9 +462,9 @@ def perform_index_transformations(db):
         print_dictionary_items(properties["indexingPolicy"])
 
         # Insert some documents
-        doc1 = created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 })
-        doc2 = created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 })
-        doc3 = created_Container.create_item(body={ "id" : "dyn3", "length" : 2 })
+        doc1 = created_Container.create_item(body={ "id" : "dyn1", "length" : 10, "width" : 5, "height" : 15 }, no_response=False)
+        doc2 = created_Container.create_item(body={ "id" : "dyn2", "length" : 7, "width" : 15 }, no_response=False)
+        doc3 = created_Container.create_item(body={ "id" : "dyn3", "length" : 2 }, no_response=False)
         print("Three docs created with ids : ", doc1["id"], doc2["id"], doc3["id"], " with indexing mode", properties['indexingPolicy']['indexingMode'])
 
         # Switch to use string & number range indexing with maximum precision.

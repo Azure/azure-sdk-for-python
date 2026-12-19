@@ -137,7 +137,6 @@ include = [
     { path = "samples/**/*.py", format = "sdist" },
     { path = "samples/**/*.md", format = "sdist" },
     { path = "tests/**/*.py", format = "sdist" },
-    { path = "tests/BaselineTest.PathParser.json", format = "sdist" },
     { path = "tests/workloads/**/*.sh", format = "sdist" },
     { path = "tests/workloads/envoy/*.md", format = "sdist" },
     { path = "tests/workloads/envoy/templates/*.yaml", format = "sdist" },

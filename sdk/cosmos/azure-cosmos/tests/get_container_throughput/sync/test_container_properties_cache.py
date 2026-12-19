@@ -44,7 +44,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         cache.clear()
         cache.update(deepcopy(old_cache))
         new_throughput = 900
-        new_offer = created_container.replace_throughput(new_throughput)
+        new_offer = created_container.begin_replace_throughput(new_throughput).result()
         self.assertEqual(new_offer.offer_throughput, new_throughput)
         self.assertEqual(created_container.get_throughput().offer_throughput, new_throughput)
 

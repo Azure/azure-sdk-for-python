@@ -238,7 +238,7 @@ class TestQuery(_QueryTestCase):
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
         query_results = container.query_items(query, parameters=[
             {"name": "@lookupVersion", "value": "console_version"}  # cspell:disable-line
-        ], enable_cross_partition_query=True)
+        ])
         item_list = list(query_results)
         assert len(item_list) == 1
         assert item_list[0] == 3
@@ -265,7 +265,6 @@ class TestQuery(_QueryTestCase):
         query = "SELECT * FROM root r WHERE r.name=@name"
         parameters = [{'name': '@name', 'value': 'sample name'}]
         partition_key_value = partition_key_value2
-        enable_cross_partition_query = True
         max_item_count = 3
         enable_scan_in_query = True
         populate_query_metrics = True
@@ -273,10 +272,9 @@ class TestQuery(_QueryTestCase):
             query,
             parameters,
             partition_key_value,
-            enable_cross_partition_query,
-            max_item_count,
-            enable_scan_in_query,
-            populate_query_metrics,
+            max_item_count=max_item_count,
+            enable_scan_in_query=enable_scan_in_query,
+            populate_query_metrics=populate_query_metrics,
         ).by_page()
 
         ids = []
@@ -304,7 +302,6 @@ class TestQuery(_QueryTestCase):
         query_iterable = created_collection.query_items(
             query=query,
             parameters=None,
-            enable_cross_partition_query=True
         )
         results = list(query_iterable)
         self.assertEqual(len(results), 2)
@@ -324,7 +321,6 @@ class TestQuery(_QueryTestCase):
         query_iterable = created_collection.query_items(
             query=query_with_params,
             parameters=[{'name': '@value', 'value': 2}],
-            enable_cross_partition_query=True
         )
         results = list(query_iterable)
         self.assertEqual(len(results), 1)
@@ -333,7 +329,6 @@ class TestQuery(_QueryTestCase):
         # Test 4: Query without parameters argument should work (default behavior)
         query_iterable = created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True
         )
         results = list(query_iterable)
         self.assertEqual(len(results), 2)
@@ -397,7 +392,7 @@ class TestQuery(_QueryTestCase):
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}
-            values.append(created_collection.create_item(body=document_definition)['pk'])
+            values.append(created_collection.create_item(body=document_definition, no_response=False)['pk'])
 
         self._validate_distinct_offset_limit(created_collection=created_collection,
                                              query='SELECT DISTINCT c["value"] from c ORDER BY c.pk OFFSET 0 LIMIT 2',
@@ -431,21 +426,19 @@ class TestQuery(_QueryTestCase):
     def _validate_offset_limit(self, created_collection, query, results):
         query_iterable = created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True
         )
         self.assertListEqual(list(map(lambda doc: doc['pk'], list(query_iterable))), results)
 
     def _validate_distinct_offset_limit(self, created_collection, query, results):
         query_iterable = created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True
         )
         self.assertListEqual(list(map(lambda doc: doc["value"], list(query_iterable))), results)
 
     def test_unordered_distinct_requires_total_limit(self):
         for i, status in enumerate(("active", "pending", "active", "shipped")):
             self.container.create_item({"id": str(i), "pk": str(i), "status": status})
-        options = {"enable_cross_partition_query": True, "max_item_count": 1}
+        options = {"max_item_count": 1}
         rows = self.container.query_items("SELECT DISTINCT VALUE c.status FROM c", **options)
         with pytest.raises(ValueError, match="400/20125"):
             list(rows)
@@ -476,11 +469,11 @@ class TestQuery(_QueryTestCase):
             j = i
             while j > i - 5:
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4()), distinct_field: j}
-                documents.append(created_collection.create_item(body=document_definition))
+                documents.append(created_collection.create_item(body=document_definition, no_response=False))
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4()), distinct_field: j}
-                documents.append(created_collection.create_item(body=document_definition))
+                documents.append(created_collection.create_item(body=document_definition, no_response=False))
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4())}
-                documents.append(created_collection.create_item(body=document_definition))
+                documents.append(created_collection.create_item(body=document_definition, no_response=False))
                 j -= 1
 
         padded_docs = self.config._pad_with_none(documents, distinct_field)
@@ -515,7 +508,6 @@ class TestQuery(_QueryTestCase):
         with distinct_query_diagnostics(query):
             query_iterable = created_collection.query_items(
                 query=query,
-                enable_cross_partition_query=True
             )
             query_results = list(query_iterable)
 
@@ -541,18 +533,17 @@ class TestQuery(_QueryTestCase):
                     "id": f"power-cut-{i}-{uuid.uuid4()}",
                     "pk": partition_key,
                     "value": i,
-                })
+                }, no_response=False)
                 created_items.append((item["id"], item["pk"]))
             item = created_collection.create_item({
                 "id": "other-document-type-" + str(uuid.uuid4()),
                 "pk": other_partition_key,
-            })
+            }, no_response=False)
             created_items.append((item["id"], item["pk"]))
 
             query_iterable = created_collection.query_items(
                 query="SELECT VALUE COUNT(1) FROM c",
                 partition_key=partition_key,
-                enable_cross_partition_query=False,
                 populate_query_metrics=True,
             )
             pager = query_iterable.by_page()
@@ -688,10 +679,10 @@ class TestQuery(_QueryTestCase):
         created_collection = self._create_multi_partition_container()
         # V5 supports simple non-VALUE aggregates; composite expressions remain unsupported.
         self.assertEqual(list(created_collection.query_items(
-            query='SELECT COUNT(1) FROM c', enable_cross_partition_query=True)), [{'$1': 0}])
+            query='SELECT COUNT(1) FROM c')), [{'$1': 0}])
         queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
         for query in queries:
-            query_iterable = created_collection.query_items(query=query, enable_cross_partition_query=True)
+            query_iterable = created_collection.query_items(query=query)
             try:
                 list(query_iterable)
                 self.fail()
@@ -701,7 +692,7 @@ class TestQuery(_QueryTestCase):
     def test_query_with_non_overlapping_pk_ranges(self):
         created_collection = self._create_multi_partition_container()
         query_iterable = created_collection.query_items("select * from c where c.pk='1' or c.pk='2'",
-                                                        enable_cross_partition_query=True)
+                                                        )
         self.assertListEqual(list(query_iterable), [])
 
     @pytest.mark.skipif(
@@ -766,7 +757,6 @@ class TestQuery(_QueryTestCase):
         query_iterable = created_collection.query_items(
             query=query,
             partition_key=None,
-            enable_cross_partition_query=True
         )
 
         assert len(list(query_iterable)) >= 2
@@ -779,7 +769,7 @@ class TestQuery(_QueryTestCase):
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
         query_results = container.query_items(query, parameters=[
             {"name": "@lookupVersion", "value": "console_csat"}  # cspell:disable-line
-        ], enable_cross_partition_query=True)
+        ])
 
         self.assertListEqual(list(query_results), [None])
 
@@ -955,7 +945,6 @@ class TestQueryRegressions(_QueryTestCase):
                     query="SELECT * FROM c",
                     max_item_count=1,
                     continuation_token_limit=1,
-                    enable_cross_partition_query=True,
                     **scope,
                 )
                 pages = container.query_items(**options).by_page()
@@ -970,9 +959,7 @@ class TestQueryRegressions(_QueryTestCase):
                 self.assertEqual(len(rows), len(expected))
                 self.assertEqual({row["id"] for row in rows}, expected)
 
-    def test_cross_partition_disabled_without_partition_key_runs_only_single_key_queries(self):
-        """Without partition_key, False runs only a query that the filter pins to one key."""
-        # Explicit False without partition_key: inferred-key/feed-range success and fan-out rejection.
+    def test_query_with_explicit_key_or_range(self):
         container = self._create_multi_partition_container()
         self.assertGreater(len(list(container.read_feed_ranges())), 1)
         for order_id, customer in (("order-1", "c-501"), ("order-2", "c-501"), ("order-3", "c-502")):
@@ -980,20 +967,10 @@ class TestQueryRegressions(_QueryTestCase):
 
         def ids(query, **scope):
             return sorted(row["id"] for row in container.query_items(
-                query=query, enable_cross_partition_query=False, **scope))
+                query=query, **scope))
 
-        self.assertEqual(ids("SELECT c.id FROM c WHERE c.pk = 'c-501'"), ["order-1", "order-2"])
-        self.assertEqual(ids("SELECT c.id FROM c WHERE c.pk = 'c-501' ORDER BY c.id DESC"),
-                         ["order-1", "order-2"])
+        self.assertEqual(ids("SELECT c.id FROM c", partition_key="c-501"), ["order-1", "order-2"])
         feed_range = container.feed_range_from_partition_key("c-501")
         self.assertEqual(ids("SELECT c.id FROM c", feed_range=feed_range), ["order-1", "order-2"])
-        for query in (
-            "SELECT c.id FROM c",
-            "SELECT c.id FROM c WHERE c.id = 'order-1'",
-            "SELECT c.id FROM c WHERE c.pk IN ('c-501', 'c-502')",
-        ):
-            with self.subTest(query=query):
-                with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
-                    ids(query)
-                self.assertEqual(caught.exception.status_code, 400)
-                self.assertIn("Cross partition query is required but disabled", caught.exception.message)
+        for mode in ("LocalPreferred", "GatewayOnly"):
+            self.assertEqual(ids("SELECT c.id FROM c", query_plan_mode=mode), ["order-1", "order-2", "order-3"])

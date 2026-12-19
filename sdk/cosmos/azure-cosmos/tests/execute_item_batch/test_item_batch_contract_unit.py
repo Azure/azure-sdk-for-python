@@ -23,10 +23,9 @@ from azure.cosmos.exceptions import (
 )
 
 ITEM = {"id": "order-日本", "text": "ไทย 🎉"}
-PATCH = [{"op": "set", "path": "/text", "value": "ไทย"}]
 ARGS = {
     "create": (ITEM,), "upsert": (ITEM,), "replace": (ITEM["id"], ITEM),
-    "read": (ITEM["id"],), "delete": (ITEM["id"],), "patch": (ITEM["id"], PATCH),
+    "read": (ITEM["id"],), "delete": (ITEM["id"],),
 }
 HEADERS = {"x-ms-request-charge": "2.0", "x-ms-session-token": "0:1"}
 
@@ -44,6 +43,7 @@ class _Batch:
     def __init__(self, asynchronous):
         client = ItemOperationClient({"timeout": 15})
         self.connection = SimpleNamespace(
+            connection_policy=SimpleNamespace(ResponsePayloadOnWriteDisabled=None),
             item_client=client, default_headers={
                 "x-ms-cosmos-priority-level": "High", "x-ms-cosmos-throughput-bucket": 7,
             }, _container_properties_cache={}, _enable_compact_utf8_item_writes=False,
@@ -92,9 +92,60 @@ def test_batch_result_and_request_settings(batch):
     assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 15
 
 
+@pytest.mark.parametrize("no_response", [True, False])
+def test_batch_call_overrides_client_content_setting(batch, no_response):
+    batch.connection.connection_policy.ResponsePayloadOnWriteDisabled = not no_response
+    with pytest.raises(TypeError, match="request_options"):
+        batch.call(request_options={"responsePayloadOnWriteDisabled": no_response})
+    batch.acquire.assert_not_called()
+    batch.call(no_response=no_response)
+    assert batch.prepared.settings.no_response is no_response
+
+
+@pytest.mark.parametrize("client_setting", [None, True, False])
+def test_batch_with_a_read_uses_the_client_content_setting(batch, client_setting):
+    """A read in the batch does not change the body setting, and a returned read body is kept."""
+    batch.connection.connection_policy.ResponsePayloadOnWriteDisabled = client_setting
+    rows = [{"statusCode": 201}, {"statusCode": 200, "resourceBody": ITEM}]
+    batch.send.return_value = _reply(rows)
+    result = batch.call([("create", (ITEM,)), ("read", (ITEM["id"],))])
+    assert batch.prepared.settings.no_response is client_setting
+    assert result == rows
+
+
+def test_acknowledged_batch_returns_result_after_the_time_limit(batch, monkeypatch):
+    rows = [{"statusCode": 201, "resourceBody": ITEM}]
+
+    def reply_after_deadline(*args, **kwargs):
+        monkeypatch.setattr("azure.cosmos._backend.item_client.time", SimpleNamespace(monotonic=lambda: float("inf")))
+        return _reply(rows)
+
+    batch.send.side_effect = reply_after_deadline
+    result = batch.call(timeout=1)
+    assert isinstance(result, CosmosList)
+    assert result == rows
+    assert result.get_response_headers() == HEADERS
+    batch.send.assert_called_once()
+
+
+def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, monkeypatch):
+    """A failed batch that was answered in time reports its real failure, not a timeout."""
+    rows = [{"statusCode": 412}, {"statusCode": 424}]
+
+    def reply_after_deadline(*args, **kwargs):
+        monkeypatch.setattr("azure.cosmos._backend.item_client.time", SimpleNamespace(monotonic=lambda: float("inf")))
+        return _reply(rows, 207)
+
+    batch.send.side_effect = reply_after_deadline
+    with pytest.raises(CosmosBatchOperationError) as caught:
+        batch.call(timeout=1)
+    assert caught.value.error_index == 0 and caught.value.status_code == 412
+    batch.send.assert_called_once()
+
+
 @pytest.mark.parametrize("names", [
     (), ("read",), ("delete",), ("read", "delete"), ("create",), ("upsert",), ("replace",),
-    ("patch",), ("read", "upsert"),
+    ("read", "upsert"),
 ])
 @pytest.mark.parametrize("compact", [False, True])
 def test_batch_wire_bytes(batch, names, compact):
@@ -104,12 +155,10 @@ def test_batch_wire_bytes(batch, names, compact):
     expected = []
     for name in names:
         entry = {"operationType": name.title()}
-        if name in ("read", "delete", "replace", "patch"):
+        if name in ("read", "delete", "replace"):
             entry["id"] = ITEM["id"]
         if name in ("create", "upsert", "replace"):
             entry["resourceBody"] = ITEM
-        if name == "patch":
-            entry["resourceBody"] = {"operations": PATCH}
         expected.append(entry)
     ensure_ascii = not (compact and any("resourceBody" in entry for entry in expected))
     assert batch.prepared.body_bytes == json.dumps(expected, separators=(",", ":"), ensure_ascii=ensure_ascii).encode()
@@ -128,13 +177,11 @@ def test_batch_per_entry_conditions_are_not_consumed(batch):
     """Per-operation conditions are sent, and the caller's operation list is not changed."""
     condition = {"if_match_etag": "expected-version"}
     operations = [(name, ARGS[name], condition) for name in ("upsert", "replace", "delete")]
-    operations.append(("patch", ARGS["patch"], {**condition, "filter_predicate": "from c where c.count = 0"}))
     original = deepcopy(operations)
     batch.call(iter(operations), partition_key=["bank", "branch"])
     assert batch.prepared.partition_key.values == ("bank", "branch")
     body = json.loads(batch.prepared.body_bytes)
-    assert [entry["ifMatch"] for entry in body] == ["expected-version"] * 4
-    assert body[-1]["resourceBody"] == {"operations": PATCH, "condition": "from c where c.count = 0"}
+    assert [entry["ifMatch"] for entry in body] == ["expected-version"] * 3
     assert operations == original
 
 
@@ -156,24 +203,43 @@ def test_bad_entry_prevents_entire_batch(batch, entry, error, match):
     batch.acquire.assert_not_called()
 
 
+def test_batch_patch_rejected_before_any_write(batch):
+    patch = ("Patch", (ITEM["id"], [{"op": "incr", "path": "/count", "value": 1}]))
+    for operations, index in [([("create", (ITEM,)), patch], 1), ([patch] * 4, 0)]:
+        with pytest.raises(ValueError) as caught:
+            batch.call(operations)
+        assert str(caught.value) == f"Patch at batch index {index} is not supported in the vNext preview."
+    batch.acquire.assert_not_called()
+    batch.send.assert_not_called()
+
+
 @pytest.mark.parametrize("name", ARGS)
-@pytest.mark.parametrize("value", ["*", None])
+@pytest.mark.parametrize("value", ["*", "etag", None])
 def test_batch_never_ignores_if_none_match(batch, name, value):
     """if_none_match_etag is rejected rather than silently dropped."""
-    with pytest.raises(TypeError, match="if_none_match_etag"):
-        batch.call([(name, ARGS[name], {"if_none_match_etag": value})])
+    with pytest.raises(TypeError) as caught:
+        batch.call([("read", ("first",)), (name, ARGS[name], {"if_none_match_etag": value})])
+    message = str(caught.value)
+    assert f"not supported on {name} at batch index 1" in message
+    if name == "upsert" and value == "*":
+        assert 'if_none_match_etag="*"' in message
+        assert "use create" in message and "conflict (409)" in message
+    else:
+        assert message == f"if_none_match_etag is not supported on {name} at batch index 1."
     batch.acquire.assert_not_called()
 
 
 @pytest.mark.parametrize("name,value,error", [
     ("create", "etag", TypeError), ("read", None, TypeError),
     ("delete", False, TypeError), ("replace", None, TypeError), ("upsert", 0, TypeError),
-    ("patch", "", ValueError), ("delete", "  ", ValueError),
+    ("replace", "", ValueError), ("delete", "  ", ValueError),
 ])
 def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     """An if_match_etag that cannot be used stops the whole batch."""
-    with pytest.raises(error, match="if_match_etag"):
+    with pytest.raises(error, match="if_match_etag") as caught:
         batch.call([(name, ARGS[name], {"if_match_etag": value})])
+    if name in ("create", "read"):
+        assert f"not supported on {name} at batch index 0." in str(caught.value)
     batch.acquire.assert_not_called()
 
 

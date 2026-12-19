@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio  # pylint: disable=do-not-import-asyncio
 from collections.abc import Mapping
-from concurrent.futures import Future, TimeoutError as FutureTimeoutError, wait
+from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from contextlib import contextmanager
 from dataclasses import replace
 from importlib import import_module
@@ -38,7 +38,7 @@ from ._item_request import (
 )
 from ._read_many import ReadManyRequest
 from ._write_request import DELETE_ALL, prepare_write
-from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError
+from .errors import UnsupportedAggregateQueryFormat, UnsupportedQueryError, raise_if_fan_out_exceeded
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import binding_settings_contract_error
 
@@ -85,12 +85,21 @@ def _remaining(deadline):
 
 
 def _wait_for_handle(future, deadline):
+    if future.done():
+        return future.result(0)
+    # Wait on a plain lock so Ctrl+C can interrupt the wait.
+    # The setup callback releases the lock. A with block can't time out while acquiring it.
+    ready = Lock()
+    ready.acquire()  # pylint: disable=consider-using-with
+    future.add_done_callback(lambda _: ready.release())
     while not future.done():
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             break
         # Short waits let Python handle Ctrl+C on Windows as well as POSIX.
-        wait((future,), timeout=0.1 if remaining is None else min(remaining, 0.1))
+        interval = 0.1 if remaining is None else min(remaining, 0.1)
+        if ready.acquire(timeout=interval):  # pylint: disable=consider-using-with
+            break
     return future.result(0)
 
 
@@ -166,7 +175,10 @@ class _RequestEntityTooLargeFormat(ODataV4Format):
 
 
 class _Response:
-    def __init__(self, raw, *, cursor_page=False):
+    def __init__(self, raw, *, patch=False, cursor_page=False):
+        self.patch_tracking_id = None
+        if patch and isinstance(raw, tuple) and len(raw) == 6:
+            raw, self.patch_tracking_id = raw[:5], raw[5]
         if not isinstance(raw, tuple) or len(raw) != 5:
             raise RuntimeError("The item operation response has an unexpected format.")
         self.status_code, self.sub_status, headers, body, diagnostics = raw
@@ -174,6 +186,7 @@ class _Response:
         self.headers = CaseInsensitiveDict(headers or {})
         self.reason = ""
         count = diagnostics[0] if isinstance(diagnostics, tuple) else None
+        self.request_count = count
         # An exhausted cursor can return an empty envelope without a service request.
         if not cursor_page or self.headers or count is not None or self.status_code != 200:
             snapshot = diagnostics[2] if isinstance(diagnostics, tuple) and len(diagnostics) > 2 else None
@@ -195,8 +208,10 @@ class _Response:
         kwargs = {"error_format": _RequestEntityTooLargeFormat} if self.status_code == 413 else {}
         if query and self.status_code == 400 and self.headers.get("x-ms-substatus", self.sub_status) in (1004, "1004"):
             kwargs["error_format"] = UnsupportedAggregateQueryFormat
-        return cls(status_code=self.status_code, sub_status=self.sub_status or None,
-                   response=self, message=self.text(), **kwargs)
+        error = cls(status_code=self.status_code, sub_status=self.sub_status or None,
+                    response=self, message=self.text(), **kwargs)
+        error.patch_tracking_id = self.patch_tracking_id
+        return error
 
 
 def _timeout_error(exc, attributes):
@@ -234,9 +249,11 @@ def _map_errors(binding, deadline, context):
         record_transport_failure(
             getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None)
         )
-        if getattr(exc, "_cosmos_request_not_sent", False) is True:
-            raise ServiceRequestError(message=str(exc)) from exc
-        raise ServiceResponseError(message=str(exc)) from exc
+        cls = ServiceRequestError if getattr(exc, "_cosmos_request_not_sent", False) is True else ServiceResponseError
+        error = cls(message=str(exc))
+        if context.operation == "patch_item":
+            error.patch_tracking_id = getattr(exc, "patch_tracking_id", None)
+        raise error from exc
     except binding._DriverResponseError as exc:  # pylint: disable=protected-access
         if len(exc.args) != 1:
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
@@ -250,7 +267,9 @@ def _map_errors(binding, deadline, context):
         ):
             raise
         record_transport_failure(attributes.get("_cosmos_request_count"), attributes.get("_cosmos_log_diagnostics"))
-        raise _timeout_error(exc, attributes) from exc
+        error = _timeout_error(exc, attributes)
+        error.patch_tracking_id = attributes.get("patch_tracking_id")
+        raise error from exc
     except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":
             raise UnsupportedQueryError.from_driver(exc) from exc
@@ -258,7 +277,7 @@ def _map_errors(binding, deadline, context):
 
 
 def _finish(raw, connection, deadline, context):
-    response = _Response(raw)
+    response = _Response(raw, patch=context.operation == "patch_item")
     context.record(response)
     headers = response.headers
     # A failed reply still replaces the client's last response headers.
@@ -272,12 +291,15 @@ def _finish(raw, connection, deadline, context):
     if is_batch:
         check_batch_results(data, headers)
     deleted = context.operation in ("delete_item", "delete_all_items_by_partition_key")
-    if context.operation != "upsert_item" and not deleted:
+    # Once the service has confirmed a write or batch, return its result even if the time limit has just passed.
+    # Only a read is checked against the time limit again here.
+    if context.operation == "read_item":
         _remaining(deadline)
     if is_batch:
         return CosmosList(data, response_headers=headers)
     # A delete has no body to return, so it returns an empty result that carries the response headers.
-    return CosmosDict({} if deleted else data, response_headers=headers)
+    return CosmosDict({} if deleted else data, response_headers=headers,
+                      patch_tracking_id=response.patch_tracking_id)
 
 
 class ItemOperationClient:
@@ -570,9 +592,11 @@ class ItemOperationClient:
                 if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
                     return await asyncio.wait_for(operation, remaining)
                 return await operation
-            except asyncio.CancelledError:
+            except asyncio.CancelledError as exc:
                 # An interrupted binding call supplies neither a response nor an attempt count.
                 record_response(None, None, {}, None)
+                if prepared.op == "patch_item" and prepared.patch_strategy != "ServerSide":
+                    exc.patch_tracking_id = prepared.patch_tracking_id
                 raise
 
     def _prepare_feed_page(self, state, deadline):
@@ -598,41 +622,42 @@ class ItemOperationClient:
         context.record(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()
+            raise_if_fan_out_exceeded(context.operation, response)
             raise response.error(query=state.is_query)
         return response
 
     @staticmethod
     def _consume_read_page(request, context, result):
-        cursor, paths, raw = result
+        cursor, raw = result
         if raw is not None:
             response = _Response(raw)
             context.record(response)
-            request.consume(response, paths)
+            request.consume(response)
         return cursor
 
     def read_many(self, container, items, **kwargs):
         context = OperationContext("read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
-        while request.identities:
+        more = bool(request.prepared.read_many_items)
+        while more:
             result = self._send_raw(
                 request.connection, request.prepared, request.deadline, context, cursor=cursor)
             cursor = self._consume_read_page(request, context, result)
-            if cursor is None:
-                break
+            more = cursor is not None
         return request.finish(_remaining)
 
     async def read_many_async(self, container, items, **kwargs):
         context = OperationContext("read_items")
         request = ReadManyRequest(container, items, kwargs, self._default_timeout, self._config["headers"])
         cursor = None
-        while request.identities:
+        more = bool(request.prepared.read_many_items)
+        while more:
             result = await self._send_raw_async(
                 request.connection, request.prepared, request.deadline, context, cursor=cursor,
             )
             cursor = self._consume_read_page(request, context, result)
-            if cursor is None:
-                break
+            more = cursor is not None
         return request.finish(_remaining)
 
     def _prepare_write(self, container, op, kwargs):

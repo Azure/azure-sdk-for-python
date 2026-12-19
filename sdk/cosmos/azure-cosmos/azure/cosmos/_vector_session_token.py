@@ -106,15 +106,6 @@ class VectorSessionToken(object):
 
         return VectorSessionToken(version, global_lsn, local_lsn_by_region, session_token)
 
-    def equals(self, other):
-        if other is None:
-            return False
-        return (
-            self.version == other.version
-            and self.global_lsn == other.global_lsn
-            and self.are_region_progress_equal(other.local_lsn_by_region)
-        )
-
     def merge(self, other: "VectorSessionToken"):
         if other is None:
             raise ValueError("Invalid Session Token (should not be None)")
@@ -164,20 +155,3 @@ class VectorSessionToken(object):
         return VectorSessionToken(
             max(self.version, other.version), global_lsn, highest_local_lsn_by_region
         )
-
-    def convert_to_string(self):
-        return self.session_token
-
-    def are_region_progress_equal(self, other):
-        if len(self.local_lsn_by_region) != len(other):
-            return False
-
-        for key in self.local_lsn_by_region:
-            region_id = key
-            local_lsn1 = self.local_lsn_by_region[region_id]
-            local_lsn2 = other[region_id] if region_id in other else None
-
-            if local_lsn2 is not None:
-                if local_lsn1 != local_lsn2:
-                    return False
-        return True

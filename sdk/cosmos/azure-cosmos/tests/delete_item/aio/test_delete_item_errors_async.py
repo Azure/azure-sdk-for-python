@@ -55,10 +55,10 @@ async def test_delete_through_stale_item_address_leaves_recreated_container_item
     client, owned = database
     name = "orders_" + uuid.uuid4().hex[:8]
     original = await owned.create_container(name, partition_key=PartitionKey(path="/pk"))
-    old = await original.create_item({"id": "same-id", "pk": "a", "generation": "old"})
+    old = await original.create_item({"id": "same-id", "pk": "a", "generation": "old"}, no_response=False)
     await owned.delete_container(name)
     replacement = await owned.create_container(name, partition_key=PartitionKey(path="/pk"))
-    new = await replacement.create_item({"id": "same-id", "pk": "a", "generation": "new"})
+    new = await replacement.create_item({"id": "same-id", "pk": "a", "generation": "new"}, no_response=False)
     assert old["_self"] != new["_self"]
     target = {"_self": old["_self"]} if self_link_only else old
 

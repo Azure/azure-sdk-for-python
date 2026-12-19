@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Database ``replace_throughput`` stores the new shared throughput and reports it faithfully."""
+"""Database ``begin_replace_throughput`` stores the new shared throughput and reports it faithfully."""
 from __future__ import annotations
 
 import os
@@ -34,7 +34,7 @@ def test_replace_database_throughput_returns_new_value_and_headers(database_id):
     """The returned offer reports 2000 RU/s with response headers, and clearing the headers copy leaves them intact."""
     with _key_client() as client:
         database = client.get_database_client(database_id)
-        updated = run_operation(client, lambda: database.replace_throughput(2000))
+        updated = run_operation(client, lambda: database.begin_replace_throughput(2000)).result()
 
         assert updated.offer_throughput == 2000
         assert updated.properties["content"]["offerThroughput"] == 2000
@@ -49,7 +49,7 @@ def test_replace_database_throughput_persists_new_value(database_id):
     """After replacing shared throughput, a later get_throughput returns the new 3000 RU/s."""
     with _key_client() as client:
         database = client.get_database_client(database_id)
-        run_operation(client, lambda: database.replace_throughput(3000))
+        run_operation(client, lambda: database.begin_replace_throughput(3000)).result()
 
     with _key_client() as reader:
         persisted = reader.get_database_client(database_id).get_throughput()

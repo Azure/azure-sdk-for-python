@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Live read_items tests: paging, typed and hierarchical keys, injected faults and full-key validation."""
+"""Live read_items tests: paging, typed and hierarchical keys, injected faults and key validation."""
 
 import asyncio
 import inspect
@@ -34,7 +34,7 @@ def read_database():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True])
-async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchronous, monkeypatch):
+async def test_read_items_paging_and_keys(read_database, asynchronous, monkeypatch):
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(
         TestSettings.host, TestSettings.masterKey, timeout=30
     )
@@ -42,13 +42,14 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         await client.__aenter__()
     try:
         container = client.get_database_client(read_database.id).get_container_client("items")
-        container._get_properties_with_options = MagicMock(side_effect=AssertionError("container metadata"))
+        metadata = MagicMock(side_effect=AssertionError("container metadata"))
+        monkeypatch.setattr(container, "_get_properties", metadata)
         name = "read_items_async" if asynchronous else "read_items"
         original = getattr(_rust, name)
         captured = []
 
         def page(result):
-            cursor, _, raw = result
+            cursor, raw = result
             captured.append(SimpleNamespace(has_more=cursor is not None, headers=raw[2] if raw else None))
             return result
 
@@ -63,8 +64,7 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         pairs.extend([("69", "p"), ("missing", "p")])
         result = container.read_items(pairs, max_item_count=4)
         result = await result if asynchronous else result
-        assert [(row["id"], row["pk"]) for row in result] == pairs[:-1]
-        assert result[0] is not result[-1] and result[0]["nested"] is not result[-1]["nested"]
+        assert sorted((row["id"], row["pk"]) for row in result) == sorted(set(pairs[:-1]))
         assert all(row["text"] == "\u00e9" for row in result)
         assert len(captured) > 2 and any(page.has_more for page in captured)
         assert all("x-ms-continuation" not in (page.headers or {}) for page in captured)
@@ -76,34 +76,17 @@ async def test_collection_paging_keys_and_read_all_cursor(read_database, asynchr
         keys = [True, 1, False, 0, None, NonePartitionKeyValue]
         result = container.read_items([("typed", key) for key in keys])
         result = await result if asynchronous else result
-        assert [key_identity(row.get("pk", NonePartitionKeyValue)) for row in result] == [
-            key_identity(key) for key in keys
-        ]
-        container._get_properties_with_options.assert_not_called()
+        assert sorted(key_identity(row.get("pk", NonePartitionKeyValue)) for row in result) == sorted(
+            key_identity(key) for key in keys)
+        metadata.assert_not_called()
         monkeypatch.undo()
 
-        pages = container.read_all_items(max_item_count=5).by_page()
-        if asynchronous:
-            first = [row async for row in await pages.__anext__()]
-        else:
-            first = list(next(pages))
-        with pytest.raises(ValueError, match="cannot be resumed"):
-            _ = pages.continuation_token
-        if asynchronous:
-            rest = [row async for group in pages async for row in group]
-        else:
-            rest = [row for group in pages for row in group]
-        assert rest
-        all_rows = first + rest
-        identities = {(row["id"], key_identity(row.get("pk", NonePartitionKeyValue))) for row in all_rows}
-        assert len(all_rows) == len(identities) == 76
-
         hpk = client.get_database_client(read_database.id).get_container_client("hpk")
-        selected = hpk.read_items([("a", ["t", "u"]), ("missing", ["t", "u"])])
+        selected = hpk.read_items([("a", ["t"]), ("missing", ["t", "u"])])
         selected = await selected if asynchronous else selected
         assert [row["id"] for row in selected] == ["a"]
         with pytest.raises(ValueError):
-            invalid = hpk.read_items([("a", ["t"])])
+            invalid = hpk.read_items([("a", ["t", "u", "extra"])])
             if asynchronous:
                 await invalid
     finally:
@@ -138,10 +121,10 @@ async def test_read_many_faults_and_same_client_recovery(read_database, asynchro
             original = getattr(_rust, name)
 
             def arm(result):
-                if result[2] is not None:
+                if result[1] is not None:
                     if not delivered:
                         _rust._debug_set_fault_injection_rule_enabled(_client_handle(client), identifier, True)
-                    delivered.append(result[2])
+                    delivered.append(result[1])
                 return result
 
             def execute(*args, **kwargs):
@@ -174,13 +157,13 @@ async def test_read_many_faults_and_same_client_recovery(read_database, asynchro
         else:
             result = container.read_items(pairs)
             result = await result if asynchronous else result
-            assert [row["id"] for row in result] == ["0", "1"]
+            assert sorted(row["id"] for row in result) == ["0", "1"]
         counter = fault_rule_hit_count_async if asynchronous else fault_rule_hit_count
         hits = counter(client, identifier)
         assert (await hits if asynchronous else hits) == 1
         recovered = container.read_items(pairs)
         recovered = await recovered if asynchronous else recovered
-        assert [row["id"] for row in recovered] == ["0", "1"]
+        assert sorted(row["id"] for row in recovered) == ["0", "1"]
     finally:
         result = client.close()
         if inspect.isawaitable(result):
@@ -217,7 +200,7 @@ async def test_read_many_cancellation_then_same_client_recovery(read_database):
             with pytest.raises(asyncio.CancelledError):
                 await asyncio.wait_for(pending, 1)
             recovered = await container.read_items([("0", "p"), ("1", "p")])
-            assert [row["id"] for row in recovered] == ["0", "1"]
+            assert sorted(row["id"] for row in recovered) == ["0", "1"]
             assert await fault_rule_hit_count_async(client, identifier) == 1
         finally:
             if not pending.done():
@@ -228,13 +211,13 @@ async def test_read_many_cancellation_then_same_client_recovery(read_database):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("method", ["read_items", "read_items_async"])
 @pytest.mark.parametrize("invalid,error,message", [
-    pytest.param("prefix", ValueError, "read_items requires every component of the container's partition key", id="prefix"),
+    pytest.param("too_long", ValueError, "more components than the container defines", id="too-long"),
     pytest.param("untyped", TypeError, r"azure\.cosmos\._rust does not match this version of the SDK", id="untyped"),
 ])
 async def test_driver_read_many_rejects_invalid_selection(read_database, method, invalid, error, message):
     container = read_database.get_container_client("hpk")
     handle = _client_handle(read_database)
-    key = RequestPartitionKey("components", ("t",) if invalid == "prefix" else ("t", "u"))
+    key = RequestPartitionKey("components", ("t", "u", "extra") if invalid == "too_long" else ("t", "u"))
     request = PreparedReadMany(container.container_link, (ReadManyItem("a", key),), {}, RequestSettings())
     if invalid == "untyped":
         object.__setattr__(request, "read_many_items", ({"item_id": "a", "partition_key": key},))

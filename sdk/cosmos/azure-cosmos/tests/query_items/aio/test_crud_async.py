@@ -88,18 +88,18 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         # create collection
         created_collection = self.database_for_test.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         # create a document
         before_create_documents_count = len(document_list)
 
-        # create a document with auto ID generation
-        document_definition = {'name': 'sample document',
+        document_definition = {'id': str(uuid.uuid4()),
+                               'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk'}
 
         created_document = await created_collection.create_item(body=document_definition,
-                                                                enable_automatic_id_generation=True)
+                                                                no_response=False)
         assert created_document.get('name') == document_definition['name']
 
         document_definition = {'name': 'sample document',
@@ -108,7 +108,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                'pk': 'pk',
                                'id': str(uuid.uuid4())}
 
-        created_document = await created_collection.create_item(body=document_definition)
+        created_document = await created_collection.create_item(body=document_definition, no_response=False)
         assert created_document.get('name') == document_definition['name']
         assert created_document.get('id') == document_definition['id']
 
@@ -118,7 +118,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                                                      created_collection.create_item,
                                                      duplicated_definition_with_id)
         # read documents after creation
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert len(document_list) == before_create_documents_count + 2
         # query documents
         document_list = [document async for document in created_collection.query_items(
@@ -140,7 +140,8 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         old_etag = created_document['_etag']
         replaced_document = await created_collection.replace_item(
             item=created_document['id'],
-            body=created_document
+            body=created_document,
+            no_response=False,
         )
         assert replaced_document['name'] == 'replaced document'
         assert replaced_document['spam'] == 'not eggs'
@@ -203,7 +204,8 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             match_condition=MatchConditions.IfNotModified,
             etag=replaced_document['_etag'],
             item=replaced_document['id'],
-            body=replaced_document
+            body=replaced_document,
+            no_response=False,
         )
         assert replaced_document_conditional['name'] == 'replaced document based on condition'
         assert replaced_document_conditional['spam'] == 'new spam field'

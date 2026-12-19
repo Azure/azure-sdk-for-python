@@ -74,7 +74,6 @@ class TestNoneOptions(unittest.TestCase):
             priority=None,
             session_token=None,
             throughput_bucket=None,
-            enable_cross_partition_query=True,
         )
         items = list(pager)
         assert len(items) >= 1
@@ -86,7 +85,6 @@ class TestNoneOptions(unittest.TestCase):
             self.container.create_item(
                 item,
                 indexing_directive=None,
-                enable_automatic_id_generation=False,
                 session_token=None,
                 initial_headers=None,
                 priority=None,

@@ -52,12 +52,12 @@ pub(crate) fn replace_throughput<'py>(
         offer_id,
         body_bytes,
     } = extract_replace_throughput_inputs(prepared)?;
-    run_replace_throughput_operation(
+    run_offer_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         modifiers,
         offer_id,
-        body_bytes,
+        Some(body_bytes),
         "replace_throughput",
         timeout_seconds,
     )
@@ -99,13 +99,53 @@ pub(crate) fn replace_throughput_async<'py>(
         offer_id,
         body_bytes,
     } = extract_replace_throughput_inputs(prepared)?;
-    run_replace_throughput_operation_async(
+    run_offer_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         modifiers,
         offer_id,
-        body_bytes,
+        Some(body_bytes),
         "replace_throughput_async",
+        timeout_seconds,
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn read_offer<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    validate_prepared_operation(prepared, "read_offer")?;
+    run_offer_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        extract_settings(prepared)?,
+        extract_required_item_id(prepared, "read_offer requires an offer id")?,
+        None,
+        "read_offer",
+        timeout_seconds,
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn read_offer_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    validate_prepared_operation(prepared, "read_offer")?;
+    run_offer_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        extract_settings(prepared)?,
+        extract_required_item_id(prepared, "read_offer requires an offer id")?,
+        None,
+        "read_offer_async",
         timeout_seconds,
     )
 }

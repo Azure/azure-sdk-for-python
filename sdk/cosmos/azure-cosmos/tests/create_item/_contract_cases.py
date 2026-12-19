@@ -76,12 +76,12 @@ def large_cjk_body():
     return {"id": "large-cjk-" + uuid.uuid4().hex, "pk": "pk", "content": "\u65e5" * 400000}
 
 
-def assert_stored_sequence(stored, original, generated, explicit):
+def assert_stored_sequence(stored, original, created, explicit):
     assert len(stored) == 3, "The suppressed create must also persist exactly one item"
     ids = {item["id"] for item in stored}
     assert len(ids) == 3
-    assert generated["id"] in ids and explicit["id"] in ids
-    assert generated["id"] != explicit["id"]
+    assert created["id"] in ids and explicit["id"] in ids
+    assert created["id"] != explicit["id"]
     for item in stored:
         for key, value in original.items():
             assert item[key] == value

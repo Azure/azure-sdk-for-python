@@ -117,8 +117,7 @@ class QuerySettings(_ValidatedSettings):  # pylint: disable=too-many-instance-at
     continuation_limit_kb: Optional[int] = None
     max_buffered_query_window: Optional[int] = None
     full_text_score_scope: Optional[Literal["Local", "Global"]] = None
-    hybrid_search_max_items: Optional[str] = None
-    vector_search_max_items: Optional[str] = None
+    query_plan_mode: Optional[Literal["LocalPreferred", "GatewayOnly"]] = None
 
     def __post_init__(self) -> None:
         self._check_type("max_item_count", self.max_item_count, int)
@@ -135,8 +134,7 @@ class QuerySettings(_ValidatedSettings):  # pylint: disable=too-many-instance-at
         self._check_type("continuation_limit_kb", self.continuation_limit_kb, int)
         self._check_type("max_buffered_query_window", self.max_buffered_query_window, int)
         self._check_type("full_text_score_scope", self.full_text_score_scope, str)
-        self._check_type("hybrid_search_max_items", self.hybrid_search_max_items, str)
-        self._check_type("vector_search_max_items", self.vector_search_max_items, str)
+        self._check_type("query_plan_mode", self.query_plan_mode, str)
         if self.full_text_score_scope is not None and self.full_text_score_scope not in ("Local", "Global"):
             self._invalid_type("full_text_score_scope")
         if self.max_buffered_query_window is not None and not 0 <= self.max_buffered_query_window < 2**64:

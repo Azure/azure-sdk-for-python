@@ -10,7 +10,7 @@ client must get the same applied RU/s back, and the same client-side guard when 
 
 Self-contained: builds its own database + container in ``asyncSetUp`` and deletes them in
 ``asyncTearDown``. The container is created with dedicated throughput because
-``replace_throughput`` only has an offer to change when the container owns one.
+``begin_replace_throughput`` only has an offer to change when the container owns one.
 
 Run with::
 
@@ -64,7 +64,8 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
-        await collection.replace_throughput(new_throughput.offer_throughput)
+        poller = await collection.begin_replace_throughput(new_throughput.offer_throughput)
+        await poller.result()
 
         retrieve_throughput = await collection.get_throughput()
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
@@ -82,7 +83,8 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         collection = self.container
 
         new_throughput = ThroughputProperties(offer_throughput=2500)
-        await collection.replace_throughput(new_throughput)
+        poller = await collection.begin_replace_throughput(new_throughput)
+        await poller.result()
 
         retrieve_throughput = await collection.get_throughput()
         assert getattr(retrieve_throughput, "offer_throughput") == getattr(new_throughput, "offer_throughput")
@@ -104,7 +106,8 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         new_throughput = ThroughputProperties(offer_throughput=2500, auto_scale_max_throughput=4000, auto_scale_increment_percent=5)
 
         with pytest.raises(ValueError):
-            await collection.replace_throughput(new_throughput)
+            poller = await collection.begin_replace_throughput(new_throughput)
+            await poller.result()
 
 
 if __name__ == "__main__":

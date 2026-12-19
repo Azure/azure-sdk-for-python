@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 """Prepare transactional batches and check the result of each operation."""
 import time
+from dataclasses import replace
 
 from azure.core.utils import CaseInsensitiveDict
 
@@ -10,17 +11,16 @@ from .._constants import _Constants
 from ..exceptions import CosmosBatchOperationError, CosmosHttpResponseError
 from ._item_request import binding_partition_key, item_settings, normalized_key
 from ._write_body import serialize_body_to_bytes
-from ._write_request import PreparedWrite, validate_write_options
+from ._write_request import PreparedWrite, resolve_no_response, take_request_options, validate_write_options
 
 
 def prepare_batch(container, operations, partition_key, kwargs, default_timeout, client_headers=None):
     started = time.monotonic()
     op = "execute_item_batch"
     validate_write_options(op, kwargs)
-    options = kwargs.get("request_options", kwargs.get("feed_options")) or {}
-    if kwargs.get("timeout", options.get("timeout")) is None:
-        kwargs["timeout"] = default_timeout
+    options = take_request_options(kwargs, default_timeout)
     connection = container.client_connection
+    no_response = resolve_no_response(kwargs, options, connection)
     headers, settings, deadline = item_settings(
         kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
         client_headers=client_headers,
@@ -31,7 +31,8 @@ def prepare_batch(container, operations, partition_key, kwargs, default_timeout,
     )
     return PreparedWrite(
         op, container.container_link, None, None, binding_partition_key(normalized_key(partition_key)),
-        serialize_body_to_bytes(body, ensure_ascii=not compact, allow_nan=False), settings, headers,
+        serialize_body_to_bytes(body, ensure_ascii=not compact, allow_nan=False),
+        replace(settings, no_response=no_response), headers,
     ), deadline
 
 

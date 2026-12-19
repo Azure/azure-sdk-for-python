@@ -32,13 +32,31 @@ class _PageResponses:
     last_body: dict | None = None
 
 
-class FeedPageState:
+@contextmanager
+def _holding(lock, busy_message):
+    if not lock.acquire(blocking=False):
+        raise RuntimeError(busy_message)
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+class QueryHeaders(CaseInsensitiveDict):
+    # Several independent by_page() iterators can publish to one pager.
+    page_id: object | None = None
+
+
+class FeedPageState:  # pylint: disable=too-many-instance-attributes
     def __init__(self, config, headers, token):
-        validate_token(config.operation, token)
+        if config.operation == "query_items":
+            validate_token(token)
         self.config = config
         self.headers = headers
         self.token = self.delivered = token
-        self.resumable = True
+        # Marks the delivered page until its continuation token is read.
+        self.pending_page = None
+        self.last_service_token = token
         self.cursor = None
         self.failed = self.done = False
         self.lock = Lock()
@@ -51,17 +69,15 @@ class FeedPageState:
     def ensure_cursor(self, binding):
         if self.cursor is None:
             cursor = binding._ItemFeedCursor()  # pylint: disable=protected-access
-            if not hasattr(cursor, "can_retry_setup"):
+            if not hasattr(cursor, "can_retry_setup") or (self.is_query and not hasattr(cursor, "query_continuation")):
                 raise RuntimeError("The installed azure-cosmos package is missing a component needed to read "
                                    "item pages. Reinstall the package and try again.")
             self.cursor = cursor
         return self.cursor
 
     def failed_message(self):
-        if self.is_query:
-            return ("Query pager failed. Run the same query again. If you saved a continuation token "
-                    "after processing a page, resume from that token. Otherwise, restart from the beginning.")
-        return "read_all_items pager failed; call read_all_items again to start from the beginning."
+        return ("Query pager failed. Run the same query again. If you saved a continuation token "
+                "after processing a page, resume from that token. Otherwise, restart from the beginning.")
 
     def page_request(self):
         """Build the arguments used to fetch the next page.
@@ -78,29 +94,30 @@ class FeedPageState:
     def fetching(self):
         if self.failed:
             raise RuntimeError(self.failed_message())
-        if not self.lock.acquire(blocking=False):
-            raise RuntimeError(f"Concurrent use of a {self.config.operation} pager is not supported.")
-        try:
-            self.page = _PageResponses()
-            with self.config.logging.fetch():
-                yield None if self.config.timeout is None else time.monotonic() + self.config.timeout
-        except BaseException as error:
-            if self.is_query and isinstance(error, AzureError) and not error.continuation_token:
-                error.continuation_token = self.delivered
-            if not (isinstance(error, AzureError) and not isinstance(error, CosmosClientTimeoutError)
-                    and self.cursor is not None and self.cursor.can_retry_setup):
-                self.failed = True
-                self.cursor = None
-            raise
-        finally:
-            self.lock.release()
+        with _holding(self.lock, f"Concurrent use of a {self.config.operation} pager is not supported."):
+            try:
+                self.page = _PageResponses()
+                with self.config.logging.fetch():
+                    yield None if self.config.timeout is None else time.monotonic() + self.config.timeout
+            except BaseException as error:
+                if self.is_query and isinstance(error, AzureError) and not error.continuation_token:
+                    error.continuation_token = self.delivered
+                if not (isinstance(error, AzureError) and not isinstance(error, CosmosClientTimeoutError)
+                        and self.cursor is not None and self.cursor.can_retry_setup):
+                    self.failed = True
+                    self.cursor = None
+                raise
 
     @property
     def continuation_token(self):
-        if not self.is_query or not self.resumable:
-            name = "This query" if self.is_query else "read_all_items"
-            raise ValueError(f"{name} cannot be resumed from a continuation token; continue using this iterator.")
-        return self.delivered
+        if self.pending_page is None or self.failed:
+            return self.delivered
+        with _holding(self.lock, "Cannot save a continuation during a page fetch."):
+            page, self.delivered = self.pending_page, self.cursor.query_continuation()
+            self.pending_page = None
+            if self.delivered is not None and self.headers.page_id is page:
+                self.headers["x-ms-continuation"] = self.delivered
+            return self.delivered
 
     def capture(self, headers, body):
         if self.is_query:
@@ -118,23 +135,20 @@ class FeedPageState:
             self.page.headers["x-ms-request-charge"] = str(self.page.charge)
 
     def consume(self, response, deadline):
-        previous = self.token
         headers = response.headers
         more = self.cursor.has_more
         token = headers.get("x-ms-continuation")
-        if not isinstance(more, bool) or (not self.is_query and token is not None):
+        if not isinstance(more, bool):
             raise RuntimeError(f"The {self.config.operation} response contained invalid paging information.")
-        if self.is_query:
-            self.resumable = self.resumable and self.cursor.continuation_supported
         body = json.loads(decode_response_body(response.body(), operation_context=self.config.operation))
         rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list):
             raise ValueError(f"{self.config.operation} received an invalid Documents response envelope.")
-        if not self.is_query and any(not isinstance(row, dict) for row in rows):
-            raise ValueError("read_all_items received a non-object document.")
-        self.token = token
-        if self.is_query and not rows and more and self.resumable and token == previous:
+        # Only a fresh cursor takes a resume token. The retained plan advances itself.
+        self.token = None
+        if not rows and more and token is not None and token == self.last_service_token:
             raise RuntimeError("Query returned an empty page without continuation progress.")
+        self.last_service_token = token
         _remaining(deadline)
         # A cursor may finish without another service response.
         if rows or headers:
@@ -149,9 +163,11 @@ class FeedPageState:
         self.headers.update(final)
         if self.page.last_body is not None:
             self.config.connection.last_response_headers = deepcopy(final)
-        self.delivered = token
+        self.headers.page_id = page = object()
+        self.pending_page = page if more else None
         self.done = not more
         if self.done:
+            self.delivered = None
             self.cursor = None
         return rows
 
@@ -162,7 +178,7 @@ def _fetch(state, deadline, **_tracing_options):
 
 
 _FETCH = {op: distributed_trace(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch)
-          for op in ("query_items", "read_all_items", "query_items_change_feed")}
+          for op in ("query_items", "query_items_change_feed")}
 
 
 class FeedPageIterator:
@@ -192,7 +208,7 @@ class FeedPageIterator:
     next = __next__
 
 
-def feed_pager(proxy, kwargs, operation):
-    config = FeedConfig(proxy, kwargs, operation)
-    headers = CaseInsensitiveDict()
+def feed_pager(proxy, kwargs):
+    config = FeedConfig(proxy, kwargs)
+    headers = QueryHeaders()
     return CosmosItemPaged(config, headers, page_iterator_class=FeedPageIterator, response_headers=headers)

@@ -54,6 +54,29 @@ def _call(async_client, pairs, target):
     return result
 
 
+@pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("lower,next_key", [("10", "11"), ("00FF", "0100"), ("", "00")])
+def test_excluded_minimum_does_not_contribute_a_session_token(async_client, lower, next_key):
+    target = _range(lower, "20")
+    target["Range"]["isMinInclusive"] = False
+    excluded = _range(lower, next_key)
+    with pytest.raises(ValueError, match="no overlapping feed ranges"):
+        _call(async_client, [(excluded, "0:-1#42")], target)
+    assert _call(async_client, [(_range(next_key, "20"), "0:-1#43")], target) == "0:-1#43"
+
+
+@pytest.mark.parametrize("lower,next_key", [("10", "11"), ("00FF", "0100"), ("", "00")])
+def test_normalizing_an_excluded_minimum_advances_to_the_next_key(lower, next_key):
+    assert Range(lower, "20", False, False).to_normalized_range() == Range(next_key, "20", True, False)
+
+
+def test_empty_open_range_does_not_contribute_a_session_token():
+    empty = _range("10", "10")
+    empty["Range"]["isMinInclusive"] = False
+    with pytest.raises(ValueError, match="no overlapping feed ranges"):
+        get_latest_session_token([(empty, "0:-1#42")], _range("00", "20"))
+
+
 @pytest.mark.parametrize("pairs,target,expected", CASES)
 def test_split_merge_result_preserves_existing_cases_for_every_input_order(pairs, target, expected):
     original = [(_range(*bounds), token) for bounds, token in pairs]

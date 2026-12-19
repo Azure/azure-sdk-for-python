@@ -56,10 +56,10 @@ def test_copied_fixture_cleans_up_without_hiding_failures(monkeypatch, asynchron
             value = throughput if isinstance(throughput, ThroughputProperties) else ThroughputProperties(
                 offer_throughput=throughput,
             )
-            return value
+            return MagicMock(result=mock_type(return_value=value))
 
         proxy.get_throughput = mock_type(side_effect=get)
-        proxy.replace_throughput = mock_type(side_effect=replace)
+        proxy.begin_replace_throughput = mock_type(side_effect=replace)
         proxy.create_container = mock_type(
             side_effect=lambda *, id, offer_throughput, **kwargs: resource(offer_throughput, id),
         )

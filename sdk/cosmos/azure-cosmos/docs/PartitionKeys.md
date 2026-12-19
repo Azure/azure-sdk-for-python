@@ -39,9 +39,13 @@ You can provide the partition key value in two ways for container APIs depending
 
 ---
 ## Valid Partition Key Value Types
-The SDK accepts a broad set of types for a single (logical) partition key component:
+Use a single value for a simple partition key or a sequence of values for a hierarchical partition key:
 ```python
-Union[None, bool, float, int, str, Type[NonePartitionKeyValue], Type[NullPartitionKeyValue], Sequence[Union[str, int, float, bool, None]]
+from typing import Sequence, Type, Union
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue
+
+Component = Union[None, bool, float, int, str, Type[NonePartitionKeyValue], Type[NullPartitionKeyValue]]
+PartitionKeyValue = Union[Component, Sequence[Component]]
 ```
 These include two special sentinel values that disambiguate absence vs explicit null:
 
@@ -87,7 +91,7 @@ b = container.read_item(item="item_with_null_pk", partition_key=pk.NullPartition
 ---
 ## Queries with None Caveat
 For `query_items`:
-- Passing `partition_key=None` signals a **cross-partition** query. It does **not** filter to items whose key is null.
+- For `query_items()`, `partition_key=None` leaves the query unscoped by partition key. It does **not** filter to items whose key is null.
 - To restrict to items whose partition key value is JSON null, you must pass `partition_key=pk.NullPartitionKeyValue`.
 
 Example (query only null-key items):

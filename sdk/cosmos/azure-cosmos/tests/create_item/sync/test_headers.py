@@ -39,7 +39,7 @@ request_priority = "High"
 def _create_settings(client, db_id, container_id, **kwargs):
     container = client.get_database_client(db_id).get_container_client(container_id)
     with patch.object(_rust, "create_item", wraps=_rust.create_item) as operation:
-        created = container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, **kwargs)
+        created = container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, no_response=False, **kwargs)
     operation.assert_called_once()
     prepared = operation.call_args.args[1]
     assert created["id"] == prepared.item_id
@@ -70,7 +70,7 @@ class TestHeaders(unittest.TestCase):
         with patch.object(_rust, "create_item", wraps=_rust.create_item) as operation:
             created = self.container.create_item(
                 body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-                throughput_bucket=request_throughput_bucket_number)
+                throughput_bucket=request_throughput_bucket_number, no_response=False)
         operation.assert_called_once()
         prepared = operation.call_args.args[1]
         self.assertEqual(prepared.settings.throughput_bucket, request_throughput_bucket_number)

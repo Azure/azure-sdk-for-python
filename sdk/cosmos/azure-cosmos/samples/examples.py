@@ -82,7 +82,7 @@ for i in range(1, 10):
 # [START update_item]
 item = container.read_item("item2", partition_key="Widget")
 item["productModel"] = "DISCONTINUED"
-updated_item = container.upsert_item(item)
+container.upsert_item(item)
 # [END update_item]
 
 # Query the items in a container using SQL-like syntax. This example
@@ -92,7 +92,6 @@ import json
 
 for queried_item in container.query_items(
     query='SELECT * FROM products p WHERE p.productModel <> "DISCONTINUED"',
-    enable_cross_partition_query=True,
 ):
     print(json.dumps(queried_item, indent=True))
 # [END query_items]
@@ -117,7 +116,6 @@ for discontinued_item in discontinued_items:
 # the value can either be low or high.
 for queried_item in container.query_items(
     query='SELECT * FROM products p WHERE p.productModel <> "DISCONTINUED"',
-    enable_cross_partition_query=True,
     priority="High"
 ):
     print(json.dumps(queried_item, indent=True))
@@ -143,7 +141,6 @@ for i in range(1, 4):
 # All requests from this client will have Low priority by default
 for queried_item in low_priority_container.query_items(
     query='SELECT * FROM products p WHERE p.productName = "Widget"',
-    enable_cross_partition_query=True
 ):
     print(json.dumps(queried_item, indent=True))
 
@@ -169,7 +166,6 @@ container_with_priority.upsert_item(
 # This query will use High priority, overriding the client's Low priority setting
 for important_item in container_with_priority.query_items(
     query='SELECT * FROM products p WHERE p.priority = "High"',
-    enable_cross_partition_query=True,
     priority="High"  # Request-level priority overrides client-level priority
 ):
     print(json.dumps(important_item, indent=True))
@@ -177,7 +173,6 @@ for important_item in container_with_priority.query_items(
 # This query will use the client's default Low priority
 for normal_item in container_with_priority.query_items(
     query='SELECT * FROM products p WHERE p.priority = "Low"',
-    enable_cross_partition_query=True
 ):
     print(json.dumps(normal_item, indent=True))
 
@@ -279,7 +274,7 @@ item = container.read_item("item2", partition_key=["WA", "Redmond", 98052])
 item["state"] = "GA"
 item["city"] = "Atlanta"
 item["zipcode"] = 30363
-updated_item = container.upsert_item(item)
+container.upsert_item(item)
 # [END update_item]
 
 # Query the items in a container using SQL-like syntax. This example
@@ -289,7 +284,6 @@ import json
 
 for queried_item in container.query_items(
     query='SELECT * FROM products p WHERE p.state = "WA"',
-    enable_cross_partition_query=True,
 ):
     print(json.dumps(queried_item, indent=True))
 # [END query_items]

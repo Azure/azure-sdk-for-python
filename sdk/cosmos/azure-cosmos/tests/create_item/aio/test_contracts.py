@@ -3,12 +3,11 @@
 """Live ``create_item`` tests on the async client.
 
 Covers ids the service rejects, item time-to-live values, emoji and other multi-byte
-text, compact UTF-8 bodies, response headers, generated ids, suppressed responses and
+text, compact UTF-8 bodies, response headers, caller-supplied ids, suppressed responses and
 Microsoft Entra ID sign-in. Read, query and upsert calls are used only to set up or check results.
 The two Microsoft Entra ID tests are skipped for now because of a known driver gap.
 """
 
-from copy import deepcopy
 import json
 import os
 import uuid
@@ -83,7 +82,7 @@ async def _round_trip_emoji_document(contract_client, monkeypatch, via_query, co
     container = shared_container(contract_client, single_partition=True)
     create_call = observe_create(monkeypatch, contract_client, asynchronous=True)
     body = {"id": uuid.uuid4().hex, "pk": "pk", "multibyte_content": content}
-    created = await container.create_item(body)
+    created = await container.create_item(body, no_response=False)
     try:
         assert_created(created, body, False, create_call)
         if via_query:
@@ -126,7 +125,7 @@ async def test_compact_utf8_create(contract_client, monkeypatch):
     container = shared_container(contract_client, single_partition=True)
     create_call = observe_create(monkeypatch, contract_client, asynchronous=True)
     body = {"id": uuid.uuid4().hex, "pk": "\u65e5\u672c", "content": COMPACT_CONTENT}
-    created = await container.create_item(body)
+    created = await container.create_item(body, no_response=False)
     try:
         assert_created(created, body, False, create_call)
         assert_create_body(create_call, body, compact=True)
@@ -145,7 +144,7 @@ async def _large_cjk_create(monkeypatch, compact):
         container = shared_container(client, single_partition=True)
         create_call = observe_create(monkeypatch, client, asynchronous=True)
         if compact:
-            created = await container.create_item(body)
+            created = await container.create_item(body, no_response=False)
             try:
                 assert_created(created, body, False, create_call)
                 assert_fields(await container.read_item(body["id"], partition_key="pk"), body)
@@ -195,18 +194,17 @@ async def _document_crud_create_persistence(contract_client, monkeypatch):
     partition = "pk-" + uuid.uuid4().hex
     create_call = observe_create(monkeypatch, contract_client, asynchronous=True)
     original = {"name": "sample document", "spam": "eggs", "key": "value", "pk": partition}
-    body = deepcopy(original)
-    assert await container.create_item(body, enable_automatic_id_generation=True, no_response=True) == {}
-    generated = await container.create_item(body, enable_automatic_id_generation=True, no_response=False)
+    body = dict(original, id=uuid.uuid4().hex)
+    assert await container.create_item(dict(original, id=uuid.uuid4().hex), no_response=True) == {}
+    created = await container.create_item(body, no_response=False)
     explicit_body = dict(body, id=uuid.uuid4().hex)
     explicit = await container.create_item(explicit_body, no_response=False)
-    assert body == original
-    assert_fields(generated, original)
+    assert_fields(created, body)
     assert_fields(explicit, explicit_body)
     # All three writes use a partition key value unique to this test, so only they are
     # in it. Use a query, not a read of all items, so the count doesn't depend on paging.
     stored = [item async for item in container.query_items("SELECT * FROM c", partition_key=partition)]
-    assert_stored_sequence(stored, original, generated, explicit)
+    assert_stored_sequence(stored, original, created, explicit)
     assert create_call.call_count == 3
     assert {call.args[1].item_id for call in create_call.call_args_list} == {item["id"] for item in stored}
     with pytest.raises(exceptions.CosmosResourceExistsError) as caught:
@@ -232,10 +230,9 @@ async def test_document_crud_response_payload_on_write_disabled(contract_client,
     # A partition key value unique to this test, so the query below sees only its four items.
     partition = "pk-" + uuid.uuid4().hex
     original = {"name": "sample document", "spam": "eggs", "key": "value", "pk": partition}
-    body = deepcopy(original)
-    generated = await container.create_item(body, enable_automatic_id_generation=True, no_response=False)
-    assert body == original
-    assert_fields(generated, original)
+    body = dict(original, id=uuid.uuid4().hex)
+    created = await container.create_item(body, no_response=False)
+    assert_fields(created, body)
 
     explicit_body = dict(original, id=uuid.uuid4().hex)
     default_id = explicit_body["id"]
@@ -251,7 +248,7 @@ async def test_document_crud_response_payload_on_write_disabled(contract_client,
     explicit = await container.create_item(explicit_body, no_response=False)
     assert_fields(explicit, explicit_body)
 
-    expected_ids = {generated["id"], default_id, suppressed_id, explicit["id"]}
+    expected_ids = {created["id"], default_id, suppressed_id, explicit["id"]}
     assert len(expected_ids) == 4
     assert create_call.call_count == 4
     assert {call.args[1].item_id for call in create_call.call_args_list} == expected_ids
@@ -285,7 +282,7 @@ async def _token_credential_create(monkeypatch, compact, query=False):
             # A partition key value unique to this test, so the query below sees only this item.
             partition = "pk-" + uuid.uuid4().hex
             body = {"id": uuid.uuid4().hex, "pk": partition, "content": AAD_CONTENT}
-            created = await container.create_item(body)
+            created = await container.create_item(body, no_response=False)
             assert_created(created, body, False, create_call)
             assert_create_body(create_call, body, compact=compact)
             assert_fields(await container.read_item(body["id"], partition_key=partition), body)

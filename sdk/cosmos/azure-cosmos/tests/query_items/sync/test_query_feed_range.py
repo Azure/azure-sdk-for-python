@@ -34,7 +34,6 @@ PK_VALUES = ('pk1', 'pk2', 'pk3')
 RUN_MARKER_FIELD = "_run_marker"
 RUN_MARKER_VALUE = str(uuid.uuid4())
 SPLIT_TIMEOUT = 60 * 10
-SLEEP_TIME = 30
 
 
 def add_all_pk_values_to_set(items: List[Mapping[str, str]], pk_value_set: Set[str]) -> None:
@@ -46,23 +45,11 @@ def add_all_pk_values_to_set(items: List[Mapping[str, str]], pk_value_set: Set[s
 
 
 def trigger_split(container, throughput):
-    print("Triggering a split in session token helpers")
-    container.replace_throughput(throughput)
-    print(f"changed offer to {throughput}")
-    print("--------------------------------")
-    print("Waiting for split to complete")
-    start_time = time.time()
-
-    while True:
-        offer = container.get_throughput()
-        if offer.properties['content'].get('isOfferReplacePending', False):
-            if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
-            print("Waiting for split to complete")
-            time.sleep(SLEEP_TIME)
-        else:
-            break
-    print("Split in session token helpers has completed")
+    poller = container.begin_replace_throughput(throughput)
+    poller.wait(timeout=SPLIT_TIMEOUT)
+    if not poller.done():
+        raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+    poller.result()
 
 
 @pytest.fixture(scope="class")
@@ -477,9 +464,9 @@ class TestQueryFeedRange:
         print(f"Found {len(expected_pk_values)} unique partition keys before split")
 
         # Trigger split
-        # replace_throughput is control-plane and must use key-auth container.
+        # begin_replace_throughput is control-plane and must use key-auth container.
         key_container_for_split = get_key_container(setup, container_id)
-        key_container_for_split.replace_throughput(target_throughput)
+        poller = key_container_for_split.begin_replace_throughput(target_throughput)
         # wait for the split to begin
         time.sleep(20)
 
@@ -531,6 +518,7 @@ class TestQueryFeedRange:
         print(f"Total sum AFTER split: {post_split_sum}, Expected: {initial_sum}")
         assert initial_sum == post_split_sum, f"Sum mismatch: before={initial_sum}, after={post_split_sum}"
         print("Test 4 (sum aggregate with stale feed ranges) passed")
+        poller.result(timeout=SPLIT_TIMEOUT)
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))

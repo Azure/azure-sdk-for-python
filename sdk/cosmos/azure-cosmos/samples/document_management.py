@@ -62,9 +62,7 @@ def read_items(container):
     print('\n1.3 - Reading all items in a container\n')
 
     # max_item_count sets the most items in each page; it does not limit the total.
-    # read_all_items cannot continue from a saved continuation token.
-    # To save your place and continue later, use query_items instead.
-    item_list = list(container.read_all_items(max_item_count=10))
+    item_list = list(container.query_items("SELECT * FROM c", max_item_count=10))
 
     print('Found {0} items'.format(item_list.__len__()))
 
@@ -75,13 +73,11 @@ def read_items(container):
 def query_items(container, doc_id):
     print('\n1.4 Querying for an  Item by Id\n')
 
-    # enable_cross_partition_query should be set to True as the container is partitioned
     items = list(container.query_items(
         query="SELECT * FROM r WHERE r.id=@id",
         parameters=[
             {"name": "@id", "value": doc_id}
         ],
-        enable_cross_partition_query=True
     ))
 
     print('Item queried by Id {0}'.format(items[0].get("id")))
@@ -93,7 +89,6 @@ def query_items_with_continuation_token(container):
     # When using Pagination, max_item_count will limit the number of items in each page
     query_iterable = container.query_items(
         query="SELECT * FROM r",
-        enable_cross_partition_query=True,
         max_item_count=1
     )
 
@@ -163,7 +158,6 @@ def query_items_cross_partition_with_pagination(container):
     
     query_iterable = container.query_items(
         query="SELECT * FROM c ORDER BY c._ts",  # Order by timestamp across all partitions
-        enable_cross_partition_query=True,
         max_item_count=max_items_per_page
     )
     
@@ -226,7 +220,7 @@ def replace_item(container, doc_id):
 
     read_item = container.read_item(item=doc_id, partition_key=doc_id)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.replace_item(item=read_item, body=read_item)
+    response = container.replace_item(item=read_item, body=read_item, no_response=False)
 
     print('Replaced Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -244,7 +238,7 @@ def replace_item_using_etags(container, doc_id):
     response = container.replace_item(
         read_item,
         read_item,
-        if_match=item_etag)
+        if_match=item_etag, no_response=False)
 
     print('Replaced Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -254,7 +248,7 @@ def upsert_item(container, doc_id):
 
     read_item = container.read_item(item=doc_id, partition_key=doc_id)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.upsert_item(body=read_item)
+    response = container.upsert_item(body=read_item, no_response=False)
 
     print('Upserted Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -397,14 +391,12 @@ def read_mh_item(container, doc_id, pk):
 def query_mh_items(container, pk):
     print('\n2.3 Querying for an  Item by Multi Hash Partition Key\n')
 
-    # enable_cross_partition_query should be set to True as the container is partitioned
     items = list(container.query_items(
         query="SELECT * FROM r WHERE r.account_number=@account_number and r.purchase_order_number=@purchase_order_number",
         parameters=[
             {"name": "@account_number", "value": pk[0]},
             {"name": "@purchase_order_number", "value": pk[1]}
         ],
-        enable_cross_partition_query=True
     ))
 
     print('Account Number: {0}'.format(items[0].get('account_number')))
@@ -416,7 +408,7 @@ def replace_mh_item(container, doc_id, pk):
 
     read_item = container.read_item(item=doc_id, partition_key=pk)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.replace_item(item=read_item, body=read_item)
+    response = container.replace_item(item=read_item, body=read_item, no_response=False)
 
     print('Replaced Item\'s Account Number is {0}, Purchase Order Number is {1}, new subtotal={2}'.format(
         response['account_number'], response['purchase_order_number'], response['subtotal']))
@@ -427,7 +419,7 @@ def upsert_mh_item(container, doc_id, pk):
 
     read_item = container.read_item(item=doc_id, partition_key=pk)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = container.upsert_item(body=read_item)
+    response = container.upsert_item(body=read_item, no_response=False)
 
     print('Replaced Item\'s Account Number is {0}, Purchase Order Number is {1}, new subtotal={2}'.format(
         response['account_number'], response['purchase_order_number'], response['subtotal']))

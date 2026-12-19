@@ -62,7 +62,7 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         container = self.data_database.get_container_client("orders")
         for etag, condition in ((str(uuid.uuid4()), MatchConditions.IfNotModified), (None, None)):
             body = {"id": str(uuid.uuid4()), "pk": 0}
-            result = await container.upsert_item(body, etag=etag, match_condition=condition)
+            result = await container.upsert_item(body, etag=etag, match_condition=condition, no_response=False)
             self.assertEqual(result["id"], body["id"])
 
 

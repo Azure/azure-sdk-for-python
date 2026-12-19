@@ -49,7 +49,7 @@ def test_replace_container_honors_if_not_modified(owned_database, warm):
     with _data_client() as client:
         database = client.get_database_client(owned_database.id)
         if warm:
-            assert database.get_container_client(name).create_item({"id": "warm", "pk": "p"})["id"] == "warm"
+            assert database.get_container_client(name).create_item({"id": "warm", "pk": "p"}, no_response=False)["id"] == "warm"
         with pytest.raises(exceptions.CosmosHttpResponseError) as raised:
             _replace(
                 client, database, name, default_ttl=3600, etag='"stale"',

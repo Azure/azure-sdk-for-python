@@ -29,7 +29,7 @@ class TestCRUDOperations(unittest.TestCase):
 
     def test_get_resource_with_dictionary_and_object(self):
         created_container = self.container
-        created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'})
+        created_item = created_container.create_item({'id': '1' + str(uuid.uuid4()), 'pk': 'pk'}, no_response=False)
         self.addCleanup(created_container.delete_item, created_item['id'], partition_key=created_item['pk'])
 
         # read item with id

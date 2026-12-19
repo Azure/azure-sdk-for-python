@@ -45,7 +45,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         document_definition = {'id': 'document',
                                'key': 'value'}
 
-        created_document = await created_collection.create_item(body=document_definition)
+        created_document = await created_collection.create_item(body=document_definition, no_response=False)
 
         assert created_document.get('id') == document_definition.get('id')
         assert created_document.get('key') == document_definition.get('key')
@@ -60,7 +60,7 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         assert read_document.get('key') == created_document.get('key')
 
         # Read document feed doesn't require partitionKey as it's always a cross partition query
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert 1 == len(document_list)
 
         # replace document
@@ -68,7 +68,8 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         replaced_document = await created_collection.replace_item(
             item=read_document,
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         assert replaced_document.get('key') == document_definition.get('key')
@@ -77,18 +78,17 @@ class TestCRUDContainerOperationsAsync(unittest.IsolatedAsyncioTestCase):
         document_definition['id'] = 'document2'
         document_definition['key'] = 'value2'
 
-        upserted_document = await created_collection.upsert_item(body=document_definition)
+        upserted_document = await created_collection.upsert_item(body=document_definition, no_response=False)
 
         assert upserted_document.get('id') == document_definition.get('id')
         assert upserted_document.get('key') == document_definition.get('key')
 
-        document_list = [document async for document in created_collection.read_all_items()]
+        document_list = [document async for document in created_collection.query_items("SELECT * FROM c")]
         assert len(document_list) == 2
 
         # delete document
         await created_collection.delete_item(item=upserted_document, partition_key=upserted_document.get('id'))
 
-        # query document on the partition key specified in the predicate will pass even without setting enableCrossPartitionQuery or passing in the partitionKey value
         document_list = [document async for document in created_collection.query_items(
             query='SELECT * FROM root r WHERE r.id=\'' + replaced_document.get('id') + '\''  # nosec
         )]

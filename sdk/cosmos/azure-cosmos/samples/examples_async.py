@@ -88,7 +88,7 @@ async def examples_async():
         # [START update_item]
         item = await container.read_item("item2", partition_key="Widget")
         item["productModel"] = "DISCONTINUED"
-        updated_item = await container.upsert_item(item)
+        await container.upsert_item(item)
         # [END update_item]
 
         # Query the items in a container using SQL-like syntax. This example
@@ -267,7 +267,7 @@ async def examples_async():
         item["state"] = "GA"
         item["city"] = "Atlanta"
         item["zipcode"] = 30363
-        updated_item = await container.upsert_item(item)
+        await container.upsert_item(item)
         # [END update_item]
 
         # Query the items in a container using SQL-like syntax. This example

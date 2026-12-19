@@ -79,7 +79,7 @@ class TestChangeFeed:
             **filter_param
         )
         pages = query_iterable.by_page()
-        iter_list = [item for page in pages for item in page]
+        iter_list = list(next(pages))
         assert len(iter_list) == 0
         assert 'etag' in created_collection.client_connection.last_response_headers
         continuation1 = pages.continuation_token
@@ -93,9 +93,9 @@ class TestChangeFeed:
             **filter_param
         )
         pages = query_iterable.by_page()
-        iter_list = [item for page in pages for item in page]
+        iter_list = list(next(pages))
         assert len(iter_list) == 1
-        assert iter_list[0]['id'] == 'doc1'
+        assert iter_list[0]['current']['id'] == 'doc1'
         assert 'etag' in created_collection.client_connection.last_response_headers
         continuation2 = pages.continuation_token
         assert continuation2
@@ -121,7 +121,7 @@ class TestChangeFeed:
                 expected_ids = 'doc2.'
             actual_ids = ''
             for item in it:
-                actual_ids += item['id'] + '.'
+                actual_ids += item['current']['id'] + '.'
             assert actual_ids == expected_ids
 
             # verify by_page
@@ -139,12 +139,14 @@ class TestChangeFeed:
             for page in query_iterable.by_page():
                 fetched_res = list(page)
                 assert len(fetched_res) == min(pageSize, expected_count - count)
+                if not fetched_res:
+                    break
                 count += len(fetched_res)
                 all_fetched_res.extend(fetched_res)
 
             actual_ids = ''
             for item in all_fetched_res:
-                actual_ids += item['id'] + '.'
+                actual_ids += item['current']['id'] + '.'
             assert actual_ids == expected_ids
 
         # verify reading change feed from the beginning
@@ -156,10 +158,13 @@ class TestChangeFeed:
         if "partition_key" in filter_param:
             expected_ids = 'doc1.doc2.'
         pages = query_iterable.by_page()
-        it = (item for page in pages for item in page)
         actual_ids = ''
-        for item in it:
-            actual_ids += item['id'] + '.'
+        for page in pages:
+            items = list(page)
+            if not items:
+                break
+            for item in items:
+                actual_ids += item['current']['id'] + '.'
         assert actual_ids == expected_ids
         assert 'etag' in created_collection.client_connection.last_response_headers
         continuation3 = pages.continuation_token

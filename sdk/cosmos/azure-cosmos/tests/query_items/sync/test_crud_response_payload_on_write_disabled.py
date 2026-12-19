@@ -83,7 +83,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(read_document.get('key'), document_definition.get('key'))
 
         # Read document feed doesn't require partitionKey as it's always a cross partition query
-        documentlist = list(created_collection.read_all_items())
+        documentlist = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(1, len(documentlist))
 
         # replace document
@@ -120,32 +120,21 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual(upserted_document.get('id'), document_definition.get('id'))
         self.assertEqual(upserted_document.get('key'), document_definition.get('key'))
 
-        documentlist = list(created_collection.read_all_items())
+        documentlist = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(2, len(documentlist))
 
         # delete document
         created_collection.delete_item(item=upserted_document, partition_key=upserted_document.get('pk'))
 
-        # query document on the partition key specified in the predicate will pass even without setting enableCrossPartitionQuery or passing in the partitionKey value
         documentlist = list(created_collection.query_items(
             {
                 'query': 'SELECT * FROM root r WHERE r.id=\'' + replaced_document.get('id') + '\''  # nosec
-            }, enable_cross_partition_query=True))
+            }))
         self.assertEqual(1, len(documentlist))
-
-        # query document on any property other than partitionKey will fail without setting enableCrossPartitionQuery or passing in the partitionKey value
-        try:
-            list(created_collection.query_items(
-                {
-                    'query': 'SELECT * FROM root r WHERE r.key=\'' + replaced_document.get('key') + '\''  # nosec
-                }))
-        except Exception:
-            pass
 
         # cross partition query
         documentlist = list(created_collection.query_items(
             query='SELECT * FROM root r WHERE r.key=\'' + replaced_document.get('key') + '\'',  # nosec
-            enable_cross_partition_query=True
         ))
 
         self.assertEqual(1, len(documentlist))
@@ -164,17 +153,17 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         # create collection
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         # create a document
         before_create_documents_count = len(documents)
 
-        # create a document with auto ID generation
-        document_definition = {'name': 'sample document',
+        document_definition = {'id': str(uuid.uuid4()),
+                               'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk'}
 
-        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=True, no_response=False)
+        created_document = created_collection.create_item(body=document_definition, no_response=False)
         self.assertEqual(created_document.get('name'),
                          document_definition['name'])
 
@@ -196,7 +185,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            created_collection.create_item,
                                            duplicated_definition_with_id)
         # read documents after creation
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(documents),
             before_create_documents_count + 2,
@@ -208,7 +197,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                 'parameters': [
                     {'name': '@name', 'value': document_definition['name']}
                 ]
-            }, enable_cross_partition_query=True
+            }
         ))
         self.assertTrue(documents)
         documents = list(created_collection.query_items(
@@ -217,7 +206,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                 'parameters': [
                     {'name': '@name', 'value': document_definition['name']}
                 ],
-            }, enable_cross_partition_query=True,
+            },
             enable_scan_in_query=True
         ))
         self.assertTrue(documents)
@@ -327,20 +316,19 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         # create collection
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         # create a document
         before_create_documents_count = len(documents)
 
         id = str(uuid.uuid4())
 
-        # create a document with auto ID generation
         document_definition = {'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk',
                                'id': id}
         
-        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=False)
+        created_document = created_collection.create_item(body=document_definition)
         self.assertDictEqual(created_document, {})
 
         expectedEtag = created_document.get_response_headers()['etag']
@@ -357,7 +345,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                                            created_collection.create_item,
                                            duplicated_definition_with_id)
         # read documents after creation
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(documents),
             before_create_documents_count + 1,
@@ -369,7 +357,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                 'parameters': [
                     {'name': '@name', 'value': document_definition['name']}
                 ]
-            }, enable_cross_partition_query=True
+            }
         ))
         self.assertTrue(documents)
         documents = list(created_collection.query_items(
@@ -378,7 +366,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
                 'parameters': [
                     {'name': '@name', 'value': document_definition['name']}
                 ],
-            }, enable_cross_partition_query=True,
+            },
             enable_scan_in_query=True
         ))
         self.assertTrue(documents)
@@ -530,7 +518,6 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         )
         results = list(collection.query_items(
             query="SELECT * FROM root WHERE (ST_DISTANCE(root.Location, {type: 'Point', coordinates: [20.1, 20]}) < 20000)",
-            enable_cross_partition_query=True
         ))
         self.assertEqual(1, len(results))
         self.assertEqual('loc1', results[0]['id'])

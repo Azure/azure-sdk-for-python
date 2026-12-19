@@ -335,6 +335,7 @@ pub(super) fn tuple_from_item_feed_result<'py>(
             if error.status().status_code() == azure_core::http::StatusCode::BadRequest
                 && error.status() != status_codes::CLIENT_BAD_REQUEST
                 && error.status() != status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS
+                && error.status() != status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED
             {
                 return Err(PyValueError::new_err(error.to_string()));
             }
@@ -485,6 +486,14 @@ fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult
 
             count_responseless_attempts(error);
             return Err(original.clone_ref(py));
+        }
+        // Account-key signing and Entra token acquisition share status 401/20402.
+        if source.is::<base64::DecodeError>() {
+            count_responseless_attempts(error);
+            return Err(PyValueError::new_err(
+                "The account key is not valid Base64. Use the key itself, not the whole connection string, \
+                 and check for extra spaces or line breaks.",
+            ));
         }
         let Some(next) = source.source() else {
             break;
@@ -722,12 +731,33 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
         Err(cosmos_error) => {
             if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
             {
+                if let Some(diagnostics) = cosmos_error.diagnostics() {
+                    let charge = diagnostics.total_request_charge();
+                    if f64::from(charge) > 0.0 {
+                        raw_http_error
+                            .get_item(2)?
+                            .set_item("x-ms-request-charge", charge.to_string())?;
+                    }
+                }
                 Ok(raw_http_error)
-            } else if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
-                Err(timeout)
             } else {
-                count_responseless_attempts(&cosmos_error);
-                Err(transport_error(py, "Throughput lookup", &cosmos_error)?)
+                let error =
+                    if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
+                        timeout
+                    } else {
+                        count_responseless_attempts(&cosmos_error);
+                        transport_error(py, "Throughput lookup", &cosmos_error)?
+                    };
+                if let Some(total) = cosmos_error.diagnostics() {
+                    error.value_bound(py).setattr(
+                        "_cosmos_offer_metrics",
+                        (
+                            total.total_request_charge().to_string(),
+                            total.request_count(),
+                        ),
+                    )?;
+                }
+                Err(error)
             }
         }
     }
@@ -866,8 +896,7 @@ struct OfferFeedBody {
     offers: Vec<Box<serde_json::value::RawValue>>,
 }
 
-/// Join the throughput (offer) pages into one `{"Offers":[...]}` body. The
-/// headers and test text come from the last page. Logging covers all pages.
+/// Keep the last page's identifiers but account for every page, including empty ones.
 fn backend_response_tuple_from_offer_feed_success<'py>(
     py: Python<'py>,
     mut responses: Vec<CosmosResponse>,
@@ -888,18 +917,19 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
     let (status_code, sub_status) = status_code_and_sub_status(last.status());
     let response_headers = response_headers_dict(py, last.headers())?;
     let mut body = OfferFeedBody { offers: Vec::new() };
-    let mut combined: Option<ResponseDiagnostics> = None;
+    let sources: Vec<_> = responses
+        .iter()
+        .chain(std::iter::once(&last))
+        .map(CosmosResponse::diagnostics)
+        .collect();
+    let total = DiagnosticsContext::aggregate_sub_operations(&sources)
+        .ok_or_else(|| PyRuntimeError::new_err("Missing offer query diagnostics"))?;
+    let charge = total.total_request_charge();
+    if f64::from(charge) > 0.0 {
+        response_headers.set_item("x-ms-request-charge", charge.to_string())?;
+    }
+    let diagnostics = record_response_diagnostics(py, Arc::new(total));
     for response in responses.into_iter().chain(std::iter::once(last)) {
-        let page = record_response_diagnostics(py, response.diagnostics());
-        if let Some((count, text, log)) = combined.as_mut() {
-            *count += page.0;
-            *text = page.1;
-            if let (Some(log), Some(next)) = (log, page.2) {
-                log.append(next);
-            }
-        } else {
-            combined = Some(page);
-        }
         let bytes = named_feed_response_body_to_vec(response.into_body(), b"Offers")?;
         let page: OfferFeedBody = serde_json::from_slice(&bytes).map_err(|error| {
             PyValueError::new_err(format!("Invalid get_throughput page: {error}"))
@@ -915,7 +945,7 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
         sub_status,
         response_headers,
         &bytes,
-        combined,
+        Some(diagnostics),
     )
 }
 
@@ -1013,7 +1043,12 @@ fn backend_response_tuple_from_feed_error<'py>(
         None => return synthetic_terminal_error_tuple(py, error),
     };
 
-    let diagnostics = record_response_diagnostics(py, response.diagnostics());
+    let diagnostics = record_response_diagnostics(
+        py,
+        error
+            .diagnostics()
+            .unwrap_or_else(|| response.diagnostics()),
+    );
     Ok(Some(backend_response_tuple_from_feed_error_parts(
         py,
         response.status(),
@@ -1127,6 +1162,7 @@ mod tests {
             for status in [
                 status_codes::CLIENT_BAD_REQUEST,
                 status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS,
+                status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED,
             ] {
                 let expected = tuple_from_result(py, Err(error(status))).unwrap();
                 let actual = tuple_from_item_feed_result(py, Err(error(status))).unwrap();

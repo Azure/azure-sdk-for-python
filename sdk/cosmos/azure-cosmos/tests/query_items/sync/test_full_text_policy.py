@@ -108,7 +108,7 @@ class TestFullTextPolicy(unittest.TestCase):
                     f"SELECT TOP 1 * FROM c WHERE FullTextContains(c.abstract, '{self.search_terms[language_code]}') "
                     f"ORDER BY RANK FullTextScore(c.abstract, '{self.search_terms[language_code]}')"
                 )
-                results = list(container.query_items(query, enable_cross_partition_query=True))
+                results = list(container.query_items(query))
                 assert len(results) > 0
                 assert any(result["abstract"] == item["abstract"] for result in results)
         finally:
@@ -160,7 +160,7 @@ class TestFullTextPolicy(unittest.TestCase):
                     f"ORDER BY RANK FullTextScore(c.abstract_{suffix}, "
                     f"'{self.search_terms[lang_code]}')"
                 )
-                results = list(container.query_items(query, enable_cross_partition_query=True))
+                results = list(container.query_items(query))
                 assert len(results) > 0
                 assert results[0][f"abstract_{suffix}"] == self.language_abstracts[lang_code]
         finally:

@@ -72,7 +72,7 @@ class TestReadItemsAsync(unittest.IsolatedAsyncioTestCase):
                 doc_id = f"item_{i}_{uuid.uuid4()}"
                 pk = i % 2
                 all_item_ids.add(doc_id)
-                task = multi_partition_container.create_item({'id': doc_id, 'pk': pk, 'data': i})
+                task = multi_partition_container.create_item({'id': doc_id, 'pk': pk, 'data': i}, no_response=False)
                 creation_tasks.append(task)
                 items_to_read.append((doc_id, pk))
             await asyncio.gather(*creation_tasks)

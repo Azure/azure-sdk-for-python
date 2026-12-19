@@ -54,7 +54,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_replace_item_throughput_bucket_async(self):
         """Verify the operation prepares the requested throughput bucket."""
-        created_document = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        created_document = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}, no_response=False)
         with patch.object(_rust, "replace_item_async", wraps=_rust.replace_item_async) as operation:
             await self.data_container.replace_item(
                 item=created_document['id'],

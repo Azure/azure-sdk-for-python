@@ -47,11 +47,10 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         created = await self.container.create_item(
             item,
             indexing_directive=None,
-            enable_automatic_id_generation=False,
             session_token=None,
             initial_headers=None,
             priority=None,
             no_response=None,
             throughput_bucket=None,
         )
-        assert created["id"] == item["id"]
+        assert created == {} and created.get_response_headers()["etag"]

@@ -131,36 +131,23 @@ fn host_metrics(summary: &str) -> Option<HostMetrics> {
 #[pyclass(name = "_LogDiagnostics")]
 pub(super) struct LogDiagnostics {
     driver_wall_ms: Option<f64>,
-    first: Option<Arc<DiagnosticsContext>>,
-    // Only get_throughput joins multiple driver responses in the binding.
-    pages: Vec<Arc<DiagnosticsContext>>,
+    context: Option<Arc<DiagnosticsContext>>,
 }
 
 impl LogDiagnostics {
-    pub(super) fn new(first: Arc<DiagnosticsContext>) -> Self {
+    pub(super) fn new(context: Arc<DiagnosticsContext>) -> Self {
         Self {
             driver_wall_ms: DRIVER_WALL_MS.try_with(|v| *v).unwrap_or(None),
-            first: Some(first),
-            pages: Vec::new(),
+            context: Some(context),
         }
     }
 
-    pub(super) fn append(&mut self, page: Self) {
-        self.pages.extend(page.first);
-        self.pages.extend(page.pages);
-    }
-
-    fn contexts(&self) -> impl Iterator<Item = &Arc<DiagnosticsContext>> {
-        self.first.iter().chain(&self.pages)
-    }
-
     fn origin(&self) -> Option<std::time::Instant> {
-        self.contexts().find_map(|context| {
-            context
-                .requests()
-                .first()
-                .map(|attempt| attempt.started_at())
-        })
+        self.context
+            .as_ref()?
+            .requests()
+            .first()
+            .map(|attempt| attempt.started_at())
     }
 }
 
@@ -260,8 +247,7 @@ impl LogDiagnostics {
     ) -> PyResult<(Self, DiagnosticSnapshot, bool, bool, bool)> {
         let latest = Self {
             driver_wall_ms: self.driver_wall_ms.take(),
-            first: self.first.take(),
-            pages: std::mem::take(&mut self.pages),
+            context: self.context.take(),
         };
         // Python keeps the previous evidence if conversion of a later response fails.
         let mut snapshot = previous.as_deref().cloned().unwrap_or_default();
@@ -271,7 +257,7 @@ impl LogDiagnostics {
     }
 
     fn last_reply(&self, status: u16) -> Option<(Option<String>, Option<bool>)> {
-        let context = self.pages.last().or(self.first.as_ref())?;
+        let context = self.context.as_ref()?;
         let requests = context.requests();
         let request = requests.last()?;
         if u16::from(request.status().status_code()) != status {
@@ -284,7 +270,7 @@ impl LogDiagnostics {
     }
 
     pub(super) fn host_metrics(&self) -> Option<HostMetrics> {
-        let context = self.pages.last().or(self.first.as_ref())?;
+        let context = self.context.as_ref()?;
         #[cfg(feature = "test-probes")]
         DIAGNOSTICS_JSON_COUNT.fetch_add(1, Ordering::Relaxed);
         host_metrics(context.to_json_string(Some(DiagnosticsVerbosity::Summary)))
@@ -298,7 +284,7 @@ impl LogDiagnostics {
         let (mut throttled, mut failed_over) = (false, false);
         let (mut retried, mut retry, mut hedged) = (false, None, false);
         let (mut response_region, mut dispatches, mut replies) = (None, 0, 0);
-        for context in self.contexts() {
+        if let Some(context) = &self.context {
             dispatches += context.total_requested_regions();
             replies += context.total_responded_regions();
             hedged |= context.hedging_started();
@@ -366,14 +352,14 @@ impl LogDiagnostics {
         self.row(index, first.origin())
     }
 
-    fn row(&self, mut index: usize, origin: Option<std::time::Instant>) -> PyResult<LogAttempt> {
+    fn row(&self, index: usize, origin: Option<std::time::Instant>) -> PyResult<LogAttempt> {
         let origin = origin
             .ok_or_else(|| pyo3::exceptions::PyIndexError::new_err("No first retained attempt"))?;
-        for context in self.contexts() {
-            if index >= context.retained_request_count() {
-                index -= context.retained_request_count();
-                continue;
-            }
+        if let Some(context) = self
+            .context
+            .as_ref()
+            .filter(|c| index < c.retained_request_count())
+        {
             let requests = context.requests();
             let request = &requests[index];
             let status = request.status();

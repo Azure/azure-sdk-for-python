@@ -58,7 +58,7 @@ class TestCosmosResponses(unittest.TestCase):
         first_response = container.upsert_item({"id": str(uuid.uuid4()), "company": "Microsoft"})
         lsn = first_response.get_response_headers()['lsn']
 
-        create_response = container.create_item({"id": str(uuid.uuid4()), "company": "Microsoft"})
+        create_response = container.create_item({"id": str(uuid.uuid4()), "company": "Microsoft"}, no_response=False)
         assert len(create_response.get_response_headers()) > 0
         assert int(lsn) + 1 == int(create_response.get_response_headers()['lsn'])
         lsn = create_response.get_response_headers()['lsn']
@@ -66,13 +66,13 @@ class TestCosmosResponses(unittest.TestCase):
         read_response = container.read_item(create_response['id'], create_response['company'])
         assert len(read_response.get_response_headers()) > 0
 
-        upsert_response = container.upsert_item({"id": str(uuid.uuid4()), "company": "Microsoft"})
+        upsert_response = container.upsert_item({"id": str(uuid.uuid4()), "company": "Microsoft"}, no_response=False)
         assert len(upsert_response.get_response_headers()) > 0
         assert int(lsn) + 1 == int(upsert_response.get_response_headers()['lsn'])
         lsn = upsert_response.get_response_headers()['lsn']
 
         upsert_response['replace'] = True
-        replace_response = container.replace_item(upsert_response['id'], upsert_response)
+        replace_response = container.replace_item(upsert_response['id'], upsert_response, no_response=False)
         assert replace_response['replace'] is not None
         assert len(replace_response.get_response_headers()) > 0
         assert int(lsn) + 1 == int(replace_response.get_response_headers()['lsn'])

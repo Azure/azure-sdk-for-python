@@ -153,8 +153,9 @@ def prepare_read(connection, force_refresh: Any, kwargs: dict[str, Any]):
     budget(connection, kwargs, {})
 
 
-def prepare_from_partition_key(container_link: str, partition_key: Any) -> PreparedFeedRange:
-    return PreparedFeedRange(FROM_PARTITION_KEY, container_link, _feed_range_key(partition_key), b"")
+def prepare_from_partition_key(container_link: str, partition_key: Any):
+    prepared = PreparedFeedRange(FROM_PARTITION_KEY, container_link, _feed_range_key(partition_key), b"")
+    return prepared, OperationContext(prepared.op)
 
 
 def is_feed_range_subset(parent_feed_range: Any, child_feed_range: Any) -> bool:
@@ -251,10 +252,9 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
     return CosmosItemPaged(get_next, extract_data, response_headers=result.headers)
 
 
-def feed_range_from_partition_key(container, partition_key: Any) -> CosmosDict:
+def feed_range_from_partition_key(container, partition_key: Any, deadline: float | None) -> CosmosDict:
     connection = container.client_connection
-    prepared = prepare_from_partition_key(container.container_link, partition_key)
-    context = OperationContext(prepared.op)
-    raw = connection.item_client._send_raw(connection, prepared, None, context)  # pylint: disable=protected-access
-    response, result = finish(raw, prepared, None, context, connection)
+    prepared, context = prepare_from_partition_key(container.container_link, partition_key)
+    raw = connection.item_client._send_raw(connection, prepared, deadline, context)  # pylint: disable=protected-access
+    response, result = finish(raw, prepared, deadline, context, connection)
     return CosmosDict(result, response_headers=response.headers)

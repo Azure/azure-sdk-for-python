@@ -83,11 +83,36 @@ type ItemResult = PyResult<Result<CosmosResponse, CosmosError>>;
 /// Picks the response builder for an item call. A test-probes build can also
 /// ask for fault diagnostics.
 fn item_converter(
+    operation_name: &str,
     #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
 ) -> ResponseTupleConverter<ItemResult> {
     #[cfg(feature = "test-probes")]
     if include_fault_diagnostics {
         return |py, result| tuple_from_result_with_fault_diagnostics(py, result?);
+    }
+    if operation_name == "patch_item" {
+        return |py, result| {
+            let result = result?;
+            let id = match &result {
+                Ok(response) => response.patch_tracking_id(),
+                Err(error) => error.patch_tracking_id(),
+            };
+            let converted = tuple_from_result(py, result);
+            let Some(id) = id else { return converted };
+            match converted {
+                Ok(tuple) => {
+                    let mut fields: Vec<_> = tuple.iter().map(Bound::unbind).collect();
+                    fields.push(id.to_string().into_py(py));
+                    Ok(PyTuple::new_bound(py, fields))
+                }
+                Err(error) => {
+                    error
+                        .value_bound(py)
+                        .setattr("patch_tracking_id", id.to_string())?;
+                    Err(error)
+                }
+            }
+        };
     }
     |py, result| tuple_from_result(py, result?)
 }
@@ -146,6 +171,7 @@ pub(crate) fn execute_item_operation_sync<'py>(
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let convert_response = item_converter(
+        operation_name,
         #[cfg(feature = "test-probes")]
         include_fault_diagnostics,
     );
@@ -189,6 +215,7 @@ pub(crate) fn execute_item_operation_async<'py>(
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send + 'static,
 ) -> PyResult<Bound<'py, PyAny>> {
     let convert_response = item_converter(
+        operation_name,
         #[cfg(feature = "test-probes")]
         include_fault_diagnostics,
     );
@@ -343,7 +370,7 @@ fn execute_item_on_driver(
         // no_response=True only applies to create, upsert, replace and patch.
         // Read and delete leave the default response setting unchanged.
         let content_response = if honor_content_response {
-            Some(modifiers.content_response_on_write)
+            modifiers.content_response_on_write
         } else {
             None
         };

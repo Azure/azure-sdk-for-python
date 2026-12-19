@@ -40,6 +40,7 @@ steps:
       Copy-Item sdk/cosmos/azure-cosmos/test-junit-*.xml $results
       exit $status
     displayName: Emulator Functional Tests and Dependency Checks
+    timeoutInMinutes: 120
     condition: succeededOrFailed()
     env:
       PYTHONIOENCODING: utf-8

@@ -43,7 +43,7 @@ what changes for apps migrating to v5.
   - [`ContainerProxy.create_item`](#containerproxycreate_item) - Creating an item
   - [`ContainerProxy.read_item`](#containerproxyread_item) - Reading an item
   - [`ContainerProxy.read_items`](#containerproxyread_items) - Reading known items
-  - [`ContainerProxy.read_all_items`](#containerproxyread_all_items) - Reading every item
+  - [`ContainerProxy.read_all_items` (removed)](#containerproxyread_all_items) - Reading every item
   - [`ContainerProxy.query_items`](#containerproxyquery_items) - Querying items
   - [`ContainerProxy.query_items_change_feed`](#containerproxyquery_items_change_feed) - Polling item changes
   - [`ContainerProxy.upsert_item`](#containerproxyupsert_item) - Creating or replacing an order
@@ -55,7 +55,7 @@ what changes for apps migrating to v5.
   - [`ContainerProxy.semantic_rerank`](#containerproxysemantic_rerank) - Ranking documents by relevance
 - [Throughput management](#throughput-management)
   - [`get_throughput` (database and container)](#databaseproxyget_throughput) - Reading database or container capacity
-  - [`replace_throughput` (database and container)](#databaseproxyreplace_throughput) - Changing database or container capacity
+  - [`begin_replace_throughput` (database and container)](#databaseproxybegin_replace_throughput) - Changing throughput or resuming a throughput change
 - [Feed ranges and session consistency](#feed-ranges-and-session-consistency)
   - [`ContainerProxy.read_feed_ranges`](#containerproxyread_feed_ranges) - Discovering ranges for parallel order reads
   - [`ContainerProxy.get_latest_session_token`](#containerproxyget_latest_session_token) - Combining saved session tokens
@@ -116,6 +116,7 @@ The table covers changes across APIs. For client settings, see
 | An unsupported option raises `TypeError` before the request, even when set to `None` or `False`; v4 accepted many such options | Apps that pass options a call ignored | Remove the option. See the [table of options by API](#options-only-some-calls-accept). |
 | A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=0` raises `ValueError`. Fix the argument, or catch both. |
 | `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
+| `create_item`, `upsert_item` and `replace_item` return an empty `CosmosDict` by default instead of the saved item | Apps that read fields such as `result["id"]` after a successful write | Pass `no_response=False` to get the saved item. See [write response options](#options-only-some-calls-accept). |
 | Deletes return an empty `CosmosDict` instead of `None` | Apps that check `result is None` | A successful call returns without raising an exception. Use `result.get_response_headers()` for the request charge. |
 | `logging_enable`, `enable_diagnostics_logging` and per-call `logger` are removed | Apps that configure logging | Set the level on [`azure.cosmos.diagnostics`](#logging) or your custom logger. |
 | Headers in `initial_headers` are now sent with the request; v4 never sent them | Apps that pass `initial_headers` | Check that each header is one you want the service to receive. `User-Agent`, `x-ms-version` and other headers the SDK sets keep the SDK's values; `Content-Type` keeps it only on queries and patch. [Details](#sdk-set-headers) |
@@ -124,7 +125,6 @@ The table covers changes across APIs. For client settings, see
 | `threshold_steps_ms` in `availability_strategy` is rejected | Apps that set a different delay for each extra region | Use one `threshold_ms` delay. [Details](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
 | v5 (vNext) enables hedging by default for eligible reads when at least two regions can serve them. v4 (legacy Python) normally left it off, except on accounts with per-partition automatic failover. | Apps using more than one region. A slow read can send a second request and consume additional request units (RUs). | No change is required. To disable hedging, pass `availability_strategy=False`. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 | Response header names are lowercase, and standard HTTP headers such as `Date`, `Server` and `Content-Type` are no longer returned | Apps that loop over header names, compare them exactly, or check them against an allowlist | Look headers up by name (lookups ignore case). See [response headers](#success-responses-expose-selected-headers). |
-| `session_token` on item calls is always sent. v4 sent it only on Session-consistency reads, queries and batches, and on writes for accounts with writes in more than one region. A malformed token v4 dropped, for example on a write, now fails with 400 | Apps that pass `session_token` to writes or to non-Session reads | Pass only tokens taken from a response, and only where the app needs to read its own writes. [Details](#removed-session-and-metrics) |
 | After retries, three service errors now surface as 503 instead of v4's 404 or 403: the session is unavailable, the write is forbidden, or the service reports that the account was not found | Apps that catch `CosmosResourceNotFoundError`, check for 403, or retry on 503 | Check `sub_status` to distinguish the three cases. [Status codes](#removed-session-and-metrics) |
 | Partitionless containers (very old containers created without a partition key) are not supported | Apps using such containers | Stay on v4 for that container, or move its items to a container with a partition key. [Details](#older-containers-need-their-existing-partition-key-representation) |
 
@@ -186,20 +186,28 @@ Every other cell raises `TypeError`, on both clients.
 | `list_databases`, `query_databases`, `list_containers`, `query_containers` | | | | | Yes |
 | `DatabaseProxy.read`, `ContainerProxy.read` | Yes | | | | |
 | Other database and container calls, and throughput calls | | | | | |
-| `create_item`, `upsert_item`, `replace_item`, `patch_item` | | Yes | | Yes | |
+| `create_item`, `upsert_item`, `replace_item`, `patch_item`, `execute_item_batch` | | Yes | | Yes | |
 | `read_item` | Yes | | | Yes | |
 | `read_items` | Yes | | | Yes | Yes |
 | `query_items` | Yes | | Yes | Yes | Yes |
-| `read_all_items`, `query_items_change_feed` | | | | Yes | Yes |
-| `delete_item`, `delete_all_items_by_partition_key`, `execute_item_batch` | | | | Yes | |
+| `query_items_change_feed` | | | | Yes | Yes |
+| `delete_item`, `delete_all_items_by_partition_key` | | | | Yes | |
 
 | Option | Why only these calls accept it |
 |---|---|
 | `availability_strategy` | Accepting the option does not guarantee a second request. See [which reads qualify](#hedging-uses-one-threshold-not-progressive-threshold-steps) |
-| `no_response` | Only an item write returns a body that the app may want to skip |
+| `no_response` | Controls whether an item write or transactional batch requests write bodies. The call setting overrides the client setting. |
 | `populate_query_metrics` | Only a query has query metrics. See [below](#removed-session-and-metrics) |
 | `session_token` | Only item calls use a session token. See [below](#removed-session-and-metrics) |
 | `max_item_count` | It sets a page size, and only these calls return pages |
+
+In v4, create, upsert, and replace returned the saved item by default. In v5
+they return an empty `CosmosDict` unless you request the item. For example,
+use `container.create_item(order, no_response=False)` if you need the saved
+order. If you only need its ETag, leave the body off and use
+`result.get_response_headers()["etag"]`. To keep v4 behavior across calls,
+set `no_response_on_write=False` on the client. Patch still returns the
+updated item by default; `no_response=True` skips it.
 
 The v4 database and container throughput methods already rejected
 `retry_write`, `availability_strategy` and `no_response` with `TypeError`.
@@ -207,23 +215,23 @@ The v4 database and container throughput methods already rejected
 <a id="keyword-only-options"></a>
 
 **Options are passed by name.** Only the main arguments, such as `body`,
-`item` and `partition_key`, can be passed by position. The one exception is the
-sync `query_items`, which keeps v4's order. v4 sync took options by position
-on most calls; v4 async already required names.
+`item` and `partition_key`, can be passed by position. Sync `query_items`
+accepts only `query`, `parameters` and `partition_key` by position, in that
+order. On the async client, pass everything after `query` by name.
 
 <a id="removed-session-and-metrics"></a>
 
 #### `session_token` and `populate_query_metrics`
 
-A session token tracks writes to the items in one container. Like the Rust
-SDK, both vNext clients send an explicit `session_token` on item reads,
-queries and writes regardless of the consistency level. v4 sent it
-only when the request used Session consistency and was a read, a query or a
-batch, or a write on an account with writes in more than one region.
-Otherwise v4 dropped it without an error. A token taken from a response still
-works. A token v4 dropped now reaches the service, so a malformed one fails
-with 400 on writes and on Eventual reads. When the replica can't serve a valid
-token yet, the call raises `CosmosHttpResponseError` with status 503 and
+A session token records how far a client has seen changes in a partition.
+For a point read with `read_item` and Session consistency, v5 Python uses the
+saved session token for the partition when one is available. If you pass a
+token that applies to that partition, the read uses it instead. With
+`read_consistency_strategy="Eventual"`, the point read sends neither the
+saved token nor one you pass explicitly.
+
+When the replica can't serve a valid token yet, the call raises
+`CosmosHttpResponseError` with status 503 and
 sub-status 20310 after the SDK's retries; v4 raised
 `CosmosResourceNotFoundError` (404, sub-status 1002). Two other service errors
 also surface as 503 after retries: write forbidden (v4: 403/3; vNext: 503/20311)
@@ -243,7 +251,7 @@ on each client:
 |---|---|---|---|
 | `create_item`, `read_item`, `upsert_item`, `replace_item`, `delete_item` | Accepted the option and could send the query-metrics header, but these calls did not return query metrics. `True` warned on all five; `False` warned on all except `create_item` | `TypeError` | `TypeError` |
 | `patch_item`, `execute_item_batch` | `TypeError` | `TypeError` | `TypeError` |
-| `query_databases`, `query_containers`, `read_all_items` | Accepted, warned that it doesn't apply, and returned results | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
+| `query_databases`, `query_containers` | Accepted, warned that it doesn't apply, and returned results | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
 | `query_items_change_feed` | Returned a pager; `TypeError` when the app iterated it | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
 
 In v4 sync it was also the first optional positional argument on all five item
@@ -448,7 +456,7 @@ for example, `read_item` with a stale `If-Match` still returned the item.
 |---|---|---|
 | `DatabaseProxy.read`, `ContainerProxy.read`, `read_item` | `If-None-Match` | If the ETag still matches, the read returns an empty result (304 Not Modified). If the resource has changed, the read returns its current contents. |
 | `replace_item`, `upsert_item`, `patch_item`, `delete_item`, `replace_container`, `delete_container`, `delete_database` | `If-Match` | If the resource exists but its ETag has changed, the write raises `CosmosAccessConditionFailedError` (412) and leaves the resource unchanged. |
-| Other operations in this review, including creates, queries and listings | Neither | Remove the caller-supplied condition. For [batches](#containerproxyexecute_item_batch), set `if_match_etag` on individual `upsert`, `replace`, `patch` or `delete` entries, not on `execute_item_batch` itself. |
+| Other operations in this review, including creates, queries and listings | Neither | Remove the caller-supplied condition. For [batches](#containerproxyexecute_item_batch), set `if_match_etag` on individual `upsert`, `replace` or `delete` entries, not on `execute_item_batch` itself. |
 
 If the item does not exist, `upsert_item` creates it even with `If-Match`.
 Use `replace_item` if a missing item must not be created.
@@ -474,8 +482,9 @@ answered in time. In v5 (vNext), hedging is on by default for the eligible reads
 in the table below when at least two regions can serve them. A read that
 finishes before the delay does not send a second request.
 
-By default, the driver waits the shorter of one second and half its request
-timeout. If no request timeout is configured, it waits one second. Set
+By default, the client waits the shorter of one second and half the operation
+timeout. If no timeout is configured, it waits one second. Passing `True` or
+`{}` instead sets a 500 ms delay. Set
 `availability_strategy={"threshold_ms": 100}` to change the delay to 100 milliseconds.
 Set `availability_strategy=False` on the client or on one call to turn hedging off.
 If `AZURE_COSMOS_HEDGING_ENABLED` is set, it overrides the on/off choice in code.
@@ -526,8 +535,9 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 
 | What changed | Why |
 |---|---|
-| Neither constructor contacts the account. In v4, only the sync constructor did: a wrong key raised 401 there, and a short `timeout` could expire there. To keep a sync startup check, make a request after creating the client and handle the error there | Sync and async construction now behave the same. Entering `async with` is separate: in both versions, a wrong key raises 401 on entry. Without `async with`, it raises 401 on the first async request |
-| Credential mistakes are caught before any request. A blank key raises `ValueError`; a number or a non-string `masterKey` raises `TypeError`; an async credential on the sync client raises `TypeError`. v4 got 401 from the service backend for a blank key and raised `AttributeError` for an async credential | The error names the mistake |
+| In v4, the sync client contacted Cosmos DB during construction, and the async client did so when entering `async with`. In v5, neither step contacts Cosmos DB. | If your app needs to check access at startup, read a database or container it uses before accepting traffic. |
+| Both clients reject a blank account key at construction with `ValueError` and a non-string `masterKey` with `TypeError`. Passing an async credential to the sync client raises `TypeError`. | In v4, a blank key resulted in HTTP 401 and an async credential on the sync client raised `AttributeError`. |
+| If the key is not valid Base64, the first operation that needs it raises `ValueError` before sending the request. | If the key is correctly encoded but wrong for the account, Cosmos DB returns HTTP 401. |
 | Resource tokens are not supported. A credential with `resourceTokens` or `permissionFeed`, or a list of permissions, raises `ValueError`, even alongside `masterKey` | Use an account key or Microsoft Entra credential. Switching credentials does not preserve a resource token's per-user access rules |
 | `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The old name raises `TypeError` naming the new one, even as `None` or alongside the new name | Keep the same value. The new name gives the unit and says it's a [threshold, not a hard limit](#throttle-threshold) |
 | General retry settings such as `retry_total` are removed | Only throttling retries can be tuned. See [removed options and replacements](#options-removed-from-every-call) |
@@ -673,7 +683,7 @@ def from_connection_string(
     timeout: Optional[float] = None,
     retry_throttle_total: Optional[int] = None,
     throttle_retry_wait_threshold_seconds: Optional[int] = None,
-    no_response_on_write: bool = False,
+    no_response_on_write: Optional[bool] = None,
     enable_compact_utf8_item_writes: bool = False,
     logger: Optional[logging.Logger] = None,
     diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,
@@ -803,6 +813,33 @@ def create_database(
     ...
 ```
 
+### Why keep the create-if-not-exists methods?
+
+Go v2 and Rust expose separate operations to read and create resources.
+Python v5 retains `create_database_if_not_exists()` and
+`create_container_if_not_exists()` from Python v4.
+
+Consider two instances of an application starting at the same time. Both
+need the same `orders` container.
+
+| Step | Instance A | Instance B |
+|---|---|---|
+| 1 | Reads `orders`. The service returns 404. | Reads `orders`. The service returns 404. |
+| 2 | Creates `orders`. | Attempts to create `orders`. The service returns 409 because creation has already started. |
+| 3 | Receives the new container. | Reads `orders` again. The service reports that creation is still in progress. |
+| 4 | | Retries the read and receives the existing container. |
+
+Without these methods, each application that needs this behavior would have
+to handle the conflict, distinguish a container that is still being created
+from a missing container, and decide how long to retry.
+
+Python v5 handles these steps within one operation timeout. It retries the
+read, not the create request.
+
+These methods do not ensure that an existing resource has the requested
+settings. Applications that need to verify those settings must read and
+compare them separately.
+
 <a id="cosmosclientcreate_database_if_not_exists"></a>
 
 ### `CosmosClient.create_database_if_not_exists`
@@ -817,7 +854,7 @@ The [`create_database` argument and throughput rules](#cosmosclientcreate_databa
 | What changed | Why |
 |---|---|
 | Invalid arguments raise an error even when the database already exists | v4 checked some arguments only when it had to create the database, so the same bad code passed or failed depending on the account |
-| If another caller creates the database first, the call returns that database | v4 raised `CosmosResourceExistsError`, although the database the caller wanted now existed |
+| If another instance of the application creates the database first, Python v5 tries to read and return that database. The read can still fail or time out | Python v4 raised `CosmosResourceExistsError`, although the database already existed |
 
 For example, each of these returned an existing `sales` database in v4,
 and raised an error only when `sales` was missing. vNext raises the error
@@ -1446,7 +1483,7 @@ and partition key already exists, the call raises `CosmosResourceExistsError`
 | **Only `body` can be passed by position.** v4 sync accepted `create_item(order, None, None, None, directive)`. v4 async already required `indexing_directive` by name. | Use `create_item(order, indexing_directive=directive)` on either vNext client. |
 | **Drop `populate_query_metrics`; don't move it to a keyword.** `create_item(order, True)` on v4 sync requested query metrics, not indexing. The write succeeded with a deprecation warning. v4 async did not accept that positional argument. | A create is not a query. Both vNext clients reject the option with `TypeError`. Use `create_item(order)`. |
 | **The body must be a mapping, such as a `dict`.** v4 raised `AttributeError` for a list or JSON string and `ValueError` for `None`. vNext raises `TypeError` for all three. | Pass the item itself, not its serialized JSON. For example, use `create_item(order)`, not `create_item(json.dumps(order))`. |
-| **A missing or empty `id` now raises `ValueError` before the write.** By default, v4 sent the item and the service returned HTTP 400. | Supply an `id`, or pass `enable_automatic_id_generation=True` to generate one. That option works in both versions. |
+| **A missing or empty `id` now raises `ValueError` before the write.** By default, v4 sent the item and the service returned HTTP 400. | Supply a non-empty string `id`. Remove `enable_automatic_id_generation`, even if set to `False`. If your application generates IDs, generate the ID once and reuse it when retrying the create. |
 | **`NaN` and infinity now raise `ValueError` before the write.** v4 sent the item and the service returned HTTP 400. | Neither value is a JSON number. Handle invalid numeric input before calling rather than catching a service error. |
 
 **Method signature for sync and async clients**
@@ -1457,7 +1494,6 @@ async def create_item(
     body: Mapping[str, Any],
     *,
     indexing_directive: Optional[int] = None,
-    enable_automatic_id_generation: bool = False,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
     priority: Optional[Literal['High', 'Low']] = None,
@@ -1530,16 +1566,32 @@ async def read_item(
 ### `ContainerProxy.read_items`
 
 `read_items` reads a sequence of `(id, partition_key)` pairs. Both versions omit
-missing items, so match results to requests by ID and partition key, not by list position.
+missing items. Result order is not guaranteed.
+Match results to requests by ID and partition key, not by list position.
+
+For a hierarchical partition key, supply the complete key or a nonempty prefix.
+A prefix contains the first one or more values in the order defined by the container.
+For example, if the key is `/customerId` followed by `/region`, `("42", ["A"])`
+returns every order with ID `42` for customer A across regions. `("42", ["A", "East"])`
+selects only the East order. If several selections match the same item, it appears only once.
+
+Python requires an item ID for each selection. It doesn't accept whole partitions,
+feed ranges, or filters. Python returns all results in one list.
+Its `timeout` covers the whole call, not each page separately.
+
+By default, one call can read from up to 100 physical partitions. This is a limit on the number
+of partitions, not the number of items or requests running at once. If the selection exceeds the
+limit, the call fails with HTTP 400, substatus 20118, before reading any items. Set `max_fan_out`
+to a higher value to allow a wider read. Omitting it, passing `None`, or passing `0` uses the
+driver default.
 
 <a id="read-items-other-changes"></a>
 
 | What changed from v4 | Why it matters for callers |
 |---|---|
-| **Result order and duplicates.** v4 did not guarantee order and returned a repeated pair only once. vNext returns found items in request order, once per occurrence. | If the app expects one result per item, remove repeated pairs before calling. |
 | **Concurrency controls are removed.** v4 accepted `max_concurrency` on both clients and `executor` on sync. vNext rejects these options with `TypeError`, even as `None`. | The SDK manages parallel reads. Omit these options rather than passing the old defaults. |
 | **Invalid input is rejected before the read.** v4 accepted a generator, returned no match for a numeric ID, and returned HTTP 401 for an empty ID. vNext requires a sequence of pairs: a generator, malformed pair, or non-string ID raises `TypeError`; an empty ID raises `ValueError`. | Pass a list or tuple of pairs with non-empty string IDs. An invalid ID is no longer mistaken for a missing item or an authorization failure. |
-| **Incomplete hierarchical keys raise `ValueError`.** In v4, a single-item request with a missing key component failed at the service with HTTP 400. | Supply every component of the partition key. If the app handles this input error, catch `ValueError` rather than a service exception. |
+| **Hierarchical partition key prefixes are now supported.** In v4, a single-item request with a missing key component failed at the service with HTTP 400. | A prefix can now match multiple items with the same ID. Supply the complete key to select just one. |
 | **Cache staleness can be set per call.** v4 rejected `max_integrated_cache_staleness_in_ms`, even as `None`. | When using the integrated cache, set the maximum age of a cached result in milliseconds. `0` or `None` sends no limit. |
 | **The reported request charge includes every page.** On a multi-page read, v4 could omit earlier pages from `x-ms-request-charge`. vNext reports the total for the call. | A higher reported charge does not by itself show that the read became more expensive. Compare complete reads of the same items. |
 
@@ -1553,6 +1605,7 @@ async def read_items(
     self,
     items: Sequence[Tuple[str, PartitionKeyType]],
     *,
+    max_fan_out: Optional[int] = None,
     read_consistency_strategy: Optional[str] = None,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
@@ -1572,46 +1625,15 @@ async def read_items(
 
 <a id="containerproxyread_all_items"></a>
 
-### `ContainerProxy.read_all_items`
+### `ContainerProxy.read_all_items` (removed)
 
-`read_all_items` reads every item in a container. `max_item_count` limits the
-number of items in a page, not the total number returned. See the
-[async paging example](#async-paging).
+`read_all_items()` was removed from the sync and async clients. To read every
+item, use `container.query_items("SELECT * FROM c")`. If you used
+`read_all_items(max_item_count=10)`, pass `max_item_count=10` to `query_items`;
+it sets the page size, not the total number of items returned.
 
-<a id="read-all-items-other-changes"></a>
-
-| What changed from v4 | Why it matters for callers |
-|---|---|
-| **Page size is keyword-only.** Change v4 sync `read_all_items(2)` to `read_all_items(max_item_count=2)`. | Sync now matches async, which already required the keyword in v4. |
-| **`populate_query_metrics` is no longer accepted.** On v4 sync, `True` or `False` produced a deprecation warning but no query metrics. On v4 async, either value raised `TypeError` when reading the first page. | Both vNext clients reject the option at the call. If your v4 sync call was `read_all_items(2, False)`, drop the second argument and use `read_all_items(max_item_count=2)`. |
-| **Partition filters are rejected.** In v4, `feed_options={"partitionKey": "customer-17"}` restricted the read. The `partition_key` and `partition_key_range_id` keywords and the partition-key header in `initial_headers` were ignored. Both vNext clients reject all four forms with `TypeError`. | A request for one partition no longer silently reads the whole container. For one customer, use `orders.query_items("SELECT * FROM c", partition_key="customer-17")`. |
-| **Invalid page sizes and cache settings fail before the request.** v4 accepted page sizes `0` and `"2"`; `True` and `2**32` failed at the service with HTTP 400. v4 also accepted `max_integrated_cache_staleness_in_ms=True`. | For page size, use `None` for the default, `-1` for a service-selected size, or an integer from `1` through `2**32 - 1`. For cache staleness, use a non-negative integer or `None`, not a boolean. |
-| **A saved token can no longer resume a read.** v4 could resume `read_all_items` from a continuation token. In vNext, keep using the same iterator; a new one starts from the beginning. Reading the iterator's token or passing one to `by_page`, even `""`, raises `ValueError`. | For an export that must survive a restart, start a new `query_items("SELECT * FROM c")` export and save the query's own continuation token. A v4 `read_all_items` token cannot resume it. |
-| **`availability_strategy` is no longer accepted.** v4 accepted it. Both vNext clients raise `TypeError` if it is supplied, even as `False` or `None`. Omit the option. | A whole-container read can span many partitions. If each slow partition started a second read in another region, there would be no overall limit on those extra requests. vNext therefore does not start alternate-region reads for this call. |
-
-**Method signature for sync and async clients** (the async client returns `CosmosAsyncItemPaged`)
-
-```python
-def read_all_items(
-    self,
-    *,
-    max_item_count: Optional[int] = None,
-    session_token: Optional[str] = None,
-    initial_headers: Optional[dict[str, str]] = None,
-    max_integrated_cache_staleness_in_ms: Optional[int] = None,
-    priority: Optional[Literal['High', 'Low']] = None,
-    throughput_bucket: Optional[int] = None,
-    read_consistency_strategy: Optional[str] = None,
-    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
-    excluded_locations: Optional[Sequence[str]] = None,
-    timeout: Optional[float] = None,
-    tracing_options: Optional[Mapping[str, Any]] = None,
-    tracing_attributes: Optional[Mapping[str, Any]] = None,
-) -> CosmosItemPaged:
-    ...
-```
-
-
+A saved v4 `read_all_items` continuation token cannot resume this query. Start the query from
+the beginning and save its own continuation token after processing each page.
 
 ### `ContainerProxy.query_items`
 
@@ -1622,8 +1644,14 @@ query one customer's items in a container partitioned by customer ID.
 
 | What changed from v4 | Why it matters for callers |
 |---|---|
-| **Cross-partition queries are enabled by default on both clients.** v4 sync required `enable_cross_partition_query=True`. v4 async already queried across partitions by default, but passing the flag raised `TypeError` when reading the results. | If your app relied on v4 sync rejecting a cross-partition query, pass `enable_cross_partition_query=False`. A query that needs multiple partitions then fails with HTTP 400 during iteration. |
-| **A missing query no longer reads the whole container.** v4 returned every item when the query was omitted or `None`. vNext raises `TypeError` at the call; an empty string raises `ValueError` instead of v4's service-side 400. | To read every item intentionally, use `read_all_items()` or an explicit `SELECT * FROM c`. |
+| **`enable_cross_partition_query` was removed.** v4 sync required `True` for a cross-partition query. | Omit the flag on both clients. If you previously passed `False` to prevent a wider query, pass `partition_key` or `feed_range` to restrict the read. |
+| **Sync `query_items` rejects a fourth positional argument.** Passing four or more raises `TypeError`. | Only `query`, `parameters` and `partition_key` can be positional. Remove the old fourth argument, `enable_cross_partition_query`, and pass options such as `max_item_count` by name. |
+| **An empty partition key list or tuple raises `ValueError`.** | Pass at least one component. To query across partitions, omit `partition_key` instead of passing `[]` or `()`. |
+| **A new query can read up to 100 physical partitions by default.** A query that needs more fails with HTTP 400 before reading items. | To allow a query to read up to 150 partitions, pass `max_fan_out=150`. `None` and `0` both use 100. This does not limit how many requests run at once. |
+| **The default limit for buffered vector and hybrid searches is 1,000 rows.** v4 allowed 50,000 by default for vector search. A cross-partition vector search with `TOP 1001` now raises `ValueError` by default. | Pass `max_buffered_query_window=1001` for that query. Count rows skipped by `OFFSET` as well as rows requested. Changing `max_item_count` only changes the page size. `max_buffered_query_window=0` sets the limit to zero. To use the default of 1,000, omit the option or pass `None`. |
+| **The two search limit environment variables are no longer supported.** Setting either `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` or `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS` raises `ValueError` even for `SELECT * FROM c`. | Unset both variables. Pass `max_buffered_query_window` only on queries that need a different limit. |
+| **`query_plan_mode` controls how the client prepares a cross-partition query.** | The default, `"LocalPreferred"`, tries to prepare the query locally and asks the gateway if needed. Use `"GatewayOnly"` to always request the query plan from the gateway. |
+| **A missing query no longer reads the whole container.** v4 returned every item when the query was omitted or `None`. vNext raises `TypeError` at the call; an empty string raises `ValueError` instead of v4's service-side 400. | To read every item, use `container.query_items("SELECT * FROM c")`. |
 | **Invalid parameters and options fail at the call.** v4 could return no matches for a parameter missing its `value` or ignore an extra key. vNext raises `ValueError` for either. It also rejects values such as `max_item_count="2"` or `enable_scan_in_query="yes"` with `TypeError`. | A malformed parameter is no longer mistaken for a valid query with no results. Pass [query parameters](#database-query-parameters) as a list of dictionaries with `name` and `value` keys, and use the declared option types. |
 | **Use explicit routing options.** v4 accepted `partition_key_range_id`; vNext rejects it. vNext also rejects routing headers that v4 ignored. | Use `partition_key` for a logical partition or [`feed_range`](#containerproxyread_feed_ranges) for a range. Use `max_item_count` and `continuation_token_limit` for paging rather than setting raw headers. |
 | **More cross-partition aggregates run, but an aggregate can return no row.** vNext supports `GROUP BY` and `SELECT COUNT(1) FROM c` without `VALUE`. For `SELECT VALUE MAX(c.total)` with no matches, v4 returned `[None]`; vNext returns `[]`. The same difference applies to `AVG` over mixed numeric and string values. | Don't assume an aggregate always returns a first row. A count of zero, a row containing `None`, and no row are different results. |
@@ -1632,13 +1660,24 @@ query one customer's items in a container partitioned by customer ID.
 | **Read page headers from the pager.** | To measure the cost of a query, read `x-ms-request-charge` from `pager.get_response_headers()` after each page and add the charges. |
 | **A vector or hybrid search across partitions without `TOP` or `LIMIT` has a new error message.** It still raises `ValueError`, but the message now names `ClientBufferedQueryRequiresFiniteWindow` and the 1000-row limit. v4's message warned about RU cost. | Apps that match on the old message text must update it. |
 
-**Saving and resuming progress.** Start a new query after migrating; don't rely
-on a saved v4 token. For a resumable vNext query, save its token and reuse the
-original scope. A token saved with `feed_range` resumes with that same range,
-not with the equivalent `partition_key`. Omit the token to start over; `""`
-raises `ValueError`. Cross-partition `ORDER BY`, `TOP`, and `OFFSET ... LIMIT`
-can resume with vNext tokens. For `GROUP BY`, keep reading the same iterator;
-asking for a token raises `ValueError`.
+**Saving and resuming progress.** Start a new query after migrating. Don't rely
+on a saved v4 continuation token. To keep reading results, use the same iterator. You don't
+need to request a continuation token between pages.
+
+To resume later, process the whole page, then save `pages.continuation_token`
+before requesting the next page. If the next fetch fails or is cancelled,
+resume from the last continuation token you saved. You may need to process some
+items again if you didn't save a continuation token after every page.
+
+Pass the continuation token unchanged to `by_page(continuation_token=token)` with the same
+query, parameters, and partition scope. If you used `feed_range`, use that same
+range, not an equivalent `partition_key`. Omit the continuation token to start over. An empty
+string raises `ValueError`.
+
+Cross-partition queries with `ORDER BY`, `TOP`, or `OFFSET ... LIMIT` can support
+resuming. Some queries, such as `GROUP BY`, can return more results even when
+reading `pages.continuation_token` raises `ValueError`. Continue reading from
+the same iterator.
 
 **Vector search exception.** Unlike v4, vNext does not support cross-partition
 `DISTINCT` with `ORDER BY VectorDistance(...)`, even with a result limit.
@@ -1654,14 +1693,16 @@ def query_items(
     self,
     query: str,
     parameters: Optional[list[dict[str, object]]] = None,
-    partition_key: PartitionKeyType = None,
-    enable_cross_partition_query: Optional[bool] = None,
+    partition_key: Optional[PartitionKeyType] = None,
+    *,
     max_item_count: Optional[int] = None,
     enable_scan_in_query: Optional[bool] = None,
     populate_query_metrics: Optional[bool] = None,
-    *,
     continuation_token_limit: Optional[int] = None,
-    full_text_score_scope: Optional[Literal['Local', 'Global']] = None,
+    max_fan_out: Optional[int] = None,
+    max_buffered_query_window: Optional[int] = None,
+    query_plan_mode: Optional[Literal["LocalPreferred", "GatewayOnly"]] = None,
+    full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
     initial_headers: Optional[dict[str, str]] = None,
     max_integrated_cache_staleness_in_ms: Optional[int] = None,
     populate_index_metrics: Optional[bool] = None,
@@ -1686,21 +1727,40 @@ def query_items(
 
 ### `ContainerProxy.query_items_change_feed`
 
-Read changes one page at a time. After processing a whole page, save
-`pages.continuation_token`. To resume, pass it unchanged to
-`query_items_change_feed(continuation=saved_bookmark)` on the same container.
-The bookmark carries the mode, scope, and position. Use it rather than the
-response's `etag` header.
+In legacy Python v4, `LatestVersion` returned the item itself. In v5 Python,
+it returns a change record. Replace `item["id"]` with `change["current"]["id"]`.
+
+Direct iteration skips empty pages and stops once all ranges in the requested
+scope have reported no changes since the last item. `by_page()` returns empty
+pages and continues polling. When you start at a specific `datetime`, direct
+iteration checks once more if the first page is empty.
+
+After processing a whole page, save `pages.continuation_token`. To resume,
+pass the saved continuation token unchanged to the same container:
+
+```python
+feed = orders.query_items_change_feed(continuation=token)
+```
+
+The continuation token restores the original mode and partition key or feed range. For
+example, if you saved a continuation token while reading orders for customer `"a"`, you
+don't need to pass `partition_key="a"` again. Passing `partition_key="b"`
+raises `ValueError` rather than starting partway through customer `"b"`'s changes.
+
+A new feed can cover up to 100 physical partitions by default. If your container
+has 150 physical partitions and you want to read all of them, pass `max_fan_out=150`.
+This limits how many partitions the feed covers, not how many requests run at
+once. `None` and `0` use the default. Resuming from a continuation token skips this check.
 
 <a id="query-items-change-feed-other-changes"></a>
 
 | What changed from v4 | Why it matters for callers |
 |---|---|
-| **A v4 bookmark cannot resume a vNext feed.** Passing it or a raw service ETag as `continuation` raises `ValueError`; the SDK does not silently restart. | Choose a starting point at migration. For `LatestVersion`, `"Beginning"` can replay changes and `"Now"` can skip changes since the last v4 poll. A fresh `AllVersionsAndDeletes` feed must start at `"Now"`. |
+| **A v4 continuation token cannot resume a vNext change feed.** Passing it or a raw service ETag as `continuation` raises `ValueError`; the SDK does not silently restart. | Choose a starting point at migration. For `LatestVersion`, `"Beginning"` can replay changes and `"Now"` can skip changes since the last v4 poll. A fresh `AllVersionsAndDeletes` feed must start at `"Now"`. |
 | **Explicit partition-key values select that key.** In v4, `partition_key=None`, `""`, `0`, and `False` each returned changes from the whole container. In vNext, each returned changes only for the specified key. | Omit `partition_key` if you mean no key filter. Passing `None` selects the JSON `null` key. |
-| **`by_page()` returns a final empty page with a bookmark.** v4 ended the poll without that page. | Save the bookmark even when the page contains no items. Apps that iterate over items rather than pages still see only changed items. |
+| **`by_page()` returns an empty page with a continuation token.** v4 ended the poll without that page. | Save the continuation token even when the page contains no items. Don't stop at the first empty page. |
 | **All arguments are keyword-only.** v4 sync accepted `partition_key_range_id`, `is_start_from_beginning`, `continuation`, and `max_item_count` by position. v4 async already required keywords. | Use named arguments on both clients. Prefer `feed_range` to the deprecated range ID. If you still pass an ID, an empty string or integer fails at the call; an unknown string ID raises `ValueError` when the first page is read. |
-| **Invalid bookmarks, start times, and page sizes fail at the call.** `continuation=""` now raises `ValueError`; v4 returned no pages. A numeric bookmark raises `TypeError`; v4 raised `AttributeError` during iteration. A `start_time` that isn't a `datetime` or a string, such as `1.2`, raises `TypeError` at the call; v4 raised `AttributeError`. For `max_item_count`, v4 accepted `0` and `"2"`; vNext raises `ValueError` and `TypeError`, respectively. | To start fresh, omit `continuation` and choose a `start_time`. To resume, pass the saved string. Pass `start_time` as a `datetime`, `"Now"`, or `"Beginning"`. Pass a valid integer for page size. |
+| **Invalid continuation tokens, start times, and page sizes fail at the call.** `continuation=""` now raises `ValueError`; v4 returned no pages. A numeric continuation token raises `TypeError`; v4 raised `AttributeError` during iteration. A `start_time` that isn't a `datetime` or a string, such as `1.2`, raises `TypeError` at the call; v4 raised `AttributeError`. For `max_item_count`, v4 accepted `0` and `"2"`; vNext raises `ValueError` and `TypeError`, respectively. | To start fresh, omit `continuation` and choose a `start_time`. To resume, pass the saved continuation token. Pass `start_time` as a `datetime`, `"Now"`, or `"Beginning"`. Pass a valid integer for page size. |
 | **Omit `availability_strategy` and `content_type`.** v4 accepted these options; both vNext clients reject them with `TypeError`. | Change-feed reads do not support starting an alternate-region read when a poll is slow, and the SDK sets the content type. |
 
 **Sync signature** (the async client takes the same arguments and returns `CosmosAsyncItemPaged`)
@@ -1710,6 +1770,7 @@ def query_items_change_feed(
     self,
     *,
     read_consistency_strategy: Optional[str] = None,
+    max_fan_out: Optional[int] = None,
     partition_key: Union[PartitionKeyType, Unset] = UNSET,
     max_item_count: Optional[int] = None,
     start_time: Optional[Union[datetime, Literal['Now', 'Beginning']]] = None,
@@ -1929,6 +1990,18 @@ it unchanged.
 
 <a id="patch-item-how-it-runs"></a>
 
+`patch_strategy` selects where the change is applied. `ServerSide` sends the patch to the service
+and supports up to 10 operations. `ClientSide` reads the item and conditionally replaces it; it
+cannot be combined with `filter_predicate`. If you omit the strategy, the SDK uses `ServerSide`
+when a filter is present and `Auto` otherwise.
+
+For a client-side patch, read the tracking ID from `result.patch_tracking_id`.
+If the call raises `CosmosHttpResponseError` or `CosmosClientTimeoutError`,
+check `error.patch_tracking_id` on the exception. It is `None` if no ID is
+available. Reuse the ID only when retrying the same change. For example, if
+an increment times out, pass the same `patch_tracking_id` when retrying that
+increment, not when starting a new one.
+
 <a id="patch-item-other-changes"></a>
 
 | What changed from v4 | What callers should do |
@@ -1936,7 +2009,7 @@ it unchanged.
 | **A stale `If-Match` in `initial_headers` now prevents the patch.** v4 ignored that header and changed the item. vNext raises 412 and leaves it unchanged. With `If-None-Match`, v4 applied the patch even when the ETag matched; vNext rejects the condition with `TypeError`. | To patch only the version you read, use `etag=order["_etag"], match_condition=MatchConditions.IfNotModified`. This works in both versions. |
 | **An increment or array append without `filter_predicate` can cost more request units and add `_azsdkPatchTracking` to the stored item.** v4 did not add this field. vNext uses it to avoid applying the same change twice during an SDK retry. | The SDK manages the field during `patch_item`. If you later replace the whole item with `replace_item` or `upsert_item`, include the field unchanged when present. Editing the dictionary returned by a read and sending it back retains the field; rebuilding the item from selected fields can drop it. |
 | **Concurrent increments to the same item can return HTTP 412 even if you supplied no ETag.** vNext checks for intervening writes rather than overwriting another caller's update. | Handle `CosmosAccessConditionFailedError`; do not count a failed increment as successful. |
-| **The 10-operation limit now depends on whether the patch has a filter.** v4 rejected 11 operations with HTTP 400. vNext can apply more than 10 without `filter_predicate`; with a predicate, the limit is still 10. | Keep filtered patches to 10 operations or fewer. Removing the predicate would also remove the check on the item. |
+| **v4 rejected a patch with more than 10 operations (HTTP 400).** In this preview, the default strategy can apply more than 10 client-side when no `filter_predicate` is set. | Keep filtered patches and explicit `ServerSide` patches to 10 operations or fewer. Do not remove a filter just to exceed the limit: that also removes the condition protecting the update. |
 | **`patch_operations` must be a non-empty list of dictionaries.** v4 treated an empty list as a successful no-op and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a non-list input or a non-dictionary entry. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
 | **Invalid values now raise Python exceptions instead of HTTP 400.** `NaN` or infinity in a patch value raises `ValueError`; a non-string `filter_predicate` raises `TypeError`. | Use finite numbers and pass the predicate as a SQL string. |
 | **A non-string `_self` in the target dictionary now raises `TypeError`** instead of v4's `AttributeError`. | Pass the item returned by a read, or pass its ID string. |
@@ -1951,6 +2024,8 @@ def patch_item(
     patch_operations: list[dict[str, Any]],
     *,
     filter_predicate: Optional[str] = None,
+    patch_strategy: Optional[Literal["Auto", "ServerSide", "ClientSide"]] = None,
+    patch_tracking_id: Optional[Union[str, UUID]] = None,
     session_token: Optional[str] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
@@ -1986,15 +2061,28 @@ to create a receipt that already exists, `error_index` is `1`,
 created. A request rejected as a whole, such as an empty batch, raises
 `CosmosHttpResponseError` instead.
 
+Once the service confirms the batch outcome, vNext returns the results or reports
+the batch failure even if the timeout expires while Python processes the response.
+
 <a id="execute-item-batch-other-changes"></a>
+
+Unlike v4, this preview rejects a `patch` entry with `ValueError` before sending any part of
+the batch. No entry runs, including entries before the patch.
+
+`execute_item_batch` returns a result for each operation even when write bodies are
+suppressed. Pass `no_response=False` to request bodies or `True` to suppress write
+bodies for this batch. If omitted, the client setting applies; with neither set,
+write bodies are skipped. A read in a mixed batch can then return
+status 200 without a `resourceBody`. Python passes through any read body the
+service returns. Pass `no_response=False` if the application needs that body.
 
 | What changed from v4 | What callers should do |
 |---|---|
 | **Reusing an options dictionary no longer drops the condition from later entries.** In v4, if two entries shared `{"if_match_etag": etag}`, the first could remove the ETag from the dictionary and the second could run unconditionally. vNext leaves the dictionary unchanged and checks the ETag on both entries. | Supply the ETag of the item each entry is meant to protect. If a later entry uses a stale ETag, expect 412 and rollback of the **whole batch**. |
-| **Conditions the service does not check are now rejected.** vNext raises `TypeError` for `if_none_match_etag` on any entry and for `if_match_etag` on `create` or `read`. In v4, an `upsert` with `if_none_match_etag="*"` could overwrite an existing item. | Use `create` if the item must not already exist. To protect an existing version, put `if_match_etag` on the individual `upsert`, `replace`, `patch`, or `delete` entry, not on the batch. |
+| **Unsupported conditions now raise `TypeError` before the batch is sent.** Only `upsert`, `replace` and `delete` accept `if_match_etag`. No entry accepts `if_none_match_etag`. In v4, an `upsert` with `if_none_match_etag="*"` could overwrite an existing item. | Use `create` if the item must not already exist. To update an existing version, put `if_match_etag` on the individual `replace` entry. An `upsert` can create a missing item even with `if_match_etag`. |
 | **An `if_match_etag` value must be a nonblank string.** `None` or a number now raises `TypeError`; an empty or whitespace-only string raises `ValueError`. In v4, `None` and `""` allowed the write without a check. | Pass the item's ETag. Omit the option only if the write is intentionally unconditional. |
 | **Malformed entries now fail before any write.** An unknown operation, a missing or extra field, or the wrong argument count raises `ValueError` with the entry index. A non-string operation name raises `TypeError`. In v4, a typo such as `"updsert"` after a valid `"upsert"` could repeat the first operation instead. | Use `(name, args)` or `(name, args, options)` and correct the entry at the reported index. |
-| **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | Use `filter_predicate` only on a `patch` entry. For a version-checked delete, use `if_match_etag`. |
+| **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | For a version-checked delete, use `if_match_etag`. |
 | **Batch item bodies are validated before the write.** `create`, `upsert`, and `replace` require a mapping. A list or JSON string raises `TypeError`; `NaN` or infinity raises `ValueError` instead of v4's HTTP 400. | Pass the item itself, not its serialized JSON. Unlike standalone `replace_item`, a batch `replace` does not accept an encoded JSON object. |
 
 **Method signature for sync and async clients**
@@ -2005,6 +2093,7 @@ async def execute_item_batch(
     batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
     partition_key: PartitionKeyType,
     *,
+    no_response: Optional[bool] = None,
     session_token: Optional[str] = None,
     priority: Optional[Literal['High', 'Low']] = None,
     throughput_bucket: Optional[int] = None,
@@ -2058,17 +2147,22 @@ call sends.
 
 `database.get_throughput()` reads the database's shared capacity.
 `container.get_throughput()` reads capacity dedicated to that container; it
-does not fall back to the database setting. Both return `ThroughputProperties`,
-which reports **configured capacity**, not current consumption. For manual
-throughput, read `offer_throughput` in RU/s. For autoscale, read
+does not fall back to the database setting. Both return `None` if the resource
+exists but has no throughput setting of its own. This does not mean zero capacity.
+
+When a setting exists, `ThroughputProperties` reports **configured capacity**,
+not current consumption. For manual throughput, read `offer_throughput` in RU/s.
+For autoscale, read
 `auto_scale_max_throughput`; `offer_throughput` is `None`, not zero.
 
 <a id="missing-throughput"></a>
 
-| Scenario | v4 behavior | What vNext changes and why |
+| Scenario | v4 behavior | What v5 changes and why |
 |---|---|---|
-| `database.get_throughput()` on an existing database with no shared capacity | **Raised `AttributeError`.** The database existed, but the error did not tell the caller that it had no shared throughput setting. | Raises `CosmosResourceNotFoundError` (404) because there is no database-level setting to return. A missing database also returns 404; use `database.read()` if you need to distinguish the two. |
-| `container.get_throughput()` on an existing container that uses shared database capacity | **Raised `AttributeError`.** The error did not tell the caller that the container had no dedicated throughput setting. | Raises `CosmosResourceNotFoundError` (404, sub-status `10004`). The capacity belongs to the database, so read it with `database.get_throughput()`. A missing container returns 404 without `10004`. |
+| The app reads database or container throughput. | The declared return type was `ThroughputProperties`. | The return type is `Optional[ThroughputProperties]`. Check for `None` before reading capacity or response headers. |
+| An existing database has no shared throughput. | Raised `AttributeError` in emulator checks. | `database.get_throughput()` returns `None`. A missing database still raises `CosmosResourceNotFoundError` (404). |
+| An existing container uses shared database throughput. | Raised `AttributeError` in emulator checks. | `container.get_throughput()` returns `None`. Read shared throughput with `database.get_throughput()`. A missing container still raises `CosmosResourceNotFoundError` (404). |
+| The app needs the activity ID or request charge for the read. | The response hook received the headers. | `response_hook` raises `TypeError`. When the result is not `None`, use `result.get_response_headers()`. The request charge includes the resource lookup, all offer pages and any recovery reads. |
 
 **Async signature** (both proxies; the sync methods take the same arguments)
 
@@ -2082,48 +2176,102 @@ async def get_throughput(
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
-) -> ThroughputProperties:
+) -> Optional[ThroughputProperties]:
     ...
 ```
 
-<a id="databaseproxyreplace_throughput"></a>
-<a id="containerproxyreplace_throughput"></a>
+<a id="databaseproxybegin_replace_throughput"></a>
+<a id="containerproxybegin_replace_throughput"></a>
 
-### `replace_throughput` (database and container)
+### `begin_replace_throughput` (database and container)
 
-`database.replace_throughput(...)` changes shared database capacity.
-`container.replace_throughput(...)` changes capacity dedicated to that
+Python v4 exposed `replace_throughput()`. Python v5 replaces it with
+`begin_replace_throughput()`.
+
+The service can accept a throughput change before it finishes applying it.
+Returning throughput properties at that point would leave the application
+unable to distinguish an accepted change from a completed change.
+
+Python v5 uses one method for both cases. If the change has already completed,
+the poller returns the confirmed throughput immediately. Otherwise, it checks
+the existing offer until the service confirms the change or a status check fails.
+
+`database.begin_replace_throughput(...)` changes shared database capacity.
+`container.begin_replace_throughput(...)` changes capacity dedicated to that
 container. The call changes an **existing setting in its current mode**: pass
 an integer such as `1000` for manual RU/s, or
 `ThroughputProperties(auto_scale_max_throughput=5000)` for an autoscale
 maximum. It does not create capacity or switch modes.
 
-| Scenario | v4 behavior | What vNext changes and why |
+| Scenario | v4 behavior | What v5 changes and why |
 |---|---|---|
-| The app changes an autoscale maximum and reads the result. | **The write succeeded, but the result did not report the saved maximum.** After setting 5,000 RU/s, `result.auto_scale_max_throughput` was `None`; a separate `get_throughput()` returned a maximum of `5000`. | The result reports `auto_scale_max_throughput == 5000` and `offer_throughput is None`. The caller can see the saved autoscale setting without a second read. |
+| Change throughput | `replace_throughput()` | `begin_replace_throughput()` returns a `ThroughputPoller` on the sync client or an `AsyncThroughputPoller` on the async client. |
+| Get the confirmed throughput | Read the throughput again if necessary. | Call `poller.result()`. |
+| Resume tracking an earlier change | No poller. | Pass the saved continuation token to `begin_replace_throughput()`. |
+| The app changes an autoscale maximum and reads the result. | After setting 5,000 RU/s, `result.auto_scale_max_throughput` was `None`; a separate `get_throughput()` returned a maximum of `5000`. | Once confirmed, the result reports `auto_scale_max_throughput == 5000` and `offer_throughput is None`. |
 | The requested mode differs from the resource's mode. | Asking for autoscale on a manual resource raised `KeyError`. Asking for manual RU/s on an autoscale resource returned success but left its capacity unchanged. | Raises `ValueError` without changing capacity. A replacement changes the amount, not the mode; success should not imply that a mode switch took place. |
 | One `ThroughputProperties` specifies both manual capacity and an autoscale maximum. | On a manual resource, v4 raised `KeyError`. On an autoscale resource, it saved the maximum and silently ignored the manual amount. | Raises `ValueError` before sending the request. The caller must choose one mode rather than have only part of the request applied. |
-| The app supplies `auto_scale_increment_percent`. | With no maximum, v4 returned success and changed nothing. With a maximum, adding a percentage where none existed could raise `KeyError`; an explicit `0` was ignored. | Supply the percentage **with** `auto_scale_max_throughput`. vNext saves the percentage, including `0`, and returns it in `auto_scale_increment_percent`. A percentage alone raises `ValueError`: it does not specify the capacity to set. |
+| The app supplies `auto_scale_increment_percent`. | With no maximum, v4 returned success and changed nothing. With a maximum, adding a percentage where none existed could raise `KeyError`; an explicit `0` was ignored. | Supply the percentage **with** `auto_scale_max_throughput`. The confirmed result includes the percentage, even when it is `0`. A percentage alone raises `ValueError`: it does not specify the capacity to set. |
 | The app supplies an empty setting, zero manual capacity, or a boolean. | `ThroughputProperties()` and `ThroughputProperties(offer_throughput=0)` could both report success without a change. For `replace_throughput(True)`, v4 sent JSON `true`: manual capacity returned HTTP 400, but autoscale could report success without changing the maximum. | An empty setting raises `ValueError`; a boolean raises `TypeError`. An explicit manual `0` is **not** treated as omitted: on a manual resource the service rejects it with HTTP 400. None of these inputs successfully sets capacity. |
-| The database has no shared capacity, or the container uses shared database capacity. | **Raised `AttributeError`** even though the resource existed. | Raises `CosmosResourceNotFoundError` because there is no setting to replace at that level. For a container, sub-status `10004` means to change the shared setting with `database.replace_throughput()`. See [missing throughput](#missing-throughput) for the distinction from a missing resource. |
+| Replace throughput when the resource has no throughput setting of its own | Could raise `AttributeError`. | Raises `CosmosResourceNotFoundError`. If the container shares database throughput, change it with `database.begin_replace_throughput()`. See [missing throughput](#missing-throughput). |
+| The app needs the response headers. | A response hook could inspect or change the returned record. | `response_hook` raises `TypeError`. Use `result.get_response_headers()` to read the headers. The request charge includes the lookups and the replacement. |
 
-Both proxies return `ThroughputProperties`. Use `get_response_headers()` on
-the result to read the headers from the write.
+**Request charges and diagnostics**
+
+Changing throughput can require several requests. Python v5 includes the
+resource lookup, every page of the offer query, any recovery reads, the
+replacement, and subsequent status checks in the accumulated request charge.
+
+If a status check fails, the error reports the accumulated request charge.
+The diagnostics identify the failed request and include the total request
+count when available.
+
+Keep the client open while polling. The poller checks the same offer every
+five seconds without submitting the change again.
+
+```python
+poller = container.begin_replace_throughput(50000)
+poller.wait(timeout=30)
+if poller.done():
+    result = poller.result()
+else:
+    token = poller.continuation_token()
+```
+
+`status()` reports `InProgress`, `Succeeded` or `Failed`. `done()` means polling
+has ended, not necessarily that the change succeeded. `result()` returns the
+confirmed settings or raises the error. Use `add_done_callback()` to register
+a function to run when polling ends.
+
+Each `wait(timeout=...)` or `result(timeout=...)` starts its own timer in seconds.
+When the time runs out, `wait()` returns and `result()` raises `CosmosClientTimeoutError`
+if the change is still pending. Neither cancels the change. The poller's
+`get_response_headers()` includes the request charge accumulated so far.
+
+To resume after restarting the app, pass the saved token instead of a throughput
+value. The token contains only the offer identity. On the async client, await
+`begin_replace_throughput()`, `wait()` and `result()`.
+
+```python
+poller = container.begin_replace_throughput(continuation_token=token)
+result = poller.result(timeout=60)
+```
 
 **Async signature** (both proxies; the sync methods take the same arguments)
 
 ```python
-async def replace_throughput(
+async def begin_replace_throughput(
     self,
-    throughput: Union[int, ThroughputProperties],
+    throughput: Optional[Union[int, ThroughputProperties]] = None,
     *,
+    continuation_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
     excluded_locations: Optional[Sequence[str]] = None,
     content_type: Optional[str] = None,
     timeout: Optional[float] = None,
     tracing_options: Optional[Mapping[str, Any]] = None,
     tracing_attributes: Optional[Mapping[str, Any]] = None,
-) -> ThroughputProperties:
+) -> AsyncThroughputPoller:
     ...
 ```
 
@@ -2203,7 +2351,6 @@ but it does not read any items. The result is a `CosmosDict`.
 def feed_range_from_partition_key(
     self,
     partition_key: PartitionKeyType,
-    *,
 ) -> CosmosDict:
     ...
 ```

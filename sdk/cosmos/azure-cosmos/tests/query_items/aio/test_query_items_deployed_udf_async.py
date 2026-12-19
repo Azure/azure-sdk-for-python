@@ -25,7 +25,7 @@ async def test_query_items_evaluates_deployed_udf_in_projection_and_filter_async
     """The UDF is evaluated in a SELECT projection and in a parameterized WHERE filter."""
     options = (
         {"partition_key": "customer-42"} if scope == "partition"
-        else {"enable_cross_partition_query": True}
+        else {}
     )
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         container = client.get_database_client(database_id).get_container_client("orders")

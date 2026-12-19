@@ -655,7 +655,7 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         HeaderName::from_static("if-match"),
         HeaderValue::from(etag.clone()),
     );
-    guarded.content_response_on_write = ContentResponseOnWrite::Disabled;
+    guarded.content_response_on_write = Some(ContentResponseOnWrite::Disabled);
     let replaced = execute_item_on_driver(
         driver.clone(),
         "unused-database".into(),
@@ -1297,7 +1297,7 @@ async fn create_quoted_key_paths_preserve_partition_key_headers() {
             let driver = connect(emulator.runtime_builder(), account(url)).await;
             let mut settings = RequestHeadersAndOptions::for_tests();
             if suppressed {
-                settings.content_response_on_write = ContentResponseOnWrite::Disabled;
+                settings.content_response_on_write = Some(ContentResponseOnWrite::Disabled);
             }
             let response = create_order(
                 &driver,
@@ -1542,9 +1542,7 @@ async fn create_preserves_duplicate_error_body_and_minimal_response_headers() {
         ("order-17", false, 409),
     ] {
         let mut settings = RequestHeadersAndOptions::for_tests();
-        if minimal {
-            settings.content_response_on_write = ContentResponseOnWrite::Disabled;
-        }
+        settings.content_response_on_write = Some(ContentResponseOnWrite::from(!minimal));
         for (name, value) in [
             ("x-ms-test-create", "orders"),
             ("x-ms-cosmos-priority-level", "High"),
@@ -1829,7 +1827,7 @@ async fn create_whose_response_is_lost_after_commit_keeps_the_item() {
             .await;
             let mut settings = RequestHeadersAndOptions::for_tests();
             if suppressed {
-                settings.content_response_on_write = ContentResponseOnWrite::Disabled;
+                settings.content_response_on_write = Some(ContentResponseOnWrite::Disabled);
             }
             let operation = create_order(
                 &driver,

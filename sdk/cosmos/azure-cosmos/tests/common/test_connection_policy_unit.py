@@ -516,19 +516,6 @@ def test_removed_policy_fields_are_refused(
     assert getattr(policy, attribute) is value
 
 
-def test_removed_configuration_classes_are_not_exported():
-    """``ProxyConfiguration`` and ``SSLConfiguration`` can no longer be imported.
-
-    Neither ``azure.cosmos`` nor ``azure.cosmos.documents`` has them.
-    """
-    import azure.cosmos
-    from azure.cosmos import documents
-
-    for name in ("ProxyConfiguration", "SSLConfiguration"):
-        assert not hasattr(azure.cosmos, name)
-        assert not hasattr(documents, name)
-
-
 @pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("value", [None, 0, 2])
 def test_hedging_concurrency_options_are_refused(client_module, setup_spies, from_connection_string, value):

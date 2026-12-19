@@ -25,11 +25,10 @@ use crate::wire::{
     run_create_database_operation_async, run_delete_database_operation,
     run_delete_database_operation_async, run_get_throughput_operation,
     run_get_throughput_operation_async, run_list_databases_operation,
-    run_list_databases_operation_async, run_query_databases_operation,
-    run_query_databases_operation_async, run_read_database_operation,
-    run_read_database_operation_async, run_replace_throughput_operation,
-    run_replace_throughput_operation_async, settings::extract_settings, ItemTarget,
-    RequestHeadersAndOptions,
+    run_list_databases_operation_async, run_offer_operation, run_offer_operation_async,
+    run_query_databases_operation, run_query_databases_operation_async,
+    run_read_database_operation, run_read_database_operation_async, settings::extract_settings,
+    ItemTarget, RequestHeadersAndOptions,
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 
@@ -52,7 +51,8 @@ pub(crate) use items::{
     read_item, read_item_async, replace_item, replace_item_async, upsert_item, upsert_item_async,
 };
 pub(crate) use offers::{
-    get_throughput, get_throughput_async, replace_throughput, replace_throughput_async,
+    get_throughput, get_throughput_async, read_offer, read_offer_async, replace_throughput,
+    replace_throughput_async,
 };
 
 const REPLACE_THROUGHPUT_ID_REQUIRED: &str = "replace_throughput: item_id is required (the offer RID to overwrite, resolved from the throughput offer's `_self`)";

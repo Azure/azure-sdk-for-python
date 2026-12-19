@@ -18,6 +18,7 @@ _Func = TypeVar("_Func", bound=Callable[..., Any])
 
 _USERS_REMOVED = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER_REMOVED = "It was removed in this version of the SDK. Use get_throughput() instead."
+_REPLACE_THROUGHPUT_REMOVED = "Use begin_replace_throughput() and call result() on the returned poller."
 _CONFLICTS_NOT_AVAILABLE = (
     "Conflict APIs are not available in this preview. They are planned for general availability."
 )
@@ -31,6 +32,7 @@ REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
 
 REMOVED_DATABASE_ATTRIBUTES: Mapping[str, str] = {
     "read_offer": _OFFER_REMOVED,
+    "replace_throughput": _REPLACE_THROUGHPUT_REMOVED,
     "get_user_client": _USERS_REMOVED,
     "list_users": _USERS_REMOVED,
     "query_users": _USERS_REMOVED,
@@ -41,6 +43,7 @@ REMOVED_DATABASE_ATTRIBUTES: Mapping[str, str] = {
 }
 
 REMOVED_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
+    "read_all_items": 'Use container.query_items("SELECT * FROM c") to read every item.',
     "scripts": (
         "Stored procedures, triggers, and user-defined functions are not supported in this "
         "version of the SDK."
@@ -51,6 +54,7 @@ REMOVED_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
         'container.read()["partitionKey"].get("systemKey", False).'
     ),
     "read_offer": _OFFER_REMOVED,
+    "replace_throughput": _REPLACE_THROUGHPUT_REMOVED,
     "list_conflicts": _CONFLICTS_NOT_AVAILABLE,
     "query_conflicts": _CONFLICTS_NOT_AVAILABLE,
     "get_conflict": _CONFLICTS_NOT_AVAILABLE,
@@ -126,6 +130,9 @@ def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
         @wraps(method)
         def invoke(*args, **kwargs):
             validate(kwargs)
+            if operation == "query_items" and len(args) > 4:
+                raise TypeError("The fourth positional argument (enable_cross_partition_query) was removed. "
+                                "Pass partition_key to restrict the query and use keywords for other options.")
             with diagnostics(args, kwargs) as summary:
                 result = method(*args, **kwargs)
             return summary.complete(result, pager=replacement == PAGER_HEADERS)
@@ -155,6 +162,12 @@ def _check_removed_keywords(kwargs: Mapping[str, object], operation: str, replac
                 f"azure.cosmos.diagnostics or your custom logger. For every operation or page, "
                 f"set diagnostics_handler on CosmosClient. {replacement}"
             )
+    if operation == "create_item" and "enable_automatic_id_generation" in kwargs:
+        raise TypeError("create_item() no longer accepts enable_automatic_id_generation; "
+                        "supply a non-empty 'id' in the item body.")
+    if operation == "query_items" and "enable_cross_partition_query" in kwargs:
+        raise TypeError("enable_cross_partition_query was removed; pass partition_key or feed_range "
+                        "to restrict the query, or omit both to query the whole container.")
     if operation == "execute_item_batch":
         for name in ("etag", "match_condition"):
             if name in kwargs:

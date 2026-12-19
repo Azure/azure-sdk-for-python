@@ -3,15 +3,11 @@
 """Exercise hybrid-search fixture setup, ownership, and cleanup without a service."""
 
 import importlib
-import os
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-
-
-ENV_NAME = "AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"
 
 
 def _module(surface):
@@ -238,44 +234,3 @@ def test_async_data_client_serves_queries_and_lookups_and_always_closes(monkeypa
         assert result.wasSuccessful(), result.errors + result.failures
     factory.assert_called_once_with()
     query.close.assert_awaited_once()
-
-
-@pytest.mark.parametrize("surface", ["sync", "aio"])
-@pytest.mark.parametrize("previous", [None, "", "73"])
-@pytest.mark.parametrize("failure", [False, True])
-def test_hybrid_search_limit_restores_exact_prior_value_even_on_failure(monkeypatch, surface, previous, failure):
-    """The hybrid search item limit goes back to its earlier value after the test, even if the test fails."""
-    module = _module(surface)
-    cls = getattr(module, _class_name(surface))
-    method = "test_hybrid_search_env_variables" + ("_async" if surface == "aio" else "")
-    case = cls(method)
-    if previous is None:
-        monkeypatch.delenv(ENV_NAME, raising=False)
-    else:
-        monkeypatch.setenv(ENV_NAME, previous)
-    case.test_container = MagicMock()
-    case.test_container.query_items.side_effect = RuntimeError("query failed") if failure else ValueError(
-        "Executing a hybrid search query with more items than the max is not allowed. "
-        "Please ensure you are using a limit smaller than the max, or change the max."
-    )
-    def check_original_finally():
-        assert os.environ[ENV_NAME] == "1000"
-
-    original_setup = case.setUp
-    def setup():
-        original_setup()
-        case.addCleanup(check_original_finally)
-
-    case.setUp = setup
-    if surface == "aio":
-        case.asyncSetUp = AsyncMock()
-    result = unittest.TestResult()
-    case.run(result)
-    if failure:
-        assert len(result.errors) == 1
-        assert "RuntimeError: query failed" in result.errors[0][1]
-        assert not result.failures
-    else:
-        assert result.wasSuccessful(), result.errors + result.failures
-    assert os.environ.get(ENV_NAME) == previous
-    assert (ENV_NAME in os.environ) == (previous is not None)

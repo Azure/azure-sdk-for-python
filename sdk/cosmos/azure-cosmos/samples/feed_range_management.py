@@ -178,8 +178,6 @@ def query_items_with_feed_range(container):
         print('Querying items in feed range {}...'.format(i + 1))
 
         # Use the feed_range keyword to scope the query to a specific feed range.
-        # This replaces the need for enable_cross_partition_query when you want to
-        # process data in parallel across feed ranges.
         items = list(container.query_items(
             query="SELECT c.id, c.city, c.name FROM c",
             feed_range=feed_range
@@ -266,7 +264,8 @@ def change_feed_with_feed_range(container):
     )
 
     change_count = 0
-    for item in response:
+    for change in response:
+        item = change['current']
         change_count += 1
         if change_count <= 5:  # Print first 5 for brevity
             print('  Changed item: {} (city: {})'.format(item.get('id', 'N/A'), item.get('city', 'N/A')))
@@ -307,7 +306,8 @@ def parallel_change_feed_processing(container):
 
         worker_changes = 0
         partition_keys_seen = set()
-        for item in response:
+        for change in response:
+            item = change['current']
             worker_changes += 1
             partition_keys_seen.add(item.get('city', 'unknown'))
 
@@ -372,16 +372,11 @@ def resumable_change_feed_with_continuation(container):
 
     # Step 2: Read change feed from the beginning and save the continuation token
     print('\n[Pass 1] Reading all existing changes from the beginning...')
-    pages = container.query_items_change_feed(
-        feed_range=target_feed_range,
-        start_time="Beginning"
-    ).by_page()
-
+    feed = container.query_items_change_feed(feed_range=target_feed_range, start_time="Beginning")
     pass1_count = 0
-    for page in pages:
-        for item in page:
-            pass1_count += 1
-    continuation_token = pages.continuation_token
+    for _ in feed:
+        pass1_count += 1
+    continuation_token = feed.get_response_headers()["x-ms-continuation"]
     print('Processed {} changes'.format(pass1_count))
     print('Checkpoint ready for the next read.')
 
@@ -396,10 +391,11 @@ def resumable_change_feed_with_continuation(container):
 
     # Step 4: Resume from the saved continuation token — only new changes are returned
     print('\n[Pass 2] Resuming change feed from saved continuation token...')
-    response = container.query_items_change_feed(continuation=continuation_token)
+    response = container.query_items_change_feed(feed_range=target_feed_range, continuation=continuation_token)
 
     pass2_count = 0
-    for item in response:
+    for change in response:
+        item = change['current']
         pass2_count += 1
         print('  New change: {} (city: {})'.format(item.get('id', 'N/A'), item.get('city', 'N/A')))
 

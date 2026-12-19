@@ -63,12 +63,6 @@ def point_read_fixture(request, monkeypatch):
     monkeypatch.setattr(item_client_module, "time", fake_time)
     monkeypatch.setattr(_item_request, "time", fake_time)
 
-    def fake_wait(_futures, timeout=None):
-        # Waiting for setup moves the fake clock forward instead of sleeping.
-        clock.now += timeout or 0
-
-    monkeypatch.setattr(item_client_module, "wait", fake_wait)
-
     context = SimpleNamespace(
         clock=clock, status=200, body={"id": "item", "nested": {"values": [1]}}, headers={"etag": '"current"'},
         setup_delay=0.0, read_delay=0.0, budgets=[], prepared=None,
@@ -666,12 +660,17 @@ def test_timeout_covers_the_whole_call(point_read):
     assert point_read.clock.now == 101
 
 
-def test_waiting_for_first_time_setup_counts_against_timeout(point_read):
+def test_waiting_for_first_time_setup_counts_against_timeout(point_read, monkeypatch):
     """On the first read the client finishes its setup, and that wait counts against the timeout.
 
     Here setup never finishes, so the call raises a timeout error after one
     second without sending the read.
     """
+    def acquire(timeout=None):
+        point_read.clock.now += timeout or 0
+        return timeout is None
+
+    monkeypatch.setattr(item_client_module, "Lock", lambda: SimpleNamespace(acquire=acquire))
     point_read.handle = Future()
     with pytest.raises(CosmosClientTimeoutError):
         point_read.call("item", "pk", timeout=1)

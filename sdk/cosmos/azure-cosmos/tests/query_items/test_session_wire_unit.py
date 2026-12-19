@@ -113,7 +113,7 @@ async def _exercise(surface, scope):
             else:
                 container = db.get_container_client(name)
             for key, rid in keys.items():
-                result = container.create_item({"id": key, "pk": key})
+                result = container.create_item({"id": key, "pk": key}, no_response=False)
                 created = await result if surface == "async" else result
                 assert created.get_response_headers()[HEADER] == TOKENS[rid]
             assert [r.headers.get(HEADER) for r in server.requests if r.path.rstrip("/") == docs] == [None] * len(keys)

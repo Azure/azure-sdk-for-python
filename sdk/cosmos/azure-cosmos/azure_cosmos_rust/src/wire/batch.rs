@@ -14,7 +14,6 @@ use azure_data_cosmos_driver::{
     models::{
         CosmosOperation, CosmosResponse, PartitionKey, PartitionKeyDefinition, PartitionKeyKind,
     },
-    options::ContentResponseOnWrite,
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
 
@@ -184,7 +183,7 @@ impl PartitionRequest {
                     }
                     (
                         CosmosOperation::batch(container, self.key).with_body(body),
-                        Some(ContentResponseOnWrite::Enabled),
+                        self.modifiers.content_response_on_write,
                     )
                 }
                 PartitionWrite::DeleteAll => (
@@ -316,7 +315,7 @@ mod tests {
         },
         in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
         models::{AccountReference, ItemReference, PartitionKeyValue, PartitionKeyVersion},
-        options::DriverOptions,
+        options::{ContentResponseOnWrite, DriverOptions},
     };
 
     #[test]
@@ -721,6 +720,42 @@ mod tests {
             account.order(2).await.unwrap_err().status().status_code(),
             StatusCode::NotFound
         );
+    }
+
+    #[tokio::test]
+    async fn batch_returns_write_bodies_only_when_the_caller_asks_for_them() {
+        for (setting, body_returned) in [
+            (None, false),
+            (Some(ContentResponseOnWrite::Disabled), false),
+            (Some(ContentResponseOnWrite::Enabled), true),
+        ] {
+            let account = Account::new(2).await;
+            let mut modifiers = RequestHeadersAndOptions::for_tests();
+            modifiers.content_response_on_write = setting;
+            let batch = PartitionRequest {
+                database: "sales".into(),
+                container: "orders".into(),
+                key: key(2),
+                write: PartitionWrite::Batch(
+                    format!(r#"[{{"operationType":"Create","resourceBody":{ORDER}}}]"#)
+                        .into_bytes(),
+                ),
+                modifiers,
+            };
+            let result = Box::pin(batch.execute(account.driver.clone()))
+                .await
+                .unwrap_or_else(|_| panic!("the request returned a Python error"));
+            Python::with_gil(|py| {
+                let reply = finish_batch(py, result).unwrap();
+                let bytes = reply.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
+                let operations: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(operations[0]["statusCode"], 201);
+                let has_body = operations[0]
+                    .get("resourceBody")
+                    .is_some_and(|body| !body.is_null());
+                assert_eq!(has_body, body_returned, "setting {setting:?}");
+            });
+        }
     }
 
     #[tokio::test]

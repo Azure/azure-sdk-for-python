@@ -126,7 +126,7 @@ class TestExcludedLocationsAsync:
 
             options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
             with record_item_regions("replace_item_async") as attempts:
-                result = await container.replace_item(ITEM_ID, body=TEST_ITEM, **options)
+                result = await container.replace_item(ITEM_ID, body=TEST_ITEM, no_response=False, **options)
             region = expected_write_region(_rust._debug_cached_account_regions(driver_handle(client)), expected[-1])
             assert_regions(attempts, [region])
             return result

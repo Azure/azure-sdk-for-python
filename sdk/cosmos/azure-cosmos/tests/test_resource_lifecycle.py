@@ -106,7 +106,8 @@ async def test_resource_lifecycle(asynchronous):
         throughput = await _result(orders.get_throughput())
         assert throughput.offer_throughput == 400
         assert throughput.diagnostics.operation_name == "get_throughput"
-        assert (await _result(orders.replace_throughput(500))).offer_throughput == 500
+        poller = await _result(orders.begin_replace_throughput(500))
+        assert (await _result(poller.result())).offer_throughput == 500
         assert (await _result(orders.get_throughput())).offer_throughput == 500
         await _result(db.replace_container(orders, pk, default_ttl=100))
         assert (await _result(orders.read()))["defaultTtl"] == 100

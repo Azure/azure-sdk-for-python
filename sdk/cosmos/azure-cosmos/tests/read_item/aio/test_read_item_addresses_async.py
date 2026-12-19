@@ -28,7 +28,7 @@ def saved_order():
             order = container.create_item({
                 "id": "order-42", "customerId": "customer-17", "status": "paid",
                 "lines": [{"sku": "book", "quantity": 2}], "total": 25.5,
-            })
+            }, no_response=False)
             container.create_item({"id": "other-order", "customerId": "customer-17", "status": "wrong-target"})
             yield database.id, dict(order)
         finally:

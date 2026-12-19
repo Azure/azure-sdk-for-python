@@ -55,7 +55,7 @@ class TestSubpartitionCrud(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 400)
         with partition_delete_enabled():
             container.delete_all_items_by_partition_key(["T", "R", "one"])
-        assert_remaining_items(container.read_all_items, [survivor])
+        assert_remaining_items(lambda: container.query_items("SELECT * FROM c"), [survivor])
 
     def test_partitioned_collection_document_crud_and_query_subpartition(self):
 
@@ -71,7 +71,8 @@ class TestSubpartitionCrud(unittest.TestCase):
                                'zipcode': '98052'}
 
         created_document = created_collection.create_item(
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
@@ -91,7 +92,7 @@ class TestSubpartitionCrud(unittest.TestCase):
         self.assertEqual(read_document.get('zipcode'), created_document.get('zipcode'))
 
         # Read document feed doesn't require partitionKey as it's always a cross partition query
-        documentlist = list(created_collection.read_all_items())
+        documentlist = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(1, len(documentlist))
 
         # replace document
@@ -99,7 +100,8 @@ class TestSubpartitionCrud(unittest.TestCase):
 
         replaced_document = created_collection.replace_item(
             item=read_document,
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         self.assertEqual(replaced_document.get('key'), document_definition.get('key'))
@@ -110,22 +112,20 @@ class TestSubpartitionCrud(unittest.TestCase):
         document_definition['city'] = 'Atlanta'
         document_definition['zipcode'] = '30363'
 
-        upserted_document = created_collection.upsert_item(body=document_definition)
+        upserted_document = created_collection.upsert_item(body=document_definition, no_response=False)
 
         self.assertEqual(upserted_document.get('id'), document_definition.get('id'))
         self.assertEqual(upserted_document.get('key'), document_definition.get('key'))
         self.assertEqual(upserted_document.get('city'), document_definition.get('city'))
         self.assertEqual(upserted_document.get('zipcode'), document_definition.get('zipcode'))
 
-        documentlist = list(created_collection.read_all_items())
+        documentlist = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(2, len(documentlist))
 
         # delete document
         created_collection.delete_item(item=upserted_document, partition_key=[upserted_document.get('city'),
                                                                               upserted_document.get('zipcode')])
 
-        # query document on the partition key specified in the predicate will pass even without setting
-        # enableCrossPartitionQuery or passing in the partitionKey value
         documentlist = list(created_collection.query_items(
             {
                 'query': 'SELECT * FROM root r WHERE r.city=\'' + replaced_document.get(
@@ -134,20 +134,9 @@ class TestSubpartitionCrud(unittest.TestCase):
             }))
         self.assertEqual(1, len(documentlist))
 
-        # query document on any property other than partitionKey will fail without setting enableCrossPartitionQuery
-        # or passing in the partitionKey value
-        try:
-            list(created_collection.query_items(
-                {
-                    'query': 'SELECT * FROM root r WHERE r.key=\'' + replaced_document.get('key') + '\''  # nosec
-                }))
-        except Exception:
-            pass
-
         # cross partition query
         documentlist = list(created_collection.query_items(
             query='SELECT * FROM root r WHERE r.key=\'' + replaced_document.get('key') + '\'',  # nosec
-            enable_cross_partition_query=True
         ))
 
         self.assertEqual(1, len(documentlist))
@@ -185,7 +174,7 @@ class TestSubpartitionCrud(unittest.TestCase):
                            'key': 'value4',
                            'city': None,
                            'zipcode': 1000}
-        created_mixed_type_doc = created_collection.create_item(body=doc_mixed_types)
+        created_mixed_type_doc = created_collection.create_item(body=doc_mixed_types, no_response=False)
         self.assertEqual(doc_mixed_types.get('city'), created_mixed_type_doc.get('city'))
         self.assertEqual(doc_mixed_types.get('zipcode'), created_mixed_type_doc.get('zipcode'))
 
@@ -270,7 +259,7 @@ class TestSubpartitionCrud(unittest.TestCase):
         self.assertEqual(len(created_documents), len(document_definitions))
 
         # Query all documents should return all items
-        document_list = list(created_collection.query_items(query='Select * from c', enable_cross_partition_query=True))
+        document_list = list(created_collection.query_items(query='Select * from c'))
         self.assertEqual(len(document_list), len(document_definitions))
 
         # Query all items with only CA for 1st level. Should return only 8 items instead of 10
@@ -303,40 +292,9 @@ class TestSubpartitionCrud(unittest.TestCase):
         document_list = list(created_collection.query_items(query='Select * from c', partition_key=[""]))
         self.assertEqual(0, len(document_list))
 
-        # Negative Test, prefix query should not work if no partition is given (empty list is given)
-        try:
-            document_list = list(
-                created_collection.query_items(
-                    query="Select * from c", partition_key=[]
-                )
-            )
-            self.fail("Test did not fail as expected")
-        except exceptions.CosmosHttpResponseError as error:
-            self.assertEqual(error.status_code, StatusCodes.BAD_REQUEST)
-            self.assertTrue(
-                "Cross partition query is required but disabled" in error.message
-            )
+        with self.assertRaisesRegex(ValueError, "at least one component"):
+            created_collection.query_items("SELECT * FROM c", partition_key=[])
 
-        with self.assertRaises(exceptions.CosmosHttpResponseError) as caught:
-            list(
-                created_collection.query_items(
-                    query="Select * from c",
-                    partition_key=[],
-                    enable_cross_partition_query=False,
-                )
-            )
-        self.assertEqual(caught.exception.status_code, StatusCodes.BAD_REQUEST)
-        self.assertIn(
-            "Cross partition query is required but disabled", caught.exception.message
-        )
-        document_list = list(
-            created_collection.query_items(
-                query="Select * from c",
-                partition_key=[],
-                enable_cross_partition_query=True,
-            )
-        )
-        self.assertEqual(len(document_list), len(document_definitions))
 
     def test_partitioned_collection_full_partition_key_pagination_resume_subpartition(self):
         created_db = self.databaseForTest
@@ -460,7 +418,7 @@ class TestSubpartitionCrud(unittest.TestCase):
                                'city': 'Oxnard',
                                'zipcode': '93033'}
 
-        created_document = created_collection.create_item(body=document_definition)
+        created_document = created_collection.create_item(body=document_definition, no_response=False)
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
 
         # Query using tuple instead of list

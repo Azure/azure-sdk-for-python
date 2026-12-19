@@ -29,7 +29,7 @@ def test_query_items_evaluates_deployed_udf_in_projection_and_filter(database_id
     """The UDF is evaluated in a SELECT projection and in a parameterized WHERE filter."""
     options = (
         {"partition_key": "customer-42"} if scope == "partition"
-        else {"enable_cross_partition_query": True}
+        else {}
     )
     with _data_client() as client:
         container = client.get_database_client(database_id).get_container_client("orders")

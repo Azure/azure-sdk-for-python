@@ -7,7 +7,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import json
 import threading
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -307,6 +307,33 @@ def test_feed_range_from_partition_key_returns_upper_case_bounds(service):
     assert prepared.op == "feed_range_from_partition_key"
     assert prepared.partition_key == RequestPartitionKey("components", ("p1",))
     assert service.connection.last_response_headers["x-ms-activity-id"] == "1"
+
+
+def test_partition_key_lookup_uses_client_timeout(service):
+    service.connection.item_client._default_timeout = 5
+    service.run(service.proxy.feed_range_from_partition_key("p1"))
+    assert service.sent[0][1]["timeout_seconds"] == 5
+
+
+def test_partition_key_lookup_shares_timeout_with_metadata_read(service, monkeypatch):
+    service.connection.item_client._default_timeout = 5
+
+    def read_properties(*, _resource_deadline):
+        assert _resource_deadline == service.now + 5
+        service.now += 3
+        return {"partitionKey": {"systemKey": False}}
+
+    lookup = AsyncMock(side_effect=read_properties) if service.asynchronous else read_properties
+    monkeypatch.setattr(service.proxy, "_get_properties", lookup)
+    service.run(service.proxy.feed_range_from_partition_key(NonePartitionKeyValue))
+    assert service.sent[0][1]["timeout_seconds"] == 2
+
+
+def test_partition_key_lookup_rejects_late_result(service):
+    service.connection.item_client._default_timeout = 5
+    service.before_send = lambda: setattr(service, "now", service.now + 6)
+    with pytest.raises(CosmosClientTimeoutError):
+        service.run(service.proxy.feed_range_from_partition_key("p1"))
 
 
 def test_feed_range_from_partition_key_checks_the_response(service):

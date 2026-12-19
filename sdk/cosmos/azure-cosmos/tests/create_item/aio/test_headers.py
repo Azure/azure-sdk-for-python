@@ -41,7 +41,7 @@ async def _create_settings(client_kwargs, db_id, container_id, **kwargs):
     async with clients.create_data_client_async(**client_kwargs) as client:
         container = client.get_database_client(db_id).get_container_client(container_id)
         with patch.object(_rust, "create_item_async", wraps=_rust.create_item_async) as operation:
-            created = await container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, **kwargs)
+            created = await container.create_item(body={'id': str(uuid.uuid4()), 'pk': 'mypk'}, no_response=False, **kwargs)
     operation.assert_called_once()
     prepared = operation.call_args.args[1]
     assert created["id"] == prepared.item_id
@@ -73,7 +73,7 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         with patch.object(_rust, "create_item_async", wraps=_rust.create_item_async) as operation:
             created = await self.container.create_item(
                 body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-                throughput_bucket=request_throughput_bucket_number)
+                throughput_bucket=request_throughput_bucket_number, no_response=False)
         operation.assert_called_once()
         prepared = operation.call_args.args[1]
         self.assertEqual(prepared.settings.throughput_bucket, request_throughput_bucket_number)

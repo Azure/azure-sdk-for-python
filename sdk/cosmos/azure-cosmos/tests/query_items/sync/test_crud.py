@@ -91,7 +91,8 @@ class TestCRUDOperations(unittest.TestCase):
                                'pk': 'pk'}
 
         created_document = created_collection.create_item(
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         self.assertEqual(created_document.get('id'), document_definition.get('id'))
@@ -107,7 +108,7 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(read_document.get('key'), created_document.get('key'))
 
         # Read document feed doesn't require partitionKey as it's always a cross partition query
-        documentlist = list(created_collection.read_all_items())
+        documentlist = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(1, len(documentlist))
 
         # replace document
@@ -115,7 +116,8 @@ class TestCRUDOperations(unittest.TestCase):
 
         replaced_document = created_collection.replace_item(
             item=read_document,
-            body=document_definition
+            body=document_definition,
+            no_response=False,
         )
 
         self.assertEqual(replaced_document.get('key'), document_definition.get('key'))
@@ -125,37 +127,26 @@ class TestCRUDOperations(unittest.TestCase):
                                'key': 'value2',
                                'pk': 'pk'}
 
-        upserted_document = created_collection.upsert_item(body=new_document_definition)
+        upserted_document = created_collection.upsert_item(body=new_document_definition, no_response=False)
 
         self.assertEqual(upserted_document.get('id'), new_document_definition.get('id'))
         self.assertEqual(upserted_document.get('key'), new_document_definition.get('key'))
 
-        documentlist = list(created_collection.read_all_items())
+        documentlist = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(2, len(documentlist))
 
         # delete document
         created_collection.delete_item(item=upserted_document, partition_key=upserted_document.get('pk'))
 
-        # query document on the partition key specified in the predicate will pass even without setting enableCrossPartitionQuery or passing in the partitionKey value
         documentlist = list(created_collection.query_items(
             {
                 'query': 'SELECT * FROM root r WHERE r.id=\'' + replaced_document.get('id') + '\''  # nosec
-            }, enable_cross_partition_query=True))
+            }))
         self.assertEqual(1, len(documentlist))
-
-        # query document on any property other than partitionKey will fail without setting enableCrossPartitionQuery or passing in the partitionKey value
-        try:
-            list(created_collection.query_items(
-                {
-                    'query': 'SELECT * FROM root r WHERE r.key=\'' + replaced_document.get('key') + '\''  # nosec
-                }))
-        except Exception:
-            pass
 
         # cross partition query
         documentlist = list(created_collection.query_items(
             query='SELECT * FROM root r WHERE r.key=\'' + replaced_document.get('key') + '\'',  # nosec
-            enable_cross_partition_query=True
         ))
 
         self.assertEqual(1, len(documentlist))
@@ -174,20 +165,20 @@ class TestCRUDOperations(unittest.TestCase):
         # create collection
         created_collection = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
         # read documents
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         # create a document
         before_create_documents_count = len(documents)
 
-        # create a document with auto ID generation
-        document_definition = {'name': 'sample document',
+        document_definition = {'id': str(uuid.uuid4()),
+                               'name': 'sample document',
                                'spam': 'eggs',
                                'key': 'value',
                                'pk': 'pk'}
 
-        no_response = created_collection.create_item(body=document_definition, enable_automatic_id_generation=True, no_response=True)
+        no_response = created_collection.create_item(body=dict(document_definition, id=str(uuid.uuid4())), no_response=True)
         self.assertDictEqual(no_response, {})
 
-        created_document = created_collection.create_item(body=document_definition, enable_automatic_id_generation=True)
+        created_document = created_collection.create_item(body=document_definition, no_response=False)
         self.assertEqual(created_document.get('name'),
                          document_definition['name'])
 
@@ -197,7 +188,7 @@ class TestCRUDOperations(unittest.TestCase):
                                'pk': 'pk',
                                'id': str(uuid.uuid4())}
 
-        created_document = created_collection.create_item(body=document_definition)
+        created_document = created_collection.create_item(body=document_definition, no_response=False)
         self.assertEqual(created_document.get('name'),
                          document_definition['name'])
         self.assertEqual(created_document.get('id'),
@@ -209,7 +200,7 @@ class TestCRUDOperations(unittest.TestCase):
                                            created_collection.create_item,
                                            duplicated_definition_with_id)
         # read documents after creation
-        documents = list(created_collection.read_all_items())
+        documents = list(created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(documents),
             before_create_documents_count + 3,
@@ -221,7 +212,7 @@ class TestCRUDOperations(unittest.TestCase):
                 'parameters': [
                     {'name': '@name', 'value': document_definition['name']}
                 ]
-            }, enable_cross_partition_query=True
+            }
         ))
         self.assertTrue(documents)
         documents = list(created_collection.query_items(
@@ -230,7 +221,7 @@ class TestCRUDOperations(unittest.TestCase):
                 'parameters': [
                     {'name': '@name', 'value': document_definition['name']}
                 ],
-            }, enable_cross_partition_query=True,
+            },
             enable_scan_in_query=True
         ))
         self.assertTrue(documents)
@@ -240,7 +231,8 @@ class TestCRUDOperations(unittest.TestCase):
         old_etag = created_document['_etag']
         replaced_document = created_collection.replace_item(
             item=created_document['id'],
-            body=created_document
+            body=created_document,
+            no_response=False,
         )
         self.assertEqual(replaced_document['name'],
                          'replaced document',
@@ -300,7 +292,8 @@ class TestCRUDOperations(unittest.TestCase):
             match_condition=MatchConditions.IfNotModified,
             etag=replaced_document['_etag'],
             item=replaced_document['id'],
-            body=replaced_document
+            body=replaced_document,
+            no_response=False,
         )
         self.assertEqual(replaced_document_conditional['name'],
                          'replaced document based on condition',
@@ -371,7 +364,6 @@ class TestCRUDOperations(unittest.TestCase):
         )
         results = list(collection.query_items(
             query="SELECT * FROM root WHERE (ST_DISTANCE(root.Location, {type: 'Point', coordinates: [20.1, 20]}) < 20000)",
-            enable_cross_partition_query=True
         ))
         self.assertEqual(1, len(results))
         self.assertEqual('loc1', results[0]['id'])

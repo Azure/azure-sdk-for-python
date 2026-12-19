@@ -141,7 +141,7 @@ class TestExcludedLocations:
             batch_operations = [('create', ({'id': item_id, **PARTITION_KEY_ITEMS},)) for item_id in ids]
             with record_item_regions("execute_item_batch") as regions:
                 results = container.execute_item_batch(
-                    batch_operations=batch_operations, partition_key=PARTITION_KEY_VALUES, **options)
+                    batch_operations, PARTITION_KEY_VALUES, no_response=False, **options)
             assert [result['resourceBody']['id'] for result in results] == ids
             assert_regions(regions, [expected_write_region(account_regions(client), expected_locations[-1])])
 

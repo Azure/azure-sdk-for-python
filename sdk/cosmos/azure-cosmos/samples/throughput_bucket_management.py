@@ -55,7 +55,7 @@ def container_read_item_throughput_bucket(client):
     created_container = database.create_container(
         str(uuid.uuid4()),
         PartitionKey(path="/pk"))
-    created_document = created_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+    created_document = created_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}, no_response=False)
 
     created_container.read_item(
          item=created_document['id'],
@@ -88,7 +88,7 @@ def container_create_and_delete_item_throughput_bucket(client):
 
     created_item = created_container.create_item(
         body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-        throughput_bucket=3)
+        throughput_bucket=3, no_response=False)
 
     created_container.delete_item(
         created_item['id'],
@@ -123,7 +123,7 @@ def container_create_upsert_and_delete_item_throughput_bucket(client):
 
     created_item = created_container.create_item(
         body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
-        throughput_bucket=3)
+        throughput_bucket=3, no_response=False)
 
     # add items for partition key 1
     for i in range(1, 3):

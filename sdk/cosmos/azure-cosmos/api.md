@@ -1,10 +1,55 @@
 ```py
 namespace azure.cosmos
 
+    @dataclass(frozen=True, kw_only=True)
+    class azure.cosmos.ConnectionPoolOptions:
+        connection_timeout: Optional[float]
+        data_http_request_timeout: Optional[float]
+        idle_connection_timeout: Optional[float]
+        max_idle_connections_per_endpoint: Optional[int]
+        metadata_http_request_timeout: Optional[float]
+        proxy_allowed: Optional[bool]
+
+        def __delattr__() -> None: ...
+
+        def __eq__() -> None: ...
+
+        def __hash__() -> None: ...
+
+        def __init__(
+                self, 
+                *, 
+                connection_timeout: Optional[float] = ..., 
+                data_http_request_timeout: Optional[float] = ..., 
+                idle_connection_timeout: Optional[float] = ..., 
+                max_idle_connections_per_endpoint: Optional[int] = ..., 
+                metadata_http_request_timeout: Optional[float] = ..., 
+                proxy_allowed: Optional[bool] = ...
+            ) -> None: ...
+
+        def __post_init__(self) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+
     class azure.cosmos.ConnectionRetryPolicy(RetryPolicy):
         BACKOFF_MAX = 120
 
-        def __init__(self, **kwargs): ...
+        def __init__(
+                self, 
+                *, 
+                retry_backoff_factor: Optional[float] = ..., 
+                retry_backoff_max: Optional[int] = ..., 
+                retry_connect: Optional[int] = ..., 
+                retry_mode: Optional[RetryMode] = ..., 
+                retry_on_status_codes: Optional[Iterable[int]] = ..., 
+                retry_read: Optional[int] = ..., 
+                retry_status: Optional[int] = ..., 
+                retry_total: Optional[int] = ..., 
+                timeout: Optional[int] = ...
+            ) -> None: ...
 
         def send(self, request: PipelineRequest) -> PipelineResponse: ...
 
@@ -18,10 +63,10 @@ namespace azure.cosmos
 
 
     class azure.cosmos.ContainerProxy:
-        property is_system_key: bool    # Read-only
-        property scripts: ScriptsProxy    # Read-only
         container_link: str
         id: str
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -33,103 +78,105 @@ namespace azure.cosmos
 
         def __repr__(self) -> str: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
+        @distributed_trace
+        def begin_replace_throughput(
+                self, 
+                throughput: Optional[Union[int, ThroughputProperties]] = None, 
+                *, 
+                content_type: Optional[str] = ..., 
+                continuation_token: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> ThroughputPoller: ...
+
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def create_item(
                 self, 
-                body: dict[str, Any], 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
-                indexing_directive: Optional[int] = None, 
+                body: Mapping[str, Any], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                enable_automatic_id_generation: bool = False, 
+                content_type: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                indexing_directive: Optional[int] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 no_response: Optional[bool] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
+        @reject_item_conditions()
         def delete_all_items_by_partition_key(
                 self, 
                 partition_key: PartitionKeyType, 
                 *, 
                 excluded_locations: Optional[Sequence[str]] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], None], None]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
-        @distributed_trace
-        def delete_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_item(
                 self, 
                 item: Union[Mapping[str, Any], str], 
                 partition_key: PartitionKeyType, 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], None], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def execute_item_batch(
                 self, 
                 batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
                 partition_key: PartitionKeyType, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                no_response: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], list[dict[str, Any]]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosList: ...
 
-        def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
-        def get_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
+        def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> CosmosDict: ...
 
         def get_latest_session_token(
                 self, 
@@ -137,29 +184,28 @@ namespace azure.cosmos
                 target_feed_range: dict[str, Any]
             ) -> str: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def get_throughput(
                 self, 
                 *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
+                content_type: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Optional[ThroughputProperties]: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
+        @distributed_trace
         def is_feed_range_subset(
                 self, 
                 parent_feed_range: dict[str, Any], 
                 child_feed_range: dict[str, Any]
             ) -> bool: ...
 
-        @distributed_trace
-        def list_conflicts(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def patch_item(
                 self, 
@@ -167,34 +213,25 @@ namespace azure.cosmos
                 partition_key: PartitionKeyType, 
                 patch_operations: list[dict[str, Any]], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
                 filter_predicate: Optional[str] = ..., 
+                if_match: Optional[str] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                patch_strategy: Optional[Literal[Auto, ServerSide, ClientSide]] = ..., 
+                patch_tracking_id: Optional[Union[str, UUID]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def query_conflicts(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, object]]] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                partition_key: Optional[PartitionKeyType] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
 
         @overload
         def query_items(
@@ -202,23 +239,30 @@ namespace azure.cosmos
                 query: str, 
                 parameters: Optional[list[dict[str, object]]] = None, 
                 partition_key: Optional[PartitionKeyType] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                max_item_count: Optional[int] = None, 
-                enable_scan_in_query: Optional[bool] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
                 continuation_token_limit: Optional[int] = ..., 
+                enable_scan_in_query: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_score_scope: Optional[Literal[Local, Global]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                max_buffered_query_window: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
+                max_item_count: Optional[int] = ..., 
                 populate_index_metrics: Optional[bool] = ..., 
                 populate_query_advice: Optional[bool] = ..., 
+                populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                query_plan_mode: Optional[Literal[LocalPreferred, GatewayOnly]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @overload
@@ -227,12 +271,15 @@ namespace azure.cosmos
                 query: str, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
                 continuation_token_limit: Optional[int] = ..., 
-                enable_cross_partition_query: Optional[bool] = ..., 
                 enable_scan_in_query: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 feed_range: dict[str, Any], 
                 full_text_score_scope: Optional[Literal[Local, Global]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                max_buffered_query_window: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, object]]] = ..., 
@@ -240,179 +287,216 @@ namespace azure.cosmos
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                query_plan_mode: Optional[Literal[LocalPreferred, GatewayOnly]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 partition_key: PartitionKeyType, 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 feed_range: dict[str, Any], 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: str, 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read(
                 self, 
-                populate_query_metrics: Optional[bool] = None, 
-                populate_partition_key_range_statistics: Optional[bool] = None, 
-                populate_quota_info: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                populate_partition_key_range_statistics: Optional[bool] = ..., 
+                populate_quota_info: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                **kwargs: Any
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> CosmosDict: ...
 
-        @distributed_trace
-        def read_all_items(
-                self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                session_token: Optional[str] = ..., 
-                throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def read_feed_ranges(
                 self, 
                 *, 
                 force_refresh: bool = False, 
-                **kwargs: Any
-            ) -> Iterable[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
                 partition_key: PartitionKeyType, 
-                populate_query_metrics: Optional[bool] = None, 
-                post_trigger_include: Optional[str] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read_items(
                 self, 
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                consistency_level: Optional[str] = ..., 
                 excluded_locations: Optional[list[str]] = ..., 
-                executor: Optional[ThreadPoolExecutor] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                max_concurrency: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
+                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
+                max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosList: ...
 
-        @distributed_trace
-        def read_offer(
-                self, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Offer: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def replace_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
+                body: Union[Mapping[str, Any], str, bytes, bytearray], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
-        @distributed_trace
-        def replace_throughput(
-                self, 
-                throughput: Union[int, ThroughputProperties], 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def semantic_rerank(
                 self, 
@@ -422,48 +506,91 @@ namespace azure.cosmos
                 options: Optional[dict[str, Any]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def upsert_item(
                 self, 
-                body: dict[str, Any], 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
+                body: Mapping[str, Any], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
 
     class azure.cosmos.CosmosClient: implements ContextManager 
 
+        def __getattr__(self, name): ...
+
+        @validate_client_keywords(is_async=False, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
         def __init__(
                 self, 
                 url: str, 
                 credential: Union[TokenCredential, str, dict[str, Any]], 
-                consistency_level: Optional[str] = None, 
-                **kwargs
+                *, 
+                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                connection_mode: Optional[Literal[Gateway, 0]] = ..., 
+                connection_policy: Optional[ConnectionPolicy] = ..., 
+                diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = ..., 
+                enable_compact_utf8_item_writes: bool = False, 
+                excluded_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                headers: Optional[Mapping[str, str]] = ..., 
+                logger: Optional[Logger] = ..., 
+                no_response_on_write: Optional[bool] = ..., 
+                preferred_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                retry_throttle_total: Optional[int] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
+                throttle_retry_wait_threshold_seconds: Optional[int] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                user_agent_suffix: Optional[str] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
 
         @classmethod
+        @validate_client_keywords(is_async=False, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
         def from_connection_string(
                 cls, 
                 conn_str: str, 
-                credential: Optional[Union[TokenCredential, str, dict[str, Any]]] = None, 
-                consistency_level: Optional[str] = None, 
-                **kwargs
+                *, 
+                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                connection_mode: Optional[Literal[Gateway, 0]] = ..., 
+                connection_policy: Optional[ConnectionPolicy] = ..., 
+                diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = ..., 
+                enable_compact_utf8_item_writes: bool = False, 
+                excluded_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                headers: Optional[Mapping[str, str]] = ..., 
+                logger: Optional[Logger] = ..., 
+                no_response_on_write: Optional[bool] = ..., 
+                preferred_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                retry_throttle_total: Optional[int] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
+                throttle_retry_wait_threshold_seconds: Optional[int] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                user_agent_suffix: Optional[str] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosClient: ...
 
         def close(self) -> None: ...
@@ -473,12 +600,18 @@ namespace azure.cosmos
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> DatabaseProxy: ...
 
         @overload
@@ -486,25 +619,56 @@ namespace azure.cosmos
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> tuple[DatabaseProxy, CosmosDict]: ...
+
+        @overload
+        def create_database(
+                self, 
+                id: str, 
+                *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: bool, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
         @overload
         def create_database_if_not_exists(
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> DatabaseProxy: ...
 
         @overload
@@ -512,78 +676,119 @@ namespace azure.cosmos
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> tuple[DatabaseProxy, CosmosDict]: ...
 
+        @overload
+        def create_database_if_not_exists(
+                self, 
+                id: str, 
+                *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: bool, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
+
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_database(
                 self, 
                 database: Union[str, DatabaseProxy, Mapping[str, Any]], 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def get_database_account(
-                self, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
-                **kwargs
-            ) -> DatabaseAccount: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
         def get_database_client(self, database: Union[str, DatabaseProxy, Mapping[str, Any]]) -> DatabaseProxy: ...
 
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def list_databases(
                 self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                content_type: Optional[str] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                max_item_count: Optional[int] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def query_databases(
                 self, 
-                query: Optional[str] = None, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
+                query: Optional[Union[str, dict[str, Any]]], 
                 *, 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                max_item_count: Optional[int] = ..., 
+                parameters: Optional[list[dict[str, Any]]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
 
-    class azure.cosmos.CosmosDict(dict[str, Any]):
+    class azure.cosmos.CosmosDict(dict[str, Any], _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        property patch_tracking_id: Optional[str]    # Read-only
 
         def __init__(
                 self, 
                 original_dict: Optional[Mapping[str, Any]], 
                 /, 
                 *, 
+                patch_tracking_id: Optional[str] = ..., 
                 response_headers: CaseInsensitiveDict
             ) -> None: ...
 
         def get_response_headers(self) -> CaseInsensitiveDict: ...
 
 
-    class azure.cosmos.CosmosList(list[dict[str, Any]]):
+    class azure.cosmos.CosmosList(list[dict[str, Any]], _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
 
         def __init__(
                 self, 
@@ -596,6 +801,33 @@ namespace azure.cosmos
         def get_response_headers(self) -> CaseInsensitiveDict: ...
 
 
+    @dataclass(frozen=True, init=False, eq=False)
+    class azure.cosmos.CosmosRuntime:
+        connection_pool: ConnectionPoolOptions
+
+        def __delattr__() -> None: ...
+
+        def __init__(self) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+        @classmethod
+        def create(
+                cls, 
+                *, 
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
+
+        @classmethod
+        async def create_async(
+                cls, 
+                *, 
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
+
+
     class azure.cosmos.DataType:
         LineString: Literal["LineString"] = LineString
         MultiPolygon: Literal["MultiPolygon"] = MultiPolygon
@@ -605,21 +837,10 @@ namespace azure.cosmos
         String: Literal["String"] = String
 
 
-    class azure.cosmos.DatabaseAccount:
-        property ReadableLocations: list[dict[str, str]]    # Read-only
-        property WritableLocations: list[dict[str, str]]    # Read-only
-        ConsistencyPolicy: dict[str, Any]
-        CurrentMediaStorageUsageInMB: int
-        DatabaseLink: str
-        EnableMultipleWritableLocations: boolean
-        MaxMediaStorageUsageInMB: int
-        MediaLink: str
-
-        def __init__(self) -> None: ...
-
-
     class azure.cosmos.DatabaseProxy:
         id
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -630,223 +851,263 @@ namespace azure.cosmos
 
         def __repr__(self) -> str: ...
 
-        @overload
-        def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[False] = False, 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> ContainerProxy: ...
-
-        @overload
-        def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[True], 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @overload
-        def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[False] = False, 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> ContainerProxy: ...
-
-        @overload
-        def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[True], 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
-        def create_user(
+        def begin_replace_throughput(
                 self, 
-                body: dict[str, Any], 
+                throughput: Optional[Union[int, ThroughputProperties]] = None, 
                 *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
+                content_type: Optional[str] = ..., 
+                continuation_token: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> ThroughputPoller: ...
 
+        @overload
+        def create_container(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[False] = False, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> ContainerProxy: ...
+
+        @overload
+        def create_container(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[True], 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> tuple[ContainerProxy, CosmosDict]: ...
+
+        @overload
+        def create_container_if_not_exists(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[False] = False, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> ContainerProxy: ...
+
+        @overload
+        def create_container_if_not_exists(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[True], 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> tuple[ContainerProxy, CosmosDict]: ...
+
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
-                response_hook: Optional[Callable] = ..., 
-                session_token: Optional[str] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def delete_user(
-                self, 
-                user: Union[str, UserProxy, Mapping[str, Any]], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                priority: Optional[Literal[High, Low]] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
         def get_container_client(self, container: Union[str, ContainerProxy, Mapping[str, Any]]) -> ContainerProxy: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def get_throughput(
                 self, 
                 *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
+                content_type: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Optional[ThroughputProperties]: ...
 
-        def get_user_client(self, user: Union[str, UserProxy, Mapping[str, Any]]) -> UserProxy: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def list_containers(
                 self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                content_type: Optional[str] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                session_token: Optional[str] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                max_item_count: Optional[int] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
-        @distributed_trace
-        def list_users(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def query_containers(
                 self, 
-                query: Optional[str] = None, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
+                query: Optional[Union[str, dict[str, Any]]], 
                 *, 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                max_item_count: Optional[int] = ..., 
+                parameters: Optional[list[dict[str, Any]]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
-        @distributed_trace
-        def query_users(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read(
                 self, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def read_offer(
-                self, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Offer: ...
 
         @overload
         def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
                 partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
                 computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_policy: Optional[dict[str, Any]] = ..., 
                 global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                if_match: Optional[str] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
             ) -> ContainerProxy: ...
 
         @overload
@@ -854,48 +1115,29 @@ namespace azure.cosmos
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
                 partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
                 computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_policy: Optional[dict[str, Any]] = ..., 
                 global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                if_match: Optional[str] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
             ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @distributed_trace
-        def replace_throughput(
-                self, 
-                throughput: Union[int, ThroughputProperties], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
-
-        @distributed_trace
-        def replace_user(
-                self, 
-                user: Union[str, UserProxy, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
-
-        @distributed_trace
-        def upsert_user(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
 
 
     class azure.cosmos.GlobalSecondaryIndexDefinition:
@@ -923,16 +1165,17 @@ namespace azure.cosmos
         NoIndex: Literal["none"] = none
 
 
-    class azure.cosmos.Offer:
+    class azure.cosmos.Offer(_DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        is_replace_pending: bool
 
         def __init__(
                 self, 
-                *args, 
+                offer_throughput: Optional[int] = None, 
+                properties: Optional[CosmosDict] = None, 
                 *, 
                 auto_scale_increment_percent: Optional[int] = ..., 
-                auto_scale_max_throughput: Optional[int] = ..., 
-                offer_throughput: Optional[int] = ..., 
-                **kwargs
+                auto_scale_max_throughput: Optional[int] = ...
             ) -> None: ...
 
         def get_response_headers(self) -> Mapping[str, Any]: ...
@@ -967,318 +1210,63 @@ namespace azure.cosmos
         def __repr__(self) -> str: ...
 
 
-    class azure.cosmos.Permission:
+    class azure.cosmos.ThroughputPoller(LROPoller[ThroughputProperties]):
 
         def __init__(
                 self, 
-                id: str, 
-                user_link: str, 
-                permission_mode: str, 
-                resource_link: str, 
-                properties: Mapping[str, Any]
-            ) -> None: ...
+                client: OfferOperation, 
+                initial_response: Optional[ThroughputProperties], 
+                deserialization_callback: callable, 
+                polling_method: PollingMethod
+            ): ...
+
+        def get_response_headers(self) -> Mapping[str, str]: ...
 
 
-    class azure.cosmos.PermissionMode:
-        All: Literal["all"] = all
-        NoneMode: Literal["none"] = none
-        Read: Literal["read"] = read
-
-
-    class azure.cosmos.ProxyConfiguration:
-        Host: str
-        Port: int
-
-        def __init__(self) -> None: ...
-
-
-    class azure.cosmos.SSLConfiguration:
-        SSLCaCerts: Union[str, bool]
-        SSLCertFile: str
-        SSLKeyFIle: str
-
-        def __init__(self) -> None: ...
-
-
-    class azure.cosmos.ScriptsProxy:
+    class azure.cosmos.ThroughputProperties(_DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        is_replace_pending: bool
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
-                container_link: str, 
-                is_system_key: bool
-            ) -> None: ...
-
-        @distributed_trace
-        def create_stored_procedure(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def create_trigger(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def create_user_defined_function(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def delete_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def delete_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def delete_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def execute_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                partition_key: Optional[PartitionKeyType] = None, 
-                params: Optional[list[dict[str, Any]]] = None, 
-                enable_script_logging: Optional[bool] = None, 
-                **kwargs: Any
-            ) -> Any: ...
-
-        @distributed_trace
-        def get_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def get_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def get_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def list_stored_procedures(
-                self, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def list_triggers(
-                self, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def list_user_defined_functions(
-                self, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_stored_procedures(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_triggers(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_user_defined_functions(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def replace_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def replace_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def replace_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-
-    class azure.cosmos.ThroughputProperties:
-
-        def __init__(
-                self, 
-                *args, 
+                offer_throughput: Optional[int] = None, 
+                properties: Optional[CosmosDict] = None, 
                 *, 
                 auto_scale_increment_percent: Optional[int] = ..., 
-                auto_scale_max_throughput: Optional[int] = ..., 
-                offer_throughput: Optional[int] = ..., 
-                **kwargs
+                auto_scale_max_throughput: Optional[int] = ...
             ) -> None: ...
 
         def get_response_headers(self) -> Mapping[str, Any]: ...
 
 
-    class azure.cosmos.TriggerOperation:
-        All: Literal["all"] = all
-        Create: Literal["create"] = create
-        Delete: Literal["delete"] = delete
-        Replace: Literal["replace"] = replace
-        Update: Literal["update"] = update
+namespace azure.cosmos.aio
 
-
-    class azure.cosmos.TriggerType:
-        Post: Literal["post"] = post
-        Pre: Literal["pre"] = pre
-
-
-    class azure.cosmos.UserProxy:
-        id: str
-        user_link: str
+    class azure.cosmos.aio.AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
 
         def __init__(
                 self, 
-                client_connection: CosmosClientConnection, 
-                id: str, 
-                database_link: str, 
-                properties: Optional[CosmosDict] = None
-            ) -> None: ...
+                client: OfferOperation, 
+                initial_response: Optional[ThroughputProperties], 
+                deserialization_callback: callable, 
+                polling_method: AsyncPollingMethod
+            ): ...
 
-        def __repr__(self) -> str: ...
+        def add_done_callback(self, func: Callable) -> None: ...
 
-        @distributed_trace
-        def create_permission(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
+        def done(self) -> bool: ...
 
-        @distributed_trace
-        def delete_permission(
-                self, 
-                permission: Union[str, Permission, Mapping[str, Any]], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs
-            ) -> None: ...
+        def get_response_headers(self) -> Mapping[str, str]: ...
 
-        @distributed_trace
-        def get_permission(
-                self, 
-                permission: Union[str, Permission, Mapping[str, Any]], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
+        async def result(self, timeout: Optional[float] = None) -> ThroughputProperties: ...
 
-        @distributed_trace
-        def list_permissions(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+        async def wait(self, timeout: Optional[float] = None) -> None: ...
 
-        @distributed_trace
-        def query_permissions(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def read(
-                self, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def replace_permission(
-                self, 
-                permission: Union[str, Permission, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs
-            ) -> Permission: ...
-
-        @distributed_trace
-        def upsert_permission(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
-
-
-namespace azure.cosmos.aio
 
     class azure.cosmos.aio.ContainerProxy:
-        property is_system_key: bool    # Read-only
-        property scripts: ScriptsProxy    # Read-only
         id: str
         session_token: str
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -1290,101 +1278,105 @@ namespace azure.cosmos.aio
 
         def __repr__(self) -> str: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
+        @distributed_trace_async
+        async def begin_replace_throughput(
+                self, 
+                throughput: Optional[Union[int, ThroughputProperties]] = None, 
+                *, 
+                content_type: Optional[str] = ..., 
+                continuation_token: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> AsyncThroughputPoller: ...
+
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def create_item(
                 self, 
-                body: dict[str, Any], 
+                body: Mapping[str, Any], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                enable_automatic_id_generation: bool = False, 
+                content_type: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
                 indexing_directive: Optional[int] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 no_response: Optional[bool] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace_async
+        @reject_item_conditions()
         async def delete_all_items_by_partition_key(
                 self, 
                 partition_key: PartitionKeyType, 
                 *, 
                 excluded_locations: Optional[Sequence[str]] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
-                response_hook: Optional[Callable] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
-        @distributed_trace_async
-        async def delete_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Callable[[dict[str, str], None], None] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace_async
         async def delete_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
                 partition_key: PartitionKeyType, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], None], None] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def execute_item_batch(
                 self, 
                 batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
                 partition_key: PartitionKeyType, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                no_response: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosList: ...
 
-        async def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
-        async def get_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
+        async def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> CosmosDict: ...
 
         async def get_latest_session_token(
                 self, 
@@ -1392,29 +1384,28 @@ namespace azure.cosmos.aio
                 target_feed_range: dict[str, Any]
             ) -> str: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def get_throughput(
                 self, 
                 *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
+                content_type: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Optional[ThroughputProperties]: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
+        @distributed_trace_async
         async def is_feed_range_subset(
                 self, 
                 parent_feed_range: dict[str, Any], 
                 child_feed_range: dict[str, Any]
             ) -> bool: ...
 
-        @distributed_trace
-        def list_conflicts(
-                self, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def patch_item(
                 self, 
@@ -1422,44 +1413,40 @@ namespace azure.cosmos.aio
                 partition_key: PartitionKeyType, 
                 patch_operations: list[dict[str, Any]], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
                 filter_predicate: Optional[str] = ..., 
+                if_match: Optional[str] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                patch_strategy: Optional[Literal[Auto, ServerSide, ClientSide]] = ..., 
+                patch_tracking_id: Optional[Union[str, UUID]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
-        @distributed_trace
-        def query_conflicts(
-                self, 
-                query: str, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                parameters: Optional[list[dict[str, object]]] = ..., 
-                partition_key: Optional[PartitionKeyType] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
         @overload
         def query_items(
                 self, 
                 query: str, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
                 continuation_token_limit: Optional[int] = ..., 
                 enable_scan_in_query: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_score_scope: Optional[Literal[Local, Global]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                max_buffered_query_window: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, object]]] = ..., 
@@ -1468,10 +1455,14 @@ namespace azure.cosmos.aio
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                query_plan_mode: Optional[Literal[LocalPreferred, GatewayOnly]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosAsyncItemPaged: ...
 
         @overload
@@ -1480,11 +1471,15 @@ namespace azure.cosmos.aio
                 query: str, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
                 continuation_token_limit: Optional[int] = ..., 
                 enable_scan_in_query: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 feed_range: dict[str, Any], 
                 full_text_score_scope: Optional[Literal[Local, Global]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                max_buffered_query_window: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, object]]] = ..., 
@@ -1492,10 +1487,14 @@ namespace azure.cosmos.aio
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                query_plan_mode: Optional[Literal[LocalPreferred, GatewayOnly]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosAsyncItemPaged: ...
 
         @overload
@@ -1504,10 +1503,14 @@ namespace azure.cosmos.aio
                 query: str, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
                 continuation_token_limit: Optional[int] = ..., 
                 enable_scan_in_query: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_score_scope: Optional[Literal[Local, Global]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                max_buffered_query_window: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, object]]] = ..., 
@@ -1515,166 +1518,216 @@ namespace azure.cosmos.aio
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                query_plan_mode: Optional[Literal[LocalPreferred, GatewayOnly]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosAsyncItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 partition_key: PartitionKeyType, 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 feed_range: dict[str, Any], 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: str, 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def read(
                 self, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
                 populate_partition_key_range_statistics: Optional[bool] = ..., 
                 populate_quota_info: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> CosmosDict: ...
 
-        @distributed_trace
-        def read_all_items(
-                self, 
-                *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
-                max_item_count: Optional[int] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                session_token: Optional[str] = ..., 
-                throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def read_feed_ranges(
                 self, 
                 *, 
                 force_refresh: bool = False, 
-                **kwargs: Any
-            ) -> AsyncIterable[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def read_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
                 partition_key: PartitionKeyType, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
-                post_trigger_include: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def read_items(
                 self, 
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                consistency_level: Optional[str] = ..., 
                 excluded_locations: Optional[list[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                max_concurrency: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
+                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
+                max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosList: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def replace_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
+                body: Union[Mapping[str, Any], str, bytes, bytearray], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
-        @distributed_trace_async
-        async def replace_throughput(
-                self, 
-                throughput: Union[int, ThroughputProperties], 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def semantic_rerank(
                 self, 
@@ -1684,51 +1737,91 @@ namespace azure.cosmos.aio
                 options: Optional[dict[str, Any]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def upsert_item(
                 self, 
-                body: dict[str, Any], 
+                body: Mapping[str, Any], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
 
     class azure.cosmos.aio.CosmosClient: implements AsyncContextManager 
 
+        def __getattr__(self, name): ...
+
+        @validate_client_keywords(is_async=True, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
         def __init__(
                 self, 
                 url: str, 
                 credential: Union[str, dict[str, str], AsyncTokenCredential], 
                 *, 
-                availability_strategy: Union[bool, dict[str, Any]] = False, 
-                availability_strategy_max_concurrency: Optional[int] = ..., 
-                consistency_level: Optional[str] = ..., 
-                **kwargs: Any
+                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                connection_mode: Optional[Literal[Gateway, 0]] = ..., 
+                connection_policy: Optional[ConnectionPolicy] = ..., 
+                diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = ..., 
+                enable_compact_utf8_item_writes: bool = False, 
+                excluded_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                headers: Optional[Mapping[str, str]] = ..., 
+                logger: Optional[Logger] = ..., 
+                no_response_on_write: Optional[bool] = ..., 
+                preferred_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                retry_throttle_total: Optional[int] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
+                throttle_retry_wait_threshold_seconds: Optional[int] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                user_agent_suffix: Optional[str] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
 
         @classmethod
+        @validate_client_keywords(is_async=True, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
         def from_connection_string(
                 cls, 
                 conn_str: str, 
                 *, 
-                consistency_level: Optional[str] = ..., 
-                credential: Optional[Union[str, dict[str, str]]] = ..., 
-                **kwargs: Any
+                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                connection_mode: Optional[Literal[Gateway, 0]] = ..., 
+                connection_policy: Optional[ConnectionPolicy] = ..., 
+                diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = ..., 
+                enable_compact_utf8_item_writes: bool = False, 
+                excluded_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                headers: Optional[Mapping[str, str]] = ..., 
+                logger: Optional[Logger] = ..., 
+                no_response_on_write: Optional[bool] = ..., 
+                preferred_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                retry_throttle_total: Optional[int] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
+                throttle_retry_wait_threshold_seconds: Optional[int] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                user_agent_suffix: Optional[str] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosClient: ...
 
         async def close(self) -> None: ...
@@ -1738,12 +1831,18 @@ namespace azure.cosmos.aio
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> DatabaseProxy: ...
 
         @overload
@@ -1751,25 +1850,56 @@ namespace azure.cosmos.aio
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> tuple[DatabaseProxy, CosmosDict]: ...
+
+        @overload
+        async def create_database(
+                self, 
+                id: str, 
+                *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: bool, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
         @overload
         async def create_database_if_not_exists(
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> DatabaseProxy: ...
 
         @overload
@@ -1777,56 +1907,105 @@ namespace azure.cosmos.aio
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> tuple[DatabaseProxy, CosmosDict]: ...
 
+        @overload
+        async def create_database_if_not_exists(
+                self, 
+                id: str, 
+                *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: bool, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
+
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace_async
         async def delete_database(
                 self, 
                 database: Union[str, DatabaseProxy, dict[str, Any]], 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
-        def get_database_client(self, database: Union[str, DatabaseProxy, dict[str, Any]]) -> DatabaseProxy: ...
+        def get_database_client(self, database: Union[str, DatabaseProxy, Mapping[str, Any]]) -> DatabaseProxy: ...
 
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def list_databases(
                 self, 
                 *, 
+                content_type: Optional[str] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
-                session_token: Optional[str] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def query_databases(
                 self, 
-                query: str, 
+                query: Optional[Union[str, dict[str, Any]]], 
                 *, 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
-                session_token: Optional[str] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
 
     class azure.cosmos.aio.DatabaseProxy:
         id
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -1837,183 +2016,234 @@ namespace azure.cosmos.aio
 
         def __repr__(self) -> str: ...
 
-        @overload
-        async def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, str]] = ..., 
-                default_ttl: Optional[int] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                return_properties: Literal[False] = False, 
-                unique_key_policy: Optional[dict[str, str]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> ContainerProxy: ...
-
-        @overload
-        async def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, str]] = ..., 
-                default_ttl: Optional[int] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                return_properties: Literal[True], 
-                unique_key_policy: Optional[dict[str, str]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @overload
-        async def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, str]] = ..., 
-                default_ttl: Optional[int] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                return_properties: Literal[False] = False, 
-                unique_key_policy: Optional[dict[str, str]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> ContainerProxy: ...
-
-        @overload
-        async def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, str]] = ..., 
-                default_ttl: Optional[int] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                return_properties: Literal[True], 
-                unique_key_policy: Optional[dict[str, str]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
-        async def create_user(
+        async def begin_replace_throughput(
                 self, 
-                body: dict[str, Any], 
+                throughput: Optional[Union[int, ThroughputProperties]] = None, 
                 *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
+                content_type: Optional[str] = ..., 
+                continuation_token: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> AsyncThroughputPoller: ...
 
+        @overload
+        async def create_container(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[False] = False, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> ContainerProxy: ...
+
+        @overload
+        async def create_container(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[True], 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> tuple[ContainerProxy, CosmosDict]: ...
+
+        @overload
+        async def create_container_if_not_exists(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[False] = False, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> ContainerProxy: ...
+
+        @overload
+        async def create_container_if_not_exists(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[True], 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> tuple[ContainerProxy, CosmosDict]: ...
+
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace_async
         async def delete_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Callable[[Mapping[str, str], None], None] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
-        @distributed_trace_async
-        async def delete_user(
-                self, 
-                user: Union[str, UserProxy, Mapping[str, Any]], 
-                *, 
-                response_hook: Callable[[dict[str, str], None], None] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+        def get_container_client(self, container: Union[str, ContainerProxy, Mapping[str, Any]]) -> ContainerProxy: ...
 
-        def get_container_client(self, container: Union[str, ContainerProxy, dict[str, Any]]) -> ContainerProxy: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def get_throughput(
                 self, 
                 *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
+                content_type: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Optional[ThroughputProperties]: ...
 
-        def get_user_client(self, user: Union[str, UserProxy, Mapping[str, Any]]) -> UserProxy: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def list_containers(
                 self, 
                 *, 
+                content_type: Optional[str] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
-        @distributed_trace
-        def list_users(
-                self, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def query_containers(
                 self, 
-                query: str, 
+                query: Optional[Union[str, dict[str, Any]]], 
                 *, 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, Any]]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosAsyncItemPaged: ...
 
-        @distributed_trace
-        def query_users(
-                self, 
-                query: str, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                parameters: Optional[list[dict[str, Any]]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
         async def read(
                 self, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Callable[[Mapping[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> CosmosDict: ...
 
         @overload
@@ -2022,17 +2252,27 @@ namespace azure.cosmos.aio
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
                 partition_key: PartitionKey, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
                 computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, str]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
                 default_ttl: Optional[int] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_policy: Optional[dict[str, Any]] = ..., 
                 global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, str]] = ..., 
+                if_match: Optional[str] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
             ) -> ContainerProxy: ...
 
         @overload
@@ -2041,297 +2281,28 @@ namespace azure.cosmos.aio
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
                 partition_key: PartitionKey, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
                 computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, str]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
                 default_ttl: Optional[int] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_policy: Optional[dict[str, Any]] = ..., 
                 global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, str]] = ..., 
+                if_match: Optional[str] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
             ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @distributed_trace_async
-        async def replace_throughput(
-                self, 
-                throughput: Union[int, ThroughputProperties], 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
-
-        @distributed_trace_async
-        async def replace_user(
-                self, 
-                user: Union[str, UserProxy, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
-
-        @distributed_trace_async
-        async def upsert_user(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
-
-
-    class azure.cosmos.aio.ScriptsProxy:
-
-        def __init__(
-                self, 
-                container: ContainerProxy, 
-                client_connection: _CosmosClientConnection, 
-                container_link: str
-            ) -> None: ...
-
-        @distributed_trace_async
-        async def create_stored_procedure(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace_async
-        async def create_trigger(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> dict[str, Any]: ...
-
-        @distributed_trace_async
-        async def create_user_defined_function(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> dict[str, Any]: ...
-
-        @distributed_trace_async
-        async def delete_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace_async
-        async def delete_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace_async
-        async def delete_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace_async
-        async def execute_stored_procedure(
-                self, 
-                sproc: Union[str, dict[str, Any]], 
-                *, 
-                enable_script_logging: Optional[bool] = ..., 
-                parameters: Optional[list[dict[str, Any]]] = ..., 
-                partition_key: Optional[PartitionKeyType] = ..., 
-                **kwargs: Any
-            ) -> Any: ...
-
-        @distributed_trace_async
-        async def get_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace_async
-        async def get_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> dict[str, Any]: ...
-
-        @distributed_trace_async
-        async def get_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> dict[str, Any]: ...
-
-        @distributed_trace
-        def list_stored_procedures(
-                self, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def list_triggers(
-                self, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def list_user_defined_functions(
-                self, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_stored_procedures(
-                self, 
-                query: str, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                parameters: Optional[list[dict[str, Any]]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_triggers(
-                self, 
-                query: str, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                parameters: Optional[list[dict[str, Any]]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_user_defined_functions(
-                self, 
-                query: str, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                parameters: Optional[list[dict[str, Any]]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace_async
-        async def replace_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace_async
-        async def replace_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> dict[str, Any]: ...
-
-        @distributed_trace_async
-        async def replace_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> dict[str, Any]: ...
-
-
-    class azure.cosmos.aio.UserProxy:
-        id: str
-        user_link: str
-
-        def __init__(
-                self, 
-                client_connection: CosmosClientConnection, 
-                id: str, 
-                database_link: str, 
-                properties: Optional[CosmosDict] = None
-            ) -> None: ...
-
-        def __repr__(self) -> str: ...
-
-        @distributed_trace_async
-        async def create_permission(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
-
-        @distributed_trace_async
-        async def delete_permission(
-                self, 
-                permission: Union[str, Mapping[str, Any], Permission], 
-                *, 
-                response_hook: Callable[[dict[str, str], None], None] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace_async
-        async def get_permission(
-                self, 
-                permission: Union[str, Mapping[str, Any], Permission], 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
-
-        @distributed_trace
-        def list_permissions(
-                self, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_permissions(
-                self, 
-                query: str, 
-                *, 
-                max_item_count: Optional[int] = ..., 
-                parameters: Optional[list[dict[str, Any]]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], AsyncItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> AsyncItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace_async
-        async def read(
-                self, 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace_async
-        async def replace_permission(
-                self, 
-                permission: Union[str, Mapping[str, Any], Permission], 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
-
-        @distributed_trace_async
-        async def upsert_permission(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Callable[[dict[str, str], dict[str, Any]], None] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
 
 
 namespace azure.cosmos.auth
@@ -2350,10 +2321,10 @@ namespace azure.cosmos.auth
 namespace azure.cosmos.container
 
     class azure.cosmos.container.ContainerProxy:
-        property is_system_key: bool    # Read-only
-        property scripts: ScriptsProxy    # Read-only
         container_link: str
         id: str
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -2365,103 +2336,105 @@ namespace azure.cosmos.container
 
         def __repr__(self) -> str: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
+        @distributed_trace
+        def begin_replace_throughput(
+                self, 
+                throughput: Optional[Union[int, ThroughputProperties]] = None, 
+                *, 
+                content_type: Optional[str] = ..., 
+                continuation_token: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> ThroughputPoller: ...
+
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def create_item(
                 self, 
-                body: dict[str, Any], 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
-                indexing_directive: Optional[int] = None, 
+                body: Mapping[str, Any], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                enable_automatic_id_generation: bool = False, 
+                content_type: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                indexing_directive: Optional[int] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 no_response: Optional[bool] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
+        @reject_item_conditions()
         def delete_all_items_by_partition_key(
                 self, 
                 partition_key: PartitionKeyType, 
                 *, 
                 excluded_locations: Optional[Sequence[str]] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], None], None]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
-        @distributed_trace
-        def delete_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_item(
                 self, 
                 item: Union[Mapping[str, Any], str], 
                 partition_key: PartitionKeyType, 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], None], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def execute_item_batch(
                 self, 
                 batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
                 partition_key: PartitionKeyType, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                no_response: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], list[dict[str, Any]]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosList: ...
 
-        def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> dict[str, Any]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
-        def get_conflict(
-                self, 
-                conflict: Union[str, Mapping[str, Any]], 
-                partition_key: PartitionKeyType, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
+        def feed_range_from_partition_key(self, partition_key: PartitionKeyType) -> CosmosDict: ...
 
         def get_latest_session_token(
                 self, 
@@ -2469,29 +2442,28 @@ namespace azure.cosmos.container
                 target_feed_range: dict[str, Any]
             ) -> str: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def get_throughput(
                 self, 
                 *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
+                content_type: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Optional[ThroughputProperties]: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
+        @distributed_trace
         def is_feed_range_subset(
                 self, 
                 parent_feed_range: dict[str, Any], 
                 child_feed_range: dict[str, Any]
             ) -> bool: ...
 
-        @distributed_trace
-        def list_conflicts(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def patch_item(
                 self, 
@@ -2499,34 +2471,25 @@ namespace azure.cosmos.container
                 partition_key: PartitionKeyType, 
                 patch_operations: list[dict[str, Any]], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
                 filter_predicate: Optional[str] = ..., 
+                if_match: Optional[str] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
-                post_trigger_include: Optional[str] = ..., 
-                pre_trigger_include: Optional[str] = ..., 
+                patch_strategy: Optional[Literal[Auto, ServerSide, ClientSide]] = ..., 
+                patch_tracking_id: Optional[Union[str, UUID]] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def query_conflicts(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, object]]] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                partition_key: Optional[PartitionKeyType] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
 
         @overload
         def query_items(
@@ -2534,23 +2497,30 @@ namespace azure.cosmos.container
                 query: str, 
                 parameters: Optional[list[dict[str, object]]] = None, 
                 partition_key: Optional[PartitionKeyType] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                max_item_count: Optional[int] = None, 
-                enable_scan_in_query: Optional[bool] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
                 continuation_token_limit: Optional[int] = ..., 
+                enable_scan_in_query: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_score_scope: Optional[Literal[Local, Global]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                max_buffered_query_window: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
+                max_item_count: Optional[int] = ..., 
                 populate_index_metrics: Optional[bool] = ..., 
                 populate_query_advice: Optional[bool] = ..., 
+                populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                query_plan_mode: Optional[Literal[LocalPreferred, GatewayOnly]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @overload
@@ -2559,12 +2529,15 @@ namespace azure.cosmos.container
                 query: str, 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
                 continuation_token_limit: Optional[int] = ..., 
-                enable_cross_partition_query: Optional[bool] = ..., 
                 enable_scan_in_query: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 feed_range: dict[str, Any], 
                 full_text_score_scope: Optional[Literal[Local, Global]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                max_buffered_query_window: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 parameters: Optional[list[dict[str, object]]] = ..., 
@@ -2572,179 +2545,216 @@ namespace azure.cosmos.container
                 populate_query_advice: Optional[bool] = ..., 
                 populate_query_metrics: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                query_plan_mode: Optional[Literal[LocalPreferred, GatewayOnly]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
                 partition_key: PartitionKeyType, 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 feed_range: dict[str, Any], 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: str, 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
         @overload
         def query_items_change_feed(
                 self, 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                is_start_from_beginning: Optional[bool] = ..., 
+                max_fan_out: Optional[int] = ..., 
                 max_item_count: Optional[int] = ..., 
                 mode: Optional[Literal[LatestVersion, AllVersionsAndDeletes]] = ..., 
+                partition_key_range_id: Optional[str] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                session_token: Optional[str] = ..., 
                 start_time: Optional[Union[datetime, Literal[Now, Beginning]]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
+            ) -> CosmosItemPaged: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read(
                 self, 
-                populate_query_metrics: Optional[bool] = None, 
-                populate_partition_key_range_statistics: Optional[bool] = None, 
-                populate_quota_info: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                populate_partition_key_range_statistics: Optional[bool] = ..., 
+                populate_quota_info: Optional[bool] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                **kwargs: Any
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> CosmosDict: ...
 
-        @distributed_trace
-        def read_all_items(
-                self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                session_token: Optional[str] = ..., 
-                throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def read_feed_ranges(
                 self, 
                 *, 
                 force_refresh: bool = False, 
-                **kwargs: Any
-            ) -> Iterable[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
                 partition_key: PartitionKeyType, 
-                populate_query_metrics: Optional[bool] = None, 
-                post_trigger_include: Optional[str] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read_items(
                 self, 
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                consistency_level: Optional[str] = ..., 
                 excluded_locations: Optional[list[str]] = ..., 
-                executor: Optional[ThreadPoolExecutor] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                max_concurrency: Optional[int] = ..., 
+                max_fan_out: Optional[int] = ..., 
+                max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
+                max_item_count: Optional[int] = ..., 
                 priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosList: ...
 
-        @distributed_trace
-        def read_offer(
-                self, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Offer: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def replace_item(
                 self, 
                 item: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
+                body: Union[Mapping[str, Any], str, bytes, bytearray], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
-        @distributed_trace
-        def replace_throughput(
-                self, 
-                throughput: Union[int, ThroughputProperties], 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], CosmosDict], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def semantic_rerank(
                 self, 
@@ -2754,26 +2764,28 @@ namespace azure.cosmos.container
                 options: Optional[dict[str, Any]] = ...
             ) -> CosmosDict: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def upsert_item(
                 self, 
-                body: dict[str, Any], 
-                populate_query_metrics: Optional[bool] = None, 
-                pre_trigger_include: Optional[str] = None, 
-                post_trigger_include: Optional[str] = None, 
+                body: Mapping[str, Any], 
                 *, 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
                 no_response: Optional[bool] = ..., 
+                partition_key: Union[PartitionKeyType, Unset] = UNSET, 
                 priority: Optional[Literal[High, Low]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, str], dict[str, Any]], None]] = ..., 
-                retry_write: Optional[int] = ..., 
                 session_token: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosDict: ...
 
 
@@ -2781,23 +2793,64 @@ namespace azure.cosmos.cosmos_client
 
     class azure.cosmos.cosmos_client.CosmosClient: implements ContextManager 
 
+        def __getattr__(self, name): ...
+
+        @validate_client_keywords(is_async=False, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
         def __init__(
                 self, 
                 url: str, 
                 credential: Union[TokenCredential, str, dict[str, Any]], 
-                consistency_level: Optional[str] = None, 
-                **kwargs
+                *, 
+                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                connection_mode: Optional[Literal[Gateway, 0]] = ..., 
+                connection_policy: Optional[ConnectionPolicy] = ..., 
+                diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = ..., 
+                enable_compact_utf8_item_writes: bool = False, 
+                excluded_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                headers: Optional[Mapping[str, str]] = ..., 
+                logger: Optional[Logger] = ..., 
+                no_response_on_write: Optional[bool] = ..., 
+                preferred_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                retry_throttle_total: Optional[int] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
+                throttle_retry_wait_threshold_seconds: Optional[int] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                user_agent_suffix: Optional[str] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> None: ...
 
         def __repr__(self) -> str: ...
 
         @classmethod
+        @validate_client_keywords(is_async=False, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
         def from_connection_string(
                 cls, 
                 conn_str: str, 
-                credential: Optional[Union[TokenCredential, str, dict[str, Any]]] = None, 
-                consistency_level: Optional[str] = None, 
-                **kwargs
+                *, 
+                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                connection_mode: Optional[Literal[Gateway, 0]] = ..., 
+                connection_policy: Optional[ConnectionPolicy] = ..., 
+                diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = ..., 
+                enable_compact_utf8_item_writes: bool = False, 
+                excluded_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                headers: Optional[Mapping[str, str]] = ..., 
+                logger: Optional[Logger] = ..., 
+                no_response_on_write: Optional[bool] = ..., 
+                preferred_locations: Union[Sequence[str], None, Unset] = UNSET, 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                retry_throttle_total: Optional[int] = ..., 
+                runtime: Optional[CosmosRuntime] = ..., 
+                throttle_retry_wait_threshold_seconds: Optional[int] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                user_agent_suffix: Optional[str] = ..., 
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosClient: ...
 
         def close(self) -> None: ...
@@ -2807,12 +2860,18 @@ namespace azure.cosmos.cosmos_client
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> DatabaseProxy: ...
 
         @overload
@@ -2820,25 +2879,56 @@ namespace azure.cosmos.cosmos_client
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> tuple[DatabaseProxy, CosmosDict]: ...
+
+        @overload
+        def create_database(
+                self, 
+                id: str, 
+                *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: bool, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
         @overload
         def create_database_if_not_exists(
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> DatabaseProxy: ...
 
         @overload
@@ -2846,68 +2936,107 @@ namespace azure.cosmos.cosmos_client
                 self, 
                 id: str, 
                 *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
                 offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> tuple[DatabaseProxy, CosmosDict]: ...
 
+        @overload
+        def create_database_if_not_exists(
+                self, 
+                id: str, 
+                *, 
+                content_type: Optional[str] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: bool, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
+
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_database(
                 self, 
                 database: Union[str, DatabaseProxy, Mapping[str, Any]], 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def get_database_account(
-                self, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
-                **kwargs
-            ) -> DatabaseAccount: ...
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
         def get_database_client(self, database: Union[str, DatabaseProxy, Mapping[str, Any]]) -> DatabaseProxy: ...
 
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def list_databases(
                 self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                content_type: Optional[str] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                max_item_count: Optional[int] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def query_databases(
                 self, 
-                query: Optional[str] = None, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                enable_cross_partition_query: Optional[bool] = None, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
+                query: Optional[Union[str, dict[str, Any]]], 
                 *, 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any]], None]] = ..., 
+                max_item_count: Optional[int] = ..., 
+                parameters: Optional[list[dict[str, Any]]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
 
 namespace azure.cosmos.database
 
     class azure.cosmos.database.DatabaseProxy:
         id
+
+        def __getattr__(self, name): ...
 
         def __init__(
                 self, 
@@ -2918,223 +3047,263 @@ namespace azure.cosmos.database
 
         def __repr__(self) -> str: ...
 
-        @overload
-        def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[False] = False, 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> ContainerProxy: ...
-
-        @overload
-        def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[True], 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @overload
-        def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[False] = False, 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> ContainerProxy: ...
-
-        @overload
-        def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = None, 
-                unique_key_policy: Optional[dict[str, Any]] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                return_properties: Literal[True], 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
-        def create_user(
+        def begin_replace_throughput(
                 self, 
-                body: dict[str, Any], 
+                throughput: Optional[Union[int, ThroughputProperties]] = None, 
                 *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
+                content_type: Optional[str] = ..., 
+                continuation_token: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> ThroughputPoller: ...
 
+        @overload
+        def create_container(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[False] = False, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> ContainerProxy: ...
+
+        @overload
+        def create_container(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[True], 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> tuple[ContainerProxy, CosmosDict]: ...
+
+        @overload
+        def create_container_if_not_exists(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[False] = False, 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> ContainerProxy: ...
+
+        @overload
+        def create_container_if_not_exists(
+                self, 
+                id: str, 
+                partition_key: PartitionKey, 
+                *, 
+                analytical_storage_ttl: Optional[int] = ..., 
+                change_feed_policy: Optional[dict[str, Any]] = ..., 
+                computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                disable_ru_per_minute_usage: Optional[bool] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                full_text_policy: Optional[dict[str, Any]] = ..., 
+                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
+                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                return_properties: Literal[True], 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                unique_key_policy: Optional[dict[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
+            ) -> tuple[ContainerProxy, CosmosDict]: ...
+
+        @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
                 match_condition: Optional[MatchConditions] = ..., 
-                response_hook: Optional[Callable] = ..., 
-                session_token: Optional[str] = ..., 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def delete_user(
-                self, 
-                user: Union[str, UserProxy, Mapping[str, Any]], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> None: ...
+                priority: Optional[Literal[High, Low]] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosDict: ...
 
         def get_container_client(self, container: Union[str, ContainerProxy, Mapping[str, Any]]) -> ContainerProxy: ...
 
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def get_throughput(
                 self, 
                 *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], list[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
+                content_type: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                initial_headers: Optional[dict[str, str]] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> Optional[ThroughputProperties]: ...
 
-        def get_user_client(self, user: Union[str, UserProxy, Mapping[str, Any]]) -> UserProxy: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def list_containers(
                 self, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                content_type: Optional[str] = ..., 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                session_token: Optional[str] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                max_item_count: Optional[int] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
-        @distributed_trace
-        def list_users(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(PAGER_HEADERS)
         @distributed_trace
         def query_containers(
                 self, 
-                query: Optional[str] = None, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                populate_query_metrics: Optional[bool] = None, 
+                query: Optional[Union[str, dict[str, Any]]], 
                 *, 
+                continuation: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
+                max_item_count: Optional[int] = ..., 
+                parameters: Optional[list[dict[str, Any]]] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                timeout_scope: Literal["page", "operation"] = "page", 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
+            ) -> CosmosItemPaged: ...
 
-        @distributed_trace
-        def query_users(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
+        @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
         def read(
                 self, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
+                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
+                content_type: Optional[str] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
+                if_none_match: Optional[str] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
+                read_consistency_strategy: Optional[str] = ..., 
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> CosmosDict: ...
-
-        @distributed_trace
-        def read_offer(
-                self, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Offer: ...
 
         @overload
         def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
                 partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
                 computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_policy: Optional[dict[str, Any]] = ..., 
                 global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                if_match: Optional[str] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[False] = False, 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
             ) -> ContainerProxy: ...
 
         @overload
@@ -3142,70 +3311,81 @@ namespace azure.cosmos.database
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
                 partition_key: PartitionKey, 
-                indexing_policy: Optional[dict[str, Any]] = None, 
-                default_ttl: Optional[int] = None, 
-                conflict_resolution_policy: Optional[dict[str, Any]] = None, 
-                populate_query_metrics: Optional[bool] = None, 
                 *, 
+                access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
                 computed_properties: Optional[list[dict[str, str]]] = ..., 
+                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
+                content_type: Optional[str] = ..., 
+                default_ttl: Optional[int] = ..., 
+                etag: Optional[str] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ..., 
                 full_text_policy: Optional[dict[str, Any]] = ..., 
                 global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
+                if_match: Optional[str] = ..., 
+                indexing_policy: Optional[dict[str, Any]] = ..., 
                 initial_headers: Optional[dict[str, str]] = ..., 
+                match_condition: Optional[MatchConditions] = ..., 
+                priority: Optional[Literal[High, Low]] = ..., 
                 return_properties: Literal[True], 
-                vector_embedding_policy: Optional[dict[str, Any]] = ..., 
-                **kwargs: Any
+                throughput_bucket: Optional[int] = ..., 
+                timeout: Optional[float] = ..., 
+                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
+                tracing_options: Optional[Mapping[str, Any]] = ..., 
+                vector_embedding_policy: Optional[dict[str, Any]] = ...
             ) -> tuple[ContainerProxy, CosmosDict]: ...
 
-        @distributed_trace
-        def replace_throughput(
-                self, 
-                throughput: Union[int, ThroughputProperties], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> ThroughputProperties: ...
 
-        @distributed_trace
-        def replace_user(
-                self, 
-                user: Union[str, UserProxy, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
+namespace azure.cosmos.diagnostics
 
-        @distributed_trace
-        def upsert_user(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> UserProxy: ...
+    @dataclass(frozen=True)
+    class azure.cosmos.diagnostics.CosmosDiagnostics:
+        activity_id: Optional[str]
+        duration_ms: float
+        operation_name: str
+        request_count: Optional[int]
+        status_code: Optional[int]
+        sub_status_code: Optional[int]
+
+        def __delattr__() -> None: ...
+
+        def __eq__() -> None: ...
+
+        def __hash__() -> None: ...
+
+        def __init__(
+                operation_name: str, 
+                duration_ms: float, 
+                status_code: Optional[int], 
+                sub_status_code: Optional[int], 
+                activity_id: Optional[str], 
+                request_count: Optional[int]
+            ) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+        def __str__(self) -> str: ...
 
 
 namespace azure.cosmos.documents
 
     class azure.cosmos.documents.ConnectionMode:
-        Gateway: int = 0
+        Gateway: Literal[0] = 0
 
 
     class azure.cosmos.documents.ConnectionPolicy:
         ConnectionMode: ConnectionMode
         ConnectionRetryConfiguration: Union[int, ConnectionRetryPolicy]
-        DisableSSLVerification: boolean
-        EnableEndpointDiscovery: boolean
+        EnableEndpointDiscovery: bool = True
         ExcludedLocations: list[str]
         PreferredLocations: list[str]
-        ProxyConfiguration: ProxyConfiguration
         RequestTimeout: int
-        ResponsePayloadOnWriteDisabled: boolean
+        ResponsePayloadOnWriteDisabled: Union[bool, None]
         RetryNonIdempotentWrites: int
         RetryOptions: RetryOptions
-        SSLConfiguration: SSLConfiguration
-        UseMultipleWriteLocations: boolean
+        UseMultipleWriteLocations: bool = False
 
         def __init__(self) -> None: ...
 
@@ -3225,19 +3405,6 @@ namespace azure.cosmos.documents
         Point: Literal["Point"] = Point
         Polygon: Literal["Polygon"] = Polygon
         String: Literal["String"] = String
-
-
-    class azure.cosmos.documents.DatabaseAccount:
-        property ReadableLocations: list[dict[str, str]]    # Read-only
-        property WritableLocations: list[dict[str, str]]    # Read-only
-        ConsistencyPolicy: dict[str, Any]
-        CurrentMediaStorageUsageInMB: int
-        DatabaseLink: str
-        EnableMultipleWritableLocations: boolean
-        MaxMediaStorageUsageInMB: int
-        MediaLink: str
-
-        def __init__(self) -> None: ...
 
 
     class azure.cosmos.documents.IndexKind:
@@ -3263,19 +3430,6 @@ namespace azure.cosmos.documents
         MultiHash: Literal["MultiHash"] = MultiHash
 
 
-    class azure.cosmos.documents.PermissionMode:
-        All: Literal["all"] = all
-        NoneMode: Literal["none"] = none
-        Read: Literal["read"] = read
-
-
-    class azure.cosmos.documents.ProxyConfiguration:
-        Host: str
-        Port: int
-
-        def __init__(self) -> None: ...
-
-
     class azure.cosmos.documents.RetryOptions:
         property FixedRetryIntervalInMilliseconds: Optional[int]    # Read-only
         property MaxRetryAttemptCount: int    # Read-only
@@ -3292,27 +3446,6 @@ namespace azure.cosmos.documents
             ): ...
 
 
-    class azure.cosmos.documents.SSLConfiguration:
-        SSLCaCerts: Union[str, bool]
-        SSLCertFile: str
-        SSLKeyFIle: str
-
-        def __init__(self) -> None: ...
-
-
-    class azure.cosmos.documents.TriggerOperation:
-        All: Literal["all"] = all
-        Create: Literal["create"] = create
-        Delete: Literal["delete"] = delete
-        Replace: Literal["replace"] = replace
-        Update: Literal["update"] = update
-
-
-    class azure.cosmos.documents.TriggerType:
-        Post: Literal["post"] = post
-        Pre: Literal["pre"] = pre
-
-
     class azure.cosmos.documents.UserConsistencyPolicy(TypedDict, total=False):
         key "defaultConsistencyLevel": str
         key "maxStalenessIntervalInSeconds": int
@@ -3322,6 +3455,7 @@ namespace azure.cosmos.documents
 namespace azure.cosmos.errors
 
     class azure.cosmos.errors.CosmosAccessConditionFailedError(CosmosHttpResponseError):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
 
         def __init__(
                 self, 
@@ -3334,7 +3468,8 @@ namespace azure.cosmos.errors
         def __str__(self): ...
 
 
-    class azure.cosmos.errors.CosmosBatchOperationError(HttpResponseError):
+    class azure.cosmos.errors.CosmosBatchOperationError(HttpResponseError, _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
         error_index: int
         headers: dict[str, Any]
         message: str
@@ -3352,7 +3487,10 @@ namespace azure.cosmos.errors
             ): ...
 
 
-    class azure.cosmos.errors.CosmosClientTimeoutError(AzureError):
+    class azure.cosmos.errors.CosmosClientTimeoutError(AzureError, _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        headers: Mapping[str, str]
+        patch_tracking_id: Optional[str]
 
         def __init__(
                 self, 
@@ -3361,7 +3499,9 @@ namespace azure.cosmos.errors
             ): ...
 
 
-    class azure.cosmos.errors.CosmosHttpResponseError(HttpResponseError):
+    class azure.cosmos.errors.CosmosHttpResponseError(HttpResponseError, _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        patch_tracking_id: Optional[str]
 
         def __init__(
                 self, 
@@ -3375,6 +3515,7 @@ namespace azure.cosmos.errors
 
 
     class azure.cosmos.errors.CosmosResourceExistsError(ResourceExistsError, CosmosHttpResponseError):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
 
         def __init__(
                 self, 
@@ -3388,6 +3529,7 @@ namespace azure.cosmos.errors
 
 
     class azure.cosmos.errors.CosmosResourceNotFoundError(ResourceNotFoundError, CosmosHttpResponseError):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
 
         def __init__(
                 self, 
@@ -3403,6 +3545,7 @@ namespace azure.cosmos.errors
 namespace azure.cosmos.exceptions
 
     class azure.cosmos.exceptions.CosmosAccessConditionFailedError(CosmosHttpResponseError):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
 
         def __init__(
                 self, 
@@ -3415,7 +3558,8 @@ namespace azure.cosmos.exceptions
         def __str__(self): ...
 
 
-    class azure.cosmos.exceptions.CosmosBatchOperationError(HttpResponseError):
+    class azure.cosmos.exceptions.CosmosBatchOperationError(HttpResponseError, _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
         error_index: int
         headers: dict[str, Any]
         message: str
@@ -3433,7 +3577,10 @@ namespace azure.cosmos.exceptions
             ): ...
 
 
-    class azure.cosmos.exceptions.CosmosClientTimeoutError(AzureError):
+    class azure.cosmos.exceptions.CosmosClientTimeoutError(AzureError, _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        headers: Mapping[str, str]
+        patch_tracking_id: Optional[str]
 
         def __init__(
                 self, 
@@ -3442,7 +3589,9 @@ namespace azure.cosmos.exceptions
             ): ...
 
 
-    class azure.cosmos.exceptions.CosmosHttpResponseError(HttpResponseError):
+    class azure.cosmos.exceptions.CosmosHttpResponseError(HttpResponseError, _DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        patch_tracking_id: Optional[str]
 
         def __init__(
                 self, 
@@ -3456,6 +3605,7 @@ namespace azure.cosmos.exceptions
 
 
     class azure.cosmos.exceptions.CosmosResourceExistsError(ResourceExistsError, CosmosHttpResponseError):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
 
         def __init__(
                 self, 
@@ -3469,6 +3619,7 @@ namespace azure.cosmos.exceptions
 
 
     class azure.cosmos.exceptions.CosmosResourceNotFoundError(ResourceNotFoundError, CosmosHttpResponseError):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
 
         def __init__(
                 self, 
@@ -3629,7 +3780,6 @@ namespace azure.cosmos.http_constants
         RequestDurationMs = x-ms-request-duration-ms
         RequestId = x-ms-request-id
         ResourceQuota = x-ms-resource-quota
-        ResourceTokenExpiry = x-ms-documentdb-expiry-seconds
         ResourceUsage = x-ms-resource-usage
         ResponseContinuationTokenLimitInKb = x-ms-documentdb-responsecontinuationtokenlimitinkb
         RetryAfter = Retry-After
@@ -3726,19 +3876,16 @@ namespace azure.cosmos.http_constants
     class azure.cosmos.http_constants.ResourceType:
         Attachment = attachments
         Collection = colls
-        Conflict = conflicts
         Database = dbs
         DatabaseAccount = databaseaccount
         Document = docs
         Offer = offers
         PartitionKey = partitionkey
         PartitionKeyRange = pkranges
-        Permission = permissions
         Schema = schemas
         StoredProcedure = sprocs
         Topology = topology
         Trigger = triggers
-        User = users
         UserDefinedFunction = udfs
 
         @staticmethod
@@ -3777,6 +3924,7 @@ namespace azure.cosmos.http_constants
 
     class azure.cosmos.http_constants.SubStatusCodes:
         AAD_REQUEST_NOT_AUTHORIZED = 5300
+        CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED = 20118
         COLLECTION_RID_MISMATCH = 1024
         COMPLETING_PARTITION_MIGRATION = 1008
         COMPLETING_SPLIT = 1007
@@ -3808,31 +3956,33 @@ namespace azure.cosmos.http_constants
 
 namespace azure.cosmos.offer
 
-    class azure.cosmos.offer.Offer:
+    class azure.cosmos.offer.Offer(_DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        is_replace_pending: bool
 
         def __init__(
                 self, 
-                *args, 
+                offer_throughput: Optional[int] = None, 
+                properties: Optional[CosmosDict] = None, 
                 *, 
                 auto_scale_increment_percent: Optional[int] = ..., 
-                auto_scale_max_throughput: Optional[int] = ..., 
-                offer_throughput: Optional[int] = ..., 
-                **kwargs
+                auto_scale_max_throughput: Optional[int] = ...
             ) -> None: ...
 
         def get_response_headers(self) -> Mapping[str, Any]: ...
 
 
-    class azure.cosmos.offer.ThroughputProperties:
+    class azure.cosmos.offer.ThroughputProperties(_DiagnosticsMixin):
+        property diagnostics: Optional[CosmosDiagnostics]    # Read-only
+        is_replace_pending: bool
 
         def __init__(
                 self, 
-                *args, 
+                offer_throughput: Optional[int] = None, 
+                properties: Optional[CosmosDict] = None, 
                 *, 
                 auto_scale_increment_percent: Optional[int] = ..., 
-                auto_scale_max_throughput: Optional[int] = ..., 
-                offer_throughput: Optional[int] = ..., 
-                **kwargs
+                auto_scale_max_throughput: Optional[int] = ...
             ) -> None: ...
 
         def get_response_headers(self) -> Mapping[str, Any]: ...
@@ -3875,1551 +4025,66 @@ namespace azure.cosmos.partition_key
         def __repr__(self) -> str: ...
 
 
-namespace azure.cosmos.permission
+namespace azure.cosmos.runtime
 
-    class azure.cosmos.permission.Permission:
+    @dataclass(frozen=True, kw_only=True)
+    class azure.cosmos.runtime.ConnectionPoolOptions:
+        connection_timeout: Optional[float]
+        data_http_request_timeout: Optional[float]
+        idle_connection_timeout: Optional[float]
+        max_idle_connections_per_endpoint: Optional[int]
+        metadata_http_request_timeout: Optional[float]
+        proxy_allowed: Optional[bool]
 
-        def __init__(
-                self, 
-                id: str, 
-                user_link: str, 
-                permission_mode: str, 
-                resource_link: str, 
-                properties: Mapping[str, Any]
-            ) -> None: ...
+        def __delattr__() -> None: ...
 
+        def __eq__() -> None: ...
 
-    class azure.cosmos.permission.PermissionMode:
-        All: Literal["all"] = all
-        NoneMode: Literal["none"] = none
-        Read: Literal["read"] = read
-
-
-namespace azure.cosmos.scripts
-
-    def azure.cosmos.scripts.build_options(kwargs: dict[str, Any]) -> dict[str, Any]: ...
-
-
-    class azure.cosmos.scripts.CosmosClientConnection:
-        property ReadEndpoint: str    # Read-only
-        property Session: Optional[Session]
-        property WriteEndpoint: str    # Read-only
-        PartitionResolverErrorMessage = Couldn't find any partition resolvers for the database link provided. Ensure that the link you used when registering the partition resolvers matches the link provided or you need to register both types of database link(self link as well as ID based link).
+        def __hash__() -> None: ...
 
         def __init__(
                 self, 
-                url_connection: str, 
-                auth: CredentialDict, 
-                connection_policy: Optional[ConnectionPolicy] = None, 
-                consistency_level: Optional[str] = None, 
-                availability_strategy: Union[bool, dict[str, Any]] = False, 
-                availability_strategy_executor: Optional[ThreadPoolExecutor] = None, 
-                enable_compact_utf8_item_writes: bool = False, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def Batch(
-                self, 
-                collection_link: str, 
-                batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosList: ...
-
-        def Create(
-                self, 
-                body: dict[str, Any], 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateContainer(
-                self, 
-                database_link: str, 
-                collection: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateDatabase(
-                self, 
-                database: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateItem(
-                self, 
-                database_or_container_link: str, 
-                document: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreatePermission(
-                self, 
-                user_link: str, 
-                permission: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateStoredProcedure(
-                self, 
-                collection_link: str, 
-                sproc: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateTrigger(
-                self, 
-                collection_link: str, 
-                trigger: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateUser(
-                self, 
-                database_link: str, 
-                user: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateUserDefinedFunction(
-                self, 
-                collection_link: str, 
-                udf: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def DeleteAllItemsByPartitionKey(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteConflict(
-                self, 
-                conflict_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteContainer(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteDatabase(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteItem(
-                self, 
-                document_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeletePermission(
-                self, 
-                permission_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteResource(
-                self, 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteStoredProcedure(
-                self, 
-                sproc_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteTrigger(
-                self, 
-                trigger_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteUser(
-                self, 
-                user_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteUserDefinedFunction(
-                self, 
-                udf_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def ExecuteStoredProcedure(
-                self, 
-                sproc_link: str, 
-                params: Optional[Union[dict[str, Any], list[dict[str, Any]]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> Any: ...
-
-        def GetDatabaseAccount(
-                self, 
-                url_connection: Optional[str] = None, 
-                **kwargs: Any
-            ) -> DatabaseAccount: ...
-
-        def GetPartitionResolver(self, database_link: str) -> Optional[RangePartitionResolver]: ...
-
-        def PatchItem(
-                self, 
-                document_link: str, 
-                operations: list[dict[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def QueryConflicts(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryContainers(
-                self, 
-                database_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryDatabases(
-                self, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryFeed(
-                self, 
-                path: str, 
-                collection_id: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Mapping[str, Any], 
-                partition_key_range_id: Optional[str] = None, 
-                **kwargs: Any
-            ) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]: ...
-
-        def QueryItems(
-                self, 
-                database_or_container_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                partition_key: Optional[PartitionKeyType] = None, 
-                response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None, 
-                **kwargs: Any
-            ) -> CosmosItemPaged: ...
-
-        def QueryItemsChangeFeed(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryOffers(
-                self, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryPermissions(
-                self, 
-                user_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryStoredProcedures(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryTriggers(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryUserDefinedFunctions(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryUsers(
-                self, 
-                database_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def Read(
-                self, 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadConflict(
-                self, 
-                conflict_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadConflicts(
-                self, 
-                collection_link: str, 
-                feed_options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadContainer(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadContainers(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadDatabase(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadDatabases(
-                self, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadItem(
-                self, 
-                document_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs
-            ) -> CosmosDict: ...
-
-        def ReadItems(
-                self, 
-                collection_link: str, 
-                feed_options: Optional[Mapping[str, Any]] = None, 
-                response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadOffer(
-                self, 
-                offer_link: str, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadOffers(
-                self, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadPermission(
-                self, 
-                permission_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadPermissions(
-                self, 
-                user_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadStoredProcedure(
-                self, 
-                sproc_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadStoredProcedures(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadTrigger(
-                self, 
-                trigger_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadTriggers(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadUser(
-                self, 
-                user_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadUserDefinedFunction(
-                self, 
-                udf_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadUserDefinedFunctions(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadUsers(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def RegisterPartitionResolver(
-                self, 
-                database_link: str, 
-                partition_resolver: RangePartitionResolver
-            ) -> None: ...
-
-        def Replace(
-                self, 
-                resource: dict[str, Any], 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceContainer(
-                self, 
-                collection_link: str, 
-                collection: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceItem(
-                self, 
-                document_link: str, 
-                new_document: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceOffer(
-                self, 
-                offer_link: str, 
-                offer: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplacePermission(
-                self, 
-                permission_link: str, 
-                permission: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceStoredProcedure(
-                self, 
-                sproc_link: str, 
-                sproc: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceTrigger(
-                self, 
-                trigger_link: str, 
-                trigger: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceUser(
-                self, 
-                user_link: str, 
-                user: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceUserDefinedFunction(
-                self, 
-                udf_link: str, 
-                udf: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def Upsert(
-                self, 
-                body: dict[str, Any], 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertItem(
-                self, 
-                database_or_container_link: str, 
-                document: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertPermission(
-                self, 
-                user_link: str, 
-                permission: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertStoredProcedure(
-                self, 
-                collection_link: str, 
-                sproc: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertTrigger(
-                self, 
-                collection_link: str, 
-                trigger: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertUser(
-                self, 
-                database_link: str, 
-                user: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertUserDefinedFunction(
-                self, 
-                collection_link: str, 
-                udf: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def health_check(
-                self, 
-                url_connection: Optional[str] = None, 
-                **kwargs: Any
-            ): ...
-
-        def read_items(
-                self, 
-                collection_link: str, 
-                items: Sequence[Tuple[str, PartitionKeyType]], 
-                options: Optional[Mapping[str, Any]] = None, 
                 *, 
-                executor: Optional[ThreadPoolExecutor] = ..., 
-                **kwargs: Any
-            ) -> CosmosList: ...
-
-        def refresh_routing_map_provider(
-                self, 
-                collection_link: Optional[str] = None, 
-                previous_routing_map: Optional[Any] = None, 
-                feed_options: Optional[dict[str, Any]] = None
+                connection_timeout: Optional[float] = ..., 
+                data_http_request_timeout: Optional[float] = ..., 
+                idle_connection_timeout: Optional[float] = ..., 
+                max_idle_connections_per_endpoint: Optional[int] = ..., 
+                metadata_http_request_timeout: Optional[float] = ..., 
+                proxy_allowed: Optional[bool] = ...
             ) -> None: ...
 
+        def __post_init__(self) -> None: ...
 
-    class azure.cosmos.scripts.CosmosDict(dict[str, Any]):
+        def __repr__() -> None: ...
 
-        def __init__(
-                self, 
-                original_dict: Optional[Mapping[str, Any]], 
-                /, 
+        def __setattr__() -> None: ...
+
+
+    @dataclass(frozen=True, init=False, eq=False)
+    class azure.cosmos.runtime.CosmosRuntime:
+        connection_pool: ConnectionPoolOptions
+
+        def __delattr__() -> None: ...
+
+        def __init__(self) -> None: ...
+
+        def __repr__() -> None: ...
+
+        def __setattr__() -> None: ...
+
+        @classmethod
+        def create(
+                cls, 
                 *, 
-                response_headers: CaseInsensitiveDict
-            ) -> None: ...
-
-        def get_response_headers(self) -> CaseInsensitiveDict: ...
-
-
-    class azure.cosmos.scripts.NonePartitionKeyValue:
-
-
-    class azure.cosmos.scripts.ScriptType:
-        StoredProcedure = sprocs
-        Trigger = triggers
-        UserDefinedFunction = udfs
-
-
-    class azure.cosmos.scripts.ScriptsProxy:
-
-        def __init__(
-                self, 
-                client_connection: CosmosClientConnection, 
-                container_link: str, 
-                is_system_key: bool
-            ) -> None: ...
-
-        @distributed_trace
-        def create_stored_procedure(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def create_trigger(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def create_user_defined_function(
-                self, 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def delete_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def delete_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def delete_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> None: ...
-
-        @distributed_trace
-        def execute_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                partition_key: Optional[PartitionKeyType] = None, 
-                params: Optional[list[dict[str, Any]]] = None, 
-                enable_script_logging: Optional[bool] = None, 
-                **kwargs: Any
-            ) -> Any: ...
-
-        @distributed_trace
-        def get_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def get_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def get_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def list_stored_procedures(
-                self, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def list_triggers(
-                self, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def list_user_defined_functions(
-                self, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_stored_procedures(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_triggers(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_user_defined_functions(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def replace_stored_procedure(
-                self, 
-                sproc: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def replace_trigger(
-                self, 
-                trigger: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def replace_user_defined_function(
-                self, 
-                udf: Union[str, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-
-namespace azure.cosmos.user
-
-    def azure.cosmos.user.build_options(kwargs: dict[str, Any]) -> dict[str, Any]: ...
-
-
-    class azure.cosmos.user.CosmosClientConnection:
-        property ReadEndpoint: str    # Read-only
-        property Session: Optional[Session]
-        property WriteEndpoint: str    # Read-only
-        PartitionResolverErrorMessage = Couldn't find any partition resolvers for the database link provided. Ensure that the link you used when registering the partition resolvers matches the link provided or you need to register both types of database link(self link as well as ID based link).
-
-        def __init__(
-                self, 
-                url_connection: str, 
-                auth: CredentialDict, 
-                connection_policy: Optional[ConnectionPolicy] = None, 
-                consistency_level: Optional[str] = None, 
-                availability_strategy: Union[bool, dict[str, Any]] = False, 
-                availability_strategy_executor: Optional[ThreadPoolExecutor] = None, 
-                enable_compact_utf8_item_writes: bool = False, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def Batch(
-                self, 
-                collection_link: str, 
-                batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ]], Tuple[str, Tuple[Any, ], dict[str, Any]]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosList: ...
-
-        def Create(
-                self, 
-                body: dict[str, Any], 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateContainer(
-                self, 
-                database_link: str, 
-                collection: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateDatabase(
-                self, 
-                database: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateItem(
-                self, 
-                database_or_container_link: str, 
-                document: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreatePermission(
-                self, 
-                user_link: str, 
-                permission: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateStoredProcedure(
-                self, 
-                collection_link: str, 
-                sproc: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateTrigger(
-                self, 
-                collection_link: str, 
-                trigger: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateUser(
-                self, 
-                database_link: str, 
-                user: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def CreateUserDefinedFunction(
-                self, 
-                collection_link: str, 
-                udf: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def DeleteAllItemsByPartitionKey(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteConflict(
-                self, 
-                conflict_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteContainer(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteDatabase(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteItem(
-                self, 
-                document_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeletePermission(
-                self, 
-                permission_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteResource(
-                self, 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteStoredProcedure(
-                self, 
-                sproc_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteTrigger(
-                self, 
-                trigger_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteUser(
-                self, 
-                user_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def DeleteUserDefinedFunction(
-                self, 
-                udf_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> None: ...
-
-        def ExecuteStoredProcedure(
-                self, 
-                sproc_link: str, 
-                params: Optional[Union[dict[str, Any], list[dict[str, Any]]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> Any: ...
-
-        def GetDatabaseAccount(
-                self, 
-                url_connection: Optional[str] = None, 
-                **kwargs: Any
-            ) -> DatabaseAccount: ...
-
-        def GetPartitionResolver(self, database_link: str) -> Optional[RangePartitionResolver]: ...
-
-        def PatchItem(
-                self, 
-                document_link: str, 
-                operations: list[dict[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def QueryConflicts(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryContainers(
-                self, 
-                database_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryDatabases(
-                self, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryFeed(
-                self, 
-                path: str, 
-                collection_id: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Mapping[str, Any], 
-                partition_key_range_id: Optional[str] = None, 
-                **kwargs: Any
-            ) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]: ...
-
-        def QueryItems(
-                self, 
-                database_or_container_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                partition_key: Optional[PartitionKeyType] = None, 
-                response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None, 
-                **kwargs: Any
-            ) -> CosmosItemPaged: ...
-
-        def QueryItemsChangeFeed(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryOffers(
-                self, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryPermissions(
-                self, 
-                user_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryStoredProcedures(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryTriggers(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryUserDefinedFunctions(
-                self, 
-                collection_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def QueryUsers(
-                self, 
-                database_link: str, 
-                query: Optional[Union[str, dict[str, Any]]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def Read(
-                self, 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadConflict(
-                self, 
-                conflict_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadConflicts(
-                self, 
-                collection_link: str, 
-                feed_options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadContainer(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadContainers(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadDatabase(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadDatabases(
-                self, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadItem(
-                self, 
-                document_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs
-            ) -> CosmosDict: ...
-
-        def ReadItems(
-                self, 
-                collection_link: str, 
-                feed_options: Optional[Mapping[str, Any]] = None, 
-                response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadOffer(
-                self, 
-                offer_link: str, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadOffers(
-                self, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadPermission(
-                self, 
-                permission_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadPermissions(
-                self, 
-                user_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadStoredProcedure(
-                self, 
-                sproc_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadStoredProcedures(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadTrigger(
-                self, 
-                trigger_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadTriggers(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadUser(
-                self, 
-                user_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadUserDefinedFunction(
-                self, 
-                udf_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReadUserDefinedFunctions(
-                self, 
-                collection_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def ReadUsers(
-                self, 
-                database_link: str, 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        def RegisterPartitionResolver(
-                self, 
-                database_link: str, 
-                partition_resolver: RangePartitionResolver
-            ) -> None: ...
-
-        def Replace(
-                self, 
-                resource: dict[str, Any], 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceContainer(
-                self, 
-                collection_link: str, 
-                collection: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceItem(
-                self, 
-                document_link: str, 
-                new_document: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceOffer(
-                self, 
-                offer_link: str, 
-                offer: dict[str, Any], 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplacePermission(
-                self, 
-                permission_link: str, 
-                permission: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceStoredProcedure(
-                self, 
-                sproc_link: str, 
-                sproc: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceTrigger(
-                self, 
-                trigger_link: str, 
-                trigger: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceUser(
-                self, 
-                user_link: str, 
-                user: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def ReplaceUserDefinedFunction(
-                self, 
-                udf_link: str, 
-                udf: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def Upsert(
-                self, 
-                body: dict[str, Any], 
-                path: str, 
-                resource_type: str, 
-                id: Optional[str], 
-                initial_headers: Optional[Mapping[str, Any]], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertItem(
-                self, 
-                database_or_container_link: str, 
-                document: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertPermission(
-                self, 
-                user_link: str, 
-                permission: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertStoredProcedure(
-                self, 
-                collection_link: str, 
-                sproc: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertTrigger(
-                self, 
-                collection_link: str, 
-                trigger: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertUser(
-                self, 
-                database_link: str, 
-                user: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def UpsertUserDefinedFunction(
-                self, 
-                collection_link: str, 
-                udf: dict[str, Any], 
-                options: Optional[Mapping[str, Any]] = None, 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        def health_check(
-                self, 
-                url_connection: Optional[str] = None, 
-                **kwargs: Any
-            ): ...
-
-        def read_items(
-                self, 
-                collection_link: str, 
-                items: Sequence[Tuple[str, PartitionKeyType]], 
-                options: Optional[Mapping[str, Any]] = None, 
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
+
+        @classmethod
+        async def create_async(
+                cls, 
                 *, 
-                executor: Optional[ThreadPoolExecutor] = ..., 
-                **kwargs: Any
-            ) -> CosmosList: ...
-
-        def refresh_routing_map_provider(
-                self, 
-                collection_link: Optional[str] = None, 
-                previous_routing_map: Optional[Any] = None, 
-                feed_options: Optional[dict[str, Any]] = None
-            ) -> None: ...
-
-
-    class azure.cosmos.user.CosmosDict(dict[str, Any]):
-
-        def __init__(
-                self, 
-                original_dict: Optional[Mapping[str, Any]], 
-                /, 
-                *, 
-                response_headers: CaseInsensitiveDict
-            ) -> None: ...
-
-        def get_response_headers(self) -> CaseInsensitiveDict: ...
-
-
-    class azure.cosmos.user.Permission:
-
-        def __init__(
-                self, 
-                id: str, 
-                user_link: str, 
-                permission_mode: str, 
-                resource_link: str, 
-                properties: Mapping[str, Any]
-            ) -> None: ...
-
-
-    class azure.cosmos.user.UserProxy:
-        id: str
-        user_link: str
-
-        def __init__(
-                self, 
-                client_connection: CosmosClientConnection, 
-                id: str, 
-                database_link: str, 
-                properties: Optional[CosmosDict] = None
-            ) -> None: ...
-
-        def __repr__(self) -> str: ...
-
-        @distributed_trace
-        def create_permission(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
-
-        @distributed_trace
-        def delete_permission(
-                self, 
-                permission: Union[str, Permission, Mapping[str, Any]], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs
-            ) -> None: ...
-
-        @distributed_trace
-        def get_permission(
-                self, 
-                permission: Union[str, Permission, Mapping[str, Any]], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
-
-        @distributed_trace
-        def list_permissions(
-                self, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def query_permissions(
-                self, 
-                query: str, 
-                parameters: Optional[list[dict[str, Any]]] = None, 
-                max_item_count: Optional[int] = None, 
-                *, 
-                response_hook: Optional[Callable[[Mapping[str, Any], ItemPaged[dict[str, Any]]], None]] = ..., 
-                **kwargs: Any
-            ) -> ItemPaged[dict[str, Any]]: ...
-
-        @distributed_trace
-        def read(
-                self, 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> CosmosDict: ...
-
-        @distributed_trace
-        def replace_permission(
-                self, 
-                permission: Union[str, Permission, Mapping[str, Any]], 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs
-            ) -> Permission: ...
-
-        @distributed_trace
-        def upsert_permission(
-                self, 
-                body: dict[str, Any], 
-                *, 
-                response_hook: Optional[Callable] = ..., 
-                **kwargs: Any
-            ) -> Permission: ...
+                connection_pool: Optional[ConnectionPoolOptions] = ...
+            ) -> CosmosRuntime: ...
 
 
 ```

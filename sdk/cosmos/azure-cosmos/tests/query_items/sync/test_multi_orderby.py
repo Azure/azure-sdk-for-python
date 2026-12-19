@@ -249,7 +249,7 @@ class TestMultiOrderBy(unittest.TestCase):
                             self.sort(self.filter(self.items, has_filter), composite_index, invert), has_top, top_count)
 
                         result_ordered_list = list(
-                            created_container.query_items(query=query, enable_cross_partition_query=True))
+                            created_container.query_items(query=query))
 
                         self.validate_results(expected_ordered_list, result_ordered_list, composite_index)
 

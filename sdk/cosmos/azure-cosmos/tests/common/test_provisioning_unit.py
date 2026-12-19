@@ -142,8 +142,6 @@ def test_database_recovery_verifies_id_and_requested_throughput(expected):
         read=Mock(return_value={"id": "owned"}),
         get_throughput=Mock(return_value=throughput),
     )
-    if expected is None:
-        database.get_throughput.side_effect = exceptions.CosmosResourceNotFoundError(status_code=404)
     client = SimpleNamespace(
         create_database=Mock(side_effect=ServiceResponseError("reset")),
         get_database_client=Mock(return_value=database),
@@ -177,7 +175,7 @@ def test_database_mismatch_is_not_treated_as_recoverable_absence(mismatch):
         get_throughput=Mock(return_value=actual),
     )
     if mismatch == "missing":
-        database.get_throughput.side_effect = exceptions.CosmosResourceNotFoundError(status_code=404)
+        database.get_throughput.return_value = None
     client = SimpleNamespace(
         create_database=Mock(side_effect=ServiceResponseError("reset")),
         get_database_client=Mock(return_value=database),

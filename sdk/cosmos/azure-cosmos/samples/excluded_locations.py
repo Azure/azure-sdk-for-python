@@ -64,7 +64,7 @@ def excluded_locations_client_level_sample():
 
             # For write operations with single master account, write endpoint will be the default endpoint,
             # since preferred_locations or excluded_locations are ignored and used
-            created_item = container.create_item(get_test_item(0))
+            created_item = container.create_item(get_test_item(0), no_response=False)
 
             # For read operations, read endpoints will be 'preferred_locations' - 'excluded_locations'.
             # In our sample, ['West US 3', 'West US', 'East US 2'] - ['West US 3', 'West US'] => ['East US 2'],
@@ -89,7 +89,7 @@ def excluded_locations_request_level_sample():
 
             # For write operations with single master account, write endpoint will be the default endpoint,
             # since preferred_locations or excluded_locations are ignored and used
-            created_item = container.create_item(get_test_item(0), excluded_locations=excluded_locations_on_request)
+            created_item = container.create_item(get_test_item(0), excluded_locations=excluded_locations_on_request, no_response=False)
 
             # For read operations, read endpoints will be 'preferred_locations' - 'excluded_locations'.
             # However, in our sample, since the excluded_locations` were passed with the read request, the `excluded_location`

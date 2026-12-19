@@ -116,7 +116,7 @@ async def _round_trip_unicode(monkeypatch, body):
         container = shared_container(client, single_partition=True)
         create_call = observe_create(monkeypatch, client, asynchronous=True)
         original = deepcopy(body)
-        created = await container.create_item(body)
+        created = await container.create_item(body, no_response=False)
         try:
             assert body == original
             assert_created(created, original, False, create_call)
