@@ -39,7 +39,6 @@ class ApiVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 
 DEFAULT_VERSION = ApiVersion.V2026_04_01
-_Model = TypeVar("_Model")
 _T = TypeVar("_T")
 
 _SERIALIZER = Serializer()
@@ -131,9 +130,9 @@ class KeyVaultClientBase(object):
 
     def _get_pages(
         self,
-        operation: Callable[..., ItemPaged[_Model]],
+        operation: Callable[..., ItemPaged[Any]],
         *args: Any,
-        cls: Callable[[List[_Model]], List[_T]],
+        cls: Callable[[List[Any]], List[_T]],
         **kwargs: Any,
     ) -> ItemPaged[_T]:
         if not self._custom_pipeline:

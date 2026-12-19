@@ -24,7 +24,6 @@ else:
     from collections.abc import Awaitable
 
 
-_Model = TypeVar("_Model")
 _T = TypeVar("_T")
 
 
@@ -85,9 +84,9 @@ class AsyncKeyVaultClientBase(object):
 
     def _get_pages(
         self,
-        operation: Callable[..., AsyncItemPaged[_Model]],
+        operation: Callable[..., AsyncItemPaged[Any]],
         *args: Any,
-        cls: Callable[[List[_Model]], List[_T]],
+        cls: Callable[[List[Any]], List[_T]],
         **kwargs: Any,
     ) -> AsyncItemPaged[_T]:
         if not self._custom_pipeline:
