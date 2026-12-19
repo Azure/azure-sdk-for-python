@@ -30,9 +30,7 @@ To use this package, you must have:
 Interaction with Azure monitor exporter starts with an instance of the `AzureMonitorTraceExporter` class for distributed tracing, `AzureMonitorLogExporter` for logging and `AzureMonitorMetricExporter` for metrics. You will need a **connection_string** to instantiate the object.
 Please find the samples linked below for demonstration as to how to construct the exporter using a connection string.
 
-#### Logging (experimental)
-
-NOTE: The logging signal for the `AzureMonitorLogExporter` is currently in an EXPERIMENTAL state. Possible breaking changes may ensue in the future.
+#### Logging
 
 ```python
 from azure.monitor.opentelemetry.exporter import AzureMonitorLogExporter
@@ -322,9 +320,7 @@ storage directory. For restart recovery and the route-cache limit, see
 
 ## Examples
 
-### Logging (experimental)
-
-NOTE: The logging signal for the `AzureMonitorLogExporter` is currently in an EXPERIMENTAL state. Possible breaking changes may ensue in the future.
+### Logging
 
 The following sections provide several code snippets covering some of the most common tasks, including:
 
