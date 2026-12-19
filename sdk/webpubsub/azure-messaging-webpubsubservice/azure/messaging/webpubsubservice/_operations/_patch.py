@@ -10,7 +10,6 @@ Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python
 """
 from typing import Any, List, IO, Optional, Union, overload, MutableMapping
 from datetime import datetime, timedelta, timezone
-from functools import wraps
 import jwt
 from azure.core.credentials import AzureKeyCredential
 from azure.core.rest import HttpRequest, HttpResponse
@@ -33,7 +32,7 @@ from ._operations import (
     ClsType,
 )
 from .._utils.serialization import Serializer
-from ..models import GroupMember
+from .._models import GroupMember
 
 
 def _validate_path_parameter(name: str, value: str) -> None:
@@ -520,6 +519,12 @@ def send_to_user(  # pylint: disable=inconsistent-return-statements
 
 
 class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixinGenerated):
+    _generate_client_token = WebPubSubServiceClientOperationsMixinGenerated.generate_client_token
+    _list_connections_in_group = WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group
+    _check_permission = WebPubSubServiceClientOperationsMixinGenerated.check_permission
+    _add_connections_to_groups = WebPubSubServiceClientOperationsMixinGenerated.add_connections_to_groups
+    _remove_connections_from_groups = WebPubSubServiceClientOperationsMixinGenerated.remove_connections_from_groups
+
     @distributed_trace
     def get_client_access_token(self, *, client_protocol: Optional[str] = "Default", **kwargs: Any) -> JSON:
         """Build an authentication token.
@@ -582,8 +587,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
             minutes_to_expire = kwargs.pop("minutes_to_expire", None)
             groups = kwargs.pop("groups", None)
             token = (
-                super()
-                .generate_client_token(
+                self._generate_client_token(
                     user_id=user_id,
                     role=roles,
                     minutes_to_expire=minutes_to_expire,
@@ -601,11 +605,6 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
     get_client_access_token.metadata = {"url": "/api/hubs/{hub}/:generateToken"}  # type: ignore
 
-    @wraps(WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group)
-    def list_connections_in_group(self, group: str, **kwargs: Any) -> ItemPaged[GroupMember]:
-        _validate_path_parameter("group", group)
-        return super().list_connections_in_group(group, **kwargs)
-
     @distributed_trace
     def list_connections(self, *, group: str, top: Optional[int] = None, **kwargs: Any) -> ItemPaged[GroupMember]:
         """List connections in a group.
@@ -619,7 +618,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
          the connections in a group are returned. Default value is None.
         :paramtype top: int
         :return: An iterator like instance of GroupMember object
-        :rtype: ~azure.core.paging.ItemPaged[GroupMember]
+        :rtype: ~azure.core.paging.ItemPaged[~azure.messaging.webpubsubservice.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
 
         Example:
@@ -634,7 +633,8 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
                     assert member.connection_id is not None
 
         """
-        paged_json = self.list_connections_in_group(group=group, top=top, **kwargs)
+        _validate_path_parameter("group", group)
+        paged_json = self._list_connections_in_group(group=group, top=top, **kwargs)
 
         # Wrap the iterator to convert each item to GroupMember
         class GroupMemberPaged(ItemPaged):
@@ -1321,7 +1321,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         :rtype: bool
         :raises ~azure.core.exceptions.HttpResponseError:
         """
-        return super().check_permission(
+        return self._check_permission(
             permission=permission, connection_id=connection_id, target_name=target_name, **kwargs
         )
 
@@ -1338,5 +1338,15 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
+    # Keep these generated operations off the public client surface.
+    for name in (
+        "generate_client_token",
+        "list_connections_in_group",
+        "check_permission",
+        "add_connections_to_groups",
+        "remove_connections_from_groups",
+    ):
+        if name in vars(WebPubSubServiceClientOperationsMixinGenerated):
+            delattr(WebPubSubServiceClientOperationsMixinGenerated, name)
     # The generated request builders are shared by sync and async clients and use a module-level serializer.
     _operations._SERIALIZER = _SERIALIZER  # pylint: disable=protected-access

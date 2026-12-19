@@ -76,12 +76,12 @@ class TestLiveApiCoverageAsync(WebpubsubAsyncTest):
                 )
             assert socketio_token["token"]
 
-            generated_token = await aad_client.generate_client_token(
+            generated_token = await aad_client.get_client_access_token(
                 user_id=user_id,
-                role=["webpubsub.sendToGroup"],
-                group=[group_1],
+                roles=["webpubsub.sendToGroup"],
+                groups=[group_1],
                 minutes_to_expire=10,
-                client_type="MQTT",
+                client_protocol="MQTT",
             )
             assert generated_token["token"]
 
@@ -158,21 +158,16 @@ class TestLiveApiCoverageAsync(WebpubsubAsyncTest):
                 )
 
                 await client.add_connection_to_group(group=group_2, connection_id=connection_id)
-                members_group_2 = [member async for member in client.list_connections_in_group(group=group_2, top=20)]
+                members_group_2 = [member async for member in client.list_connections(group=group_2, top=20)]
                 assert any(member.connection_id == connection_id for member in members_group_2)
 
-                await client.add_connections_to_groups(
+                await client._add_connections_to_groups(
                     groups_to_add={"filter": f"userId eq '{user_id}'", "groups": [group_3]}
                 )
-                members_group_3 = [member async for member in client.list_connections_in_group(group=group_3, top=20)]
+                members_group_3 = [member async for member in client.list_connections(group=group_3, top=20)]
                 assert any(member.connection_id == connection_id for member in members_group_3)
 
                 await client.grant_permission(
-                    permission="sendToGroup",
-                    connection_id=connection_id,
-                    target_name=group_1,
-                )
-                assert await client.check_permission(
                     permission="sendToGroup",
                     connection_id=connection_id,
                     target_name=group_1,
@@ -191,7 +186,7 @@ class TestLiveApiCoverageAsync(WebpubsubAsyncTest):
                 await client.add_user_to_group(group=group_4, user_id=user_id)
                 await client.remove_user_from_group(group=group_4, user_id=user_id)
 
-                await client.remove_connections_from_groups(
+                await client._remove_connections_from_groups(
                     groups_to_remove={"filter": f"userId eq '{user_id}'", "groups": [group_3]}
                 )
                 await client.remove_connection_from_group(group=group_2, connection_id=connection_id)

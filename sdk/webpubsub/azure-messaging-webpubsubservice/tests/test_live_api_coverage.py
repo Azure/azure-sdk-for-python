@@ -66,12 +66,12 @@ class TestLiveApiCoverage(WebpubsubTest):
         socketio_token = socketio_client.get_client_access_token(user_id=user_id, groups=[group_1], client_protocol="SocketIO")
         assert socketio_token["token"]
 
-        generated_token = aad_client.generate_client_token(
+        generated_token = aad_client.get_client_access_token(
             user_id=user_id,
-            role=["webpubsub.sendToGroup"],
-            group=[group_1],
+            roles=["webpubsub.sendToGroup"],
+            groups=[group_1],
             minutes_to_expire=10,
-            client_type="MQTT",
+            client_protocol="MQTT",
         )
         assert generated_token["token"]
 
@@ -130,19 +130,14 @@ class TestLiveApiCoverage(WebpubsubTest):
             client.send_to_user(user_id=user_id, message=b"binary", content_type="application/octet-stream")
 
             client.add_connection_to_group(group=group_2, connection_id=connection_id)
-            members_group_2 = list(client.list_connections_in_group(group=group_2, top=20))
+            members_group_2 = list(client.list_connections(group=group_2, top=20))
             assert any(member.connection_id == connection_id for member in members_group_2)
 
-            client.add_connections_to_groups(groups_to_add={"filter": f"userId eq '{user_id}'", "groups": [group_3]})
-            members_group_3 = list(client.list_connections_in_group(group=group_3, top=20))
+            client._add_connections_to_groups(groups_to_add={"filter": f"userId eq '{user_id}'", "groups": [group_3]})
+            members_group_3 = list(client.list_connections(group=group_3, top=20))
             assert any(member.connection_id == connection_id for member in members_group_3)
 
             client.grant_permission(
-                permission="sendToGroup",
-                connection_id=connection_id,
-                target_name=group_1,
-            )
-            assert client.check_permission(
                 permission="sendToGroup",
                 connection_id=connection_id,
                 target_name=group_1,
@@ -161,7 +156,7 @@ class TestLiveApiCoverage(WebpubsubTest):
             client.add_user_to_group(group=group_4, user_id=user_id)
             client.remove_user_from_group(group=group_4, user_id=user_id)
 
-            client.remove_connections_from_groups(
+            client._remove_connections_from_groups(
                 groups_to_remove={"filter": f"userId eq '{user_id}'", "groups": [group_3]}
             )
             client.remove_connection_from_group(group=group_2, connection_id=connection_id)

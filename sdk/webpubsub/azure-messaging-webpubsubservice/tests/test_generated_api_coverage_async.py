@@ -29,12 +29,12 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_generate_client_token(self, webpubsub_endpoint, **kwargs):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        token = await client.generate_client_token(
+        token = await client.get_client_access_token(
             user_id="user1",
-            role=["webpubsub.sendToGroup"],
-            group=["group1"],
+            roles=["webpubsub.sendToGroup"],
+            groups=["group1"],
             minutes_to_expire=10,
-            client_type="Default",
+            client_protocol="Default",
         )
         assert token["token"]
 
@@ -48,7 +48,7 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_add_connections_to_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.add_connections_to_groups(
+        await client._add_connections_to_groups(
             groups_to_add={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
         )
 
@@ -56,7 +56,7 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_remove_connections_from_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.remove_connections_from_groups(
+        await client._remove_connections_from_groups(
             groups_to_remove={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
         )
 
@@ -199,7 +199,7 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_check_permission(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert not await client.check_permission(
+        assert not await client.has_permission(
             permission="sendToGroup", connection_id="fake-connection-id", target_name="group1"
         )
 
@@ -245,7 +245,7 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_list_connections_in_group(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        result = [member async for member in client.list_connections_in_group(group="group1", top=10)]
+        result = [member async for member in client.list_connections(group="group1", top=10)]
         assert isinstance(result, list)
 
     @WebpubsubPowerShellPreparer()
