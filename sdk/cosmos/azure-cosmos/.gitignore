@@ -8,3 +8,13 @@
 
 # Local working notes. Kept on each machine and never committed.
 /docs/V5/
+
+# Workload credentials, including copies in nested workload folders.
+/tests/workloads/**/*.env
+/tests/workloads/**/*private-keys.sh
+
+# Workload profiler captures, logs, reports and run manifests. A profiling
+# session refuses to start from a checkout with untracked files.
+/tests/workloads/**/artifacts/
+/tests/workloads/**/logs/
+/tests/workloads/**/log-*.log*
