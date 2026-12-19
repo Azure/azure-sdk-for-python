@@ -206,10 +206,16 @@ def test_read_feed_ranges_rejects_unsupported_options(service, name):
         service.proxy.read_feed_ranges(**{name: "x"})
 
 
-@pytest.mark.parametrize("timeout,error", [(0, ValueError), ("5", TypeError), (True, TypeError)])
+@pytest.mark.parametrize("timeout,error", [(-1, ValueError), ("5", TypeError), (True, TypeError)])
 def test_read_feed_ranges_rejects_invalid_timeouts(service, timeout, error):
     with pytest.raises(error, match="timeout"):
         service.proxy.read_feed_ranges(timeout=timeout)
+
+
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_timeout_below_one_second_is_raised_to_one_second(service, timeout):
+    assert service.collect(service.proxy.read_feed_ranges(timeout=timeout)) == EXPECTED
+    assert service.sent[0][1]["timeout_seconds"] == pytest.approx(1)
 
 
 def test_time_limit_starts_when_iteration_starts(service):

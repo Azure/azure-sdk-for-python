@@ -3,7 +3,7 @@
 
 """Async availability-strategy tests that reach upsert_item.
 
-Faults are passed to the client as ``_fault_injection_rules``, built from the same predicate
+Faults are passed to the test helper as ``fault_rules``, built from the same predicate
 and error lambdas a fault injection transport would use. Account regions come from the
 configured WRITE_LOCATION/READ_LOCATION settings, and ``multiple_write_locations`` is not
 set because the client chooses write regions from the account. Each test skips, with a
@@ -384,7 +384,7 @@ class TestAsyncAvailabilityStrategy:
         if custom_transport is not None:
             if custom_transport.response_transformations:
                 pytest.skip(_PPAF_SKIP_REASON)
-            client_kwargs["_fault_injection_rules"] = custom_transport.rules(self.REGION_BY_URI)
+            client_kwargs["fault_rules"] = custom_transport.rules(self.REGION_BY_URI)
         client = create_data_client_async_for_endpoint(endpoint, **client_kwargs)
         await client.__aenter__()
         self._open_clients.append(client)

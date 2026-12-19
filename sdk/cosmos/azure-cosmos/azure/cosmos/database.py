@@ -48,6 +48,7 @@ from ._helpers._removed_attributes import (
     PAGER_HEADERS,
     PROPERTIES_HEADERS,
     RESULT_HEADERS,
+    THROUGHPUT_HEADERS,
     missing_attribute,
     validate_operation_keywords,
 )
@@ -130,7 +131,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def read(  # pylint:disable=docstring-missing-param
+    def read(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         *,
         initial_headers: Optional[dict[str, str]] = None,
@@ -159,13 +160,24 @@ class DatabaseProxy(object):
             when reading a database.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds
-            from 1 up to, but not including, 2**64; booleans are not accepted. ``None`` uses
+            from 0 up to, but not including, 2**64; booleans are not accepted.
+            A value below one second, including zero, is raised to one second. ``None`` uses
             the client's default timeout, if one is set.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: A dict representing the database properties.
         :rtype: ~azure.cosmos.CosmosDict
         :raises TypeError: An obsolete or unsupported argument was supplied.
-            ``no_response`` and ``max_item_count`` are rejected for any value, including inside
-            ``request_options`` or ``feed_options``: this reads one resource's properties.
+            ``no_response`` and ``max_item_count`` are rejected for any value, because this call reads the
+            properties of a single resource.
         :raises ValueError: The operation timeout is not a supported numeric duration.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the given database couldn't be retrieved.
         """
@@ -189,7 +201,7 @@ class DatabaseProxy(object):
         return properties
 
     @overload
-    def create_container(  # pylint:disable=docstring-missing-param
+    def create_container(  # pylint: disable=docstring-missing-param, too-many-locals
             self,
             id: str,
             partition_key: "PartitionKey",
@@ -278,7 +290,7 @@ class DatabaseProxy(object):
         ...
 
     @overload
-    def create_container(  # pylint:disable=docstring-missing-param
+    def create_container(  # pylint: disable=docstring-missing-param, too-many-locals
             self,
             id: str,
             partition_key: "PartitionKey",
@@ -368,7 +380,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    def create_container(  # pylint:disable=docstring-missing-param, too-many-statements, docstring-should-be-keyword
+    def create_container(  # pylint: disable=docstring-missing-param, too-many-statements, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         id: str,
         partition_key: 'PartitionKey',
@@ -409,10 +421,21 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds from 1 up to,
-            but not including, 2**64; booleans are not accepted. ``None`` uses the client's
+        :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds from 0 up to,
+            but not including, 2**64; booleans are not accepted.
+            A value below one second, including zero, is raised to one second. ``None`` uses the client's
             default timeout, if one is set. Creation, any read of the global secondary
             index's source container, and any required properties read share the same timeout.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :raises TypeError: An obsolete or unsupported setting or an extra positional
             setting was supplied. ``etag``, ``match_condition`` and
             access conditions are not supported, because the service ignores them when it
@@ -539,7 +562,7 @@ class DatabaseProxy(object):
         return proxy, result or proxy._read(**nested)
 
     @overload
-    def create_container_if_not_exists(  # pylint:disable=docstring-missing-param
+    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, too-many-locals
         self,
         id: str,
         partition_key: "PartitionKey",
@@ -574,15 +597,10 @@ class DatabaseProxy(object):
         existing default item lifetime of 3600 seconds unchanged.
         Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
         required arguments raise ``TypeError`` before sending a request.
-        ``session_token`` and ``populate_query_metrics`` are rejected even when
-        ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
-        entries in ``request_options`` or ``feed_options``.
-        Passing ``retry_write``, even as ``None``, raises ``TypeError`` before the first read.
-        Omit it from the call, ``request_options``, and ``feed_options``.
-        ``no_response`` raises ``TypeError`` in any form, including
-        ``responsePayloadOnWriteDisabled`` in ``request_options``; container
-        writes always return the container's properties. ``max_item_count`` also
-        raises ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
+        ``session_token`` and ``populate_query_metrics`` are rejected, even when ``None``. Passing
+        ``retry_write``, even as ``None``, raises ``TypeError`` before the first read. ``no_response`` raises
+        ``TypeError`` for any value, because container writes always return the container's properties.
+        ``max_item_count`` also raises ``TypeError`` for any value, because this call returns no pages.
         Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any read of the
         global secondary index's source container. For example, a three-second read with ``timeout=10``
@@ -606,7 +624,8 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, at least one, and less than 2**64.
+            Must be finite, non-boolean, not negative, and less than 2**64.
+            A value below one second, including zero, is raised to one second.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -645,7 +664,7 @@ class DatabaseProxy(object):
         ...
 
     @overload
-    def create_container_if_not_exists(  # pylint:disable=docstring-missing-param
+    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, too-many-locals
             self,
             id: str,
             partition_key: "PartitionKey",
@@ -680,15 +699,10 @@ class DatabaseProxy(object):
         existing default item lifetime of 3600 seconds unchanged.
         Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
         required arguments raise ``TypeError`` before sending a request.
-        ``session_token`` and ``populate_query_metrics`` are rejected even when
-        ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
-        entries in ``request_options`` or ``feed_options``.
-        Passing ``retry_write``, even as ``None``, raises ``TypeError`` before the first read.
-        Omit it from the call, ``request_options``, and ``feed_options``.
-        ``no_response`` raises ``TypeError`` in any form, including
-        ``responsePayloadOnWriteDisabled`` in ``request_options``; container
-        writes always return the container's properties. ``max_item_count`` also
-        raises ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
+        ``session_token`` and ``populate_query_metrics`` are rejected, even when ``None``. Passing
+        ``retry_write``, even as ``None``, raises ``TypeError`` before the first read. ``no_response`` raises
+        ``TypeError`` for any value, because container writes always return the container's properties.
+        ``max_item_count`` also raises ``TypeError`` for any value, because this call returns no pages.
         Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any read of the
         global secondary index's source container. For example, a three-second read with ``timeout=10``
@@ -712,7 +726,8 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, at least one, and less than 2**64.
+            Must be finite, non-boolean, not negative, and less than 2**64.
+            A value below one second, including zero, is raised to one second.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -753,7 +768,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    def create_container_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
+    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         id: str,
         partition_key: 'PartitionKey',
@@ -788,15 +803,10 @@ class DatabaseProxy(object):
         existing default item lifetime of 3600 seconds unchanged.
         Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
         required arguments raise ``TypeError`` before sending a request.
-        ``session_token`` and ``populate_query_metrics`` are rejected even when
-        ``None``, including their ``sessionToken`` and ``populateQueryMetrics``
-        entries in ``request_options`` or ``feed_options``.
-        Passing ``retry_write``, even as ``None``, raises ``TypeError`` before the first read.
-        Omit it from the call, ``request_options``, and ``feed_options``.
-        ``no_response`` raises ``TypeError`` in any form, including
-        ``responsePayloadOnWriteDisabled`` in ``request_options``; container
-        writes always return the container's properties. ``max_item_count`` also
-        raises ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
+        ``session_token`` and ``populate_query_metrics`` are rejected, even when ``None``. Passing
+        ``retry_write``, even as ``None``, raises ``TypeError`` before the first read. ``no_response`` raises
+        ``TypeError`` for any value, because container writes always return the container's properties.
+        ``max_item_count`` also raises ``TypeError`` for any value, because this call returns no pages.
         Unsupported options raise ``TypeError`` before the first request.
         A supported ``timeout`` is shared across reads, creation, and any read of the
         global secondary index's source container. For example, a three-second read with ``timeout=10``
@@ -820,7 +830,8 @@ class DatabaseProxy(object):
         :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, at least one, and less than 2**64.
+            Must be finite, non-boolean, not negative, and less than 2**64.
+            A value below one second, including zero, is raised to one second.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -849,6 +860,16 @@ class DatabaseProxy(object):
             False needs no extra read; True reads properties with the remaining timeout, without the create condition.
             Those properties describe the later read, not a guaranteed creation-time snapshot.
             A failed properties read propagates without another create attempt.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: A `ContainerProxy` for the existing or newly created container, or a tuple of that client
             and a CosmosDict with the container properties.
         :raises TypeError: Required arguments or options are unsupported.
@@ -888,7 +909,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
-    def delete_container(  # pylint:disable=docstring-missing-param
+    def delete_container(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         container: Union[str, ContainerProxy, Mapping[str, Any]],
         *,
@@ -907,16 +928,11 @@ class DatabaseProxy(object):
     ) -> CosmosDict:
         """Delete a container and its contents.
 
-        A missing container raises ``CosmosResourceNotFoundError``. Only the
-        container may be positional. ``session_token`` and ``populate_query_metrics``
-        are rejected, including their ``sessionToken`` and ``populateQueryMetrics``
-        entries in ``request_options`` or ``feed_options``.
-        Unsupported settings raise ``TypeError``. Omit ``retry_write`` from the call
-        and from ``request_options`` and ``feed_options``,
-        because the SDK decides itself when to retry a write. ``max_item_count`` raises
-        ``TypeError`` in any form, including ``maxItemCount``; this call returns no pages.
-        ``no_response`` raises ``TypeError`` in any form, including
-        ``responsePayloadOnWriteDisabled``; a delete returns no body to skip.
+        A missing container raises ``CosmosResourceNotFoundError``. Only the container may be positional.
+        ``session_token`` and ``populate_query_metrics`` are rejected. Unsupported settings raise ``TypeError``.
+        Omit ``retry_write``, because the client decides when to retry a write. ``max_item_count`` raises
+        ``TypeError`` for any value, because this call returns no pages. ``no_response`` raises ``TypeError``
+        for any value, because a delete returns no body to skip.
 
         :param container: The ID (name) of the container to delete. You can either
             pass in the ID of the container to delete, a :class:`~azure.cosmos.ContainerProxy` instance or
@@ -927,7 +943,19 @@ class DatabaseProxy(object):
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
         :keyword float timeout: Time limit for the delete request. Accepts None or finite, non-boolean numeric
-            seconds greater than or equal to one and less than 2**64. Expiry does not undo deletion.
+            seconds from 0 up to, but not including, 2**64.
+            A value below one second, including zero, is raised to one second.
+            Expiry does not undo deletion.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :raises TypeError: An argument is unsupported.
         :raises ValueError: The timeout or ETag condition is invalid.
         :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The operation's timeout expires.
@@ -1011,7 +1039,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def list_containers(  # pylint:disable=docstring-missing-param
+    def list_containers(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         *,
         max_item_count: Optional[int] = None,
@@ -1032,21 +1060,30 @@ class DatabaseProxy(object):
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch by default, not for reading
-            the whole iterator. Must be a finite number of seconds from 1 up to, but not including, 2**64;
-            booleans are not accepted. ``None`` uses the client's default timeout, if one is set.
+            the whole iterator. Must be a finite number of seconds from 0 up to, but not including, 2**64;
+            booleans are not accepted. A value below one second, including zero, is raised to one second.
+            ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
+            Results resume after that page.
+        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
+            page fetch. ``"operation"`` applies it to the whole listing.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: An Iterable of container properties (dicts).
         :rtype: CosmosItemPaged
 
         All settings are keyword-only. ``session_token``, ``populate_query_metrics``,
         and ``no_response`` are rejected, including explicit ``None`` or ``False``.
-        Supplying these options inside ``request_options`` or ``feed_options`` also
-        raises ``TypeError`` when constructing the pager, whether using the names above
-        or their aliases ``sessionToken``, ``populateQueryMetrics``, and
-        ``responsePayloadOnWriteDisabled``. Passing ``availability_strategy``, even as ``None`` or
-        ``False``, raises ``TypeError``.
-        For example, remove ``request_options={"sessionToken": None}`` rather than
-        passing an unset session token.
+        Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
         When constructing the pager, a page size or timeout of the wrong type raises
         ``TypeError`` and one out of range raises ``ValueError``. Page size must be
         ``None``, ``-1``, or a positive integer up to ``2147483647``; booleans are not accepted.
@@ -1082,7 +1119,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PAGER_HEADERS)
     @distributed_trace
-    def query_containers(   # pylint:disable=docstring-missing-param
+    def query_containers(   # pylint: disable=docstring-missing-param, unused-argument
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
@@ -1113,23 +1150,31 @@ class DatabaseProxy(object):
         :paramtype parameters: list[dict[str, Any]]
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch by default. Must be a
-            finite number of seconds from 1 up to, but not including, 2**64; booleans are not
-            accepted. ``None`` uses the client's default timeout, if one is set.
+            finite number of seconds from 0 up to, but not including, 2**64; booleans are not
+            accepted. A value below one second, including zero, is raised to one second.
+            ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
+            Results resume after that page.
+        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
+            page fetch. ``"operation"`` applies it to the whole listing.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: A paged iterable of values selected by the query, including dictionaries or scalars.
         :rtype: CosmosItemPaged
 
-        ``query`` is required; all other settings are keyword-only. Use ``list_containers()``
-        for an unfiltered inventory. ``session_token``, ``populate_query_metrics``,
-        ``no_response``, ``enable_cross_partition_query``, and ``content_type`` raise
-        ``TypeError`` when constructing the pager, including explicit ``None`` or ``False``.
-        The same rejection applies inside ``request_options`` and ``feed_options``,
-        including the aliases ``sessionToken``, ``populateQueryMetrics``,
-        ``responsePayloadOnWriteDisabled``, ``enableCrossPartitionQuery``, and
-        ``contentType``. Both dictionaries are checked even when one overrides the other.
-        For example, ``request_options={"sessionToken": None}`` is rejected before any
-        request. Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
-        A ``connection_timeout`` raises ``TypeError`` when constructing the pager.
+        ``query`` is required; all other settings are keyword-only. Use ``list_containers()`` for an unfiltered
+        list. ``session_token``, ``populate_query_metrics``, ``no_response``, and ``content_type`` raise
+        ``TypeError`` when this method is called, including explicit ``None`` or ``False``. Passing
+        ``availability_strategy`` or ``connection_timeout``, even as ``None`` or ``False``, raises
+        ``TypeError``.
 
         The query, parameters, and settings are copied when the method is called, as for
         ``query_databases``. For example, changing a parameter from ``"orders"`` to
@@ -1306,7 +1351,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(PROPERTIES_HEADERS)
     @distributed_trace
-    def replace_container(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
+    def replace_container(  # pylint: disable=docstring-missing-param, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         container: Union[str, 'ContainerProxy', Mapping[str, Any]],
         partition_key: 'PartitionKey',
@@ -1362,9 +1407,10 @@ class DatabaseProxy(object):
             container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
             `here: https://learn.microsoft.com/azure/cosmos-db/nosql/query/computed-properties?tabs=dotnet`
         :keyword float timeout: Time limit for the replacement, including a source container lookup
-            if ``global_secondary_index`` needs one. Must be a finite number of seconds from 1 up to, but not
-            including, 2**64; booleans are not accepted. ``None`` uses the client's default
-            timeout, if one is set.
+            if ``global_secondary_index`` needs one. Must be a finite number of seconds from 0 up to, but not
+            including, 2**64; booleans are not accepted.
+            A value below one second, including zero, is raised to one second.
+            ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
             Used to denote the default language to be used for all full text indexes, or to individually
             assign a language to each full text index path.
@@ -1375,6 +1421,26 @@ class DatabaseProxy(object):
         :paramtype global_secondary_index: ~azure.cosmos.GlobalSecondaryIndexDefinition or dict[str, Any]
         :keyword bool return_properties: Specifies whether to return either a ContainerProxy
             or a Tuple of a ContainerProxy and the container properties.
+        :keyword dict[str, Any] vector_embedding_policy: The vector embedding policy for the container.
+            Each vector embedding possesses a predetermined number of dimensions, is associated with an underlying
+            data type, and is generated for a particular distance function. Each vector embedding may also include an
+            optional **provisional** ``embeddingSource`` describing how the embedding is generated by the service.
+            The source object supports
+            ``sourcePaths`` (list of item paths whose values are embedded), ``deploymentName``, ``modelName``,
+            ``endpoint`` (embedding service endpoint), and ``authType`` (one of ``ApiKey`` or ``Entra``).
+        :keyword str etag: The container's ETag, used with ``match_condition``.
+        :keyword ~azure.core.MatchConditions match_condition: Use ``IfNotModified`` with ``etag`` to replace the
+            container only if it still has that ETag. Otherwise the service returns HTTP 412.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: A `ContainerProxy` instance representing the new container or a tuple of the ContainerProxy
             and CosmosDict with the container properties.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be replaced.
@@ -1448,9 +1514,9 @@ class DatabaseProxy(object):
             self.database_link, container_properties["id"],
             properties=container_properties), container_properties
 
-    @validate_operation_keywords(RESULT_HEADERS)
+    @validate_operation_keywords(THROUGHPUT_HEADERS)
     @distributed_trace
-    def get_throughput(
+    def get_throughput(  # pylint: disable=unused-argument
             self,
             *,
             initial_headers: Optional[dict[str, str]] = None,
@@ -1467,7 +1533,13 @@ class DatabaseProxy(object):
 
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             database read if needed. ``None`` uses the client default. The value must be
-            at least 1 and less than 2**64.
+            non-negative and less than 2**64. Values below one second round up to one second.
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :returns: The configured manual or autoscale throughput, or ``None`` if the
             database exists but has no shared database throughput.
         :rtype: Optional[~azure.cosmos.ThroughputProperties]
@@ -1484,7 +1556,7 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def begin_replace_throughput(
+    def begin_replace_throughput(  # pylint: disable=unused-argument
         self,
         throughput: Optional[Union[int, ThroughputProperties]] = None,
         *,
@@ -1509,6 +1581,12 @@ class DatabaseProxy(object):
             Use it instead of ``throughput`` to resume polling without submitting another change.
         :keyword float timeout: Time limit in seconds for submission. Each later status read
             gets a fresh time limit. ``None`` uses the client default.
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :returns: A poller that tracks the change without resubmitting it.
         :rtype: ~azure.cosmos.ThroughputPoller
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The database does not exist

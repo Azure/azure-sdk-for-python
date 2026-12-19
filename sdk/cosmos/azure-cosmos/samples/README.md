@@ -61,10 +61,14 @@ Cosmos DB users and permissions, so the AAD samples remain.
 * [document_management.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/document_management.py) - Example demonstrating basic CRUD operations on an Item resource.
 
 
-* [index_management.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/index_management.py) - Example demonstrating basic CRUD operations on a Item resource in a non-partitioned Container.
+* [index_management.py](index_management.py) and [index_management_async.py](index_management_async.py) - Configure indexing policies and run vector searches.
+
+* [operation_diagnostics.py](operation_diagnostics.py) - Read request charges and diagnostics for an item and each query page. Run with `--async` for the async client.
+
+* [order_write_retries.py](order_write_retries.py) - Retry an increment with the same tracking ID and read the updated order in a batch. Use a test container. The optional `--delete-partition` flag requests deletion of the sample's randomly named partition.
 
 
-* [change_feed_management.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/change_feed_management.py) - Example demontrating how to consume the Change Feed and iterate on the results.
+* [change_feed_management.py](change_feed_management.py) and [change_feed_management_async.py](change_feed_management_async.py) - Read the change feed and resume from a bookmark. Add `--all-versions` only if your account supports `AllVersionsAndDeletes`.
 
 * [feed_range_management.py](https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/feed_range_management.py) - Example demonstrating feed range operations including:
     * Reading feed ranges from a container
@@ -93,9 +97,8 @@ Cosmos DB users and permissions, so the AAD samples remain.
 ## Setup
 
 1. Clone or download this repository.
-2. Build and install the SDK from it, as described in
-[CONTRIBUTING.md](../CONTRIBUTING.md). The samples use features that are not
-in the version of `azure-cosmos` published on PyPI.
+2. Follow the [installation instructions for 5.0.0b1](../docs/migration-guide.md#1-check-whether-you-can-upgrade)
+   or [build the package from source](../CONTRIBUTING.md).
 3. Open the sample folder in Visual Studio Code or your IDE of choice.
 
 ## Running the samples

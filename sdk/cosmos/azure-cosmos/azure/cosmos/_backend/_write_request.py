@@ -9,8 +9,6 @@ import time
 from typing import ClassVar, Optional
 from uuid import UUID
 
-from azure.core.utils import CaseInsensitiveDict
-
 from .._base import _get_match_headers, _validate_resource
 from ._item_request import binding_partition_key, check_conditions, item_settings, normalized_key
 from ._write_body import (
@@ -211,18 +209,14 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
     if op == "patch_item":
         operations, predicate, strategy, tracking_id = _patch_options(kwargs, options)
     headers, settings, deadline = item_settings(
-        kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
+        kwargs, connection.default_headers, operation=op, started=started,
         client_headers=client_headers,
     )
     if indexing is not None:
         # The option wins over a raw header. 0 (Default) sends no header, as in earlier versions.
         headers.pop("x-ms-indexing-directive", None)
-    cached = connection._container_properties_cache.get(  # pylint: disable=protected-access
-        container.container_link, {}
-    )
     settings = replace(
         settings, no_response=no_response,
-        resource=replace(settings.resource, container_rid=cached.get("_rid")),
         item=replace(settings.item, indexing_directive=indexing or None),
     )
     compact = connection._enable_compact_utf8_item_writes  # pylint: disable=protected-access

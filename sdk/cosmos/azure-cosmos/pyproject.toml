@@ -8,7 +8,7 @@ backend-path = ["."]
 
 [project]
 name = "azure-cosmos"
-version = "4.17.2"
+version = "5.0.0b1"
 description = "Microsoft Azure Cosmos Client Library for Python"
 readme = "README.md"
 # Python 3.10 is the minimum because the SDK needs the dataclass option kw_only,
@@ -19,7 +19,7 @@ authors = [{ name = "Microsoft Corporation", email = "askdocdb@microsoft.com" }]
 maintainers = [{ name = "Microsoft", email = "askdocdb@microsoft.com" }]
 keywords = ["azure", "azure sdk"]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
     "Natural Language :: English",
     "Programming Language :: Python",
@@ -137,10 +137,8 @@ include = [
     { path = "samples/**/*.py", format = "sdist" },
     { path = "samples/**/*.md", format = "sdist" },
     { path = "tests/**/*.py", format = "sdist" },
-    { path = "tests/workloads/**/*.sh", format = "sdist" },
-    { path = "tests/workloads/envoy/*.md", format = "sdist" },
-    { path = "tests/workloads/envoy/templates/*.yaml", format = "sdist" },
     { path = "doc/**/*.rst", format = "sdist" },
+    { path = "docs/migration-guide.md", format = "sdist" },
     { path = "*.md", format = "sdist" },
 ]
 
@@ -149,7 +147,7 @@ exclude = [
     "**/.idea/**",
     "**/__pycache__/**",
     "**/*.py[co]",
-    "tests/workloads/**/artifacts/**",
+    "tests/workloads/**",
     "azure/cosmos/_rust.*.so",
     "azure/cosmos/_rust.*.pyd",
     "azure/cosmos/_rust.*.dylib",

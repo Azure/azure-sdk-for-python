@@ -11,6 +11,7 @@ import pytest
 from azure.cosmos import CosmosClient, _rust
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
+from config.clients import create_test_client
 from config.diagnostics import _client_handle
 from config.settings import TestSettings
 
@@ -44,8 +45,9 @@ async def test_query_fault_after_initialization(monkeypatch, record_property, as
         rule["delay_ms"] = 1000
     timeout = 3 if status_code == 429 else 10
     expected_error = CosmosClientTimeoutError if status_code == 429 else CosmosHttpResponseError
-    client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-        endpoint, TestSettings.masterKey, _fault_injection_rules=[rule]
+    client = create_test_client(
+        AsyncCosmosClient if asynchronous else CosmosClient,
+        endpoint, TestSettings.masterKey, fault_rules=[rule]
     )
     query = "SELECT * FROM root r WHERE r.id=@id"
     parameters = [{"name": "@id", "value": "query-fault-missing-" + uuid.uuid4().hex}]

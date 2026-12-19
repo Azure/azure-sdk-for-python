@@ -43,6 +43,17 @@ def test_query_max_fan_out_contract(query):
         assert all(prepared.max_fan_out == expected for prepared, _, _ in query.calls)
 
 
+@pytest.mark.parametrize("value, error, message", [
+    (float("nan"), ValueError, "^query_items partition key numbers must be finite"),
+    (["a", float("inf")], ValueError, "^query_items partition key numbers must be finite"),
+    (object(), TypeError, "^query_items partition key components must be scalar values"),
+])
+def test_invalid_partition_key_error_names_query_items(query, value, error, message):
+    with pytest.raises(error, match=message):
+        query.proxy.query_items("SELECT * FROM c", partition_key=value)
+    assert not query.calls
+
+
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
 def test_query_retains_cache_staleness(query, value, expected):
     kwargs = {"max_integrated_cache_staleness_in_ms": value}
@@ -492,6 +503,7 @@ def test_query_body_scope_options_and_client_defaults_are_preserved(query):
     assert prepared.settings.query.populate_query_advice is True
     assert prepared.settings.priority == "Low"
     assert prepared.settings.throughput_bucket == 3
+    assert query.connection.default_headers["x-ms-cosmos-throughput-bucket"] == "3"
     assert prepared.settings.hedging.enabled is False
     assert prepared.settings.excluded_locations == ("East US",)
     assert prepared.settings.session_token == "session"
@@ -935,7 +947,7 @@ def test_query_advice_and_index_headers_are_decoded_in_page_headers(query, monke
     from azure.cosmos._helpers import _feed_paging
 
     monkeypatch.setattr(
-        _feed_paging._utils, "get_index_metrics_info", lambda value: "index:" + value
+        _feed_paging._utils, "get_index_metrics_info", lambda value: {"indexes": [value]}
     )
     monkeypatch.setattr(
         _feed_paging, "get_query_advice_info", lambda value: "advice:" + value
@@ -958,7 +970,10 @@ def test_query_advice_and_index_headers_are_decoded_in_page_headers(query, monke
     pager = query.proxy.query_items("SELECT * FROM c")
     query.next_page(pager.by_page())
     headers = pager.get_response_headers()
-    assert headers["x-ms-cosmos-index-utilization"] == "index:raw"
+    metrics = headers["x-ms-cosmos-index-utilization"]
+    assert metrics == {"indexes": ["raw"]}
+    metrics["indexes"].clear()
+    assert query.connection.last_response_headers["x-ms-cosmos-index-utilization"] == {"indexes": ["raw"]}
     assert headers["x-ms-cosmos-query-advice"] == "advice:raw"
     assert (
         query.connection.last_response_headers[

@@ -11,6 +11,7 @@ import subprocess
 
 import pytest
 
+from azure.cosmos import __version__
 from common.local_cosmos_server import item_response, local_cosmos_server
 from common.sdk_subprocess import sdk_python_command
 
@@ -41,7 +42,7 @@ async def _upsert_user_agents(surface, enabled):
 pytestmark = [pytest.mark.cosmosPerPartitionAutomaticFailover, pytest.mark.cosmosAADPerPartitionAutomaticFailover]
 
 
-def _upsert_flags(surface, enabled):
+def _upsert_headers(surface, enabled):
     result = subprocess.run(
         sdk_python_command(
             "from upsert_item.test_ppaf_user_agent_unit import _upsert_user_agents; import asyncio,json; "
@@ -52,8 +53,19 @@ def _upsert_flags(surface, enabled):
         capture_output=True, text=True, timeout=40, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize("surface", ["sync", "async"])
+def test_upsert_identifies_python_package(surface):
+    for header in _upsert_headers(surface, False):
+        assert header.split()[0] == f"azsdk-python-cosmos/{__version__}"
+        assert "drv=" in header
+
+
+def _upsert_flags(surface, enabled):
     flags = []
-    for header in json.loads(result.stdout):
+    for header in _upsert_headers(surface, enabled):
         match = re.search(r"\bft=([A-Za-z0-9_-]+)\b", header)
         flags.append(int.from_bytes(base64.urlsafe_b64decode(match[1] + "==="), "big") if match else 0)
     return flags

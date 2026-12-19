@@ -30,7 +30,7 @@ use crate::wire::{
     run_read_database_operation, run_read_database_operation_async, settings::extract_settings,
     ItemTarget, RequestHeadersAndOptions,
 };
-use pyo3::{exceptions::PyValueError, prelude::*, types::PyTuple};
+use pyo3::{exceptions::PyValueError, prelude::*, pybacked::PyBackedBytes, types::PyTuple};
 
 pub(crate) use containers::{
     create_container, create_container_async, delete_container, delete_container_async,
@@ -111,7 +111,7 @@ struct ItemBodyInputs {
     partition_key: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     item_id: String,
-    body_bytes: Vec<u8>,
+    body_bytes: PyBackedBytes,
 }
 
 /// Inputs for a request that sends a body to a container.
@@ -119,7 +119,7 @@ struct BodyInputs {
     container_link: String,
     partition_key: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
-    body_bytes: Vec<u8>,
+    body_bytes: PyBackedBytes,
 }
 
 /// Check that the request uses the binding protocol version and that
@@ -185,7 +185,10 @@ fn extract_create_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemBodyI
 /// Read the container link, partition key, request settings, and body. Used by item writes.
 fn extract_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<BodyInputs> {
     let (container_link, partition_key, modifiers) = extract_item_operation_inputs(prepared)?;
-    let body_bytes = extract_body_bytes(prepared)?;
+    let body_bytes = prepared
+        .getattr("body_bytes")?
+        .downcast_into::<pyo3::types::PyBytes>()?
+        .into();
     Ok(BodyInputs {
         container_link,
         partition_key,

@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+import argparse
 from datetime import datetime, timezone
 
 import azure.cosmos.documents as documents
@@ -44,7 +45,7 @@ def create_items(container, size, partition_key_value):
                                        }
                            }
 
-        created_item = container.create_item(body=item_definition)
+        container.create_item(body=item_definition)
 
 def clean_up(container):
     print('\nClean up the container\n')
@@ -172,7 +173,7 @@ def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(contai
     for doc in response_iterator:
         print(doc)
 
-def run_sample():
+def run_sample(*, all_versions=False):
     client = cosmos_client.CosmosClient(HOST, {'masterKey': MASTER_KEY})
     db = None
     try:
@@ -210,13 +211,11 @@ def run_sample():
         read_change_feed_with_partition_key(container)
         clean_up(container)
 
-        # Read change feed with 'AllVersionsAndDeletes' mode after create/delete item
-        read_change_feed_with_all_versions_and_delete_mode(container)
-        clean_up(container)
-
-        # Read change feed with 'AllVersionsAndDeletes' mode with partition key for create/delete items.
-        read_change_feed_with_all_versions_and_delete_mode_with_partition_key(container)
-        clean_up(container)
+        if all_versions:
+            read_change_feed_with_all_versions_and_delete_mode(container)
+            clean_up(container)
+            read_change_feed_with_all_versions_and_delete_mode_with_partition_key(container)
+            clean_up(container)
 
     except exceptions.CosmosHttpResponseError as e:
         print('\nrun_sample has caught an error. {0}'.format(e.message))
@@ -233,4 +232,6 @@ def run_sample():
 
 
 if __name__ == '__main__':
-    run_sample()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--all-versions", action="store_true", help="Requires AllVersionsAndDeletes on the account.")
+    run_sample(all_versions=parser.parse_args().all_versions)

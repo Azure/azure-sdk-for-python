@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+import argparse
 from datetime import datetime, timezone
 
 from azure.cosmos.aio import CosmosClient
@@ -180,7 +181,7 @@ async def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(
     async for doc in response_iterator:
         print(doc)
 
-async def run_sample():
+async def run_sample(*, all_versions=False):
     async with CosmosClient(HOST, MASTER_KEY) as client:
         db = None
         try:
@@ -218,13 +219,11 @@ async def run_sample():
             await read_change_feed_with_partition_key(container)
             await clean_up(container)
 
-            # Read change feed with 'AllVersionsAndDeletes' mode after create/delete item
-            await read_change_feed_with_all_versions_and_delete_mode(container)
-            await clean_up(container)
-
-            # Read change feed with 'AllVersionsAndDeletes' mode with partition key for create/delete items.
-            await read_change_feed_with_all_versions_and_delete_mode_with_partition_key(container)
-            await clean_up(container)
+            if all_versions:
+                await read_change_feed_with_all_versions_and_delete_mode(container)
+                await clean_up(container)
+                await read_change_feed_with_all_versions_and_delete_mode_with_partition_key(container)
+                await clean_up(container)
 
         except exceptions.CosmosHttpResponseError as e:
             print('\nrun_sample has caught an error. {0}'.format(e.message))
@@ -239,4 +238,6 @@ async def run_sample():
 
 
 if __name__ == '__main__':
-    asyncio.run(run_sample())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--all-versions", action="store_true", help="Requires AllVersionsAndDeletes on the account.")
+    asyncio.run(run_sample(all_versions=parser.parse_args().all_versions))

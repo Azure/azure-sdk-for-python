@@ -113,6 +113,16 @@ def local_cosmos_server(respond=None, *, account_locations=None):
         assert not worker.is_alive(), "Local test server did not stop"
 
 
+def partition_range_response(headers):
+    etag = {"etag": '"ranges"'}
+    if headers.get("if-none-match") == etag["etag"]:
+        return 304, None, etag
+    return 200, {
+        "_rid": "AQAAAAEAAAA=", "_count": 1,
+        "PartitionKeyRanges": [{"id": "0", "minInclusive": "", "maxExclusive": "FF"}],
+    }, etag
+
+
 def item_response(request):
     """Reply as the service would: container details, partition key ranges and the created item.
 
@@ -127,10 +137,7 @@ def item_response(request):
             "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
         }
     if request.method == "GET" and path.endswith("/pkranges"):
-        return 200, {
-            "_rid": "AQAAAAEAAAA=", "_count": 1,
-            "PartitionKeyRanges": [{"id": "0", "minInclusive": "", "maxExclusive": "FF"}],
-        }
+        return partition_range_response(request.headers)
     if request.method == "POST" and path == "/dbs/db/colls/coll/docs":
         return 201, dict(json.loads(request.body), _etag='"item"', _ts=1)
     return 500, {"code": "UnexpectedRequest", "message": f"Unexpected {request.method} {request.path}"}

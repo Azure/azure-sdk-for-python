@@ -41,6 +41,17 @@ class TestContainerPropertiesCache(unittest.TestCase):
     def _delete_container_for_test(self, *args, **kwargs):
         return self.key_databaseForTest.delete_container(*args, **kwargs)
 
+    def test_upsert_after_recreation_with_cached_container_id(self):
+        writer = self._create_container_for_test("orders", partition_key=PartitionKey(path="/pk"))
+        writer.read()
+        writer.upsert_item({"id": "42", "pk": "a", "version": 1})
+
+        self._delete_container_for_test("orders")
+        replacement = self._create_container_for_test("orders", partition_key=PartitionKey(path="/pk"))
+
+        writer.upsert_item({"id": "42", "pk": "a", "version": 2})
+        self.assertEqual(replacement.read_item("42", partition_key="a")["version"], 2)
+
     def _stale_containers(self, container_name, partition_key, count):
         """Data clients that hold the current container's metadata."""
         stale = []

@@ -47,7 +47,7 @@ def create_if_absent(proxy, create, kwargs, return_properties, throughput):
 
 def _create(proxy, create, read, deadline, return_properties):
     try:
-        properties = proxy._read(**read)
+        properties = proxy._read(**read)  # pylint: disable=protected-access
     except CosmosResourceNotFoundError:
         try:
             proxy, properties = create()
@@ -55,7 +55,7 @@ def _create(proxy, create, read, deadline, return_properties):
             count = 0
             while True:
                 try:
-                    properties = proxy._read(**read)
+                    properties = proxy._read(**read)  # pylint: disable=protected-access
                     break
                 except CosmosResourceNotFoundError as error:
                     time.sleep(_delay(error, count, deadline, hasattr(proxy, "container_link")))
@@ -70,7 +70,7 @@ async def create_if_absent_async(proxy, create, kwargs, return_properties, throu
 
 async def _create_async(proxy, create, read, deadline, return_properties):
     try:
-        properties = await proxy._read(**read)
+        properties = await proxy._read(**read)  # pylint: disable=protected-access
     except CosmosResourceNotFoundError:
         try:
             proxy, properties = await create()
@@ -78,7 +78,7 @@ async def _create_async(proxy, create, read, deadline, return_properties):
             count = 0
             while True:
                 try:
-                    properties = await proxy._read(**read)
+                    properties = await proxy._read(**read)  # pylint: disable=protected-access
                     break
                 except CosmosResourceNotFoundError as error:
                     await asyncio.sleep(_delay(error, count, deadline, hasattr(proxy, "container_link")))

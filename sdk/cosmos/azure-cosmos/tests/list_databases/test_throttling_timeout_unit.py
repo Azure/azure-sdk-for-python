@@ -39,6 +39,8 @@ async def test_throttling_listing_uses_configured_authentication(monkeypatch, as
     credential_factory = Mock(return_value=credential)
     monkeypatch.setattr(clients, "_aad_credential", credential_factory)
     constructor = Mock()
+    snapshot = Mock(return_value="[]")
+    monkeypatch.setattr(clients, "_snapshot_fault_rules", snapshot)
 
     class ClientSelected(Exception):
         pass
@@ -59,7 +61,9 @@ async def test_throttling_listing_uses_configured_authentication(monkeypatch, as
     assert constructor.call_args.args == (
         TestSettings.host, credential if auth == "aad" else TestSettings.masterKey,
     )
-    assert constructor.call_args.kwargs["_fault_injection_rules"]
+    snapshot.assert_called_once()
+    assert snapshot.call_args.args[0]
+    assert "fault_rules" not in constructor.call_args.kwargs
     if auth == "aad":
         credential_factory.assert_called_once_with(asynchronous)
     else:

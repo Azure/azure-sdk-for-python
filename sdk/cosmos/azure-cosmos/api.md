@@ -34,26 +34,6 @@ namespace azure.cosmos
         def __setattr__() -> None: ...
 
 
-    class azure.cosmos.ConnectionRetryPolicy(RetryPolicy):
-        BACKOFF_MAX = 120
-
-        def __init__(
-                self, 
-                *, 
-                retry_backoff_factor: Optional[float] = ..., 
-                retry_backoff_max: Optional[int] = ..., 
-                retry_connect: Optional[int] = ..., 
-                retry_mode: Optional[RetryMode] = ..., 
-                retry_on_status_codes: Optional[Iterable[int]] = ..., 
-                retry_read: Optional[int] = ..., 
-                retry_status: Optional[int] = ..., 
-                retry_total: Optional[int] = ..., 
-                timeout: Optional[int] = ...
-            ) -> None: ...
-
-        def send(self, request: PipelineRequest) -> PipelineResponse: ...
-
-
     class azure.cosmos.ConsistencyLevel:
         BoundedStaleness: Literal["BoundedStaleness"] = BoundedStaleness
         ConsistentPrefix: Literal["ConsistentPrefix"] = ConsistentPrefix
@@ -541,7 +521,6 @@ namespace azure.cosmos
                 url: str, 
                 credential: Union[TokenCredential, str, dict[str, Any]], 
                 *, 
-                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 connection_mode: Optional[Literal[Gateway, 0]] = ..., 
                 connection_policy: Optional[ConnectionPolicy] = ..., 
@@ -571,7 +550,6 @@ namespace azure.cosmos
                 cls, 
                 conn_str: str, 
                 *, 
-                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 connection_mode: Optional[Literal[Gateway, 0]] = ..., 
                 connection_policy: Optional[ConnectionPolicy] = ..., 
@@ -1772,7 +1750,6 @@ namespace azure.cosmos.aio
                 url: str, 
                 credential: Union[str, dict[str, str], AsyncTokenCredential], 
                 *, 
-                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 connection_mode: Optional[Literal[Gateway, 0]] = ..., 
                 connection_policy: Optional[ConnectionPolicy] = ..., 
@@ -1802,7 +1779,6 @@ namespace azure.cosmos.aio
                 cls, 
                 conn_str: str, 
                 *, 
-                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 connection_mode: Optional[Literal[Gateway, 0]] = ..., 
                 connection_policy: Optional[ConnectionPolicy] = ..., 
@@ -2801,7 +2777,6 @@ namespace azure.cosmos.cosmos_client
                 url: str, 
                 credential: Union[TokenCredential, str, dict[str, Any]], 
                 *, 
-                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 connection_mode: Optional[Literal[Gateway, 0]] = ..., 
                 connection_policy: Optional[ConnectionPolicy] = ..., 
@@ -2831,7 +2806,6 @@ namespace azure.cosmos.cosmos_client
                 cls, 
                 conn_str: str, 
                 *, 
-                _fault_injection_rules: Optional[Sequence[Mapping[str, Any]]] = ..., 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 connection_mode: Optional[Literal[Gateway, 0]] = ..., 
                 connection_policy: Optional[ConnectionPolicy] = ..., 
@@ -3377,15 +3351,11 @@ namespace azure.cosmos.documents
 
     class azure.cosmos.documents.ConnectionPolicy:
         ConnectionMode: ConnectionMode
-        ConnectionRetryConfiguration: Union[int, ConnectionRetryPolicy]
-        EnableEndpointDiscovery: bool = True
         ExcludedLocations: list[str]
+        InferenceRequestTimeout: int
         PreferredLocations: list[str]
-        RequestTimeout: int
         ResponsePayloadOnWriteDisabled: Union[bool, None]
-        RetryNonIdempotentWrites: int
         RetryOptions: RetryOptions
-        UseMultipleWriteLocations: bool = False
 
         def __init__(self) -> None: ...
 
@@ -3431,17 +3401,15 @@ namespace azure.cosmos.documents
 
 
     class azure.cosmos.documents.RetryOptions:
-        property FixedRetryIntervalInMilliseconds: Optional[int]    # Read-only
         property MaxRetryAttemptCount: int    # Read-only
         property MaxWaitTimeInSeconds: int    # Read-only
-        FixedRetryIntervalInMilliseconds: int
         MaxRetryAttemptCount: int
         MaxWaitTimeInSeconds: int
 
         def __init__(
                 self, 
                 max_retry_attempt_count: int = 9, 
-                fixed_retry_interval_in_milliseconds: Optional[int] = None, 
+                *,
                 max_wait_time_in_seconds: int = 30
             ): ...
 

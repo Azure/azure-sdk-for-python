@@ -17,7 +17,7 @@ import asyncio
 #    https://learn.microsoft.com/azure/cosmos-db/create-sql-api-python#create-a-database-account
 #
 # 2. Microsoft Azure Cosmos
-#    pip install azure-cosmos>=4.3.0b4
+#    python -m pip install "azure-cosmos==5.0.0b1"
 # ----------------------------------------------------------------------------------------------------------
 # Sample - demonstrates how to authenticate and use your database account using AAD credentials
 # Read more about operations allowed for this authorization method: https://aka.ms/cosmos-native-rbac

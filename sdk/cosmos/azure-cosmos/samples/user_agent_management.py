@@ -47,7 +47,6 @@ def create_client_with_default_user_agent():
     Create a Cosmos DB client with the default user agent.
     
     The default user agent includes information about the SDK version and Python version.
-    Example: "azsdk-python-cosmos/4.5.0 Python/3.11.0 (Windows-10-10.0.22621-SP0)"
     """
     print('\n1. Creating client with default user agent')
     

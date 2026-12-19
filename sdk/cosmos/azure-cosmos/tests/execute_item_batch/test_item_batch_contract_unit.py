@@ -92,6 +92,13 @@ def test_batch_result_and_request_settings(batch):
     assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 15
 
 
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_timeout_below_one_second_is_raised_to_one_second(batch, timeout):
+    batch.call(timeout=timeout)
+    assert batch.prepared.settings.timeout_seconds == 1
+    assert 0.5 < batch.send.call_args.kwargs["timeout_seconds"] <= 1
+
+
 @pytest.mark.parametrize("no_response", [True, False])
 def test_batch_call_overrides_client_content_setting(batch, no_response):
     batch.connection.connection_policy.ResponsePayloadOnWriteDisabled = not no_response

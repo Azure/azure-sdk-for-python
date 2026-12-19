@@ -12,7 +12,7 @@ import uuid
 
 import pytest
 
-from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
 from common.throughput_fixtures import owned_database
 from config import clients
 
@@ -45,6 +45,21 @@ class TestContainerPropertiesCache(unittest.TestCase):
                 key = [item[path[1:]] for path in new_paths] if isinstance(new_paths, list) else item[new_paths[1:]]
                 container.create_item(body=item, partition_key=key)
         return saved, readers
+
+    def test_read_after_recreation_with_cached_container_id(self):
+        self.database.create_container("orders", partition_key=PartitionKey(path="/pk"))
+        reader = self.readers[0].get_database_client(self.database.id).get_container_client("orders")
+        reader.read()
+        reader.create_item({"id": "42", "pk": "a", "version": 1})
+
+        self.database.delete_container("orders")
+        self.database.create_container("orders", partition_key=PartitionKey(path="/pk"))
+        # Seeding the replacement must not refresh the reader's driver cache.
+        with clients.create_data_client(runtime=CosmosRuntime.create()) as writer:
+            replacement = writer.get_database_client(self.database.id).get_container_client("orders")
+            replacement.create_item({"id": "42", "pk": "a", "version": 2})
+
+        self.assertEqual(reader.read_item("42", partition_key="a")["version"], 2)
 
     def test_container_recreate_read_item(self):
         saved, readers = self._recreate(

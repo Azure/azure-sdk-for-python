@@ -42,6 +42,14 @@ def _holding(lock, busy_message):
         lock.release()
 
 
+def _snapshot_headers(headers):
+    snapshot = headers.copy()
+    # Unlike wire header strings, decoded index metrics can contain nested lists and dictionaries.
+    if HttpHeaders.IndexUtilization in snapshot:
+        snapshot[HttpHeaders.IndexUtilization] = deepcopy(snapshot[HttpHeaders.IndexUtilization])
+    return snapshot
+
+
 class QueryHeaders(CaseInsensitiveDict):
     # Several independent by_page() iterators can publish to one pager.
     page_id: object | None = None
@@ -125,7 +133,7 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
                                  (HttpHeaders.QueryAdvice, get_query_advice_info)):
                 if name in headers:
                     headers[name] = decode(headers[name])
-        self.config.connection.last_response_headers = deepcopy(headers)
+        self.config.connection.last_response_headers = _snapshot_headers(headers)
         self.page.headers.update(headers)
         self.page.last_body = body
         if "x-ms-request-charge" in headers:
@@ -162,7 +170,7 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         self.headers.clear()
         self.headers.update(final)
         if self.page.last_body is not None:
-            self.config.connection.last_response_headers = deepcopy(final)
+            self.config.connection.last_response_headers = _snapshot_headers(final)
         self.headers.page_id = page = object()
         self.pending_page = page if more else None
         self.done = not more

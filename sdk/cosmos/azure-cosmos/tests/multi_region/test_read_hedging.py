@@ -59,7 +59,7 @@ async def test_per_call_read_hedging(read_targets, asynchronous, case):
     alternate_response = (dict(status_code=200, response_body=b'{"id":"alternate"}') if point_read
                           else dict(status_code=400, sub_status=32002))
     alternate = dict(target, id="alternate", region=regions[1], **alternate_response)
-    options = dict(preferred_locations=regions, _fault_injection_rules=[primary, alternate])
+    options = dict(preferred_locations=regions, fault_rules=[primary, alternate])
     strategy = {"threshold_ms": 100}
 
     async with AsyncExitStack() as stack:

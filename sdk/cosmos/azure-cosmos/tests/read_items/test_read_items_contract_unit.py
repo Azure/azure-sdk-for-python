@@ -295,6 +295,20 @@ def test_whole_call_deadline_does_not_restart_on_next_page(read, monkeypatch):
     assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [5, 2]
 
 
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_timeout_below_one_second_is_raised_to_one_second(read, monkeypatch, timeout):
+    """A timeout of zero or a fraction of a second is used as one second."""
+    from azure.cosmos._backend import _read_many, item_client
+
+    call, send = read
+    clock = SimpleNamespace(monotonic=lambda: 100.0)
+    monkeypatch.setattr(item_client, "time", clock)
+    monkeypatch.setattr(_read_many, "time", clock)
+    send.return_value = page([{"id": "a", "pk": "p"}])
+    call([("a", "p")], timeout=timeout)
+    assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [1]
+
+
 def test_options_reach_all_pages_and_do_not_mutate_input(read):
     """Every page uses the caller's options, and the caller's dictionaries are not changed."""
     call, send = read

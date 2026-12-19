@@ -5,6 +5,7 @@
 ### 5.0.0b1 (Unreleased)
 
 #### Features Added
+* First preview of vNext of `azure-cosmos`. Some APIs and options from version 4 have changed or been removed. See the [migration guide for 5.0.0b1](docs/migration-guide.md) for what changed and how to update your app.
 * `ContainerProxy.read_item` (sync and async) now runs on a new native core written in Rust.
 * `ContainerProxy.create_item`, `upsert_item`, `replace_item`, `patch_item` and `delete_item` (sync and async) now also run on the native core.
 * Use `str(diagnostics)` to build a troubleshooting report, including for ordinary successes.
@@ -18,6 +19,12 @@
 * Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
 
 #### Breaking Changes
+* Removed `ConnectionRetryPolicy`. The client retries failed connections itself.
+* Removed the `ConnectionPolicy` fields `RequestTimeout`, `DBAConnectionTimeout`, `MaxBackoff`,
+  `EnableEndpointDiscovery`, `UseMultipleWriteLocations`, `ConnectionRetryConfiguration` and
+  `RetryNonIdempotentWrites`. Passing a policy with any of these fields set raises `TypeError`,
+  even if you set the field to its old default.
+* `RetryOptions` no longer accepts a fixed retry interval. Pass `max_wait_time_in_seconds` by name.
 * Removed `replace_throughput()` from database and container clients. Use `begin_replace_throughput()`
   and call `result()` on the returned poller. On the async client, await both calls.
 * Removed `enable_diagnostics_logging` and `logging_enable`. Configure `azure.cosmos.diagnostics` or pass

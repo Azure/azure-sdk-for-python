@@ -72,7 +72,7 @@ class TestClientOptionWiring(unittest.IsolatedAsyncioTestCase):
         with (
             mock.patch.object(
                 cosmos_client,
-                "_build_connection_policy",
+                "build_connection_policy",
                 return_value=object(),
             ) as build_policy,
             mock.patch.object(cosmos_client, "CosmosClientConnection") as connection,
@@ -124,7 +124,7 @@ class TestClientOptionWiring(unittest.IsolatedAsyncioTestCase):
         with (
             mock.patch.object(
                 _cosmos_client,
-                "_build_connection_policy",
+                "build_connection_policy",
                 return_value=object(),
             ) as build_policy,
             mock.patch.object(_cosmos_client, "CosmosClientConnection") as connection,

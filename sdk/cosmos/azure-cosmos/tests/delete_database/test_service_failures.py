@@ -15,6 +15,7 @@ import pytest
 from azure.cosmos import CosmosClient, _rust, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from common.throughput_fixtures import owned_database, owned_database_async
+from config.clients import create_test_client
 from config.diagnostics import fault_rule_hit_count
 from config.settings import TestSettings, unique_database_id
 
@@ -47,8 +48,9 @@ async def test_failed_delete_database_keeps_database_and_later_delete_succeeds(
         return await result if inspect.isawaitable(result) else result
 
     async with AsyncExitStack() as stack:
-        client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-            TestSettings.host, TestSettings.masterKey, _fault_injection_rules=[rule],
+        client = create_test_client(
+            AsyncCosmosClient if asynchronous else CosmosClient,
+            TestSettings.host, TestSettings.masterKey, fault_rules=[rule],
         )
         database_id = unique_database_id("delete-failure")
         if asynchronous:

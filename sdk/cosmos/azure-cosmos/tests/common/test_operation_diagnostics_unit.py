@@ -18,7 +18,7 @@ import pytest
 from azure.core.exceptions import ServiceRequestError
 
 from _item_feed_fixture import scripted_feed
-from _resource_fixture import DATABASE, ResourceCase
+from _resource_fixture import CONTAINER, DATABASE, ResourceCase
 from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, _rust, exceptions
 from azure.cosmos import _diagnostic_logging as diagnostics
 from azure.cosmos.aio import CosmosClient as AsyncClient
@@ -145,6 +145,41 @@ def test_policy_and_call_regions_are_bounded_and_detached_from_inputs():
     report = json.loads(str(caught.value.diagnostics))
     assert report["client_settings"] == {"connection_policy": {"PreferredLocations": ["East US"]}}
     assert report["request_overrides"] == {"excluded_locations": regions[:16], "excluded_locations_truncated": True}
+
+
+@pytest.mark.parametrize("aio", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("kind", ["database", "container"])
+def test_handler_receives_charge_when_get_throughput_returns_none(aio, kind):
+    case = ResourceCase(aio)
+    seen = []
+    case.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE if kind == "database" else CONTAINER, headers={"x-ms-request-charge": "2"})
+    case.reply({"Offers": []}, headers={"x-ms-request-charge": "4.5"})
+    if kind == "container":
+        case.reply(CONTAINER, headers={"x-ms-request-charge": "2"})
+    assert case.call(getattr(case, kind).get_throughput()) is None
+    details, = seen
+    assert details.request_charge == (8.5 if kind == "container" else 6.5)
+    assert details.request_charge == json.loads(str(details))["summary"]["ru"]
+
+
+@pytest.mark.parametrize("headers, expected", [({}, None), ({"x-ms-request-charge": "0"}, 0.0)])
+def test_request_charge_distinguishes_missing_from_zero(headers, expected):
+    case = ResourceCase(False)
+    case.reply(DATABASE, headers=headers)
+    assert case.database.read().diagnostics.request_charge == expected
+
+
+def test_throughput_does_not_use_partial_snapshot_charge():
+    seen = []
+    case = ResourceCase(False)
+    case.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE)
+    case.reply({"Offers": []}, headers={"x-ms-request-charge": "2.5"})
+    case.replies = [(*reply[:4], (1, None, _snapshot())) for reply in case.replies]
+    assert case.database.get_throughput() is None
+    details, = seen
+    assert details.request_charge is None
 
 
 def test_summary_without_snapshot_is_single_line_json():
@@ -986,7 +1021,7 @@ def test_empty_second_iteration_does_not_reuse_first_iteration_diagnostics(monke
     with pytest.raises((StopIteration, StopAsyncIteration)):
         ctx.next_page(pager.by_page())
     assert len(seen) == 2 and pager.diagnostics is seen[1]
-    assert json.loads(str(pager.diagnostics))["summary"]["ru"] == 4
+    assert pager.diagnostics.request_charge == json.loads(str(pager.diagnostics))["summary"]["ru"] == 4
     assert float(pager.get_response_headers()["x-ms-request-charge"]) == 4
 
 
@@ -1119,7 +1154,8 @@ def test_warning_filter_keeps_earlier_attempts_when_later_response_fails(caplog)
     report = json.loads(str(caught.value.diagnostics))
     assert record.status_code == 503 and report["routing"]["throttled"]
     assert record.request_count == len(report["attempts"]) == 3
-    assert report["summary"]["ru"] == 5 and "evidence_incomplete" not in report["summary"]
+    assert caught.value.diagnostics.request_charge == report["summary"]["ru"] == 5
+    assert "evidence_incomplete" not in report["summary"]
 
 
 @pytest.mark.parametrize("failure", [RuntimeError, _rust._PanicException])
@@ -1201,7 +1237,8 @@ def test_disabled_logging_and_missing_driver_details_preserve_service_facts(time
     assert caught.value.diagnostics.request_count == 1
     report = json.loads(str(caught.value.diagnostics))
     assert report["timing"]["timeout_seconds"] == effective and report["routing"]["retried"] is None
-    assert report["summary"]["ru"] == 2.7 and report["timing"]["server_duration_ms"] == 1.25
+    assert caught.value.diagnostics.request_charge == report["summary"]["ru"] == 2.7
+    assert report["timing"]["server_duration_ms"] == 1.25
     assert report["summary"]["activity_id"] == _ACTIVITY
     assert report["summary"]["start_utc"].endswith("+00:00") and report["summary"]["operation_id"]
     snapshot.take.assert_called_once_with(None)

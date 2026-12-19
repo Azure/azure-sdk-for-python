@@ -33,7 +33,7 @@ from ._async_credential_bridge import AsyncTokenCredentialBridge
 from ._batch import check_batch_results, prepare_batch
 from .credentials import is_async_credential
 from ._item_request import (
-    HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, check_timeout, item_settings,
+    HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, item_settings, operation_timeout,
     normalized_key,
 )
 from ._read_many import ReadManyRequest
@@ -101,33 +101,6 @@ def _wait_for_handle(future, deadline):
         if ready.acquire(timeout=interval):  # pylint: disable=consider-using-with
             break
     return future.result(0)
-
-
-def _snapshot_fault_rules(rules):
-    """Copy the test-only fault rules now, so later changes by the caller have no effect.
-
-    :param rules: The fault rules passed to the client.
-    :type rules: list[Mapping[str, Any]]
-    :return: The rules as a JSON string.
-    :rtype: str
-    """
-    if os.environ.get("COSMOS_ENABLE_FAULT_INJECTION") != "1":
-        raise TypeError("_fault_injection_rules requires COSMOS_ENABLE_FAULT_INJECTION=1.")
-    from .. import _rust
-
-    if not callable(getattr(_rust, "_debug_fault_injection_rule_hit_count", None)):
-        raise TypeError("_fault_injection_rules requires a test-probes build.")
-    if not isinstance(rules, (list, tuple)) or not all(isinstance(rule, Mapping) for rule in rules):
-        raise ValueError("_fault_injection_rules must be a sequence of rule mappings.")
-    snapshot = []
-    for fields in rules:
-        rule = dict(fields)
-        if "response_body" in rule:
-            if not isinstance(rule["response_body"], bytes):
-                raise ValueError("fault rule response_body must be bytes.")
-            rule["response_body"] = list(rule["response_body"])
-        snapshot.append(rule)
-    return json.dumps(snapshot, allow_nan=False)
 
 
 _PARTITIONLESS_DELETE = (
@@ -238,7 +211,11 @@ class OperationContext:
         self.operation = operation
 
     def record(self, response):
-        """Keep details from a response. Item operations keep nothing here; subclasses can."""
+        """Keep details from a response. Item operations keep nothing here; subclasses can.
+
+        :param response: The response returned for the operation.
+        :type response: Any
+        """
 
 
 @contextmanager
@@ -312,8 +289,7 @@ class ItemOperationClient:
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
-        check_timeout(options.get("timeout"))
-        self._default_timeout = options.get("timeout")
+        self._default_timeout = operation_timeout(options.get("timeout"), client_default=True)
         # None leaves hedging to the default (on). False turns it off. True or a mapping turns it on.
         self._hedging_enabled = None if availability_strategy is None else availability_strategy is not False
         self._strategy = validate_read_consistency_strategy(read_consistency_strategy)
@@ -326,9 +302,6 @@ class ItemOperationClient:
             "aad_scope_override": os.environ.get(_Constants.AAD_SCOPE_OVERRIDE) or None,
         }
         self._throttle_count = options.get("retry_throttle_total")
-        rules = options.pop("_fault_injection_rules", None)
-        if rules is not None:
-            self._config["fault_injection_rules"] = _snapshot_fault_rules(rules)
         self._throttle_wait = options.pop("throttle_retry_wait_threshold_seconds", None)
         # Reject unsupported settings on the first item operation rather than silently ignoring them.
         self._custom_transport = next(
@@ -512,16 +485,13 @@ class ItemOperationClient:
         if kwargs.get("timeout", options.get("timeout")) is None:
             kwargs["timeout"] = self._default_timeout
         connection = container.client_connection
-        defaults = CaseInsensitiveDict(connection.default_headers)
-        headers, settings, deadline = item_settings(kwargs, defaults, client_headers=self._config["headers"])
+        headers, settings, deadline = item_settings(
+            kwargs, connection.default_headers, client_headers=self._config["headers"]
+        )
         item_id = item if isinstance(item, str) else None
         link = None if item_id is not None else item["_self"]
         if item_id is None and not isinstance(link, str):
             raise TypeError("An item's _self link must be a string.")
-        cached = connection._container_properties_cache.get(container.container_link, {})
-        if cached.get("_rid"):
-            headers.pop("x-ms-cosmos-intended-collection-rid", None)
-            settings = replace(settings, resource=replace(settings.resource, container_rid=cached["_rid"]))
         return connection, headers, settings, deadline, item_id, link
 
     def read(self, container, item, partition_key, **kwargs):

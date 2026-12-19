@@ -284,6 +284,16 @@ def test_credential_passed_by_position_is_refused(client_type):
     constructor.assert_not_called()
 
 
+def test_fault_rules_are_not_client_options(client_type):
+    for factory, args in (
+        (client_type, (ENDPOINT, "test-key")),
+        (client_type.from_connection_string, (CONNECTION_STRING,)),
+    ):
+        assert "_fault_injection_rules" not in inspect.signature(factory).parameters
+        with pytest.raises(TypeError, match="unexpected keyword argument '_fault_injection_rules'"):
+            factory(*args, _fault_injection_rules=[])
+
+
 def test_factory_signature_has_no_credential(client_type):
     """The factory's signature has no ``credential`` parameter.
     """

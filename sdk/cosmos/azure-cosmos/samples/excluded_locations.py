@@ -14,7 +14,7 @@ import config
 #    https://learn.microsoft.com/azure/cosmos-db/create-sql-api-python#create-a-database-account
 #
 # 2. Microsoft Azure Cosmos
-#    pip install azure-cosmos>=4.3.0b4
+#    python -m pip install "azure-cosmos==5.0.0b1"
 #
 # 3. Configure Azure Cosmos account to add 3+ regions, such as 'West US 3', 'West US', 'East US 2'.
 #    If you added other regions, update L1~L3 with the regions in your account.

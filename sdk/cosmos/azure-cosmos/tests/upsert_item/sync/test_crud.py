@@ -101,7 +101,7 @@ class TestCRUDOperations(unittest.TestCase):
     def test_read_collection_only_once(self):
         name = TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
         rule = {"id": "lookup", "operation_type": "MetadataReadContainer", "container_id": name, "delay_ms": 50}
-        with create_data_client(runtime=CosmosRuntime.create(), _fault_injection_rules=[rule]) as client:
+        with create_data_client(runtime=CosmosRuntime.create(), fault_rules=[rule]) as client:
             container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(name)
             self._assert_concurrent_upserts(container)
             self.assertEqual(fault_rule_hit_count(client, "lookup"), 1)

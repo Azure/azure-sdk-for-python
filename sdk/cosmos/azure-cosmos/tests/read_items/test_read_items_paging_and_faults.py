@@ -19,6 +19,7 @@ from azure.cosmos._backend.partition_key_input import BindingPartitionKey as Req
 from azure.cosmos._backend.request_settings import RequestSettings
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from azure.cosmos.partition_key import NonePartitionKeyValue
+from config.clients import create_test_client
 from config.settings import TestSettings
 from config.diagnostics import _client_handle, fault_rule_hit_count, fault_rule_hit_count_async
 from read_items._items_database import items_database, key_identity
@@ -107,9 +108,10 @@ async def test_read_many_faults_and_same_client_recovery(read_database, asynchro
         "probability": 1.0, "hit_limit": 1, "delay_ms": 5000 if failure == "timeout" else 0,
         "enabled": failure != "later-page",
     }
-    client = (AsyncCosmosClient if asynchronous else CosmosClient)(
+    client = create_test_client(
+        AsyncCosmosClient if asynchronous else CosmosClient,
         TestSettings.host, TestSettings.masterKey, timeout=20,
-        retry_throttle_total=2 if failure == "retry" else 0, _fault_injection_rules=[rule],
+        retry_throttle_total=2 if failure == "retry" else 0, fault_rules=[rule],
     )
     if asynchronous:
         await client.__aenter__()
@@ -177,9 +179,10 @@ async def test_read_many_cancellation_then_same_client_recovery(read_database):
         "id": identifier, "operation_type": "QueryItem", "container_id": "items",
         "status_code": 429, "probability": 1.0, "hit_limit": 1, "delay_ms": 5000,
     }
-    async with AsyncCosmosClient(
+    async with create_test_client(
+        AsyncCosmosClient,
         TestSettings.host, TestSettings.masterKey, timeout=20,
-        _fault_injection_rules=[rule],
+        fault_rules=[rule],
     ) as client:
         container = client.get_database_client(read_database.id).get_container_client("items")
         pending = asyncio.create_task(container.read_items([("0", "p"), ("1", "p")]))

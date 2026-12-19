@@ -5,6 +5,9 @@
 They do not create databases or containers. The caller must close each client.
 """
 
+import json
+import os
+from collections.abc import Mapping
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -12,6 +15,42 @@ from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 
 from config.settings import TestSettings
+
+
+def _snapshot_fault_rules(rules):
+    """Copy the fault rules now, so later changes to the list have no effect on the client.
+
+    :param rules: The fault rules to give the client.
+    :type rules: list[Mapping[str, Any]]
+    :return: The rules as a JSON string.
+    :rtype: str
+    """
+    if os.environ.get("COSMOS_ENABLE_FAULT_INJECTION") != "1":
+        raise TypeError("Fault injection requires COSMOS_ENABLE_FAULT_INJECTION=1.")
+    from azure.cosmos import _rust
+
+    if not callable(getattr(_rust, "_debug_fault_injection_rule_hit_count", None)):
+        raise TypeError("Fault injection requires a test-probes build.")
+    if not isinstance(rules, (list, tuple)) or not all(isinstance(rule, Mapping) for rule in rules):
+        raise ValueError("Fault rules must be a sequence of rule mappings.")
+    snapshot = []
+    for fields in rules:
+        rule = dict(fields)
+        if "response_body" in rule:
+            if not isinstance(rule["response_body"], bytes):
+                raise ValueError("fault rule response_body must be bytes.")
+            rule["response_body"] = list(rule["response_body"])
+        snapshot.append(rule)
+    return json.dumps(snapshot, allow_nan=False)
+
+
+def create_test_client(factory, *args, fault_rules=None, **kwargs):
+    """Configure only this client, before its first operation acquires the driver."""
+    snapshot = _snapshot_fault_rules(fault_rules) if fault_rules is not None else None
+    client = factory(*args, **kwargs)
+    if snapshot is not None:
+        client.client_connection.item_client._config["fault_injection_rules"] = snapshot
+    return client
 
 
 @lru_cache(maxsize=2)
@@ -70,7 +109,7 @@ def create_data_client(*, settings=TestSettings, **kwargs):
 
 def create_data_client_for_endpoint(endpoint, *, settings=TestSettings, **kwargs):
     """Create a synchronous client, optionally overriding the configured endpoint."""
-    return CosmosClient(endpoint or settings.host, _credential(settings, False), **kwargs)
+    return create_test_client(CosmosClient, endpoint or settings.host, _credential(settings, False), **kwargs)
 
 
 def create_data_client_async(*, settings=TestSettings, **kwargs):
@@ -86,4 +125,4 @@ def create_data_client_async_for_endpoint(endpoint, *, settings=TestSettings, **
 
     The caller must open it with ``async with`` and close it.
     """
-    return AsyncCosmosClient(endpoint or settings.host, _credential(settings, True), **kwargs)
+    return create_test_client(AsyncCosmosClient, endpoint or settings.host, _credential(settings, True), **kwargs)

@@ -24,6 +24,7 @@ from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosClient, PartitionKey, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from _fault_evidence import driver_handle
+from config.clients import create_test_client
 from config.diagnostics import fault_rule_hit_count, fault_rule_hit_count_async
 from create_item._input_variants import assert_fields, observe_create
 from create_item._input_variants import (  # pylint: disable=unused-import
@@ -61,13 +62,14 @@ async def fault_client(asynchronous):
 
         async def make(rules):
             client_type = AsyncCosmosClient if asynchronous else CosmosClient
-            client = client_type(
+            client = create_test_client(
+                client_type,
                 os.environ["ACCOUNT_HOST"],
                 os.environ["ACCOUNT_KEY"],
                 read_consistency_strategy="Session",
                 timeout=20,
                 retry_throttle_total=0,
-                _fault_injection_rules=rules,
+                fault_rules=rules,
             )
             if asynchronous:
                 await stack.enter_async_context(client)

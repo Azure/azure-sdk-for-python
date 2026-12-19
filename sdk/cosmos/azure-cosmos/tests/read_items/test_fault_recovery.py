@@ -103,7 +103,7 @@ async def test_failure_and_retry_contracts(
         }
         client = (create_data_client_async if asynchronous else create_data_client)(
             retry_throttle_total=9 if retry else 0,
-            _fault_injection_rules=[rule],
+            fault_rules=[rule],
         )
         if asynchronous:
             await client.__aenter__()
@@ -186,7 +186,7 @@ async def test_whole_call_timeout(
             "enabled": False,
         }
         client = (create_data_client_async if asynchronous else create_data_client)(
-            _fault_injection_rules=[rule],
+            fault_rules=[rule],
         )
         if asynchronous:
             await client.__aenter__()

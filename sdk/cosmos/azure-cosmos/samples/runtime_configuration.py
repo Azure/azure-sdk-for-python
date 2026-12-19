@@ -30,6 +30,8 @@ def run_sync(endpoint: str, key: str) -> None:
     with CosmosClient(endpoint, key, runtime=runtime, timeout=30) as first:
         with CosmosClient(endpoint, key, runtime=runtime, timeout=10) as second:
             orders = second.get_database_client("sales").get_container_client("orders")
+            # The first request also sets up the connection to the account. Make it before a call with a short timeout.
+            orders.read_item("order-42", partition_key="customer-17")
             print(orders.read_item("order-42", partition_key="customer-17", timeout=2)["id"])
         # Closing the second client does not affect the first client; both use the same runtime.
         orders = first.get_database_client("sales").get_container_client("orders")
@@ -42,6 +44,8 @@ async def run_async(endpoint: str, key: str) -> None:
     async with AsyncCosmosClient(endpoint, key, runtime=runtime, timeout=30) as first:
         async with AsyncCosmosClient(endpoint, key, runtime=runtime, timeout=10) as second:
             orders = second.get_database_client("sales").get_container_client("orders")
+            # The first request also sets up the connection to the account. Make it before a call with a short timeout.
+            await orders.read_item("order-42", partition_key="customer-17")
             order = await orders.read_item("order-42", partition_key="customer-17", timeout=2)
             print(order["id"])
         orders = first.get_database_client("sales").get_container_client("orders")
