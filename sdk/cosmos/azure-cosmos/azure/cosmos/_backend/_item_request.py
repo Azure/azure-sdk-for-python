@@ -343,7 +343,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
     if not priority and "x-ms-cosmos-priority-level" not in headers:
         priority = default_headers.get("x-ms-cosmos-priority-level")
     # Leave str subclasses unchanged so RequestSettings can reject them.
-    if operation != "read_item" and type(priority) is str:  # pylint: disable=unidiomatic-typecheck
+    if type(priority) is str:  # pylint: disable=unidiomatic-typecheck
         priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
     bucket_header = "x-ms-cosmos-throughput-bucket"
     bucket = options.get("throughputBucket")

@@ -180,7 +180,16 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword bool no_response_on_write: Set to ``True`` to skip item bodies on writes or ``False`` to return them.
         By default, create, upsert, and replace omit the body; patch returns the updated item.
         This also controls transactional batch write bodies. A per-call ``no_response`` overrides this option.
-    :keyword int throughput_bucket: The desired throughput bucket for the client.
+    :keyword int throughput_bucket: The throughput bucket for every request from this client.
+        A value set on an individual call overrides it.
+    :keyword Literal["High", "Low"] priority: Default priority for every request from this client.
+        Once the provisioned throughput is reached, low priority requests are throttled before high
+        priority requests. Feature must first be enabled at the account level. A value set on an
+        individual call overrides it.
+    :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in a response isn't
+        valid UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid
+        sequence with the Unicode replacement character (U+FFFD). A value set on an individual call
+        overrides it.
     :keyword str user_agent_suffix: Application label added to the end of the SDK's User-Agent.
         Use up to 25 characters: ASCII letters, digits, ``-``, ``_``, ``.`` or ``~``.
         An empty string or ``None`` adds no label. Any other type raises ``TypeError``, and a
@@ -394,7 +403,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
         :returns: A `DatabaseProxy` instance representing the database.
@@ -436,7 +445,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword Dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
         :returns: A tuple of `DatabaseProxy` and CosmosDict with the database properties.
@@ -498,9 +507,18 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: A `DatabaseProxy` instance representing the database or a tuple of `DatabaseProxy`
             and CosmosDict with the database properties.
         :rtype: ~azure.cosmos.DatabaseProxy or tuple [~azure.cosmos.DatabaseProxy, ~azure.cosmos.CosmosDict]
@@ -584,7 +602,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
         :returns: A `DatabaseProxy` instance representing the database.
@@ -623,7 +641,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
         :returns: A tuple of `DatabaseProxy` and CosmosDict with the database properties.
@@ -682,9 +700,18 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: A `DatabaseProxy` instance representing the database or a tuple of `DatabaseProxy`
             and CosmosDict with the database properties.
         :rtype: ~azure.cosmos.DatabaseProxy or tuple [~azure.cosmos.DatabaseProxy, ~azure.cosmos.CosmosDict]
@@ -797,7 +824,19 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             A value below one second, including zero, is raised to one second.
             ``None`` leaves the override unset.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
+            Results resume after that page.
+        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
+            page fetch. ``"operation"`` applies it to the whole listing.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: An Iterable of database properties (dicts).
         :rtype: CosmosItemPaged
 
@@ -873,7 +912,19 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             converted to ``float``. Booleans are not accepted.
             A value below one second, including zero, is raised to one second.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
+            Results resume after that page.
+        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
+            page fetch. ``"operation"`` applies it to the whole listing.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :returns: An iterator of query results. ``SELECT *`` returns database-property dictionaries;
             projections determine the returned row shape.
         :rtype: CosmosItemPaged
@@ -883,17 +934,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         timeouts, and page sizes raise ``ValueError`` before iteration. Page-size headers
         use the same range checks; a non-``None`` named count takes precedence.
 
-        ``enable_cross_partition_query`` has been removed for database queries.
-        Omit it rather than passing ``True``, ``False``, or ``None``; these raise
-        ``TypeError``, as does its ``enableCrossPartitionQuery`` settings entry.
-        This does not change the cross-partition option on ``ContainerProxy.query_items``.
-
-        ``session_token``, ``populate_query_metrics``, ``no_response``, and ``content_type``
-        are rejected with ``TypeError`` when this method is called, including explicit
-        ``None``/``False`` and nested equivalents. Passing ``availability_strategy``, even as ``None``
-        or ``False``, raises ``TypeError``. Removed options such as ``read_timeout`` also raise
-        ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this
-        method is called.
+        ``session_token``, ``populate_query_metrics``, ``no_response``, and ``content_type`` are rejected with
+        ``TypeError`` when this method is called, including explicit ``None`` or ``False``. Passing
+        ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``. Removed options such as
+        ``read_timeout`` also raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when
+        this method is called.
 
         Each pager owns its continuation. After a failed fetch, start a new pager
         from the last fully processed page's continuation token.
@@ -938,7 +983,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             instance of the database to delete.
         :type database: Union[str, dict[str, str], ~azure.cosmos.DatabaseProxy]
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str etag: ETag to use with a matching condition.
         :keyword match_condition: Conditional request behavior. Use ``IfNotModified`` with
             ``etag`` to delete only if the database still has that ETag.
@@ -946,17 +991,23 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword float timeout: Operation timeout in seconds. The time limit also covers the
             client's one-time preparation. A timeout does not undo a deletion already accepted
             by the service.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the database couldn't be deleted.
         :returns: An empty CosmosDict.
             Call ``get_response_headers()`` on it to read the response headers, such as the request charge.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
 
-        Only ``database`` may be positional. ``session_token`` and
-        ``populate_query_metrics`` are rejected, including explicit ``None`` or
-        ``False``. Their ``sessionToken`` and ``populateQueryMetrics`` entries in
-        ``request_options`` or ``feed_options`` are also rejected, even when both
-        dictionaries are supplied. Conditional request arguments remain supported
-        and are checked before the request is sent. Unsupported options raise ``TypeError``.
+        Only ``database`` may be positional. ``session_token`` and ``populate_query_metrics`` are rejected,
+        including explicit ``None`` or ``False``. Conditional request arguments are checked before the request
+        is sent. Unsupported options raise ``TypeError``.
         """
         kwargs = resource_arguments("delete_database", IF_MATCH,
             initial_headers=initial_headers, etag=etag, match_condition=match_condition, if_match=if_match,

@@ -183,6 +183,16 @@ def test_priority_throughput_bucket_and_timeout_are_sent(point_read):
     assert point_read.budgets == [30]
 
 
+@pytest.mark.parametrize("value,expected", [("low", "Low"), ("LOW", "Low"), ("high", "High")])
+def test_priority_accepts_any_capitalization(point_read, value, expected):
+    """``priority`` is case-insensitive, on the call and as the client default."""
+    point_read.call("item", "pk", priority=value)
+    assert point_read.prepared.settings.priority == expected
+    point_read.connection.default_headers["x-ms-cosmos-priority-level"] = value
+    point_read.call("item", "pk")
+    assert point_read.prepared.settings.priority == expected
+
+
 @pytest.mark.parametrize("initial_headers", [{}, {"x-ms-cosmos-throughput-bucket": "9"}])
 def test_zero_bucket_overrides_header_and_client_default(point_read, initial_headers):
     header = "x-ms-cosmos-throughput-bucket"

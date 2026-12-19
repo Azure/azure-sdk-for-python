@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 """Look up the offer using the resource self link, then optionally replace it."""
 import asyncio  # pylint: disable=do-not-import-asyncio
+import hashlib
 import re
 import time
 from collections.abc import Mapping
@@ -14,11 +15,12 @@ from azure.core.exceptions import AzureError, ServiceRequestError, ServiceRespon
 from azure.core.polling import AsyncLROPoller, AsyncPollingMethod, LROPoller, PollingMethod
 from azure.core.utils import CaseInsensitiveDict
 
-from .._base import _deserialize_throughput, _replace_throughput
+from .._base import _deserialize_throughput, _replace_throughput, _validate_throughput_fields
 from .._backend._resource_request import (
     nested_options, prepare, request, request_async, resource_options,
 )
 from .._cosmos_responses import CosmosDict
+from .._diagnostic_logging import operation_logging
 from ..diagnostics import CosmosDiagnostics
 from ..exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
 from ..http_constants import SubStatusCodes
@@ -78,7 +80,7 @@ class _OfferMetrics:
 
 class OfferOperation:
     def __init__(self, proxy, throughput, kwargs, *, replace, resume=False):
-        self.connection = proxy.client_connection
+        self.client_connection = proxy.client_connection
         self.container = hasattr(proxy, "container_link")
         self.link = proxy.container_link if self.container else proxy.database_link
         self.throughput = throughput
@@ -97,10 +99,10 @@ class OfferOperation:
                     if name in options or alias in options:
                         method = "begin_replace_throughput" if replace else "get_throughput"
                         raise TypeError(f"{method}() does not support the '{name}' option.")
-        self.nested = nested_options(self.connection, kwargs)
+        self.nested = nested_options(self.client_connection, kwargs)
         self.options = resource_options(kwargs)
         self.kwargs = dict(kwargs, _resource_deadline=self.nested["_resource_deadline"])
-        prepare(self.connection, operation, self.link, None, self.options, self.kwargs)
+        prepare(self.client_connection, operation, self.link, None, self.options, self.kwargs)
         self.metrics = _OfferMetrics()
         self.nested["_resource_metrics"] = self.kwargs["_resource_metrics"] = self.metrics
         self.offer_link = None
@@ -121,11 +123,11 @@ class OfferOperation:
             raise
         finally:
             if self.metrics.status is not None or self.metrics.charge is not None:
-                self.connection.last_response_headers = self.metrics.snapshot()
+                self.client_connection.last_response_headers = self.metrics.snapshot()
 
     def cached(self, proxy):
         if self.container:
-            return self.connection._container_properties_cache.get(self.link)  # pylint: disable=protected-access
+            return self.client_connection._container_properties_cache.get(self.link)  # pylint: disable=protected-access
         return proxy._properties  # pylint: disable=protected-access
 
     def lookup(self, properties):
@@ -133,17 +135,47 @@ class OfferOperation:
             self.options["containerRID"] = properties["_rid"]
         query = {"query": "SELECT * FROM root r WHERE r.resource=@link",
                  "parameters": [{"name": "@link", "value": properties["_self"]}]}
-        return self.connection, "get_throughput", self.link, query, self.options, self.kwargs
+        return self.client_connection, "get_throughput", self.link, query, self.options, self.kwargs
+
+    def token_prefix(self) -> str:
+        endpoint = self.client_connection.url_connection.rstrip("/").lower()
+        scope = hashlib.sha256(f"{endpoint}\0{self.link}".encode()).hexdigest()
+        return f"tp1.{scope}."
+
+    def continuation_token(self) -> str:
+        return self.token_prefix() + self.offer_link
+
+    def validate_scope(self, token: str) -> None:
+        if not isinstance(token, str) or not re.fullmatch(r"tp1\.[0-9a-f]{64}\.offers/[\w+=-]+/?", token, re.ASCII):
+            raise ValueError("Invalid throughput continuation token.")
+        if not token.startswith(self.token_prefix()):
+            raise ValueError("The throughput continuation token does not match this account or resource.")
+
+    def resume(self, properties, response) -> None:
+        offers = self.offers(response)
+        if len(offers) != 1 or offers[0].get("resource") != properties["_self"] or not offers[0].get("_self"):
+            raise ValueError("The throughput continuation token does not match the current resource.")
+        # Poll only the link returned by the resource lookup, never a link supplied by the token.
+        self.offer_link = offers[0]["_self"]
 
     def replacement(self, offer):
         updated = deepcopy(offer)
         _replace_throughput(self.throughput, updated)
         self.offer_link = updated["_self"]
-        return self.connection, "replace_throughput", self.link, updated, self.options, self.kwargs
+        return self.client_connection, "replace_throughput", self.link, updated, self.options, self.kwargs
 
+    @contextmanager
     def poll(self):
         kwargs = {"timeout": self.nested["timeout"], "_resource_metrics": self.metrics}
-        return self.connection, "read_offer", self.offer_link, None, self.options, kwargs
+        with operation_logging(self, "read_offer", timeout=kwargs["timeout"]) as summary:
+            try:
+                yield self.client_connection, "read_offer", self.offer_link, None, self.options, kwargs
+            except (ServiceRequestError, ServiceResponseError) as error:
+                # Preserve cumulative diagnostics on the error before logging this read alone.
+                attributes = BaseException.__dict__["__dict__"].__get__(error)
+                attributes.setdefault("diagnostics", self.metrics.polling_diagnostics(error))
+                raise
+        summary.finish(None)
 
     @staticmethod
     def offers(envelope):
@@ -168,16 +200,16 @@ class OfferOperation:
         return result
 
     def recoverable(self, error):
-        return self.container and (error.status_code, error.sub_status) in {
-            (400, SubStatusCodes.COLLECTION_RID_MISMATCH), (404, SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND),
-        }
+        return (self.container and error.status_code == 400
+                and error.sub_status == SubStatusCodes.COLLECTION_RID_MISMATCH)
 
     def missing(self):
         if not self.replace:
             return None
-        sub_status = SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND if self.container else None
-        raise CosmosResourceNotFoundError(status_code=404, sub_status=sub_status,
-                                          message=f"No throughput offer to replace for {self.link}.")
+        raise CosmosResourceNotFoundError(
+            status_code=404, sub_status=SubStatusCodes.CLIENT_NO_THROUGHPUT_OFFER_FOR_RESOURCE,
+            message=f"No throughput offer to replace for {self.link}.",
+        )
 
 
 class _OfferPolling:
@@ -199,16 +231,13 @@ class _OfferPolling:
         return self._status != "InProgress"
 
     def get_continuation_token(self) -> str:
-        return self.operation.offer_link
+        return self.operation.continuation_token()
 
     @classmethod
     def from_continuation_token(cls, continuation_token, **kwargs):
-        if not isinstance(continuation_token, str) or not re.fullmatch(
-            r"offers/[\w+=-]+/?", continuation_token, re.ASCII
-        ):
-            raise ValueError("Invalid throughput continuation token.")
         operation = kwargs["operation"]
-        operation.offer_link = continuation_token
+        if continuation_token != operation.continuation_token():
+            raise ValueError("The throughput continuation token does not match the current offer.")
         return operation, None, operation.finish
 
     def resource(self) -> ThroughputProperties:
@@ -230,10 +259,6 @@ class _OfferPolling:
         except (CosmosHttpResponseError, CosmosClientTimeoutError) as error:
             error._diagnostics = self.operation.metrics.polling_diagnostics(error)  # pylint: disable=protected-access
             raise
-        except (ServiceRequestError, ServiceResponseError) as error:
-            attributes = BaseException.__dict__["__dict__"].__get__(error)
-            attributes.setdefault("diagnostics", self.operation.metrics.polling_diagnostics(error))
-            raise
         finally:
             if not self.finished():
                 self._status = "Failed"
@@ -247,21 +272,25 @@ class _OfferPolling:
 class _SyncOfferPolling(_OfferPolling, PollingMethod[ThroughputProperties]):
     def run(self) -> None:
         with self._polling():
-            if self._result is None:
-                self._update(request(*self.operation.poll()))
+            immediate = self._result is None
             while not self.finished():
-                time.sleep(_POLL_INTERVAL)
-                self._update(request(*self.operation.poll()))
+                if not immediate:
+                    time.sleep(_POLL_INTERVAL)
+                immediate = False
+                with self.operation.poll() as args:
+                    self._update(request(*args))
 
 
 class _AsyncOfferPolling(_OfferPolling, AsyncPollingMethod[ThroughputProperties]):
     async def run(self) -> None:
         with self._polling():
-            if self._result is None:
-                self._update(await request_async(*self.operation.poll()))
+            immediate = self._result is None
             while not self.finished():
-                await asyncio.sleep(_POLL_INTERVAL)
-                self._update(await request_async(*self.operation.poll()))
+                if not immediate:
+                    await asyncio.sleep(_POLL_INTERVAL)
+                immediate = False
+                with self.operation.poll() as args:
+                    self._update(await request_async(*args))
 
 
 class ThroughputPoller(LROPoller[ThroughputProperties]):
@@ -279,7 +308,6 @@ class ThroughputPoller(LROPoller[ThroughputProperties]):
     the change. Use ``add_done_callback()`` to run a function when polling ends.
 
     Save ``continuation_token()`` to resume polling after restarting the app.
-    The token contains only the offer identity.
 
     :param client: The throughput operation that reads the offer.
     :type client: OfferOperation
@@ -315,7 +343,6 @@ class AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
     Await ``wait()`` or ``result()`` to wait for completion. Each call has its
     own timeout. A wait timeout does not cancel the change. Save
     ``continuation_token()`` to resume polling after restarting the app.
-    The token contains only the offer identity.
 
     :param client: The throughput operation that reads the offer.
     :type client: OfferOperation
@@ -394,6 +421,10 @@ class AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
 def throughput_operation(proxy, throughput, kwargs, *, replace=False, continuation_token=None):
     op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None)
     if continuation_token is not None:
+        op.validate_scope(continuation_token)
+        with op.reporting():
+            properties = proxy._read(**op.nested)  # pylint: disable=protected-access
+            op.resume(properties, request(*op.lookup(properties)))
         return ThroughputPoller.from_continuation_token(_SyncOfferPolling(), continuation_token, operation=op)
     with op.reporting():
         result = _start(proxy, op)
@@ -433,6 +464,10 @@ def _start(proxy, op):
 async def throughput_operation_async(proxy, throughput, kwargs, *, replace=False, continuation_token=None):
     op = OfferOperation(proxy, throughput, kwargs, replace=replace, resume=continuation_token is not None)
     if continuation_token is not None:
+        op.validate_scope(continuation_token)
+        with op.reporting():
+            properties = await proxy._read(**op.nested)  # pylint: disable=protected-access
+            op.resume(properties, await request_async(*op.lookup(properties)))
         return AsyncThroughputPoller.from_continuation_token(_AsyncOfferPolling(), continuation_token, operation=op)
     with op.reporting():
         result = await _start_async(proxy, op)
@@ -485,6 +520,7 @@ def validate_replacement_throughput(
     if isinstance(throughput, bool) or not isinstance(throughput, (int, ThroughputProperties)):
         raise TypeError("throughput must be an integer or an instance of ThroughputProperties.")
     if isinstance(throughput, ThroughputProperties):
+        _validate_throughput_fields(throughput)
         if throughput.offer_throughput is not None and (
             throughput.auto_scale_max_throughput is not None
             or throughput.auto_scale_increment_percent is not None

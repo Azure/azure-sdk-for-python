@@ -14,7 +14,7 @@ import warnings
 from azure.core.utils import CaseInsensitiveDict
 
 from .._backend._item_request import item_settings, normalize_key_component
-from .._backend._read_many import _max_fan_out
+from .._backend._request_validation import max_fan_out
 from .._backend.item_client import _remaining
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings
@@ -239,7 +239,7 @@ class ChangeFeedConfig:
         self.explicit_mode = requested.get("mode") is not None
         self.initial = self.resolve(self.token)
         count = take("max_item_count", "maxItemCount")
-        fan_out = _max_fan_out(OPERATION, kwargs.pop("max_fan_out", None))
+        fan_out = max_fan_out(OPERATION, kwargs.pop("max_fan_out", None))
         # A timeout keyword wins even when it is None, and None means the client's default.
         timeout = options.pop("timeout", None)
         timeout = kwargs.pop("timeout") if "timeout" in kwargs else timeout

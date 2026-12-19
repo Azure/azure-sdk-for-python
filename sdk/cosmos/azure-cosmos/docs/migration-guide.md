@@ -1,10 +1,12 @@
 # Migrate from azure-cosmos 4.x to 5.0.0b1
 
+This guide calls azure-cosmos 5.0.0b1 **vNext**.
+
 This guide uses a `sales` database with an `orders` container partitioned by
 `/customerId`. The examples read and update order `order-42` for `customer-17`.
 Substitute your own database, container, item ID, and partition key.
 
-**Before upgrading**, check whether your app uses a feature that this preview
+**Before upgrading**, check whether your app uses a feature that vNext
 doesn't support. If you process the change feed, [choose where to start reading](#5-restart-the-change-feed-and-save-new-continuation-tokens)
 before switching versions. You can't resume from a 4.x continuation token.
 
@@ -16,7 +18,7 @@ Some examples create and delete databases.
 Use CPython 3.10 or later. Prebuilt packages are available for Windows x64 and
 ARM64, Linux x64 and ARM64 with glibc 2.28 or later, and macOS ARM64.
 
-Conflict APIs are not available in the preview. If your app depends on them,
+Conflict APIs are not available in vNext. If your app depends on them,
 continue using v4.
 
 Stay on 4.x for now if your app depends on any of the following and you can't
@@ -29,7 +31,7 @@ change that part of the app:
   HTTP requests or responses.
 - Patch operations that must run in the same transaction as other batch operations.
 
-Install the preview in a separate environment:
+Install vNext in a separate environment:
 
 ```console
 python -m pip install "azure-cosmos==5.0.0b1"
@@ -55,7 +57,7 @@ before accepting traffic, call `orders.read()` at startup. Close the client with
 Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 `TypeError`.
 
-| If your app uses | What to do in 5.0.0b1 |
+| If your app uses | What to do in vNext |
 |---|---|
 | `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
 | `request_timeout` | To limit the whole operation, including retries and waits, set `timeout` in seconds. |
@@ -91,6 +93,13 @@ runtime = CosmosRuntime.create(
 client = CosmosClient(endpoint, credential=credential, runtime=runtime, timeout=15)
 ```
 
+For a query or the change feed, `timeout` limits each page fetch, not the whole
+loop. Each new page gets the full time again. Database and container listings
+work the same way by default. To give a listing one time limit for all its
+pages, pass `timeout_scope="operation"` to `list_databases`, `query_databases`,
+`list_containers` or `query_containers`. Queries and the change feed don't
+accept `timeout_scope`.
+
 See how to [share connection settings between clients](../samples/runtime_configuration.py),
 configure throttling retries ([sync](../samples/client_user_configs.py) | [async](../samples/client_user_configs_async.py)),
 or use Session consistency with a connection string
@@ -99,15 +108,15 @@ or use Session consistency with a connection string
 ### Create a database or container if it doesn't exist
 
 You can continue using `create_database_if_not_exists()` and
-`create_container_if_not_exists()` in Python v5.
+`create_container_if_not_exists()` in vNext.
 
 Two behaviors have changed:
 
-- Python v5 validates the arguments before checking whether the resource
+- vNext validates the arguments before checking whether the resource
   exists. Invalid arguments can now raise an error even when the resource
   already exists.
 - If another instance of your application creates the resource first,
-  Python v5 tries to read and return that resource instead of immediately
+  vNext tries to read and return that resource instead of immediately
   raising `CosmosResourceExistsError`.
 
 As in Python v4, the settings you supply do not change an existing resource.
@@ -148,14 +157,14 @@ Replace `replace_throughput()` with `begin_replace_throughput()` and call
 throughput = orders.replace_throughput(1000)
 ```
 
-**Python v5**
+**vNext**
 
 ```python
 poller = orders.begin_replace_throughput(1000)
 throughput = poller.result()
 ```
 
-**Python v5 async**
+**vNext async**
 
 ```python
 poller = await orders.begin_replace_throughput(1000)
@@ -164,9 +173,18 @@ throughput = await poller.result()
 
 The same change applies to database throughput.
 
+Pass integers, not strings or booleans, for `offer_throughput`,
+`auto_scale_max_throughput`, and `auto_scale_increment_percent`. vNext
+raises `TypeError` before sending a request if any of these values has the
+wrong type.
+
 If waiting for the result times out, the throughput change may still be in
 progress. Wait again on the same poller rather than submitting another
 replacement.
+
+If you resume polling after restarting your app, use the same account and
+resource. Check the returned settings against your app's requirements.
+Another change may have taken effect while your app was offline.
 
 ## 3. Update item reads and writes
 
@@ -296,11 +314,19 @@ For vector or hybrid queries that need to buffer more than 1,000 rows, set
 Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
 `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS`.
 
+If your app saved progress for a query on 4.x, start that query again from the
+beginning. Don't pass a 4.x continuation token to vNext.
+
 If your app saves query progress, read `pages.continuation_token` after
 processing the whole page and before requesting the next one. Don't rely on
 finding a continuation token in the response headers. To resume, pass the saved continuation token
 unchanged to `by_page(continuation_token=token)` with the same query and
 partition scope.
+
+Some queries that span partitions can't be resumed. Examples include `GROUP BY`,
+aggregates, `DISTINCT` without `ORDER BY`, and vector or hybrid search. For
+these, reading `pages.continuation_token` raises `ValueError`. Keep reading
+from the same page iterator instead.
 
 See how to page through query results using continuation tokens:
 [Sync example](../samples/document_management.py) |
@@ -312,7 +338,7 @@ See how to set the buffer limit for a vector search:
 
 ## 5. Restart the change feed and save new continuation tokens
 
-**Don't pass a 4.x continuation token or a raw service ETag to 5.0.0b1.** Choose a
+**Don't pass a 4.x continuation token or a raw service ETag to vNext.** Choose a
 starting point for your first `LatestVersion` read:
 
 - Use `start_time="Beginning"` if you can safely process changes again.
@@ -383,7 +409,7 @@ operation runs.
 If a batch times out before you receive the result, don't assume it rolled back.
 Check whether the changes were saved before retrying.
 
-This preview rejects `patch` entries in a batch. Use `patch_item` separately
+vNext rejects `patch` entries in a batch. Use `patch_item` separately
 only if the patch doesn't need to commit or roll back with the other operations.
 
 See how to run a transactional batch:
@@ -417,8 +443,9 @@ to find the shared capacity, its headers describe only the database call, not
 the earlier container call.
 
 To inspect both calls, pass a function as `diagnostics_handler` when you
-create `CosmosClient`. The client calls it once per operation, including a
-successful call that returns `None`. A missing charge means unknown, not zero.
+create `CosmosClient`. The client calls `diagnostics_handler` once for each
+`get_throughput()` call, even when it returns `None`. A missing charge means
+unknown, not zero.
 
 ```python
 from azure.cosmos.diagnostics import CosmosDiagnostics
@@ -430,6 +457,10 @@ def observe(details: CosmosDiagnostics) -> None:
 client = CosmosClient(endpoint, credential=credential, diagnostics_handler=observe)
 ```
 
+For `begin_replace_throughput()`, the handler reports submission and each
+background status check separately. The final result already includes those
+charges. Resuming starts a new total.
+
 For a query or change feed, read headers and diagnostics from the pager after
 fetching a page. They describe the most recent page. If a service request
 fails, read `diagnostics` from the `CosmosHttpResponseError` exception.
@@ -440,7 +471,7 @@ See how to read response headers:
 
 You don't need to enable logging to read diagnostics. Remove `logging_enable`
 and `enable_diagnostics_logging` from client and operation calls. Both raise
-`TypeError` in v5 Python. To log operation summaries, configure the
+`TypeError` in vNext. To log operation summaries, configure the
 `azure.cosmos.diagnostics` logger or pass your own logger to `CosmosClient`:
 
 ```python

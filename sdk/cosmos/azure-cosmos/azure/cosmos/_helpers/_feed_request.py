@@ -11,7 +11,7 @@ from typing import ClassVar, Optional
 from uuid import uuid4
 
 from .._backend._item_request import item_settings
-from .._backend._read_many import _component, _max_fan_out, _sequence
+from .._backend._request_validation import is_sequence, key_component, max_fan_out
 from .._diagnostic_logging import PageLogging
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings, RequestSettings
@@ -134,7 +134,8 @@ def _query_scope(kwargs, take):
         raise ValueError("'feed_range' and 'partition_key' are exclusive parameters, please only set one of them.")
     key = BindingPartitionKey("cross_partition")
     if value is not None:
-        parts = tuple(map(_component, value)) if _sequence(value) else (_component(value),)
+        parts = (tuple(key_component("query_items", part) for part in value) if is_sequence(value)
+                 else (key_component("query_items", value),))
         if not parts:
             raise ValueError("partition_key must contain at least one component; omit it to query the container.")
         key = BindingPartitionKey("components", parts)
@@ -204,7 +205,7 @@ class FeedConfig:
         operation = "query_items"
         self.operation = operation
         validate_feed_options(operation, kwargs)
-        fan_out = _max_fan_out(operation, kwargs.pop("max_fan_out", None))
+        fan_out = max_fan_out(operation, kwargs.pop("max_fan_out", None))
         self.connection = proxy.client_connection
         self.logging = PageLogging()
         self.client = getattr(self.connection, "item_client", None)

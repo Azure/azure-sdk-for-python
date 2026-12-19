@@ -20,6 +20,8 @@ CONN_STR = os.environ['CONN_STR']
 # Specify information for Database and container.
 DB_ID = "Cosmos_Concurrency_DB"
 CONT_ID = "Cosmos_Concurrency_Cont"
+BATCH_COUNT = 2
+ITEMS_PER_BATCH = 4
 # specify partition key for the container
 pk = PartitionKey(path="/id")
 
@@ -34,7 +36,7 @@ async def wait_for_all(operations):
 # Note: While the Word `Batch` here is used to describe the subsets of data being created, it is not referring
 # to batch operations such as `Transactional Batching` which is a feature of Cosmos DB.
 async def create_all_the_items(prefix, c, i):
-    await wait_for_all(c.create_item({"id": prefix + str(j)}) for j in range(100))
+    await wait_for_all(c.create_item({"id": prefix + str(j)}) for j in range(ITEMS_PER_BATCH))
     print(f"Batch {i} done!")
 
 # The following demonstrates the performance difference between using sequential item creation,
@@ -54,10 +56,10 @@ async def main():
             # A: Sequential without batching
             timer = time.time()
             print("Starting Sequential Item Creation.")
-            for i in range(20):
-                for j in range(100):
+            for i in range(BATCH_COUNT):
+                for j in range(ITEMS_PER_BATCH):
                     await container.create_item({"id": f"{i}-sequential-{j}"})
-                print(f"{(i + 1) * 100} items created!")
+                print(f"{(i + 1) * ITEMS_PER_BATCH} items created!")
             sequential_item_time = time.time() - timer
             print("Time taken: " + str(sequential_item_time))
 
@@ -66,7 +68,7 @@ async def main():
             # Batching operations can improve performance by dealing with multiple operations at a time.
             timer = time.time()
             print("Starting Sequential Batched Item Creation.")
-            for i in range(20):
+            for i in range(BATCH_COUNT):
                 await create_all_the_items(f"{i}-sequential-Batch-", container, i)
             sequential_batch_time = time.time() - timer
             print("Time taken: " + str(sequential_batch_time))
@@ -79,7 +81,7 @@ async def main():
             # as multiple connections are making progress seemingly at the same time
             timer = time.time()
             print("Starting Concurrent Batched Item Creation.")
-            await wait_for_all(create_all_the_items(f"{i}-concurrent-Batch", container, i) for i in range(20))
+            await wait_for_all(create_all_the_items(f"{i}-concurrent-Batch-", container, i) for i in range(BATCH_COUNT))
             concurrent_batch_time = time.time() - timer
             print("Time taken: " + str(concurrent_batch_time))
 

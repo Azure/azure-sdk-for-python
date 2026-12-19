@@ -3,7 +3,7 @@
 """Prepare a multi-item read and collect its driver pages."""
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 import json
 import math
@@ -15,8 +15,8 @@ from azure.core.utils import CaseInsensitiveDict
 from .._base import _validate_resource
 from .._cosmos_responses import CosmosList
 from .._diagnostic_logging import record_no_requests
-from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
-from ._item_request import item_settings, normalize_key_component
+from ._item_request import item_settings
+from ._request_validation import is_sequence, key_component, max_fan_out
 from .errors import raise_if_fan_out_exceeded
 from .partition_key_input import BindingPartitionKey
 from .read_consistency import validate_read_consistency_strategy
@@ -33,15 +33,6 @@ _KEYWORDS = {
     "max_integrated_cache_staleness_in_ms", "utf8_decoding_mode", "_item_operation_deadline",
     "request_options", "feed_options", "options", "tracing_options", "tracing_attributes",
 }
-
-
-def _max_fan_out(operation, limit):
-    if limit is not None:
-        if type(limit) is not int:  # pylint: disable=unidiomatic-typecheck
-            raise TypeError(f"{operation} max_fan_out must be an integer or None.")
-        if not 0 <= limit < 2**32:
-            raise ValueError(f"{operation} max_fan_out must be between 0 and 4294967295.")
-    return limit or None
 
 
 def _validate_options(kwargs):  # pylint: disable=docstring-missing-param
@@ -91,37 +82,12 @@ class PreparedReadMany:
     max_fan_out: int | None = None
 
 
-def _component(value):
-    if (
-        value is NonePartitionKeyValue or isinstance(value, (_Undefined, _Empty))
-        or isinstance(value, Mapping) and not value
-    ):
-        return Ellipsis
-    if value is None or value is NullPartitionKeyValue:
-        return None
-    if isinstance(value, (str, bool)):
-        return normalize_key_component(value)
-    if isinstance(value, (int, float)):
-        value = normalize_key_component(value)
-        try:
-            if math.isfinite(value):
-                return value
-        except OverflowError:
-            pass
-        raise ValueError("read_items partition key numbers must be finite.")
-    raise TypeError("read_items partition key components must be scalar values or missing-key sentinels.")
-
-
-def _sequence(value):
-    return isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray))
-
-
 def _selection(items):
-    if not _sequence(items):
+    if not is_sequence(items):
         raise TypeError("read_items items must be a sequence of (ID, partition key) pairs.")
     selection = []
     for pair in items:
-        if not _sequence(pair) or len(pair) != 2:
+        if not is_sequence(pair) or len(pair) != 2:
             raise TypeError("read_items requires (ID, partition key) pairs.")
         name, key = pair
         if not isinstance(name, str):
@@ -129,7 +95,8 @@ def _selection(items):
         if not name:
             raise ValueError("read_items item IDs must not be empty.")
         _validate_resource({"id": name})
-        parts = tuple(_component(part) for part in key) if _sequence(key) else (_component(key),)
+        parts = (tuple(key_component("read_items", part) for part in key) if is_sequence(key)
+                 else (key_component("read_items", key),))
         if not parts:
             raise ValueError("read_items requires a nonempty partition key or hierarchical partition key prefix.")
         selection.append(ReadManyItem(name, BindingPartitionKey("components", parts)))
@@ -142,7 +109,7 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
     def __init__(self, container, items, kwargs, default_timeout, client_headers=None):
         started = time.monotonic()
         _validate_options(kwargs)
-        limit = _max_fan_out("read_items", kwargs.pop("max_fan_out", None))
+        limit = max_fan_out("read_items", kwargs.pop("max_fan_out", None))
         selection = _selection(items)
         self.connection = container.client_connection
         options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})

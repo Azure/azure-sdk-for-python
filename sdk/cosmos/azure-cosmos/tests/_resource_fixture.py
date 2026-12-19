@@ -42,6 +42,7 @@ class ResourceCase:
         self.backend._acquire = Mock(return_value=(binding, future))
         cache = {}
         self.connection = SimpleNamespace(
+            url_connection="https://account.documents.azure.com/",
             item_client=self.backend, default_headers={}, last_response_headers={},
             _container_properties_cache=cache, _set_container_properties_cache=cache.__setitem__,
         )

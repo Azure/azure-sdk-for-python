@@ -43,6 +43,17 @@ def test_query_max_fan_out_contract(query):
         assert all(prepared.max_fan_out == expected for prepared, _, _ in query.calls)
 
 
+@pytest.mark.parametrize("value, error, message", [
+    (float("nan"), ValueError, "^query_items partition key numbers must be finite"),
+    (["a", float("inf")], ValueError, "^query_items partition key numbers must be finite"),
+    (object(), TypeError, "^query_items partition key components must be scalar values"),
+])
+def test_invalid_partition_key_error_names_query_items(query, value, error, message):
+    with pytest.raises(error, match=message):
+        query.proxy.query_items("SELECT * FROM c", partition_key=value)
+    assert not query.calls
+
+
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
 def test_query_retains_cache_staleness(query, value, expected):
     kwargs = {"max_integrated_cache_staleness_in_ms": value}
