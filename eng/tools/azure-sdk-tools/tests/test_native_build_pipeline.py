@@ -557,10 +557,10 @@ def test_rust_installation_derives_microsoft_channel_from_public_pin(tmp_path, p
     assert f"variable=MsRustComponents]{components}\n" in result.stdout
 
 
-def run_artifact_check(directory):
+def run_artifact_check(directory, repo_root):
+    script = REPO_ROOT / "eng" / "scripts" / "check_rust_artifacts.py"
     return subprocess.run(
-        [sys.executable, str(REPO_ROOT / "eng" / "scripts" / "check_rust_artifacts.py"), str(directory)],
-        cwd=REPO_ROOT,
+        [sys.executable, str(script), str(directory), "--repo-root", str(repo_root)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -570,13 +570,17 @@ def run_artifact_check(directory):
 
 @pytest.mark.parametrize("binary,passes", [(b"rustc 1.97.1-ms-20261116.4", True), (b"rustc 1.97.0", False)])
 def test_artifact_check_requires_microsoft_rust_in_rust_package_wheels(tmp_path, binary, passes):
-    # Storage's extensionstransfer has a rust-toolchain.toml; extensions is a C extension.
-    for name in ("azure_storage_extensionstransfer", "azure_storage_extensions"):
-        with zipfile.ZipFile(tmp_path / f"{name}-0.1.0-cp311-abi3-win_amd64.whl", "w") as wheel:
-            wheel.writestr("azure/_native.pyd", binary)
-    result = run_artifact_check(tmp_path)
+    # Only packages with a rust-toolchain.toml are checked; c-pkg stands in for a C extension.
+    (tmp_path / "sdk" / "svc" / "rust-pkg").mkdir(parents=True)
+    (tmp_path / "sdk" / "svc" / "rust-pkg" / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.0"\n')
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    for name in ("rust_pkg", "c_pkg"):
+        with zipfile.ZipFile(artifacts / f"{name}-0.1.0-cp311-abi3-win_amd64.whl", "w") as wheel:
+            wheel.writestr("pkg/_native.pyd", binary)
+    result = run_artifact_check(artifacts, tmp_path)
     assert (result.returncode == 0) is passes, result.stderr
-    assert "azure_storage_extensions-" not in result.stdout + result.stderr
+    assert "c_pkg-" not in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("channel", ["1.97.0", "ms-prod-1.97"])
@@ -586,7 +590,7 @@ def test_artifact_check_rejects_internal_channel_in_sdists(tmp_path, channel):
         member = tarfile.TarInfo("example-1.0/rust-toolchain.toml")
         member.size = len(content)
         archive.addfile(member, io.BytesIO(content))
-    result = run_artifact_check(tmp_path)
+    result = run_artifact_check(tmp_path, tmp_path)
     assert (result.returncode == 0) is (channel == "1.97.0"), result.stderr
 
 
