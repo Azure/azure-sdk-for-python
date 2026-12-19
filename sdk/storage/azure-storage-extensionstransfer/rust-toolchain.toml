@@ -1,4 +1,4 @@
-# Public compiler for source builds. Keep the Microsoft pin in sync.
+# Public compiler for source builds. CI builds with the matching Microsoft channel (ms-prod-<major>.<minor>).
 [toolchain]
 channel = "1.97.0"
 profile = "minimal"

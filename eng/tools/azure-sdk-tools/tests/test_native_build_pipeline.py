@@ -40,7 +40,6 @@ def run_powershell(script, **environment):
     return subprocess.run(
         [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
         env={**os.environ, **environment},
-        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
         timeout=30,
@@ -48,23 +47,16 @@ def run_powershell(script, **environment):
     )
 
 
-def write_rust_pins(directory, public="1.97.0", internal="ms-prod-1.97", settings=""):
-    (directory / "rust-toolchain.toml").write_text(f'[toolchain]\nchannel = "{public}"\n{settings}')
-    (directory / "ms-rust-toolchain.toml").write_text(f'[toolchain]\nchannel = "{internal}"\n{settings}')
-
-
-def run_rust_script(name, *arguments):
-    return subprocess.run(
-        [
-            sys.executable,
-            str(REPO_ROOT / "eng" / "scripts" / name),
-            *map(str, arguments),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
+def template_step(job, name):
+    # Match by template rather than position; jobs may add steps around the build.
+    return next(
+        step for step in job["steps"] if isinstance(step, dict) and step.get("template", "").endswith("/" + name)
     )
+
+
+def install_step(name):
+    steps = load_template("steps/install-msrust-toolchain.yml")["steps"]
+    return next(step for step in steps if step.get("displayName") == name)["pwsh"]
 
 
 def test_analysis_checkout_has_history_for_api_comparison():
@@ -105,17 +97,6 @@ def test_rust_support_is_disabled_by_default_and_forwarded():
         assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in RUST_PARAMETERS)
 
 
-def template_step(job, name):
-    # Match by template rather than position; jobs may add steps around the build.
-    return next(
-        step for step in job["steps"] if isinstance(step, dict) and step.get("template", "").endswith("/" + name)
-    )
-
-
-def extended_build_step(job):
-    return template_step(job, "build-extended-artifacts.yml")
-
-
 def test_sbom_timeout_is_preserved_with_rust_documentation_configuration():
     jobs = load_template("jobs/ci.yml")
     build = load_template("steps/build-extended-artifacts.yml")
@@ -128,7 +109,7 @@ def test_sbom_timeout_is_preserved_with_rust_documentation_configuration():
     for job in jobs["jobs"]:
         if job.get("job") not in ("Build_Extended", "Build_Documentation"):
             continue
-        assert extended_build_step(job)["parameters"]["SbomGenerationTimeoutInMinutes"] == (
+        assert template_step(job, "build-extended-artifacts.yml")["parameters"]["SbomGenerationTimeoutInMinutes"] == (
             "${{ parameters.SbomGenerationTimeoutInMinutes }}"
         )
 
@@ -151,21 +132,12 @@ def test_rust_credentials_and_target_setup_are_opt_in():
     assert generate["env"]["AZURESDK_CIBW_STATE_DIR"] == "$(Agent.WorkFolder)/.azure-sdk-python-cibw"
     assert generate["env"]["AZURESDK_REMOVE_CIBW_IMAGES"] is True
     assert generate["env"][RUST_GATE]["MSRUSTUP_ACCESS_TOKEN"] == "$(System.AccessToken)"
-    assert generate["env"][RUST_GATE]["MSRUSTUP_TOOLCHAIN"] == "$(MSRUSTUP_TOOLCHAIN)"
     assert "MSRUSTUP_ACCESS_TOKEN" not in generate["env"]
 
     installer = load_template("steps/install-msrust-toolchain.yml")
     assert all(step["condition"] == "${{ parameters.Condition }}" for step in installer["steps"])
     cargo_auth = next(step for step in installer["steps"] if step.get("task") == "CargoAuthenticate@0")
     assert cargo_auth["env"] == {"SYSTEM_ACCESSTOKEN": "$(VSS_NUGET_ACCESSTOKEN)"}
-    rust_task = next(step for step in installer["steps"] if step.get("task") == "RustInstaller@1")
-    # workingDirectory is omitted because it would read the public pin.
-    assert rust_task["inputs"] == {
-        "toolchainFeed": "${{ parameters.ToolchainFeed }}",
-        "rustVersion": "$(MsRustChannel)",
-        "components": "$(MsRustComponents)",
-        "additionalTargets": "$(MsRustTargets)",
-    }
 
     provision = next(
         step for step in build["steps"] if step.get("displayName") == "Pre-provision CPython for cibuildwheel"
@@ -305,17 +277,7 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in parameters)
 
     steps = live["jobs"][0]["steps"]
-    gated = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
-    python, install = gated
-    assert python == {
-        "template": "/eng/pipelines/templates/steps/use-python-version.yml",
-        "parameters": {"versionSpec": "$(PythonVersion)", "condition": install["parameters"]["Condition"]},
-    }
-    # Under network isolation, UsePythonVersion@0 needs the approved feed before installing an uncached version.
-    feed, use_python = load_template("steps/use-python-version.yml")["steps"]
-    assert "variable=PIP_INDEX_URL]" in feed["pwsh"]
-    assert use_python["task"] == "UsePythonVersion@0"
-    assert feed["condition"] == use_python["condition"] == "${{ parameters.condition }}"
+    install = next(step[RUST_GATE][0] for step in steps if isinstance(step, dict) and RUST_GATE in step)
     assert install["template"].endswith("install-msrust-toolchain.yml")
     assert install["parameters"] == {
         "ToolchainFeed": "${{ parameters.MsRustToolchainFeed }}",
@@ -368,12 +330,12 @@ def test_live_test_container_forwarding_preserves_non_rust_builds(enabled):
 def test_documentation_forwards_host_rust_configuration():
     jobs = load_template("jobs/ci.yml")
     documentation = next(job for job in jobs["jobs"] if job.get("job") == "Build_Documentation")
-    forwarded = extended_build_step(documentation)["parameters"]
+    forwarded = template_step(documentation, "build-extended-artifacts.yml")["parameters"]
     assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in RUST_PARAMETERS[:3])
     assert "MsRustAdditionalTargets" not in forwarded
 
     extended = next(job for job in jobs["jobs"] if job.get("job") == "Build_Extended")
-    assert "InstallMsRustToolchain" not in extended_build_step(extended)["parameters"]
+    assert "InstallMsRustToolchain" not in template_step(extended, "build-extended-artifacts.yml")["parameters"]
 
     build = load_template("steps/build-extended-artifacts.yml")
     defaults = {parameter["name"]: parameter["default"] for parameter in build["parameters"]}
@@ -559,349 +521,73 @@ def test_container_forwarding_preserves_non_rust_builds(enabled):
     assert ("CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN" in result.stdout) is enabled
 
 
-@pytest.mark.parametrize("missing", ["feed", "directory", "public", "internal"])
+@pytest.mark.parametrize("missing", ["feed", "directory", "toolchain", "public channel"])
 def test_rust_installation_requires_explicit_configuration(tmp_path, missing):
     validation = install_step("Validate Rust build configuration")
-    write_rust_pins(tmp_path)
-    if missing in ("public", "internal"):
-        (tmp_path / ("rust-toolchain.toml" if missing == "public" else "ms-rust-toolchain.toml")).unlink()
+    if missing != "toolchain":
+        channel = "ms-prod-1.97" if missing == "public channel" else "1.97.0"
+        (tmp_path / "rust-toolchain.toml").write_text(f'[toolchain]\nchannel = "{channel}"\n')
     result = run_powershell(
         validation,
         RUST_TOOLCHAIN_FEED=(
             "" if missing == "feed" else "https://pkgs.dev.azure.com/azure-sdk/_packaging/example/nuget/v3/index.json"
         ),
         RUST_WORKING_DIRECTORY="" if missing == "directory" else str(tmp_path),
-        RUST_ADDITIONAL_TARGETS="",
     )
     assert result.returncode != 0
 
 
-@pytest.mark.parametrize("additional_targets", ["", "aarch64-pc-windows-msvc aarch64-apple-darwin"])
-def test_rust_installation_accepts_explicit_configuration(tmp_path, additional_targets):
+@pytest.mark.parametrize(
+    "pin,channel,components",
+    [
+        ('channel = "1.97.0"\nprofile = "minimal"\n', "ms-prod-1.97", ""),
+        ('channel = "1.93"\ncomponents = ["rustfmt", "clippy"]\n', "ms-prod-1.93", "rustfmt clippy"),
+    ],
+)
+def test_rust_installation_derives_microsoft_channel_from_public_pin(tmp_path, pin, channel, components):
     validation = install_step("Validate Rust build configuration")
-    write_rust_pins(
-        tmp_path,
-        settings='components = ["rustfmt"]\ntargets = ["aarch64-apple-darwin"]\n',
-    )
-    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    (tmp_path / "rust-toolchain.toml").write_text("[toolchain]\n" + pin)
     result = run_powershell(
         validation,
         RUST_TOOLCHAIN_FEED="https://pkgs.dev.azure.com/azure-sdk/_packaging/example/nuget/v3/index.json",
         RUST_WORKING_DIRECTORY=str(tmp_path),
-        RUST_ADDITIONAL_TARGETS=additional_targets,
     )
     assert result.returncode == 0, result.stderr
-    assert "variable=MsRustChannel]ms-prod-1.97" in result.stdout
-    assert "variable=MsRustComponents]rustfmt" in result.stdout
-    expected_targets = "aarch64-apple-darwin" + (" aarch64-pc-windows-msvc" if additional_targets else "")
-    assert f"variable=MsRustTargets]{expected_targets}\n" in result.stdout
-    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
-
-    local = run_rust_script("get_ms_rust_toolchain.py", tmp_path)
-    assert local.returncode == 0, local.stderr
-    assert local.stdout == "ms-prod-1.97\n"
+    assert f"variable=MsRustChannel]{channel}\n" in result.stdout
+    assert f"variable=MsRustComponents]{components}\n" in result.stdout
 
 
-@pytest.mark.parametrize(
-    "public,internal,settings",
-    [
-        ("ms-prod-1.97", "ms-prod-1.97", ""),
-        ("1.96.0", "ms-prod-1.97", ""),
-        ("1.97.0", "stable", ""),
-        ("1.97.0", "ms-prod-1.97", 'components = "rustfmt"\n'),
-        ("1.97.0", "ms-prod-1.97", 'targets = ["invalid target"]\n'),
-    ],
-)
-def test_rust_selection_rejects_invalid_pins(tmp_path, public, internal, settings):
-    write_rust_pins(tmp_path, public=public, internal=internal, settings=settings)
-    result = run_rust_script("get_ms_rust_toolchain.py", tmp_path, "--pipeline")
-    assert result.returncode != 0
-    assert "task.setvariable" not in result.stdout
-
-
-@pytest.mark.parametrize(
-    "setting",
-    [
-        'profile = "minimal"',
-        'components = ["rustfmt"]',
-        'targets = ["x86_64-pc-windows-msvc"]',
-    ],
-)
-def test_rust_selection_rejects_settings_drift(tmp_path, setting):
-    write_rust_pins(tmp_path)
-    with (tmp_path / "ms-rust-toolchain.toml").open("a") as source:
-        source.write(setting + "\n")
-    result = run_rust_script("get_ms_rust_toolchain.py", tmp_path)
-    assert result.returncode != 0
-    assert "must match" in result.stderr
-
-
-def test_rust_selection_does_not_require_a_toml_library(tmp_path):
-    # Callers run the helper before selecting their build Python, which may predate tomllib.
-    write_rust_pins(
-        tmp_path,
-        settings='profile = "minimal"  # comment\ncomponents = [ "rustfmt", \'clippy\', ]\ntargets = []\n',
-    )
-    blocker = "import sys; sys.modules['tomllib'] = sys.modules['tomli'] = None; import runpy; "
-    script = REPO_ROOT / "eng" / "scripts" / "get_ms_rust_toolchain.py"
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            blocker + f"sys.argv = [{str(script)!r}, {str(tmp_path)!r}, '--pipeline']; "
-            f"runpy.run_path({str(script)!r}, run_name='__main__')",
-        ],
+def run_artifact_check(directory):
+    return subprocess.run(
+        [sys.executable, str(REPO_ROOT / "eng" / "scripts" / "check_rust_artifacts.py"), str(directory)],
+        cwd=REPO_ROOT,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=60,
         check=False,
     )
-    assert result.returncode == 0, result.stderr
-    assert "variable=MsRustChannel]ms-prod-1.97\n" in result.stdout
-    assert "variable=MsRustComponents]rustfmt clippy\n" in result.stdout
-    assert "variable=MsRustTargets]\n" in result.stdout
 
 
-@pytest.mark.parametrize(
-    "content",
-    [
-        'channel = "ms-prod-1.97"\n',
-        '[toolchain]\nchannel = "ms-prod-1.97"\nchannel = "ms-prod-1.96"\n',
-        '[toolchain]\nchannel = "ms-prod-1.97"\ncomponents = [\n  "rustfmt",\n]\n',
-        '[toolchain]\nchannel = "ms-prod-1.97"\n[other]\nchannel = "1.97.0"\n',
-        '[toolchain]\nchannel = """ms-prod-1.97"""\n',
-        "",
-    ],
-)
-def test_rust_selection_rejects_unsupported_pin_syntax(tmp_path, content):
-    write_rust_pins(tmp_path)
-    (tmp_path / "ms-rust-toolchain.toml").write_text(content)
-    result = run_rust_script("get_ms_rust_toolchain.py", tmp_path, "--pipeline")
-    assert result.returncode != 0
-    assert "task.setvariable" not in result.stdout
+@pytest.mark.parametrize("binary,passes", [(b"rustc 1.97.1-ms-20261116.4", True), (b"rustc 1.97.0", False)])
+def test_artifact_check_requires_microsoft_rust_in_rust_package_wheels(tmp_path, binary, passes):
+    # Storage's extensionstransfer has a rust-toolchain.toml; extensions is a C extension.
+    for name in ("azure_storage_extensionstransfer", "azure_storage_extensions"):
+        with zipfile.ZipFile(tmp_path / f"{name}-0.1.0-cp311-abi3-win_amd64.whl", "w") as wheel:
+            wheel.writestr("azure/_native.pyd", binary)
+    result = run_artifact_check(tmp_path)
+    assert (result.returncode == 0) is passes, result.stderr
+    assert "azure_storage_extensions-" not in result.stdout + result.stderr
 
 
-def flatten_steps(steps):
-    for step in steps:
-        if isinstance(step, dict) and len(step) == 1 and next(iter(step)).startswith("${{"):
-            nested = next(iter(step.values()))
-            if isinstance(nested, list):
-                yield from flatten_steps(nested)
-            continue
-        if isinstance(step, dict):
-            yield step
-
-
-def step_lists(node):
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == "steps" and isinstance(value, list):
-                yield list(flatten_steps(value))
-            yield from step_lists(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from step_lists(item)
-
-
-def test_every_rust_installation_caller_selects_python_first():
-    template = "/eng/pipelines/templates/steps/install-msrust-toolchain.yml"
-    callers = sorted(path for path in (REPO_ROOT / "eng" / "pipelines").rglob("*.yml") if template in path.read_text())
-    assert len(callers) >= 4
-    for path in callers:
-        steps = next(
-            steps
-            for steps in step_lists(yaml.safe_load(path.read_text()))
-            if any(step.get("template") == template for step in steps if isinstance(step, dict))
-        )
-        install = next(i for i, step in enumerate(steps) if step.get("template") == template)
-        python = [
-            i
-            for i, step in enumerate(steps)
-            if step.get("task") == "UsePythonVersion@0"
-            or step.get("template") == "/eng/pipelines/templates/steps/use-python-version.yml"
-        ]
-        assert python and python[0] < install, f"{path.relative_to(REPO_ROOT)} must select Python first"
-
-
-def install_step(name):
-    steps = load_template("steps/install-msrust-toolchain.yml")["steps"]
-    return next(step for step in steps if step.get("displayName") == name)["pwsh"]
-
-
-RUST_STUBS = """
-function msrustup { "$env:TEST_ACTIVE_TOOLCHAIN (environment override by MSRUSTUP_TOOLCHAIN)" }
-function cargo { Write-Host 'cargo 1.97.1' }
-function rustc { "rustc $env:TEST_RUSTC_VERSION in $(Split-Path -Leaf (Get-Location))" }
-"""
-MS_RUSTC = "1.97.1-ms-20261116.4 (abc 2026-11-16)"
-
-
-def test_rust_selection_accepts_installer_channel(tmp_path):
-    result = run_powershell(
-        RUST_STUBS + install_step("Select Microsoft Rust"),
-        MS_RUST_CHANNEL="ms-prod-1.97",
-        MSRUSTUP_TOOLCHAIN="ms-prod-1.97",
-        RUST_WORKING_DIRECTORY=str(tmp_path),
-        TEST_ACTIVE_TOOLCHAIN="ms-prod-1.97-x86_64-pc-windows-msvc",
-        TEST_RUSTC_VERSION=MS_RUSTC,
-    )
-    assert result.returncode == 0, result.stderr
-    assert "##vso[task.setvariable variable=MSRUSTUP_TOOLCHAIN]ms-prod-1.97" in result.stdout
-    assert f"rustc {MS_RUSTC} in {tmp_path.name}" in result.stdout
-    assert "cargo 1.97.1" in result.stdout
-
-
-@pytest.mark.parametrize(
-    "channel,installer_channel,active,rustc",
-    [
-        ("", "", "ms-prod-1.97", MS_RUSTC),
-        ("$(MsRustChannel)", "ms-prod-1.97", "ms-prod-1.97", MS_RUSTC),
-        ("1.97.0", "1.97.0", "1.97.0-x86_64-pc-windows-msvc", MS_RUSTC),
-        ("ms-prod-1.97", "", "ms-prod-1.97", MS_RUSTC),
-        ("ms-prod-1.97", "ms-prod-1.96", "ms-prod-1.97", MS_RUSTC),
-        ("ms-prod-1.97", "ms-prod-1.97", "1.97.0-x86_64-pc-windows-msvc", MS_RUSTC),
-        ("ms-prod-1.97", "ms-prod-1.97", "ms-prod-1.97.1-x86_64-pc-windows-msvc", MS_RUSTC),
-        # The active toolchain name matches, but the compiler is a public build.
-        ("ms-prod-1.97", "ms-prod-1.97", "ms-prod-1.97-x86_64-pc-windows-msvc", "1.97.0 (17067e9ac 2026-08-01)"),
-    ],
-)
-def test_rust_selection_fails_without_selected_microsoft_toolchain(tmp_path, channel, installer_channel, active, rustc):
-    result = run_powershell(
-        RUST_STUBS + install_step("Select Microsoft Rust"),
-        MS_RUST_CHANNEL=channel,
-        MSRUSTUP_TOOLCHAIN=installer_channel,
-        RUST_WORKING_DIRECTORY=str(tmp_path),
-        TEST_ACTIVE_TOOLCHAIN=active,
-        TEST_RUSTC_VERSION=rustc,
-    )
-    assert result.returncode != 0
-    assert "cargo 1.97.1" not in result.stdout
-
-
-def write_sdist(path, files):
-    with tarfile.open(path, "w:gz") as archive:
-        for name, text in files.items():
-            content = text.encode()
-            member = tarfile.TarInfo(name)
-            member.size = len(content)
-            archive.addfile(member, io.BytesIO(content))
-
-
-@pytest.mark.parametrize("channel", ["1.97.0", "ms-prod-1.97", "ms-nightly"])
-@pytest.mark.parametrize(
-    "name,content",
-    [
-        ("example-1.0/rust-toolchain.toml", '[toolchain]\nchannel = "{}"\n'),
-        ("example-1.0/rust-toolchain", '[toolchain]\nchannel = "{}"\n'),
-        ("example-1.0/rust-toolchain", "{}\n"),
-        ("example-1.0/native/rust-toolchain.toml", '[toolchain]\nchannel = "{}"\n'),
-        ("example-1.0/vendor/crate/rust-toolchain", "{}\n"),
-    ],
-)
-def test_sdist_guard_checks_real_archives_without_rewriting(tmp_path, channel, name, content):
-    path = tmp_path / "example-1.0.tar.gz"
-    files = {"example-1.0/PKG-INFO": "Name: example\n"}
-    if name != "example-1.0/rust-toolchain.toml":
-        files["example-1.0/rust-toolchain.toml"] = '[toolchain]\nchannel = "1.97.0"\n'
-    files[name] = content.format(channel)
-    write_sdist(path, files)
-    before = path.read_bytes()
-    result = run_rust_script("check_rust_sdists.py", tmp_path)
-    assert (result.returncode == 0) is (not channel.startswith("ms-")), result.stderr
-    assert path.read_bytes() == before
-
-
-@pytest.mark.parametrize("content", ['[toolchain]\nprofile = "minimal"\n', "[package]\nname = 'example'\n", ""])
-@pytest.mark.parametrize("name", ["rust-toolchain.toml", "rust-toolchain"])
-def test_sdist_guard_accepts_toolchain_files_without_a_channel(tmp_path, content, name):
-    write_sdist(tmp_path / "example-1.0.tar.gz", {f"example-1.0/{name}": content})
-    result = run_rust_script("check_rust_sdists.py", tmp_path)
-    assert result.returncode == 0, result.stderr
-    assert "does not select a Rust channel" in result.stdout
-
-
-def test_sdist_guard_is_scoped_to_opted_in_build_outputs(tmp_path):
-    build = load_template("steps/build-package-artifacts.yml")
-    guard = next(
-        nested
-        for step in build["steps"]
-        if isinstance(step.get(RUST_GATE), list)
-        for nested in step[RUST_GATE]
-        if nested.get("displayName") == "Verify public Rust selection in source archives"
-    )
-    generate = next(step for step in build["steps"] if step.get("displayName") == "Generate Packages")
-    assert build["steps"].index(generate) < build["steps"].index({RUST_GATE: [guard]})
-    assert guard["condition"] == generate["condition"]
-    result = run_rust_script("check_rust_sdists.py", tmp_path)
-    assert result.returncode == 0, result.stderr  # Wheel-only builds produce no source archives.
-    result = run_rust_script("check_rust_sdists.py", tmp_path / "missing")
-    assert result.returncode != 0
-
-
-def test_storage_pipeline_selects_migrated_pins():
-    ci = yaml.safe_load((REPO_ROOT / "sdk" / "storage" / "ci.yml").read_text())
-    directory = ci["extends"]["parameters"]["MsRustWorkingDirectory"]
-    assert directory == "$(Build.SourcesDirectory)/sdk/storage/azure-storage-extensionstransfer"
-    package = REPO_ROOT / directory.removeprefix("$(Build.SourcesDirectory)/")
-    result = run_rust_script("get_ms_rust_toolchain.py", package)
-    assert result.returncode == 0, result.stderr
-    assert result.stdout == "ms-prod-1.97\n"
-
-
-@pytest.mark.skipif(
-    not shutil.which("bash"),
-    reason="Bash is required to exercise the Linux container hook",
-)
-@pytest.mark.parametrize(
-    "channel,rustc",
-    [
-        ("", "1.97.1-ms-20261116.4"),
-        ("ms-prod-1.97", "1.97.1-ms-20261116.4"),
-        ("ms-prod-1.97", "1.97.0"),
-    ],
-)
-def test_storage_container_explicitly_installs_selected_channel(channel, rustc):
-    try:
-        import tomllib
-    except ImportError:
-        import tomli as tomllib
-    package = REPO_ROOT / "sdk" / "storage" / "azure-storage-extensionstransfer"
-    with (package / "pyproject.toml").open("rb") as source:
-        config = tomllib.load(source)
-    assert config["tool"]["azure-sdk-build"]["sdist"] is False
-    script = config["tool"]["cibuildwheel"]["linux"]["before-all"]
-    # Stub only external setup, leaving the hook's shell expansion and chaining intact.
-    script = script.replace("$MSRUSTUP_HOME/bootstrap/msrustup", "msrustup")
-    stubs = """
-dnf() { :; }; mkdir() { :; }; cd() { :; }
-sh() { echo "ran $1"; }
-msrustup() { printf 'installed: %s %s %s\\n' "$1" "$2" "$3"; }
-rustc() { echo "rustc $TEST_RUSTC"; }
-"""
-    result = subprocess.run(
-        [
-            shutil.which("bash"),
-            "-c",
-            'export MSRUSTUP_HOME=/msrustup MSRUSTUP_TOOLCHAIN="$1" TEST_RUSTC="$2";\n' + stubs + script,
-            "hook",
-            channel,
-            rustc,
-        ],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    succeeds = bool(channel) and "-ms-" in rustc
-    assert (result.returncode == 0) is succeeds, result.stderr
-    assert ("ran /project/scripts/configure-cargo-feed.sh" in result.stdout) is succeeds
-    if channel:
-        assert f"installed: toolchain install {channel}" in result.stdout
-        assert f"rustc {rustc}" in result.stdout
-    else:
-        assert "installed:" not in result.stdout
-    if channel and not succeeds:
-        assert "Expected a Microsoft rustc build" in result.stderr
+@pytest.mark.parametrize("channel", ["1.97.0", "ms-prod-1.97"])
+def test_artifact_check_rejects_internal_channel_in_sdists(tmp_path, channel):
+    content = f'[toolchain]\nchannel = "{channel}"\n'.encode()
+    with tarfile.open(tmp_path / "example-1.0.tar.gz", "w:gz") as archive:
+        member = tarfile.TarInfo("example-1.0/rust-toolchain.toml")
+        member.size = len(content)
+        archive.addfile(member, io.BytesIO(content))
+    result = run_artifact_check(tmp_path)
+    assert (result.returncode == 0) is (channel == "1.97.0"), result.stderr
 
 
 def test_cargo_feed_configuration_does_not_overwrite_existing_config(tmp_path):
@@ -933,7 +619,7 @@ def test_cargo_feed_configuration_uses_default_cargo_home(tmp_path):
         CARGO_HOME="",
         CARGO_FEED_URL=feed,
         HOME=str(tmp_path),
-        USERPROFILE=str(tmp_path),  # pwsh derives $HOME from USERPROFILE on Windows.
+        USERPROFILE=str(tmp_path),
         RUST_TOOLCHAIN_FEED="example-feed",
     )
 
