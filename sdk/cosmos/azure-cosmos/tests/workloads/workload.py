@@ -24,7 +24,7 @@ Environment variables:
   WORKLOAD_QUERY_SCENARIO  cross_partition, aggregate, full_text, vector, hybrid, single_tenant,
                            cross_filter, distinct or offset_limit (bounded async only)
   WORKLOAD_DELETE_POOL_SEAL  bounded delete: hold prepared IDs in one tuple, no membership set (default: false)
-  WORKLOAD_OP_TIMING_FILE  bounded point slots: write start/end perf_counter_ns of each measured call
+  WORKLOAD_OP_TIMING_FILE  bounded point writes without fixed-rate scheduling: start/end perf_counter_ns per call
   WORKLOAD_POOL_GC_CHECK  with WORKLOAD_OP_TIMING_FILE, full collection before measurement and record
                           whether the pool is GC-tracked (verification runs only; default: false)
   WORKLOAD_OP_DETAIL      with WORKLOAD_OP_TIMING_FILE, also write <file>.detail: per call server time,
@@ -40,7 +40,6 @@ import time
 
 from azure.cosmos.aio import CosmosClient as AsyncClient
 from azure.cosmos import CosmosClient as SyncClient
-from harness_sdk_compat import PURE_PYTHON_RUNTIME, PURE_PYTHON_SDK, diagnostics_logging_kwargs, resolve_backend_name
 
 import perf_backend_counters as backend_counters
 from workload_configs import (
@@ -51,7 +50,6 @@ from workload_configs import (
     COSMOS_CREDENTIAL,
     COSMOS_DATABASE,
     COSMOS_URI,
-    ENABLE_DIAGNOSTICS_LOGGING,
     PREFERRED_LOCATIONS,
     REQUEST_EXCLUDED_LOCATIONS,
     WORKLOAD_ARRIVAL_RATE,
@@ -116,7 +114,7 @@ def _measurement_operation():
 
 
 def _measurement_concurrency():
-    # The legacy read-only duration is always serial.
+    # The read-only duration setting always sends one request at a time.
     return 1 if WORKLOAD_READ_MEASUREMENT_SECONDS else CONCURRENT_REQUESTS
 
 
@@ -133,6 +131,7 @@ def _start_reporter(query_scenario=None):
             raise RuntimeError("Performance reporting dependencies are missing") from _PERF_IMPORT_ERROR
         return None, None
     perf_reporting_config = get_perf_config()
+    perf_reporting_config["max_inflight"] = WORKLOAD_MAX_INFLIGHT
     if _measurement_seconds():
         perf_reporting_config.update(
             report_after_load=True, measurement_seconds=_measurement_seconds(),
@@ -163,23 +162,16 @@ def _start_reporter(query_scenario=None):
 
 
 def _wrap_backend_for_counting(client, is_async, client_logger):
-    """Verify the Rust item-operation client and record its class.
+    """Verify the item-operation client and record its class.
 
-    Item operations, feed pages and resource requests reach the Rust binding through the
+    Item operations, feed pages and resource requests reach the binding layer through the
     item-operation client's raw send method. Wrap it to count each normal return: a feed
     page as a page fetch, anything else as an execute. Exceptions are not counted, and a
     normal return is not itself proof of successful service work.
     """
-
-    item_client = getattr(getattr(client, "client_connection", None), "item_client", None)
-    if PURE_PYTHON_SDK and item_client is None:
-        # The pure-Python SDK has no item-operation client; resolve_backend_name already refused any label but core-python.
-        backend_counters.set_runtime_backend(PURE_PYTHON_RUNTIME)
-        client_logger.info("backend check: label=%s runtime_backend=%s", resolve_backend_name(None), PURE_PYTHON_RUNTIME)
-        return
     runtime_name = backend_counters.install_binding_wrapper(client, is_async)
     backend_counters.set_runtime_backend(runtime_name)
-    client_logger.info("backend check: label=rust runtime_backend=%s", runtime_name)
+    client_logger.info("backend check: label=%s runtime_backend=%s", backend_counters.BACKEND, runtime_name)
 
 
 def _maybe_freeze_gc(client_logger):
@@ -202,7 +194,7 @@ def _install_async_stop(stop_event):
     The load loops never finish on their own; the run is bounded externally by
     ``timeout --signal=INT``. Without a handler that signal raises KeyboardInterrupt
     at a random await, which can abandon the client's async close half-done and
-    leave the Rust runtime threads alive so the process never exits. The handler
+    leave the driver runtime threads alive so the process never exits. The handler
     just sets the event; the loops poll it between waves and exit normally, so the
     finally blocks close the client cleanly.
 
@@ -240,19 +232,16 @@ async def _run_bounded_operations(point, stats, reporter, stop_event, client_log
     reporter.begin_measurement(warmup.first_ms_snapshot()[point.label])
     duration_elapsed = False
     load_stop = asyncio.Event()
-    stop_requested_ns = None
 
     def end_load():
-        nonlocal duration_elapsed, stop_requested_ns
-        # The planned end, not when the timer callback ran; a late callback must not
-        # count one more scheduled call that was never due.
-        stop_requested_ns = planned_stop_ns
+        nonlocal duration_elapsed
         duration_elapsed = True
         load_stop.set()
 
     loop = asyncio.get_running_loop()
     deadline = loop.time() + _measurement_seconds()
-    planned_stop_ns = time.perf_counter_ns() + int(_measurement_seconds() * 1_000_000_000)
+    start_ns = time.perf_counter_ns()
+    planned_stop_ns = start_ns + int(_measurement_seconds() * 1_000_000_000)
     timer = loop.call_later(_measurement_seconds(), end_load)
     relay = asyncio.create_task(stop_event.wait())
     relay.add_done_callback(lambda _: load_stop.set())
@@ -279,7 +268,7 @@ async def _run_bounded_operations(point, stats, reporter, stop_event, client_log
             await run_fixed_rate(
                 point.container, REQUEST_EXCLUDED_LOCATIONS, stats, {point.operation},
                 WORKLOAD_ARRIVAL_RATE, WORKLOAD_MAX_INFLIGHT, load_stop, build_call=point.build_call,
-                stop_requested_ns=lambda: stop_requested_ns,
+                window_ns=(start_ns, planned_stop_ns),
             )
         elif concurrency == 1:
             await worker()
@@ -338,7 +327,6 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
             logger=client_logger,
             user_agent_suffix=get_user_agent_suffix(client_id),
-            **diagnostics_logging_kwargs(ENABLE_DIAGNOSTICS_LOGGING),
         )
         if WORKLOAD_MANAGE_CLIENT_LIFECYCLE:
             await client.__aenter__()
@@ -490,7 +478,6 @@ def run_workload_sync(client_id, client_logger):
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
             logger=client_logger,
             user_agent_suffix=get_user_agent_suffix(client_id),
-            **diagnostics_logging_kwargs(ENABLE_DIAGNOSTICS_LOGGING),
         ) as client:
             db = client.get_database_client(COSMOS_DATABASE)
             cont = db.get_container_client(COSMOS_CONTAINER)

@@ -32,12 +32,6 @@ if (( BASELINE_COMPARISONS <= 0 )) || [[ "$((BASELINE_COMPARISONS))" != "${BASEL
   echo "ERROR: BASELINE_COMPARISONS exceeds the supported integer range." >&2
   exit 2
 fi
-for removed in BASELINE_READ_RPS BASELINE_DATABASE BASELINE_CONTAINER BASELINE_OPERATIONS; do
-  if [[ -v "$removed" ]]; then
-    echo "ERROR: $removed is removed. Edit ~/profiling_config.env and unset $removed." >&2
-    exit 2
-  fi
-done
 source ./profiling_common.sh || exit 2
 if [[ -n "${PROFILING_SESSION_DIR:-}" ]]; then
   profiling_load_env || exit 2
@@ -54,8 +48,7 @@ DURATION="${1:-480}"
 perf_require_positive "${DURATION}" || exit 2
 profiling_require_read_workload || exit 2
 OPERATIONS=(read)
-[[ "${BASELINE_BACKENDS-rust}" == rust ]] || { echo "ERROR: BASELINE_BACKENDS must be rust." >&2; exit 2; }
-BACKENDS=(rust)
+BACKENDS=(driver)
 
 if (( BASELINE_COMPARISONS > 1 )); then
   SOURCE_SESSION_DIR="${PROFILING_SESSION_DIR}"
@@ -230,8 +223,7 @@ for op in "${OPERATIONS[@]}"; do
 done
 echo "=== Light-load baseline complete. profiling_session_id=${PROFILING_SESSION_ID} ==="
 echo "=== Checking the light-load baseline results ==="
-BACKEND_CSV="$(IFS=,; echo "${BACKENDS[*]}")"
-if perf_check_run "${LOG_DIR}" "${PROFILING_SESSION_ID}" "baseline-" "${BACKEND_CSV}"; then
+if perf_check_run "${LOG_DIR}" "${PROFILING_SESSION_ID}" "baseline-"; then
   echo "=== integrity gate PASSED ==="
 else
   echo "!! integrity gate FAILED -- inspect rows/logs before trusting the baseline." >&2
@@ -240,7 +232,6 @@ fi
 echo "=== Checking the SDK-call p99 and point-read workload-health gate ==="
 if python3 latency_report.py --prefix "baseline-" --profiling-session-id "${PROFILING_SESSION_ID}" \
   --latency-metric sdk-call --point-read-gate --expected-rps "${WORKLOAD_ARRIVAL_RATE}" --max-p99-ms 4 \
-  --gate-backends "${BACKEND_CSV}" \
   | tee "${REPORT_FILE}"; then
   echo "=== point-read p99 gate PASSED ==="
 else

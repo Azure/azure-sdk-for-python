@@ -24,10 +24,9 @@ import math
 import os
 import sys
 
-from harness_sdk_compat import cross_partition_query_kwargs
 import perf_driver_commit_gate as _driver_gate
 from perf_results import (
-    OPERATIONS, TIMING_COMPONENTS, add_histogram, build_kind_per_backend, split_workload_id,
+    BACKEND, OPERATIONS, TIMING_COMPONENTS, add_histogram, build_kind_per_backend, split_workload_id,
     summary_rows, fixed_rate_timing, fixed_rate_schedule_totals,
 )
 
@@ -77,12 +76,7 @@ def _connect():
 
 
 def _split_wid(workload_id: str):
-    """Return (op, backend, run_id) from ``prefix-<op>-<backend>-<run-id>``.
-
-    The backend itself can contain a dash (``core-python``), so the run id is the
-    LAST two dash fields and the backend is everything between the op and run id —
-    never taken positionally from a fixed index.
-    """
+    """Return (op, backend, run_id) from ``prefix-<op>-<backend>-<run-id>``."""
     try:
         return split_workload_id(workload_id)
     except ValueError:
@@ -94,7 +88,6 @@ def _latest_run_id(container, prefix: str) -> str:
         container.query_items(
             "SELECT VALUE c.workload_id FROM c WHERE STARTSWITH(c.workload_id, @p)",
             parameters=[{"name": "@p", "value": prefix}],
-            **cross_partition_query_kwargs(),
         )
     )
     run_ids = {_split_wid(i)[2] for i in ids if i}
@@ -195,11 +188,10 @@ def _aggregate(container, prefix: str, run_id: str):
                 {"name": "@prefix", "value": prefix},
                 {"name": "@stamp", "value": run_id},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     agg = {}
-    prov_commits, prov_missing, prov_rust = set(), 0, 0
+    prov_commits, prov_missing, prov_rows = set(), 0, 0
     measurements = list(summary_rows(rows))
     build_kinds = build_kind_per_backend(measurements, lambda r: split_workload_id(r["workload_id"], prefix)[1])
     for r in measurements:
@@ -207,13 +199,12 @@ def _aggregate(container, prefix: str, run_id: str):
         if r.get("operation") != OPERATIONS.get(op):
             continue
         key = (op, backend)
-        if backend and "rust" in backend.lower():
-            prov_rust += 1
-            _dc = str(r.get("driver_commit") or "").strip()
-            if _driver_gate.is_stamped_commit(_dc):
-                prov_commits.add(_dc)
-            else:
-                prov_missing += 1
+        prov_rows += 1
+        _dc = str(r.get("driver_commit") or "").strip()
+        if _driver_gate.is_stamped_commit(_dc):
+            prov_commits.add(_dc)
+        else:
+            prov_missing += 1
         a = agg.get(key)
         if a is None:
             a = agg[key] = {
@@ -270,7 +261,7 @@ def _aggregate(container, prefix: str, run_id: str):
     for (op, backend), cell in agg.items():
         selected = [r for r in measurements if split_workload_id(r["workload_id"], prefix)[:2] == (op, backend)]
         _attach_schedule(cell, selected, rows)
-    return agg, (sorted(prov_commits), prov_missing, prov_rust)
+    return agg, (sorted(prov_commits), prov_missing, prov_rows)
 
 
 def _pctile_ms(a, q):
@@ -311,17 +302,15 @@ def _mean_ms(a):
     return a["hist"].get_mean_value() / 1000.0
 
 
-def _retry_evidence(backend, a):
-    """Return what the Rust retry counter says for a pooled cell.
+def _retry_evidence(a):
+    """Return what the binding's retry counter says for a pooled cell.
 
     "zero" or "observed" when the counter was read. "unverified" when every row came
     from a customer build, which has no retry counter by design: the result can be
-    reported, but it does not pass a zero-retry check. "missing" for any other Rust
-    cell without the counter, which fails. "n/a" for core-python, which has no counter.
+    reported, but it does not pass a zero-retry check. "missing" for any other
+    cell without the counter, which fails.
     Any recorded retry makes the cell "observed", even if other windows lack the counter.
     """
-    if "rust" not in backend.lower():
-        return "n/a"
     if a["retries_seen"]:
         return "observed"
     if a["retry_calls"] is None:
@@ -339,7 +328,7 @@ def _retry_text(a):
 def _fmt_cell(op, backend, a):
     rps = a["count"] / a["window_s"] if a["window_s"] else 0.0
     ru = a["ru_weighted"] / a["ru_count"] if a["ru_count"] else float("nan")
-    evidence = _retry_evidence(backend, a)
+    evidence = _retry_evidence(a)
     non_initial = _retry_text(a) if evidence in ("zero", "observed") else evidence
     exact = a["no_hist_windows"] == 0
     note = "" if exact else f"  [!] {a['no_hist_windows']} window(s) lacked selected-duration histograms; pooled latency unavailable"
@@ -404,7 +393,7 @@ def main():
     ap.add_argument(
         "--point-read-gate",
         action="store_true",
-        help="enforce the low-load Rust point-read gate",
+        help="enforce the low-load point-read gate",
     )
     ap.add_argument(
         "--fixed-rate-gate",
@@ -422,28 +411,19 @@ def main():
         "--max-p99-ms",
         type=float,
         default=4.0,
-        help="inclusive Rust p99 ceiling for the selected --latency-metric "
+        help="inclusive read p99 ceiling for the selected --latency-metric "
         "with --point-read-gate (default 4)",
-    )
-    ap.add_argument(
-        "--gate-backends",
-        default="rust",
-        help="comma-separated backends the --point-read-gate shape checks apply "
-        "to (default rust). Include core-python to check historical comparisons.",
     )
     _driver_gate.add_cli_flag(ap)
     ap.add_argument("--workload-health", action="store_true",
-                    help="require successful, error-free samples and zero recorded Rust non-initial request counts; "
+                    help="require successful, error-free samples and zero recorded non-initial request counts; "
                     "a customer build has no retry counter, so its cells pass labeled as unverified")
     ap.add_argument("--require-retry-counter", action="store_true",
-                    help="with --workload-health or a gate, fail Rust cells whose retries are unverified "
+                    help="with --workload-health or a gate, fail cells whose retries are unverified "
                     "(customer build) instead of labeling them")
     args = ap.parse_args()
     if args.point_read_gate and args.fixed_rate_gate:
         ap.error("Select --point-read-gate or --fixed-rate-gate, not both")
-    args.gate_backends = [b.strip() for b in args.gate_backends.split(",") if b.strip()]
-    if not args.gate_backends or not set(args.gate_backends) <= {"core-python", "rust"}:
-        ap.error("--gate-backends must name core-python and/or rust")
     if any(not math.isfinite(value) or value <= 0 for value in (args.expected_rps, args.max_p99_ms)):
         ap.error("Rate and latency threshold must be finite and positive")
 
@@ -483,48 +463,26 @@ def _run_report(container, args, ap):
                 _print_fixed_rate_details(a)
         print()
 
-    # Compare the same selected duration for both implementations.
-    if "core-python" in backends and "rust" in backends:
-        print(f"-- core-python vs rust ({args.latency_metric}; pooled ms; deltas = python - rust) --")
-        print(
-            f"  {'op':8s} {'mean_py':>7s} {'mean_ru':>7s} {'dmean':>6s} "
-            f"{'p50_py':>7s} {'p50_ru':>7s} {'d50':>6s} "
-            f"{'p99_py':>7s} {'p99_ru':>7s} {'p999_py':>8s} {'p999_ru':>8s}"
-        )
-        for op in _OP_ORDER:
-            py = primary.get((op, "core-python"))
-            ru = primary.get((op, "rust"))
-            if not (py and ru):
-                continue
-            dmean = _mean_ms(py) - _mean_ms(ru)
-            d50 = _pctile_ms(py, 50) - _pctile_ms(ru, 50)
-            print(
-                f"  {op:8s} {_mean_ms(py):>7.2f} {_mean_ms(ru):>7.2f} {dmean:>6.2f} "
-                f"{_pctile_ms(py,50):>7.2f} {_pctile_ms(ru,50):>7.2f} "
-                f"{d50:>6.2f} {_pctile_ms(py,99):>7.2f} {_pctile_ms(ru,99):>7.2f} "
-                f"{_pctile_ms(py,99.9):>8.2f} {_pctile_ms(ru,99.9):>8.2f}"
-            )
-
-    # ---- Rust driver commit check (enforced; scoped to Rust rows) ----
-    commits, missing, rust_rows = prov_info
+    # ---- Driver commit check (enforced) ----
+    commits, missing, driver_rows = prov_info
     commit_ok, commit_lines = _driver_gate.decide(
-        commits, missing, rust_rows, strict=_driver_gate.strict_from(args)
+        commits, missing, driver_rows, strict=_driver_gate.strict_from(args)
     )
     print()
     for _l in commit_lines:
         print(_l)
-    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(rust driver commit) ###")
+    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(driver commit) ###")
 
     latency_ok = True
-    accepted_retry_evidence = {"n/a", "zero"} | (set() if args.require_retry_counter else {"unverified"})
+    accepted_retry_evidence = {"zero"} | (set() if args.require_retry_counter else {"unverified"})
     if args.workload_health:
         latency_ok = all(
             a["count"] > 0 and a["errors"] == 0 and a["no_hist_windows"] == 0
             and a["throttled_429"] == 0
-            and _retry_evidence(backend, a) in accepted_retry_evidence
+            and _retry_evidence(a) in accepted_retry_evidence
             and a["latency_overflow_count"] == 0
             and not a["latency_overflow_unknown"]
-            for (_, backend), a in agg.items()
+            for a in agg.values()
         )
         print("### WORKLOAD HEALTH:", "PASS" if latency_ok else "FAIL", "###")
     if args.point_read_gate or args.fixed_rate_gate:
@@ -533,18 +491,14 @@ def _run_report(container, args, ap):
         # The point-read gate checks the read row; the fixed-rate gate applies the same
         # per-row checks to every operation present (no latency ceiling).
         gate_ops = ["read"] if args.point_read_gate else [
-            op for op in _OP_ORDER if any((op, b) in agg for b in args.gate_backends)
+            op for op in _OP_ORDER if (op, BACKEND) in agg
         ]
         if not gate_ops:
             checks.append((False, "at least one operation row exists"))
         gate_name = "POINT-READ GATE" if args.point_read_gate else "FIXED-RATE GATE"
-        # The document's clean-baseline requirements are about the RUN, not one
-        # engine: a core-Python row full of errors, 429s or retries is not a
-        # comparable baseline even if the Rust row is spotless. So the shape
-        # checks run per backend, and only the p99 threshold is Rust-specific.
-        for op, backend in ((o, b) for o in gate_ops for b in args.gate_backends):
-            name = f"{op} {backend}"
-            row = agg.get((op, backend))
+        for op in gate_ops:
+            name = f"{op} {BACKEND}"
+            row = agg.get((op, BACKEND))
             if row is None:
                 checks.append((False, f"{name} row exists"))
                 continue
@@ -605,18 +559,13 @@ def _run_report(container, args, ap):
                     f"({achieved:.1f})",
                 ),
             ])
-            # retry_calls is read from the Rust binding's own counter, so a
-            # core-Python row reports 0 whether or not core Python retried.
-            # Gating on it there would manufacture a passing check out of an
-            # uninstrumented backend, so the check is scoped to Rust and the
-            # gap is printed rather than hidden.
-            evidence = _retry_evidence(backend, row)
+            evidence = _retry_evidence(row)
             if evidence == "unverified" and not args.require_retry_counter:
                 notes.append(
                     f"  [unverified] {name}: customer build has no retry counter, so this "
                     "gate does not claim zero retries"
                 )
-            elif evidence != "n/a":
+            else:
                 checks.append(
                     (
                         evidence == "zero",
@@ -628,18 +577,12 @@ def _run_report(container, args, ap):
                     f"  [note] {name}: retry_calls counts retained non-initial records only; "
                     "zero does not prove that no retry occurred"
                 )
-            else:
-                notes.append(
-                    f"  [n/a] {name}: driver retries not instrumented "
-                    "(retry_calls comes from the Rust binding only), so this "
-                    "row's retry behaviour is unverified"
-                )
-        read = primary.get(("read", "rust"))
+        read = primary.get(("read", BACKEND))
         if args.point_read_gate and read is not None:
             checks.append(
                 (
                     _pctile_ms(read, 99) <= args.max_p99_ms,
-                    f"rust: {metric_label} p99 <= {args.max_p99_ms:g} ms "
+                    f"{BACKEND}: {metric_label} p99 <= {args.max_p99_ms:g} ms "
                     f"({_pctile_ms(read, 99):.3f} ms)",
                 )
             )
@@ -652,7 +595,7 @@ def _run_report(container, args, ap):
         print(f"### {gate_name}:", "PASS" if latency_ok else "FAIL", "###")
 
     unverified = sorted(
-        f"{op} {backend}" for (op, backend), a in agg.items() if _retry_evidence(backend, a) == "unverified"
+        f"{op} {backend}" for (op, backend), a in agg.items() if _retry_evidence(a) == "unverified"
     )
     if unverified and not args.require_retry_counter and (
             args.workload_health or args.point_read_gate or args.fixed_rate_gate):

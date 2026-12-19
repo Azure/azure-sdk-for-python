@@ -18,7 +18,7 @@
 #
 #   PROFILING_SESSION_ID  20260810-180432717
 #   directory  artifacts/point-read-profile-20260810-180432717/
-#   row tag    workload_id = baseline-read-rust-20260810-180432717
+#   row tag    workload_id = baseline-read-driver-20260810-180432717
 #                            ^prefix  ^op ^backend ^profiling session identifier
 #
 # The tag shape is required, not cosmetic: reports select rows with
@@ -92,40 +92,35 @@ if not isinstance(build, dict):
     sys.exit(1)
 
 problems = []
-pure_python = build.get("pure_python_sdk") is True
 
 # Uncommitted code cannot be named by a commit hash, so a profile taken from it
 # cannot be reproduced or compared.
-for field in ("git_dirty", "rust_driver_dirty"):
+for field in ("git_dirty", "driver_dirty"):
     if build.get(field) is True:
         problems.append(f"{field}=true (built from uncommitted code)")
 
 # Without these the row cannot be traced back to source at all.
-# A pure-Python SDK checkout has no extension: only the checkout commit identifies it.
-for field in ("git_commit",) if pure_python else (
+for field in (
     "git_commit",
-    "rust_driver_commit",
-    "rust_extension_path",
-    "rust_extension_python_commit",
-    "rust_extension_driver_commit",
+    "driver_commit",
+    "binding_path",
+    "binding_python_commit",
+    "binding_driver_commit",
 ):
     if build.get(field) in (None, "", "unknown", "none"):
         problems.append(f"{field} is unknown")
 
-if pure_python:
-    if build.get("rust_extension_path") != "none":
-        problems.append("pure-Python SDK checkout recorded a Rust extension")
-elif build.get("rust_extension_python_commit") != build.get("git_commit"):
-    problems.append("loaded extension Python commit differs from checkout commit")
-if not pure_python and build.get("rust_extension_driver_commit") != build.get("rust_driver_commit"):
-    problems.append("loaded extension Rust-driver commit differs from checkout commit")
+if build.get("binding_python_commit") != build.get("git_commit"):
+    problems.append("loaded binding layer Python commit differs from checkout commit")
+if build.get("binding_driver_commit") != build.get("driver_commit"):
+    problems.append("loaded binding layer driver commit differs from checkout commit")
 
-# The loaded extension must be the kind this session asked for: a probe build
+# The loaded binding layer must be the kind this session asked for: a probe build
 # (test-probes counters, needed by the path proof) or a customer build (none).
 expected_kind = os.environ.get("PROFILING_BUILD_KIND", "probe")
-if not pure_python and build.get("rust_extension_build_kind") != expected_kind:
+if build.get("binding_build_kind") != expected_kind:
     problems.append(
-        f"loaded _rust extension is a {build.get('rust_extension_build_kind')} build, "
+        f"loaded binding layer is a {build.get('binding_build_kind')} build, "
         f"but PROFILING_BUILD_KIND={expected_kind}"
     )
 
@@ -169,7 +164,7 @@ printf 'artifacts=%s\ntarget=%s/%s\nprofiling_session_id=%s\n' \
 echo
 echo "=== Profiling session ${PROFILING_SESSION_ID} open ==="
 echo "    Tag every workload with a matching id, for example:"
-echo "        PERF_WORKLOAD_ID=baseline-read-rust-${PROFILING_SESSION_ID}"
+echo "        PERF_WORKLOAD_ID=baseline-read-driver-${PROFILING_SESSION_ID}"
 echo "    and read its rows back with:"
 echo "        python3 latency_report.py --prefix baseline- --profiling-session-id ${PROFILING_SESSION_ID}"
 echo

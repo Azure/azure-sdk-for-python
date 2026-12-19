@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# RESPONSIBILITY: compile the Rust extension that Python will actually import,
+# RESPONSIBILITY: compile the binding layer that Python will actually import,
 # and prove which file that is.
 #
 # Cargo fetches/resolves the locked driver dependency; maturin builds the binding
@@ -18,7 +18,7 @@
 #   customer  builds without test-probes, like a released package. Use it for
 #             customer-like performance runs. It has no counters and no summary.
 # Each session manifest and result row records which kind produced it
-# (rust_extension_build_kind / rust_build_kind), so results from the two kinds
+# (binding_build_kind), so results from the two kinds
 # are never mixed by accident.
 #
 # The private counters supply binding-entry and recorded diagnostic evidence.
@@ -48,11 +48,9 @@ profiling_activate_python || exit 2
 PKG_ROOT="$(cd ../.. && pwd)"          # .../sdk/cosmos/azure-cosmos
 PY_REPO="$(profiling_python_repo)" || exit 2
 export AZURE_COSMOS_BUILD_PYTHON_COMMIT
-export AZURE_COSMOS_BUILD_RUST_DRIVER_COMMIT
 AZURE_COSMOS_BUILD_PYTHON_COMMIT="$(git -C "${PY_REPO}" rev-parse HEAD)" || exit 2
 # Cargo resolves the pinned dependency, not the sibling checkout's HEAD.
 cargo fetch --locked --manifest-path "${PKG_ROOT}/Cargo.toml" || exit 2
-AZURE_COSMOS_BUILD_RUST_DRIVER_COMMIT="$(python3 ./perf_build_details.py driver-commit)" || exit 2
 
 command -v maturin >/dev/null 2>&1 || {
   echo "ERROR: maturin is not installed in the selected environment: ${VIRTUAL_ENV}." >&2
@@ -60,7 +58,7 @@ command -v maturin >/dev/null 2>&1 || {
   exit 2
 }
 
-echo "=== Building the Rust extension with symbols kept ==="
+echo "=== Building the binding layer with symbols kept ==="
 echo "    python env : ${VIRTUAL_ENV:-none}"
 echo "    package    : ${PKG_ROOT}"
 echo "    build kind : ${PROFILING_BUILD_KIND}"
@@ -83,15 +81,15 @@ import os
 import sys
 
 try:
-    from azure.cosmos import _rust
+    from azure.cosmos import _rust as binding
 except Exception as exc:
     print(f"FAIL: cannot import azure.cosmos._rust: {exc}")
     sys.exit(1)
 
-path = getattr(_rust, "__file__", None) or "unknown"
-print(f"    extension path : {path}")
-print(f"    Python commit  : {getattr(_rust, '__python_commit__', 'unknown')}")
-print(f"    Rust driver    : {getattr(_rust, '__driver_version__', None) or getattr(_rust, '__rust_driver_commit__', 'unknown')}")
+path = getattr(binding, "__file__", None) or "unknown"
+print(f"    binding path   : {path}")
+print(f"    Python commit  : {getattr(binding, '__python_commit__', 'unknown')}")
+print(f"    Rust driver    : {getattr(binding, '__driver_version__', 'unknown')}")
 if os.path.exists(path):
     built = datetime.datetime.fromtimestamp(
         os.path.getmtime(path), datetime.timezone.utc
@@ -102,7 +100,7 @@ if os.path.exists(path):
 # a customer build must export none of them.
 kind = os.environ.get("PROFILING_BUILD_KIND", "probe")
 counters = ("_debug_operation_count", "_debug_attempt_count", "_debug_retry_count")
-missing = [name for name in counters if not callable(getattr(_rust, name, None))]
+missing = [name for name in counters if not callable(getattr(binding, name, None))]
 for name in counters:
     print(f"    {name:<24}: {'MISSING' if name in missing else 'present'}")
 

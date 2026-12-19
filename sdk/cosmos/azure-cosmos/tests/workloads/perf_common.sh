@@ -55,10 +55,10 @@ perf_single_operation_shape() {
 }
 
 perf_check_run() {
-  local logs="$1" stamp="$2" prefix="$3" backends="$4"
+  local logs="$1" stamp="$2" prefix="$3"
   python3 "$(dirname "${BASH_SOURCE[0]}")/perf_validate.py" \
     --run-id "${stamp}" --prefix "${prefix}" --log-dir "${logs}" \
-    --required-backends "${backends}" --expected-workloads "${logs}/expected-workloads.txt"
+    --expected-workloads "${logs}/expected-workloads.txt"
 }
 
 perf_require_positive() {

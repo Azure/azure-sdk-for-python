@@ -3,7 +3,7 @@
 # Latency and throughput matrix.
 #
 # WHAT IT DOES, AND WHY THIS SHAPE:
-#   Runs every point operation, on Rust, ONE AT A TIME. Latency is the
+#   Runs every point operation ONE AT A TIME. Latency is the
 #   one measurement that CPU contention can quietly distort, so nothing else may
 #   be running on the box while a run is timed -- hence strictly sequential, no
 #   parallelism here. Each operation gets its OWN process (one operation per
@@ -50,7 +50,7 @@ REPEATS="${2:-2}"
 perf_require_positive "${DURATION_SECONDS}" "${REPEATS}"
 
 OPERATIONS=(read create upsert replace delete patch)
-BACKENDS=(rust)
+BACKENDS=(driver)
 # Operations the harness accepts in fixed-rate mode. create/delete are NOT
 # supported there (each does an extra untimed step), so they always run
 # send-and-wait regardless of WORKLOAD_ARRIVAL_RATE.
@@ -165,11 +165,11 @@ echo "    filtering workload_id LIKE 'lat-%-${STAMP}'."
 echo "    Retain all measurement intervals for the initial short comparison; no warm-up exclusion."
 echo
 # Integrity gate: before anyone reads a percentile, prove every cell did real,
-# low-error work on Rust, that no reporting window was dropped, and that
+# low-error work through the binding layer, that no reporting window was dropped, and that
 # the reporter logged no failed writes. It never aborts the matrix; it just prints
 # PASS/FAIL so an unattended run cannot pass unnoticed.
 echo "=== Running post-run integrity gate ==="
-if perf_check_run "${LOG_DIR}" "${STAMP}" "lat-" "rust"; then
+if perf_check_run "${LOG_DIR}" "${STAMP}" "lat-"; then
   echo "=== integrity gate PASSED ==="
 else
   echo "!! integrity gate FAILED -- inspect the rows/logs above before trusting results." >&2

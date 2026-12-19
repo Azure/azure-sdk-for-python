@@ -12,7 +12,6 @@ import uuid
 
 from azure.core import MatchConditions
 
-from harness_sdk_compat import cross_partition_query_kwargs
 from workload_utils import create_seed_item
 
 _SYSTEM_FIELDS = {"_rid", "_self", "_etag", "_attachments", "_ts"}
@@ -100,9 +99,7 @@ def load_manifest(path, config):
 
 def inventory(container):
     rows = {}
-    for item in container.query_items(
-        "SELECT * FROM c", **cross_partition_query_kwargs()
-    ):
+    for item in container.query_items("SELECT * FROM c"):
         item_id = item["id"]
         if item_id in rows:
             raise ValueError(f"Duplicate item identity during restoration: {item_id}")

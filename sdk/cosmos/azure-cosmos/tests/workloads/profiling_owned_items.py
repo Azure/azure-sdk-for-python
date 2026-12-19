@@ -18,6 +18,7 @@ from azure.core import MatchConditions
 from azure.cosmos.aio import CosmosClient
 
 from profiling_restore_orders import load_manifest, restoration_config, validate_owned_order
+from workload_isolation import NamespaceClaim
 import workload_configs as config
 import workload_utils as utils
 
@@ -33,6 +34,17 @@ async def _owned(container, namespace, extra):
 
 async def inspect_namespace(container, namespace, *, sweep, extra=None):
     extra = extra or {}
+    if not sweep:
+        return await _inspect(container, namespace, sweep, extra)
+    claim = NamespaceClaim(namespace)
+    await claim.acquire(container, extra)
+    try:
+        return await _inspect(container, namespace, sweep, extra)
+    finally:
+        await claim.release(container, extra)
+
+
+async def _inspect(container, namespace, sweep, extra):
     items = await _owned(container, namespace, extra)
     # Validate the full inventory before any delete; never touch baseline orders.
     for item in items:

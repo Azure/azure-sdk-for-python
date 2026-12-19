@@ -121,7 +121,9 @@ def prepare_copy(package, output):
     source = output / "source"
     for name in before:
         # Python runs against the original package; copy only native compile-time inputs.
-        if name.startswith("azure/") and name != "azure/cosmos/_backend/_async_credential_bridge.py":
+        if name.startswith("azure/") and name not in {
+            "azure/cosmos/_version.py", "azure/cosmos/_backend/_async_credential_bridge.py",
+        }:
             continue
         destination = source / name
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -178,27 +180,10 @@ mod allocator_experiment;
     for module in ("driver_runner", "response"):
         replace_once(native / "wire" / "mod.rs", f"mod {module};", f"pub(crate) mod {module};")
     runner = native / "wire" / "driver_runner.rs"
-    for kind, name in (("type", "ResponseTupleConverter"), ("fn", "run_prepared_driver_operation_async")):
-        replace_once(runner, f"pub(super) {kind} {name}", f"pub(crate) {kind} {name}")
     replace_once(
         native / "wire" / "response.rs",
         "pub(super) fn tuple_from_result<'py>",
         "pub(crate) fn tuple_from_result<'py>",
-    )
-    replace_once(
-        native / "runtime.rs",
-        "impl DriverHandle {",
-        """impl DriverHandle {
-    #[cfg(test)]
-    pub(crate) fn for_handoff_experiment(driver: Arc<CosmosDriver>) -> Self {
-        Self {
-            key: "offline-handoff-experiment".to_owned(),
-            driver,
-            fault_rules: HashMap::new(),
-            released: AtomicBool::new(true),
-        }
-    }
-""",
     )
     append_source(runner, (assets / "handoff_runner.rs").read_text(encoding="utf-8"))
     shutil.copy2(assets / "handoff_experiment.rs", native / "handoff_experiment.rs")
@@ -270,7 +255,7 @@ class Experiment:
                 "Offline native screening, not live Cosmos or complete Python SDK performance.",
                 "Allocator measurements include in-memory emulator work and response conversion.",
                 "Handoff uses a cached response; service work and the public Python API are excluded.",
-                "Rust allocation requests exclude Python/C allocation and are not retained memory.",
+                "Binding-layer allocation requests exclude Python/C allocation and are not retained memory.",
                 "Counting binaries must not be used for timing comparisons.",
                 "Linux private resident memory is not Windows private committed memory.",
                 "Observed handoff phases are descriptive unless timing qualification passes.",
@@ -361,6 +346,8 @@ class Experiment:
         identity = result.get("allocator") if allocator else result.get("mode")
         if identity != mode or result["iterations"] != expected_count:
             raise RuntimeError(f"{name}: workload identity/count mismatch")
+        if not allocator and mode not in ("conversion", "idle") and result.get("completion_path") != "pyo3_future_into_py":
+            raise RuntimeError(f"{name}: expected the PyO3 completion bridge")
         if mode != "idle" and result["process_cpu_ns"] <= 0:
             raise RuntimeError(f"{name}: invalid CPU accounting")
         if allocator and result["concurrency"] != self.args.concurrency:
@@ -396,12 +383,14 @@ class Experiment:
     def handoff(self):
         """Keep allocation counting and phase timing in separate executables."""
         timing = self.build("timing")
+        # Only the isolated counting copy permits a local exception for GlobalAlloc.
+        replace_once(self.source / "Cargo.toml", 'unsafe_code = "forbid"', 'unsafe_code = "deny"')
         counting = self.build("counting", "handoff-count-allocations")
         pairs = []
         for index in range(self.args.pairs):
             order = ("control", "observed") if index % 2 == 0 else ("observed", "control")
             pair = {mode: self.sample(f"pair-{index + 1:02d}-{mode}", mode, timing) for mode in order}
-            for field in ("body_bytes", "header_count", "event_loop"):
+            for field in ("body_bytes", "header_count", "event_loop", "completion_path"):
                 if pair["control"][field] != pair["observed"][field]:
                     raise RuntimeError(f"Handoff arms differ in {field}")
             pairs.append(pair)
@@ -413,15 +402,15 @@ class Experiment:
         idle_seconds = statistics.median(pair["allocations"]["wall_ns"] / 1e9 for pair in allocation_pairs)
         self.summary["allocation_idle_control"] = self.sample("allocation-idle", "idle", counting, idle_seconds)
         self.summary["allocation_counting_qualified"] = not any(
-            self.summary["allocation_idle_control"]["rust_allocation_delta"].values()
+            self.summary["allocation_idle_control"]["native_allocation_delta"].values()
         )
         self.summary["additional_async_path_per_operation"] = [
             {
                 key: (
-                    pair["allocations"]["rust_allocation_delta"][key] - pair["conversion"]["rust_allocation_delta"][key]
+                    pair["allocations"]["native_allocation_delta"][key] - pair["conversion"]["native_allocation_delta"][key]
                 )
                 / self.args.iterations
-                for key in pair["allocations"]["rust_allocation_delta"]
+                for key in pair["allocations"]["native_allocation_delta"]
             }
             for pair in allocation_pairs
         ]

@@ -200,7 +200,7 @@ if [[ -n "${PROFILING_SESSION_DIR:-}" && -d "${PROFILING_SESSION_DIR}" ]]; then
 fi
 
 if [[ "${_perf_failed}" -eq 0 ]]; then
-  echo "=== Checking completed reads, errors, 429 responses, and Rust retries ==="
+  echo "=== Checking completed reads, errors, 429 responses, and driver retries ==="
   python3 latency_report.py --prefix profile- --run-id "${PROFILING_CAPTURE_ID}" --workload-health \
     | tee "${PROFILING_SESSION_DIR}/profile-health.txt"
   _perf_health_rc=("${PIPESTATUS[@]}")
@@ -209,7 +209,7 @@ if [[ "${_perf_failed}" -eq 0 ]]; then
     _perf_failed=1
   fi
   python3 perf_validate.py --prefix profile- --run-id "${PROFILING_CAPTURE_ID}" \
-    --required-backends rust --log-dir "${PROFILING_SESSION_DIR}" \
+    --log-dir "${PROFILING_SESSION_DIR}" \
     >"${PROFILING_SESSION_DIR}/profile-integrity.txt" 2>&1 || _perf_failed=1
 fi
 

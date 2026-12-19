@@ -105,23 +105,13 @@ fn submit(
         })
     };
     let handle = HANDLE.get().unwrap();
-    if observed {
-        crate::wire::driver_runner::run_handoff_observed(
-            py,
-            handle,
-            prepare,
-            crate::wire::response::tuple_from_result,
-            slot,
-        )
-    } else {
-        crate::wire::driver_runner::run_prepared_driver_operation_async(
-            py,
-            handle,
-            "handoff_experiment",
-            prepare,
-            crate::wire::response::tuple_from_result,
-        )
-    }
+    crate::wire::driver_runner::run_handoff(
+        py,
+        handle,
+        prepare,
+        crate::wire::response::tuple_from_result,
+        observed.then_some(slot),
+    )
 }
 
 async fn initialize() {
@@ -177,7 +167,7 @@ async fn initialize() {
         .await
         .unwrap();
     assert!(HANDLE
-        .set(crate::runtime::DriverHandle::for_handoff_experiment(driver))
+        .set(crate::runtime::DriverHandle::for_tests(driver))
         .is_ok());
     assert!(RESPONSE.set(response).is_ok());
 }
@@ -194,6 +184,12 @@ mod allocations {
     pub(super) static FREES: AtomicU64 = AtomicU64::new(0);
     pub(super) static REALLOCS: AtomicU64 = AtomicU64::new(0);
     pub(super) struct Counting;
+    // SAFETY: Each method forwards the original pointer, layout and size to System
+    // unchanged. The counters use only non-allocating atomic operations.
+    #[expect(
+        unsafe_code,
+        reason = "GlobalAlloc requires unsafe methods in the isolated counting binary"
+    )]
     unsafe impl GlobalAlloc for Counting {
         unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
             let pointer = System.alloc(layout);
@@ -272,6 +268,11 @@ fn measure_completion_handoff() {
         .block_on(initialize());
     Python::with_gil(|py| {
         let native = pyo3::types::PyModule::new_bound(py, "handoff_native").unwrap();
+        native
+            .add_function(
+                wrap_pyfunction!(crate::wire::driver_runner::completion_path, &native).unwrap(),
+            )
+            .unwrap();
         native
             .add_function(wrap_pyfunction!(clock, &native).unwrap())
             .unwrap();

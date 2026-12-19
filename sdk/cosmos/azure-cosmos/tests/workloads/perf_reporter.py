@@ -17,7 +17,6 @@ import psutil
 from azure.cosmos import CosmosClient
 from azure.identity import DefaultAzureCredential
 
-from harness_sdk_compat import resolve_backend_name
 from perf_reporting_config import _safe_int_env
 from perf_stats import Stats
 from workload_config_helpers import configured_driver_ppcb, manage_client_lifecycle
@@ -160,17 +159,18 @@ class PerfReporter:
             _get_gc_stats()
         )
         # Backend-counter baselines, advanced like the CPU/GC baselines so each row
-        # carries the per-window count of operations the Rust path handled
-        # (rust_execute_calls) and that the Rust binding counted (binding_calls).
-        # None for binding means the extension has no counter; we store -1 then.
+        # carries the per-window count of operations the binding layer handled
+        # (execute_calls) and that the binding counted (binding_calls).
+        # None for binding means the binding layer has no counter; we store -1 then.
         self._last_execute_calls = backend_counters.execute_count()
         self._last_page_fetches = backend_counters.page_fetch_count()
         self._last_binding_calls = backend_counters.binding_operation_count()
         self._last_attempt_calls = backend_counters.binding_attempt_count()
         self._last_retry_calls = backend_counters.binding_retry_count()
         # Which backend and binding build produced these records; a customer build has no binding counters.
-        self._backend = resolve_backend_name(None)
-        self._rust_build_kind = backend_counters.rust_build_kind()
+        self._backend = backend_counters.BACKEND
+        self._binding_build_kind = backend_counters.binding_build_kind()
+        self._queue_requested = backend_counters.requested_queue_mode()
 
     def start(self):
         """Start the background reporting thread (daemon)."""
@@ -239,6 +239,7 @@ class PerfReporter:
             "binding": backend_counters.binding_operation_count(),
             "attempt": backend_counters.binding_attempt_count(),
             "retry": backend_counters.binding_retry_count(),
+            "queue": backend_counters.completion_mode(self._queue_requested),
             "cpu": _get_cpu_percent(self._process),
             "memory": _get_memory_bytes(self._process),
             "threads": _get_thread_count(self._process),
@@ -250,10 +251,15 @@ class PerfReporter:
         return self._measurement_end[name] if self._measurement_end is not None else read()
 
     def _measurement_metadata(self):
+        queue = {
+            "queue_requested": self._queue_requested,
+            "queue_actual": self._metric("queue", lambda: backend_counters.completion_mode(self._queue_requested)),
+        }
         if not self._after_load:
-            return {}
+            return queue
         operation = self._config.get("measurement_operation", "read")
         metadata = {
+            **queue,
             "reporting_mode": "after_load",
             "latency_population": "post_warmup",
             "measurement_target_seconds": self._config["measurement_seconds"],
@@ -340,7 +346,7 @@ class PerfReporter:
             "total_count": self._total_count,
             "total_errors": self._total_errors,
             "config_backend": self._backend,
-            "rust_build_kind": self._rust_build_kind,
+            "binding_build_kind": self._binding_build_kind,
             "fixed_rate_schedules": self._stats.schedule_snapshot(),
             **self._measurement_metadata(),
         })
@@ -393,7 +399,10 @@ class PerfReporter:
             arrival_rate = float(os.environ.get("WORKLOAD_ARRIVAL_RATE", "0") or "0")
         except (ValueError, TypeError):
             arrival_rate = 0.0
-        max_inflight = _safe_int_env("WORKLOAD_MAX_INFLIGHT", 0)
+        max_inflight = self._config.get("max_inflight")
+        if max_inflight is None:
+            from workload_configs import WORKLOAD_MAX_INFLIGHT
+            max_inflight = WORKLOAD_MAX_INFLIGHT
         # How many client processes shared this workload, and whether the run
         # used the sync client. Both are recorded because arrival_rate alone
         # does not describe the arrival process: the sync client ignores
@@ -453,10 +462,10 @@ class PerfReporter:
         # instrumented binding entries (-1 when unavailable). Window boundaries
         # and unrelated calls limit attribution to the measured operations.
         cur_execute_calls = self._metric("execute", backend_counters.execute_count)
-        rust_execute_calls = max(0, cur_execute_calls - self._last_execute_calls)
+        execute_calls = max(0, cur_execute_calls - self._last_execute_calls)
         self._last_execute_calls = cur_execute_calls
         cur_page_fetches = self._metric("page_fetches", backend_counters.page_fetch_count)
-        rust_page_fetches = max(0, cur_page_fetches - self._last_page_fetches)
+        page_fetches = max(0, cur_page_fetches - self._last_page_fetches)
         self._last_page_fetches = cur_page_fetches
         cur_binding_raw = self._metric("binding", backend_counters.binding_operation_count)
         binding_calls = _counter_delta(cur_binding_raw, self._last_binding_calls)
@@ -487,7 +496,7 @@ class PerfReporter:
                 "commit_sha": self._config["commit_sha"],
                 "driver_commit": self._config["driver_commit"],
                 "hostname": self._hostname,
-                "TIMESTAMP": now,  # ALL_CAPS for Rust SDK PerfResults schema compatibility
+                "TIMESTAMP": now,  # ALL_CAPS to match the azure-sdk-for-rust PerfResults schema
                 "operation": s["operation"],
                 "count": s["count"],
                 "errors": s["errors"],
@@ -566,10 +575,10 @@ class PerfReporter:
                 "sdk_version": self._sdk_version,
                 "config_backend": self._backend,
                 "runtime_backend": runtime_backend,
-                "rust_execute_calls": rust_execute_calls,
-                "rust_page_fetches": rust_page_fetches,
+                "execute_calls": execute_calls,
+                "page_fetches": page_fetches,
                 "binding_calls": binding_calls,
-                "rust_build_kind": self._rust_build_kind,
+                "binding_build_kind": self._binding_build_kind,
                 # Recorded native diagnostics counts, with the coverage limits
                 # described above. -1 means unavailable, not zero attempts/retries.
                 "attempt_calls": attempt_calls,
@@ -625,13 +634,13 @@ class PerfReporter:
                 "commit_sha": self._config["commit_sha"],
                 "driver_commit": self._config["driver_commit"],
                 "hostname": self._hostname,
-                "TIMESTAMP": now,  # ALL_CAPS for Rust SDK PerfResults schema compatibility
+                "TIMESTAMP": now,  # ALL_CAPS to match the azure-sdk-for-rust PerfResults schema
                 "operation": err["operation"],
                 "error_message": err["error_message"][:2000],
                 "source_message": err["source_message"][:4000],
                 "sdk_language": "python",
                 "config_backend": self._backend,
-                "rust_build_kind": self._rust_build_kind,
+                "binding_build_kind": self._binding_build_kind,
                 "config_database": target_database,
                 "config_container": target_container,
                 "config_workload_mix": workload_mix,

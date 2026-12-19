@@ -15,12 +15,9 @@ turns the sweep rows into an explicit verdict per (op, backend):
   3. Error/system-CPU flags identify conditions to investigate. Low whole-host
      CPU does not exclude a bottleneck on one thread.
 
-  4. Crossover. Per op, the Rust-vs-core throughput ratio across shared concurrency
-     levels (geomean and range).
-
-  5. Backend match check (enforced, exits non-zero). Every point's runtime_backend must
-     match its config_backend label, so a "rust" point that fell back to
-     core-python is never reported as a Rust ceiling. Empty reporting windows
+  4. Backend match check (enforced, exits non-zero). Every point's runtime_backend must
+     match its config_backend label, so a point whose client was not built on the
+     expected item-operation client is never reported as a ceiling. Empty reporting windows
      (count 0/None, e.g. cold-start or idle intervals) carry no engine label and
      are ignored; a point with no non-empty window at all fails the gate.
 
@@ -40,7 +37,6 @@ import math
 import os
 import sys
 
-from harness_sdk_compat import cross_partition_query_kwargs
 import perf_driver_commit_gate as _driver_gate
 from perf_results import EXPECTED_RUNTIME, OPERATIONS, build_kind_per_backend, post_warmup, summary_rows
 
@@ -57,10 +53,6 @@ MAX_SYS_CPU = 85.0      # system CPU above this means host-bound, not SDK-bound.
 
 # runtime_backend (live class) each config_backend label must resolve to.
 _EXPECTED_RUNTIME = EXPECTED_RUNTIME
-
-
-def geomean(xs):
-    return math.exp(sum(math.log(x) for x in xs) / len(xs)) if xs else 0.0
 
 
 def parse_wid(wid, prefix="sweep-"):
@@ -100,7 +92,6 @@ def _latest_stamp(container, prefix: str) -> str:
         container.query_items(
             "SELECT VALUE c.workload_id FROM c WHERE STARTSWITH(c.workload_id, @p)",
             parameters=[{"name": "@p", "value": prefix}],
-            **cross_partition_query_kwargs(),
         )
     )
     stamps = {_stamp_of(i) for i in ids if i}
@@ -137,7 +128,6 @@ def main():
                 {"name": "@p", "value": args.prefix},
                 {"name": "@s", "value": stamp},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     if not rows:
@@ -168,7 +158,8 @@ def main():
         if r.get("count"):
             rb = r.get("runtime_backend")
             labels[key][rb] = labels[key].get(rb, 0) + 1
-    build_kind_per_backend([r for rs in cells.values() for r in rs], lambda r: r["config_backend"])
+    kept = [r for rs in cells.values() for r in rs]
+    build_kind_per_backend(kept, lambda r: r["config_backend"])
 
     # ---- backend match check (enforced) ----
     print("\n### GATE: backend purity per (op, backend, concurrency) ###")
@@ -190,8 +181,8 @@ def main():
     if not gate_fail:
         print("  OK -- every point's runtime_backend matches its config_backend label.")
 
-    # ---- Rust driver commit check (enforced; scoped to Rust rows) ----
-    commit_ok, commit_lines = _driver_gate.evaluate(rows, strict=_driver_gate.strict_from(args))
+    # ---- Driver commit check (enforced) ----
+    commit_ok, commit_lines = _driver_gate.evaluate(kept, strict=_driver_gate.strict_from(args))
     print()
     for _l in commit_lines:
         print(_l)
@@ -261,22 +252,10 @@ def main():
                     print(f"    -> {bk}: NO PLATEAU REACHED -- still gaining >"
                           f"{args.knee_gain*100:.0f}% at top of ladder (c{peak}, "
                           f"~{pk['thr']:,.0f} ops/s). Extend the ladder to find the ceiling.")
-        # crossover: Rust vs core across shared levels
-        if "rust" in backends and "core-python" in backends:
-            common = sorted({k[2] for k in points if k[0] == op and k[1] == "rust"}
-                            & {k[2] for k in points if k[0] == op and k[1] == "core-python"})
-            sp = []
-            for conc in common:
-                ct = points[(op, "core-python", conc)]["thr"]
-                if ct > 0:
-                    sp.append(points[(op, "rust", conc)]["thr"] / ct)
-            if sp:
-                print(f"    -> rust/core throughput: geomean {geomean(sp):.2f}x "
-                      f"(range {min(sp):.2f}-{max(sp):.2f}x) across {len(sp)} shared level(s).")
 
     overall_fail = gate_fail or not commit_ok
     print("\n### GATE:", "FAIL" if overall_fail else "PASS",
-          "(backend purity + rust driver commit) ###")
+          "(backend purity + driver commit) ###")
     sys.exit(1 if overall_fail else 0)
 
 

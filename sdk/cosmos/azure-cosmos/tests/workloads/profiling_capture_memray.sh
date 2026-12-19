@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run a fresh Rust point-read workload under Memray. Source this file so
+# Run a fresh point-read workload under Memray. Source this file so
 # MEMRAY_STAMP, MEMRAY_FILE, and MEMRAY_RC remain available for report checks.
 
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
@@ -57,7 +57,7 @@ fi
 profiling_require_read_workload || return 2
 
 MEMRAY_STAMP="$(date -u +%Y%m%d-%H%M%S%3N)"
-export PERF_WORKLOAD_ID="memray-read-rust-${MEMRAY_STAMP}"
+export PERF_WORKLOAD_ID="memray-read-driver-${MEMRAY_STAMP}"
 MEMRAY_FILE="${PROFILING_SESSION_DIR}/memray-read-r${WORKLOAD_ARRIVAL_RATE}.bin"
 MEMRAY_LOG="${PROFILING_SESSION_DIR}/memray-workload.log"
 MEMRAY_HEALTH="${PROFILING_SESSION_DIR}/memray-health.txt"
@@ -76,7 +76,7 @@ printf 'memray_stamp=%s\nmemray_workload_id=%s\nmemray_arrival_rate=%s\nmemray_d
   "${MEMRAY_STAMP}" "${PERF_WORKLOAD_ID}" "${WORKLOAD_ARRIVAL_RATE}" \
   "${MEMRAY_DURATION}" "${MEMRAY_FILE}" | tee -a "${PROFILING_SESSION_DIR}/run.txt"
 
-echo "=== Recording the Rust point-read workload with Memray for ${MEMRAY_DURATION}s ==="
+echo "=== Recording the point-read workload with Memray for ${MEMRAY_DURATION}s ==="
 write_run_manifest "${PROFILING_SESSION_DIR}" "${MEMRAY_STAMP}" "memory-capture" || return 2
 MEMRAY_RC=0
 timeout \
@@ -114,12 +114,11 @@ if grep -Eq 'PerfReporter (upsert failed|error upsert failed)' "${MEMRAY_LOG}"; 
   _memray_failed=1
 fi
 
-echo "=== Proving that the configured Rust path handled the reads ==="
+echo "=== Proving that the binding layer handled the reads ==="
 PERF_ALLOW_MISSING_LOGS=0 PERF_ALLOW_UNKNOWN_BINDING=0 \
   python3 perf_validate.py \
     --prefix memray- \
     --run-id "${MEMRAY_STAMP}" \
-    --required-backends rust \
     --log-dir "${PROFILING_SESSION_DIR}" \
   | tee "${MEMRAY_INTEGRITY}"
 _memray_integrity_rc=("${PIPESTATUS[@]}")

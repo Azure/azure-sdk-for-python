@@ -14,7 +14,6 @@ import time
 
 from azure.core.utils import CaseInsensitiveDict
 
-import harness_sdk_compat
 import perf_backend_counters as backend_counters
 from workload_utils import _extra_kwargs, _record_error
 import workload_configs as config
@@ -257,8 +256,7 @@ class QueryScenario:
             "query": SCENARIOS[name],
             "parameters": [{"name": key, "value": value} for key, value in parameters.items()],
             # The single-tenant scenario is routed to one partition. Every other scenario omits the
-            # partition key, which makes both SDKs fan out; legacy async query_items has no
-            # enable_cross_partition_query keyword (it would reach the HTTP transport).
+            # partition key, which makes the SDK fan out across partitions.
             **({"partition_key": parameters["@tenantId"]} if "@tenantId" in parameters else {}),
             **options,
         }
@@ -282,7 +280,6 @@ class QueryScenario:
                 "request_excluded_locations": list(config.REQUEST_EXCLUDED_LOCATIONS),
                 "gc_freeze": config.WORKLOAD_GC_FREEZE,
                 "loop_lag_monitor": config.WORKLOAD_LOOP_LAG_MONITOR,
-                "diagnostics_logging": config.ENABLE_DIAGNOSTICS_LOGGING,
                 "circuit_breaker": config.CIRCUIT_BREAKER_ENABLED,
                 "multiple_write_locations": config.USE_MULTIPLE_WRITABLE_LOCATIONS,
                 "response_hook": config.RESPONSE_HOOK,
@@ -348,16 +345,12 @@ def build_identity(expected_driver):
     """Fingerprint installed SDK files, not a neighboring checkout or an environment label."""
     from azure import cosmos
 
-    if harness_sdk_compat.PURE_PYTHON_SDK:
-        # No binding to compare with the manifest's driver; the wrapper fingerprint identifies the SDK.
-        actual, native = "none", "none"
-    else:
-        from azure.cosmos import _rust
-        from perf_build_details import extension_driver_commit
+    from azure.cosmos import _rust as binding
+    from perf_build_details import extension_driver_commit
 
-        actual = extension_driver_commit(_rust)
-        _require(actual == expected_driver, "Loaded Rust driver differs from query manifest; rebuild before comparison")
-        native = hashlib.sha256(Path(_rust.__file__).read_bytes()).hexdigest()
+    actual = extension_driver_commit(binding)
+    _require(actual == expected_driver, "Loaded Rust driver differs from query manifest; rebuild before comparison")
+    native = hashlib.sha256(Path(binding.__file__).read_bytes()).hexdigest()
     sources = {}
     for label, root in (
         ("wrapper", Path(cosmos.__file__).resolve().parent),
@@ -449,9 +442,9 @@ class QueryMeasurement:
     async def _consume(self, stats):
         """Run one whole query through full materialization; return rows and per-query counts.
 
-        ``hooks`` counts the service responses whose charge was read. On the Rust path each
-        binding reply made by this query's task is one service response, read through the
-        workload's binding wrapper. The pure-Python SDK still accepts ``response_hook``.
+        ``hooks`` counts the service responses whose charge was read. Each binding reply
+        made by this query's task is one service response, read through the workload's
+        binding wrapper.
         """
         counts = {"hooks": 0, "charge": 0.0, "pages": 0, "empty_pages": 0}
         call_kwargs = deepcopy(self.scenario.kwargs)
@@ -473,11 +466,8 @@ class QueryMeasurement:
 
         token = None
         if config.RESPONSE_HOOK == "on":
-            if harness_sdk_compat.PURE_PYTHON_SDK:
-                call_kwargs["response_hook"] = hook
-            else:
-                token = backend_counters.reply_observer.set(
-                    lambda raw: hook(backend_counters.reply_headers(raw), None))
+            token = backend_counters.reply_observer.set(
+                lambda raw: hook(backend_counters.reply_headers(raw), None))
         try:
             rows = []
             iterator = self.container.query_items(**call_kwargs)

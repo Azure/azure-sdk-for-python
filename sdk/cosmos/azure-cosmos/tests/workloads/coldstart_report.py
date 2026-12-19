@@ -17,9 +17,8 @@ import argparse
 import math
 import sys
 
-from harness_sdk_compat import cross_partition_query_kwargs
 import perf_driver_commit_gate as _driver_gate
-from latency_report import _connect, _latest_run_id, _split_wid
+from latency_report import _connect, _latest_run_id
 from perf_results import OPERATIONS, build_kind_per_backend, split_workload_id, summary_rows
 
 _OP_ORDER = ["read", "create", "upsert", "replace", "delete", "patch"]
@@ -51,13 +50,12 @@ def _aggregate(container, prefix, stamp):
                 {"name": "@prefix", "value": prefix},
                 {"name": "@stamp", "value": stamp},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     cells = {}
     total_rows = 0
     no_first_rows = 0
-    prov_commits, prov_missing, prov_rust = set(), 0, 0
+    prov_commits, prov_missing, prov_rows = set(), 0, 0
     seen = {}
     measurements = list(summary_rows(rows))
     build_kind_per_backend(measurements, lambda r: split_workload_id(r["workload_id"], prefix)[1])
@@ -66,16 +64,15 @@ def _aggregate(container, prefix, stamp):
         op, backend, _ = split_workload_id(r["workload_id"], prefix)
         if r.get("operation") != OPERATIONS.get(op):
             continue
-        if "rust" in backend.lower():
-            prov_rust += 1
-            _dc = str(r.get("driver_commit") or "").strip()
-            if _driver_gate.is_stamped_commit(_dc):
-                prov_commits.add(_dc)
-            else:
-                prov_missing += 1
+        prov_rows += 1
+        _dc = str(r.get("driver_commit") or "").strip()
+        if _driver_gate.is_stamped_commit(_dc):
+            prov_commits.add(_dc)
+        else:
+            prov_missing += 1
         first = r.get("cold_first_ms")
         if not r.get("process_id"):
-            raise ValueError("Cold samples require process_id; historical rows cannot establish one sample per process")
+            raise ValueError("Cold samples require process_id; rows without it cannot establish one sample per process")
         key = (backend, op, r["process_id"])
         if r["errors"]:
             raise ValueError("Cold workload had failures; first success is not the first call")
@@ -99,7 +96,7 @@ def _aggregate(container, prefix, stamp):
             cell["curves"].append([float(v) for v in curve])
     return (
         cells,
-        (sorted(prov_commits), prov_missing, prov_rust),
+        (sorted(prov_commits), prov_missing, prov_rows),
         (total_rows, no_first_rows),
     )
 
@@ -168,26 +165,13 @@ def main():
                 print(_fmt_cell(op, cell))
         print()
 
-    if "core-python" in backends and "rust" in backends:
-        print("-- first timed SDK-call p50 head to head (excludes client startup) --")
-        for op in _OP_ORDER:
-            py = cells.get(("core-python", op))
-            ru = cells.get(("rust", op))
-            if not (py and ru and py["firsts"] and ru["firsts"]):
-                continue
-            print(
-                f"  {op:8s} core-python={_pct(sorted(py['firsts']),50):>7.2f}ms  "
-                f"rust={_pct(sorted(ru['firsts']),50):>7.2f}ms"
-            )
-        print()
-
-    commits, missing, rust_rows = prov_info
+    commits, missing, driver_rows = prov_info
     commit_ok, commit_lines = _driver_gate.decide(
-        commits, missing, rust_rows, strict=_driver_gate.strict_from(args)
+        commits, missing, driver_rows, strict=_driver_gate.strict_from(args)
     )
     for _l in commit_lines:
         print(_l)
-    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(rust driver commit) ###")
+    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(driver commit) ###")
     sys.exit(0 if commit_ok else 1)
 
 

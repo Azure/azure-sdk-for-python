@@ -10,7 +10,7 @@ import random
 import time
 import traceback
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from azure.cosmos.exceptions import CosmosHttpResponseError
 
@@ -202,13 +202,13 @@ def create_random_item():
     paragraph2 = (
         "Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. "
         "Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum. "
-        f" Timestamp: {datetime.utcnow().isoformat()}"
+        f" Timestamp: {datetime.now(timezone.utc).replace(tzinfo=None).isoformat()}"
     )
     item = {
         "id": "test-" + str(uuid.uuid4()),
         "pk": "pk-" + str(uuid.uuid4()),
         "value": random.randint(1, 1000000000),
-        "timestamp": datetime.utcnow().isoformat() + "Z",
+        "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
         "flag": random.choice([True, False]),
         "description": paragraph1 + "\n\n" + paragraph2,
     }
@@ -615,7 +615,7 @@ async def _wait_for_launch_slot(slots, stop_event):
 
 
 async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_inflight, stop_event=None,
-                         build_call=None, stop_requested_ns=None):
+                         build_call=None, window_ns=None):
     """Constant-arrival async driver. Fires ``ops`` round-robin at ``rate`` ops/sec
     without waiting for each wave, timing each from its intended start. Runs until
     ``stop_event`` is set or the task is cancelled; a semaphore bounds in-flight
@@ -623,9 +623,8 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
     in-flight tasks so their latencies are recorded and the client closes cleanly.
     ``build_call(op)`` replaces the default builder; bounded measurements use it to
     pace any point operation on items they own. An exception from it stops the run.
-    ``stop_requested_ns()`` returns the ``perf_counter_ns`` at which the stop was
-    requested (or None); scheduled starts are then counted up to that moment, not
-    up to when this loop woke to observe the stop.
+    ``window_ns`` bounds starts to a planned [start, stop) on the perf_counter_ns
+    clock, even if the event loop runs its stop callback late.
     """
     op_list = sorted(ops)
     weights = None
@@ -644,10 +643,13 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
             )
     extra = _extra_kwargs(excluded_locations)
     sem = asyncio.Semaphore(max_inflight)
-    interval_ns = max(1, int(1_000_000_000 / rate))
+    # Round each offset, not the interval: 70/s must have exactly 70 slots in one second.
+    numerator, denominator = rate.as_integer_ratio()
+    period = 1_000_000_000 * denominator
     loop = asyncio.get_running_loop()
-    start_ns = time.perf_counter_ns()
+    start_ns, deadline_ns = window_ns if window_ns is not None else (time.perf_counter_ns(), None)
     seq = 0
+    launched = 0
     inflight = set()
     fatal_error = None
     limit_wait_count = 0
@@ -656,7 +658,14 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
     peak_active = 0
 
     async def _one(op_label, scheduled_ns, fn, args, kwargs):
-        nonlocal fatal_error, active
+        nonlocal fatal_error, active, peak_active, launched
+        # The event loop may stall between create_task and the first task step.
+        if deadline_ns is not None and time.perf_counter_ns() >= deadline_ns:
+            sem.release()
+            return
+        active += 1
+        peak_active = max(peak_active, active)
+        launched += 1
         try:
             await _fixed_rate_call_async(op_label, stats, scheduled_ns, fn, *args, **kwargs)
         except Exception as exc:
@@ -669,10 +678,13 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
 
     try:
         while fatal_error is None and (stop_event is None or not stop_event.is_set()):
-            scheduled_ns = start_ns + seq * interval_ns
+            scheduled_ns = start_ns + seq * period // numerator
             now_ns = time.perf_counter_ns()
+            if deadline_ns is not None and now_ns >= deadline_ns:
+                break
             if scheduled_ns > now_ns:
-                delay = (scheduled_ns - now_ns) / 1_000_000_000
+                wake_ns = min(scheduled_ns, deadline_ns) if deadline_ns is not None else scheduled_ns
+                delay = (wake_ns - now_ns) / 1_000_000_000
                 if stop_event is None:
                     await asyncio.sleep(delay)
                 else:
@@ -681,6 +693,8 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
                         break
                     except asyncio.TimeoutError:
                         pass
+            if deadline_ns is not None and (scheduled_ns >= deadline_ns or time.perf_counter_ns() >= deadline_ns):
+                break
             op = (random.choices(op_list, weights=weights, k=1)[0]
                   if weights else op_list[seq % len(op_list)])
             op_label, fn, args, kwargs = (build_call(op) if build_call is not None
@@ -696,11 +710,10 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
                     break
             else:
                 await sem.acquire()
-            if stop_event is not None and stop_event.is_set():
+            if ((stop_event is not None and stop_event.is_set())
+                    or (deadline_ns is not None and time.perf_counter_ns() >= deadline_ns)):
                 sem.release()
                 break
-            active += 1
-            peak_active = max(peak_active, active)
             task = loop.create_task(_one(op_label, scheduled_ns, fn, args, kwargs))
             inflight.add(task)
             task.add_done_callback(inflight.discard)
@@ -708,13 +721,12 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
     except asyncio.CancelledError:
         raise
     finally:
-        scheduling_end_ns = time.perf_counter_ns()
-        requested_ns = stop_requested_ns() if stop_requested_ns is not None else None
-        if requested_ns is not None:
-            scheduling_end_ns = min(scheduling_end_ns, requested_ns)
+        scheduling_end_ns = deadline_ns if deadline_ns is not None else time.perf_counter_ns()
         duration_ns = max(0, scheduling_end_ns - start_ns)
         # Count starts in [start, scheduling stop), excluding the drain period.
-        scheduled_count = max(seq, (duration_ns + interval_ns - 1) // interval_ns)
+        scheduled_count = (duration_ns * numerator + period - 1) // period
+        if deadline_ns is None:
+            scheduled_count = max(seq, scheduled_count)
         # Finish launched calls even if reporting later rejects the schedule.
         if inflight:
             await asyncio.gather(*inflight)
@@ -727,8 +739,8 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
                 "max_inflight": max_inflight,
                 "peak_inflight": peak_active,
                 "scheduled_count": scheduled_count,
-                "launched_count": seq,
-                "not_launched_count": scheduled_count - seq,
+                "launched_count": launched,
+                "not_launched_count": scheduled_count - launched,
                 "limit_wait_count": limit_wait_count,
                 "limit_wait_ms": limit_wait_ns / 1_000_000,
                 "scheduling_seconds": duration_ns / 1_000_000_000,

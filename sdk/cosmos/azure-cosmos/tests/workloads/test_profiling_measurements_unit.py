@@ -22,7 +22,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from query_items.test_query_items_contract_unit import query as rust_query
+from query_items.test_query_items_contract_unit import query as driver_query
 
 WORKLOADS = Path(__file__).resolve().parents[1] / "workloads"
 STAMP = "20260919-120000000"
@@ -97,13 +97,13 @@ def measurement(modules, **changes):
     stats.record("ReadItem", 2)
     summary = stats.drain_all()[0][0]
     return {
-        **summary, "workload_id": f"baseline-read-rust-{STAMP}",
+        **summary, "workload_id": f"baseline-read-driver-{STAMP}",
         "record_type": "measurement", "process_id": "process-1",
         "interval_id": "process-1-1", "interval_number": 1,
         "interval_duration_seconds": 60.0, "elapsed_seconds": 60.0,
-        "driver_commit": "a" * 40, "config_backend": "rust",
-        "runtime_backend": "AsyncBindingAdapter", "rust_execute_calls": 2,
-        "binding_calls": 2, "attempt_calls": 2, "retry_calls": 0,
+        "driver_commit": "a" * 40, "config_backend": "driver",
+        "runtime_backend": "ItemOperationClient", "execute_calls": 2,
+        "binding_build_kind": "probe", "binding_calls": 2, "attempt_calls": 2, "retry_calls": 0,
         "throttled_429": 0, "config_arrival_rate": 0,
         "config_concurrency": 1, "config_num_clients": 1,
         "config_use_sync": False, "config_proxy_enabled": False,
@@ -146,18 +146,18 @@ def test_interval_completion_matches_measurement(modules):
 
 
 def test_mixed_interval_summaries_share_one_duration(modules):
-    read = measurement(modules, workload_id=f"mixed-blend-rust-{STAMP}")
+    read = measurement(modules, workload_id=f"mixed-blend-driver-{STAMP}")
     patch = {**read, "operation": "PatchItem"}
     _, blended, _ = modules["mixed_report"]._aggregate(Rows([read, patch]), "mixed-", STAMP)
-    assert blended["rust"]["count"] == 4
-    assert blended["rust"]["window_s"] == 60
+    assert blended["driver"]["count"] == 4
+    assert blended["driver"]["window_s"] == 60
 
 
 @pytest.mark.parametrize("name", ["latency_report", "client_service_duration_report"])
 def test_interval_report_totals(modules, name):
     row = measurement(modules)
     report = modules[name]
-    current = report._aggregate(Rows([row]), "baseline-", STAMP)[0][("read", "rust")]
+    current = report._aggregate(Rows([row]), "baseline-", STAMP)[0][("read", "driver")]
     assert current["count"] == 2
     assert current["errors"] == 0
     assert current["window_s"] == 60
@@ -206,7 +206,7 @@ def test_periodic_result_writes_do_not_enter_workload_counter_windows(modules, m
 def test_reporter_interval_numbers_and_execution_completion(modules):
     stats = modules["perf_stats"].Stats()
     reporter = modules["perf_reporter"].PerfReporter(
-        stats, {"report_interval": 60, "workload_id": f"baseline-read-rust-{STAMP}",
+        stats, {"report_interval": 60, "workload_id": f"baseline-read-driver-{STAMP}",
                 "commit_sha": "x", "driver_commit": "y"})
     reporter._container = Rows()
     stats.record("ReadItem", 1)
@@ -218,7 +218,7 @@ def test_reporter_interval_numbers_and_execution_completion(modules):
     summaries = [row for row in reporter._container.rows if row["record_type"] == "measurement"]
     assert sorted(row["interval_number"] for row in summaries) == [1, 1, 2]
     for row in summaries:
-        assert row["config_backend"] == "rust"
+        assert row["config_backend"] == "driver"
         assert row["interval_id"] == f'{row["process_id"]}-{row["interval_number"]}'
         assert row["interval_duration_seconds"] > 0
         assert "measurement_version" not in row
@@ -243,7 +243,7 @@ def test_deferred_reporter_freezes_measurement_before_publication(modules, monke
     for name in ("execute_count", "page_fetch_count", "binding_operation_count", "binding_attempt_count"):
         monkeypatch.setattr(module.backend_counters, name, lambda: calls[0])
     reporter = module.PerfReporter(stats, {
-        "report_interval": 15, "workload_id": f"baseline-read-rust-{STAMP}",
+        "report_interval": 15, "workload_id": f"baseline-read-driver-{STAMP}",
         "commit_sha": "x", "driver_commit": "y",
         "report_after_load": True, "measurement_seconds": 60,
     })
@@ -268,8 +268,8 @@ def test_deferred_reporter_freezes_measurement_before_publication(modules, monke
     assert row["count"] == done["total_count"] == 2
     assert row["interval_duration_seconds"] == row["elapsed_seconds"] == 60
     assert row["cpu_seconds"] == 0.25
-    assert row["rust_execute_calls"] == row["binding_calls"] == row["attempt_calls"] == 2
-    assert row["rust_page_fetches"] == 2
+    assert row["execute_calls"] == row["binding_calls"] == row["attempt_calls"] == 2
+    assert row["page_fetches"] == 2
     assert row["max_ms"] == 3 and row["warmup_read_ms"] == [120.0, 12.0, 3.0]
     assert row["cold_first_ms"] == 120 and row["measured_first_n_ms"] == [2, 3]
     assert row["latency_population"] == "post_warmup"
@@ -329,13 +329,12 @@ def test_bounded_point_start_reporter_defers_thread_and_results_client(modules, 
 
 @pytest.mark.parametrize("failure", [None, "warmup", "interrupt", "cleanup"])
 def test_bounded_read_lifecycle_keeps_same_client_and_reports_after_load(modules, monkeypatch, failure):
-    from unittest.mock import Mock
 
     workload = importlib.import_module("workload")
     events, stop, deadline = [], [], []
     stats = modules["perf_stats"].Stats()
     reporter = modules["perf_reporter"].PerfReporter(stats, {
-        "report_interval": 15, "workload_id": f"baseline-read-rust-{STAMP}",
+        "report_interval": 15, "workload_id": f"baseline-read-driver-{STAMP}",
         "commit_sha": "x", "driver_commit": "y",
         "report_after_load": True, "measurement_seconds": 60,
     })
@@ -463,7 +462,6 @@ def test_bounded_read_configuration_rejects_unsupported_modes(modules, monkeypat
 def test_bounded_point_lifecycle_isolates_service_work(
     modules, monkeypatch, tmp_path, operation, failure, new_upsert,
 ):
-    from unittest.mock import Mock
     from azure.core import MatchConditions
 
     workload = importlib.import_module("workload")
@@ -500,7 +498,7 @@ def test_bounded_point_lifecycle_isolates_service_work(
     monkeypatch.setattr(utils.random, "random", lambda: 0.0 if new_upsert else 0.5)
     stats = modules["perf_stats"].Stats()
     reporter = modules["perf_reporter"].PerfReporter(stats, {
-        "report_interval": 15, "workload_id": f"baseline-{operation}-rust-{STAMP}",
+        "report_interval": 15, "workload_id": f"baseline-{operation}-driver-{STAMP}",
         "commit_sha": "x", "driver_commit": "y", "report_after_load": True,
         "measurement_seconds": 60, "measurement_operation": operation,
     })
@@ -557,6 +555,14 @@ def test_bounded_point_lifecycle_isolates_service_work(
 
         async def perform(self, name, *args, **kwargs):
             calls[0] += 1
+            if self.maintenance and name == "create" and args[0]["id"] == f"workload-claim-{namespace}":
+                assert args[0]["id"] not in stored
+                stored[args[0]["id"]] = {**args[0], "_etag": "claim"}
+                return stored[args[0]["id"]]
+            if self.maintenance and name == "delete" and args[0] == f"workload-claim-{namespace}":
+                assert kwargs["etag"] == "claim" and kwargs["match_condition"] == MatchConditions.IfNotModified
+                del stored[args[0]]
+                return
             if not self.maintenance:
                 main_calls.append((self, name))
                 assert name == operation
@@ -643,7 +649,7 @@ def test_bounded_point_lifecycle_isolates_service_work(
         asyncio.run(run())
         row, done = rows.rows
         assert row["count"] == done["total_count"] == 1
-        assert row["binding_calls"] == row["rust_execute_calls"] == row["attempt_calls"] == 1
+        assert row["binding_calls"] == row["execute_calls"] == row["attempt_calls"] == 1
         assert row["warmup_operation"] == operation and row["warmup_count"] == 3
         assert len(row["warmup_ms"]) == 3 and row["operation"] == isolation.OPERATIONS[operation]
         assert ("warmup_read_count" in row) == (operation == "read")
@@ -738,7 +744,6 @@ def test_bounded_delete_concurrency_requires_explicit_capacity(
 
 @pytest.mark.parametrize("ending", ["deadline", "interrupt", "pool", "failed_call", "cancel"])
 def test_bounded_delete_refills_and_drains_before_freeze(modules, monkeypatch, ending):
-    from unittest.mock import Mock
 
     workload = importlib.import_module("workload")
     isolation = importlib.import_module("workload_isolation")
@@ -935,6 +940,11 @@ def test_bounded_slots_refill_for_non_delete_operations(modules, monkeypatch):
 
 
 @pytest.mark.parametrize("changes,valid", [
+    ({"WORKLOAD_OP_TIMING_FILE": "times.bin"}, True),
+    ({"WORKLOAD_OP_TIMING_FILE": "times.bin", "WORKLOAD_OPERATIONS": "read"}, False),
+    ({"WORKLOAD_OP_TIMING_FILE": "times.bin", "WORKLOAD_ARRIVAL_RATE": "100"}, False),
+    ({"WORKLOAD_OP_TIMING_FILE": "times.bin", "WORKLOAD_MEASUREMENT_SECONDS": "0"}, False),
+    ({"WORKLOAD_OP_DETAIL": "true"}, False),
     ({"COSMOS_CONCURRENT_REQUESTS": "32"}, True),
     ({"WORKLOAD_ARRIVAL_RATE": "100"}, True),
     ({"WORKLOAD_OPERATIONS": "delete", "WORKLOAD_ARRIVAL_RATE": "4", "WORKLOAD_DELETE_ITEM_COUNT": "64"}, True),
@@ -962,6 +972,66 @@ def test_bounded_point_traffic_modes(modules, monkeypatch, changes, valid):
             runpy.run_path(str(WORKLOADS / "workload_configs.py"))
 
 
+@pytest.mark.parametrize("inventory", ["query", "external"])
+def test_shared_manifest_excludes_other_writers_and_sweeps(modules, monkeypatch, inventory):
+    from azure.core import MatchConditions
+    from azure.cosmos.exceptions import CosmosResourceExistsError
+    isolation = importlib.import_module("workload_isolation")
+    helper = importlib.import_module("profiling_owned_items")
+    namespace = "a" * 32
+    monkeypatch.setattr(isolation.config, "WORKLOAD_OWNED_INVENTORY", inventory)
+    monkeypatch.setattr(isolation.config, "WORKLOAD_ITEM_NAMESPACE", namespace)
+    monkeypatch.setattr(isolation, "restoration_config", lambda environ, confirmed: {})
+    monkeypatch.setattr(isolation, "load_manifest", lambda path, selected: {"namespace": namespace})
+
+    class Container:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            pass
+
+        async def read(self, **kwargs):
+            return {"partitionKey": {"paths": ["/id"]}}
+
+        async def create_item(self, item, **kwargs):
+            if item["id"] in stored:
+                raise CosmosResourceExistsError(message="claimed")
+            stored[item["id"]] = {**item, "_etag": "owner"}
+            return stored[item["id"]]
+
+        async def query_items(self, query, parameters, **kwargs):
+            for key, item in stored.items():
+                if key.startswith(parameters[0]["value"]):
+                    yield item
+
+        async def delete_item(self, item_id, partition_key, etag, match_condition, **kwargs):
+            assert item_id == partition_key and etag == stored[item_id]["_etag"]
+            assert match_condition == MatchConditions.IfNotModified
+            del stored[item_id]
+
+    stored = {}
+    container = Container()
+    monkeypatch.setattr(isolation.PointMeasurement, "_maintenance_client", lambda self: container)
+    monkeypatch.setattr(isolation.PointMeasurement, "_container", lambda self, client: client)
+
+    async def run():
+        first, second = (isolation.PointMeasurement(container, "create") for _ in range(2))
+        await first.prepare(asyncio.Event())
+        with pytest.raises(RuntimeError, match="already claimed"):
+            await second.prepare(asyncio.Event())
+        await second.cleanup()
+        with pytest.raises(RuntimeError, match="already claimed"):
+            await helper.inspect_namespace(container, namespace, sweep=True)
+        assert len(stored) == 1
+        await first.cleanup()
+        await second.prepare(asyncio.Event())
+        await second.cleanup()
+        assert not stored
+
+    asyncio.run(run())
+
+
 def test_external_inventory_deletes_sent_ids_without_namespace_queries(modules, monkeypatch):
     from azure.cosmos.exceptions import CosmosResourceNotFoundError
     isolation = importlib.import_module("workload_isolation")
@@ -978,8 +1048,13 @@ def test_external_inventory_deletes_sent_ids_without_namespace_queries(modules, 
         def query_items(self, *args, **kwargs):
             raise AssertionError("the measured process must not query its namespace")
 
+        async def create_item(self, item, **kwargs):
+            return {**item, "_etag": "claim"}
+
         async def delete_item(self, item_id, partition_key, **kwargs):
             assert partition_key == item_id
+            if kwargs.get("etag") == "claim":
+                return
             deleted.append(item_id)
             if item_id.endswith("-1"):
                 raise CosmosResourceNotFoundError(message="the create never landed")
@@ -1030,9 +1105,11 @@ def _owned_delete_point(isolation, monkeypatch, deleted, count):
             return {"partitionKey": {"paths": ["/id"]}}
 
         async def create_item(self, item, **kwargs):
-            return item
+            return {**item, "_etag": "claim"}
 
         async def delete_item(self, item_id, partition_key, **kwargs):
+            if kwargs.get("etag") == "claim":
+                return
             deleted.append(item_id)
 
     class Client:
@@ -1157,7 +1234,7 @@ def test_op_detail_pairs_each_measured_call_with_its_result(modules, monkeypatch
                 await asyncio.sleep(0)
                 if len(calls) == 13:
                     timers[0]()
-                # Mirrors a call with no result to read, like legacy Python v4's delete_item.
+                # Mirrors a call that returns no result to read.
                 return None if n % 4 == 3 else Result(headers, diagnostics)
 
         point = isolation.PointMeasurement(Container(), "delete")
@@ -1211,6 +1288,13 @@ def test_owned_items_helper_checks_and_sweeps_only_the_namespace(order_restorati
             self.items = {item["id"]: dict(item) for item in items}
             self.deleted = []
 
+        async def read(self, **kwargs):
+            return {"partitionKey": {"paths": ["/id"]}}
+
+        async def create_item(self, item, **kwargs):
+            self.items[item["id"]] = {**item, "_etag": "claim"}
+            return self.items[item["id"]]
+
         async def query_items(self, query, parameters, **kwargs):
             for item in list(self.items.values()):
                 if item["id"].startswith(parameters[0]["value"]):
@@ -1219,7 +1303,8 @@ def test_owned_items_helper_checks_and_sweeps_only_the_namespace(order_restorati
         async def delete_item(self, item_id, *, partition_key, etag, match_condition):
             assert partition_key == item_id and etag == self.items[item_id]["_etag"]
             assert match_condition == MatchConditions.IfNotModified
-            self.deleted.append(item_id)
+            if etag != "claim":
+                self.deleted.append(item_id)
             del self.items[item_id]
 
     async def run():
@@ -1431,7 +1516,7 @@ def test_query_ranking_ties_and_explicit_recall(query_suite):
 def _query_reply(kwargs, headers):
     """Deliver one service reply's headers the way the query workload reads them.
 
-    The pure-Python SDK calls ``response_hook``; on the Rust path the workload's
+    A ``response_hook`` receives the headers directly; otherwise the workload's
     binding wrapper passes each reply to the current reply observer.
     """
     hook = kwargs.get("response_hook")
@@ -1443,20 +1528,20 @@ def _query_reply(kwargs, headers):
         observer((200, 0, headers, b"", (1, None)))
 
 
-@pytest.mark.parametrize("rust_query", [True], indirect=True, ids=["async"])
+@pytest.mark.parametrize("driver_query", [True], indirect=True, ids=["async"])
 @pytest.mark.parametrize("name", ["aggregate", "vector"])
-def test_query_workload_consumes_real_sdk_pager_and_binding_replies(modules, query_suite, rust_query, name):
+def test_query_workload_consumes_real_sdk_pager_and_binding_replies(modules, query_suite, driver_query, name):
     from types import SimpleNamespace
 
     queries, manifest, results = query_suite
     scenario = queries.QueryScenario(manifest, name, manifest["target"])
     rows = results[name]
-    rust_query.pages = [[], rows[:1], [], rows[1:], None]
-    rust_query.resumable = False
+    driver_query.pages = [[], rows[:1], [], rows[1:], None]
+    driver_query.resumable = False
     counters = importlib.import_module("perf_backend_counters")
     assert counters.install_binding_wrapper(
-        SimpleNamespace(client_connection=rust_query.connection), True) == "ItemOperationClient"
-    point = queries.QueryMeasurement(rust_query.proxy, scenario)
+        SimpleNamespace(client_connection=driver_query.connection), True) == "ItemOperationClient"
+    point = queries.QueryMeasurement(driver_query.proxy, scenario)
     stats = modules["perf_stats"].Stats()
     asyncio.run(point.run(stats))
     asyncio.run(point.run(stats))
@@ -1468,13 +1553,12 @@ def test_query_workload_consumes_real_sdk_pager_and_binding_replies(modules, que
     assert summary["query_counts"]["items"] == 2 * len(rows)
     assert summary["query_counts"]["public_pages"] == (2 if name == "aggregate" else 4)
     assert summary["query_counts"]["empty_public_pages"] == 0
-    assert len(rust_query.calls) == 10
-    assert len({id(cursor) for _, cursor, _ in rust_query.calls}) == 2
+    assert len(driver_query.calls) == 10
+    assert len({id(cursor) for _, cursor, _ in driver_query.calls}) == 2
 
 
 def test_bounded_window_does_not_wait_for_a_delayed_timer_callback(modules, monkeypatch):
     from types import SimpleNamespace
-    from unittest.mock import Mock
 
     workload = importlib.import_module("workload")
     clock, calls = [0.0], []
@@ -1662,7 +1746,7 @@ def test_point_charge_comes_from_result_headers_only_when_recording_is_on(module
 
     async def read_item(**kwargs):
         assert "response_hook" not in kwargs
-        # A result without headers (like legacy Python v4's delete_item, which returns None) leaves RU unavailable.
+        # A result without headers (for example None) leaves RU unavailable.
         return Result() if headers is not None else None
 
     asyncio.run(utils._timed_call_async("read", stats, read_item))
@@ -1710,7 +1794,6 @@ def test_bounded_query_lifecycle_preserves_point_option(
     tmp_path,
     failure,
 ):
-    from unittest.mock import Mock
 
     queries, manifest, results = query_suite
     workload = importlib.import_module("workload")
@@ -2006,9 +2089,10 @@ def test_query_build_identity_rejects_old_driver_and_tracks_loaded_files(query_s
         "_rust",
         SimpleNamespace(
             __file__=str(binary),
-            __rust_driver_commit__="b" * 40,
+            __driver_version__="b" * 40,
         ),
     )
+    monkeypatch.setattr(importlib.import_module("perf_build_details"), "_locked_driver", lambda: {"version": "0"})
     with pytest.raises(ValueError, match="rebuild"):
         queries.build_identity("a" * 40)
     first = queries.build_identity("b" * 40)
@@ -2024,63 +2108,9 @@ def test_query_build_identity_rejects_old_driver_and_tracks_loaded_files(query_s
     assert queries.build_identity("b" * 40)["harness_sha256"] == second["harness_sha256"]
 
 
-def test_query_build_identity_pure_python_sdk_skips_binding(query_suite, monkeypatch, tmp_path):
-    from azure import cosmos
-    import harness_sdk_compat
-
-    queries, _, _ = query_suite
-    source = tmp_path / "__init__.py"
-    source.write_text("wrapper-one", encoding="utf-8")
-    monkeypatch.setattr(cosmos, "__file__", str(source))
-    monkeypatch.setattr(harness_sdk_compat, "PURE_PYTHON_SDK", True)
-    # No _rust import may happen: a pure-Python SDK has none to compare with the manifest.
-    monkeypatch.setitem(sys.modules, "azure.cosmos._rust", None)
-    identity = queries.build_identity("a" * 40)
-    assert (identity["driver_commit"], identity["native_sha256"]) == ("none", "none")
-    assert identity["wrapper_sha256"]
-
-
-def test_pure_python_sdk_compat_allows_only_core_python(modules, monkeypatch):
-    import harness_sdk_compat as compat
-    import perf_build_details
-
-    monkeypatch.setattr(compat, "PURE_PYTHON_SDK", True)
-    monkeypatch.delenv("COSMOS_BACKEND", raising=False)
-    assert compat.resolve_backend_name(None) == "core-python"
-    assert compat.resolve_backend_name("Core-Python") == "core-python"
-    assert compat.core_python_client_kwargs() == {}
-    for requested in ("rust", "auto"):
-        with pytest.raises(ValueError, match="only core-python"):
-            compat.resolve_backend_name(requested)
-    monkeypatch.setenv("COSMOS_BACKEND", "rust")
-    with pytest.raises(ValueError, match="only core-python"):
-        compat.resolve_backend_name(None)
-
-    monkeypatch.setattr(perf_build_details, "PURE_PYTHON_SDK", True)
-    monkeypatch.setitem(sys.modules, "azure.cosmos._rust", None)
-    details = perf_build_details.extension_details()
-    assert details["rust_extension_path"] == "none"
-    assert details["rust_extension_has_operation_counter"] == "False"
-    assert perf_build_details.driver_commit() == "none"
-    assert "PurePythonClient" in modules["perf_results"].EXPECTED_RUNTIME["core-python"]
-
-
-def test_binding_sdk_compat_allows_only_rust(monkeypatch):
-    import harness_sdk_compat as compat
-
-    monkeypatch.setattr(compat, "PURE_PYTHON_SDK", False)
-    monkeypatch.delenv("COSMOS_BACKEND", raising=False)
-    assert compat.resolve_backend_name(None) == "rust"
-    with pytest.raises(ValueError, match="only rust"):
-        compat.resolve_backend_name("core-python")
-    with pytest.raises(RuntimeError, match="no core-python"):
-        compat.core_python_client_kwargs()
-
-
 @pytest.mark.parametrize("is_async", [True, False], ids=["async", "sync"])
 def test_backend_counter_splits_pages_from_executes_and_feeds_the_scoped_observer(modules, monkeypatch, is_async):
     from types import SimpleNamespace
-    from unittest.mock import Mock
 
     workload = importlib.import_module("workload")
     counters = workload.backend_counters
@@ -2097,7 +2127,6 @@ def test_backend_counter_splits_pages_from_executes_and_feeds_the_scoped_observe
             return self._send_raw(connection, prepared, deadline, context, feed_state=feed_state)
 
     item_client = ItemOperationClient()
-    monkeypatch.setattr(workload, "PURE_PYTHON_SDK", False)
     monkeypatch.setattr(counters, "set_runtime_backend", names.append)
     monkeypatch.setattr(counters, "record_execute", lambda n=1: events.append("execute"))
     monkeypatch.setattr(counters, "record_page_fetch", lambda: events.append("page"))
@@ -2125,12 +2154,10 @@ def test_backend_counter_splits_pages_from_executes_and_feeds_the_scoped_observe
     assert seen == [reply]
 
 
-def test_backend_counter_without_item_client_fails_on_the_rust_sdk(modules, monkeypatch):
+def test_backend_counter_without_item_client_fails(modules, monkeypatch):
     from types import SimpleNamespace
-    from unittest.mock import Mock
 
     workload = importlib.import_module("workload")
-    monkeypatch.setattr(workload, "PURE_PYTHON_SDK", False)
     with pytest.raises(RuntimeError, match="no item-operation client"):
         workload._wrap_backend_for_counting(SimpleNamespace(), True, Mock())
 
@@ -2158,8 +2185,8 @@ def test_query_backend_gate_does_not_assume_one_fetch_per_query(modules, fetches
         count=100,
         duration_kind="whole_query",
         query_measurement={"scenario": "aggregate"},
-        rust_execute_calls=0,
-        rust_page_fetches=fetches,
+        execute_calls=0,
+        page_fetches=fetches,
         binding_calls=binding,
     )
     ok, _ = modules["perf_validate"].check_backend_execution(Rows([row]), "", "")
@@ -2183,7 +2210,6 @@ def test_query_backend_gate_does_not_assume_one_fetch_per_query(modules, fetches
         "request_regions",
         "gc",
         "loop_monitor",
-        "diagnostics",
         "hook_off",
         "hook_off_partial_ru",
         "hook_mixed",
@@ -2200,58 +2226,58 @@ def test_query_quality_keeps_scenarios_and_comparable_builds_separate(modules, q
         "native_sha256": "d" * 64,
         "harness_sha256": "f" * 64,
     }
-    legacy = measurement(
+    first = measurement(
         modules,
-        workload_id="q-aggregate-core-python",
-        config_backend="core-python",
+        workload_id="q-aggregate-driver-r1",
         operation="QueryItems",
         duration_kind="whole_query",
         query_measurement=metadata,
         query_counts={"completed": 2},
         ru_count=2,
     )
-    rust = deepcopy(legacy)
-    rust.update(workload_id="q-aggregate-rust", config_backend="rust")
-    rows = [legacy, rust]
+    second = deepcopy(first)
+    second.update(workload_id="q-aggregate-driver-r2")
+    rows = [first, second]
     if defect == "scenario":
-        rust["query_measurement"]["scenario"] = "vector"
+        second["query_measurement"]["scenario"] = "vector"
     elif defect == "suite":
-        rust["query_measurement"]["suite_sha256"] = "e" * 64
+        second["query_measurement"]["suite_sha256"] = "e" * 64
     elif defect == "build":
-        rust["query_measurement"]["build"]["native_sha256"] = "e" * 64
+        second["query_measurement"]["build"]["native_sha256"] = "e" * 64
     elif defect == "harness":
-        rust["query_measurement"]["build"]["harness_sha256"] = "e" * 64
+        second["query_measurement"]["build"]["harness_sha256"] = "e" * 64
     elif defect == "missing_harness":
-        del legacy["query_measurement"]["build"]["harness_sha256"]
-        del rust["query_measurement"]["build"]["harness_sha256"]
-    elif defect in ("request_regions", "gc", "loop_monitor", "diagnostics"):
-        settings = rust["query_measurement"]["execution_settings"]
+        del first["query_measurement"]["build"]["harness_sha256"]
+        del second["query_measurement"]["build"]["harness_sha256"]
+    elif defect in ("request_regions", "gc", "loop_monitor"):
+        settings = second["query_measurement"]["execution_settings"]
         if defect == "request_regions":
             settings["request_excluded_locations"] = ["West US"]
         else:
-            field = {"gc": "gc_freeze", "loop_monitor": "loop_lag_monitor", "diagnostics": "diagnostics_logging"}[
-                defect
-            ]
+            field = {"gc": "gc_freeze", "loop_monitor": "loop_lag_monitor"}[defect]
             settings[field] = not settings[field]
     elif defect == "options":
-        rust["config_request_timeout"] = 20
+        second["config_request_timeout"] = 20
     elif defect == "ru":
-        rust["ru_count"] = 1
+        second["ru_count"] = 1
     elif defect in ("hook_off", "hook_off_partial_ru"):
         for row in rows:
             row["query_measurement"]["execution_settings"]["response_hook"] = "off"
             row["ru_count"] = 0
         if defect == "hook_off_partial_ru":
-            rust["ru_count"] = 1
+            second["ru_count"] = 1
     elif defect == "hook_mixed":
-        rust["query_measurement"]["execution_settings"]["response_hook"] = "off"
-        rust["ru_count"] = 0
+        second["query_measurement"]["execution_settings"]["response_hook"] = "off"
+        second["ru_count"] = 0
     elif defect == "reused_workload_id":
-        extra = deepcopy(legacy)
+        extra = deepcopy(first)
         extra["query_measurement"]["scenario"] = "vector"
         rows.insert(0, extra)
-    ok, _ = modules["perf_validate"].check_quality(Rows(rows), "", "", ["core-python", "rust"])
-    assert ok is (defect in (None, "hook_off"))
+    ok, lines = modules["perf_validate"].check_quality(Rows(rows), "", "")
+    # Different scenarios are separate cells, so measuring more than one is not a defect.
+    assert ok is (defect in (None, "hook_off", "scenario", "reused_workload_id"))
+    if defect in ("scenario", "reused_workload_id"):
+        assert any("'vector')" in line for line in lines)
 
 
 def test_terminal_throttles_not_limited_by_error_detail_buffer(modules):
@@ -2341,7 +2367,7 @@ def test_latency_ignores_error_completion_and_cleanup_rows(modules):
     cleanup = measurement(modules, operation="CreateItemCleanUpFailure", count=0, errors=1, hist_b64=None)
     cells, provenance = modules["latency_report"]._aggregate(
         Rows([row, error, completion(row), cleanup]), "baseline-", STAMP)
-    cell = cells[("read", "rust")]
+    cell = cells[("read", "driver")]
     assert cell["count"] == 2 and cell["errors"] == 0
     assert cell["window_s"] == 60 and cell["hist"].total_count == 2
     assert provenance == (["a" * 40], 0, 1)
@@ -2350,7 +2376,7 @@ def test_latency_ignores_error_completion_and_cleanup_rows(modules):
 def test_missing_histogram_is_not_a_fast_p99(modules):
     row = measurement(modules, hist_b64=None)
     cells, _ = modules["latency_report"]._aggregate(Rows([row]), "baseline-", STAMP)
-    assert math.isnan(modules["latency_report"]._pctile_ms(cells[("read", "rust")], 99))
+    assert math.isnan(modules["latency_report"]._pctile_ms(cells[("read", "driver")], 99))
 
 
 def test_wrong_histogram_sample_count_fails(modules):
@@ -2362,7 +2388,7 @@ def test_missing_retry_evidence_cannot_cancel_positive_counts(modules):
     row = measurement(modules, retry_calls=-1)
     next_row = measurement(modules, retry_calls=1, interval_id="process-1-2", elapsed_seconds=120)
     cells, _ = modules["latency_report"]._aggregate(Rows([row, next_row]), "baseline-", STAMP)
-    assert cells[("read", "rust")]["retry_calls"] is None
+    assert cells[("read", "driver")]["retry_calls"] is None
 
 
 def test_ru_average_uses_header_sample_counts_not_success_counts(modules):
@@ -2371,50 +2397,60 @@ def test_ru_average_uses_header_sample_counts_not_success_counts(modules):
         measurement(modules, ru_sum=6, ru_count=2, mean_ru=3),
     ]
     cells, _ = modules["latency_report"]._aggregate(Rows(rows), "baseline-", STAMP)
-    assert cells[("read", "rust")]["ru_weighted"] == 16
-    assert cells[("read", "rust")]["ru_count"] == 3
+    assert cells[("read", "driver")]["ru_weighted"] == 16
+    assert cells[("read", "driver")]["ru_count"] == 3
 
 
-@pytest.mark.parametrize("backend", ["rust", "core-python"])
-def test_latency_labels_explain_counter_and_charge_coverage(modules, backend):
-    row = measurement(modules, workload_id=f"baseline-read-{backend}-{STAMP}",
-                      config_backend=backend, ru_sum=2, ru_count=1)
+def test_latency_labels_explain_counter_and_charge_coverage(modules):
+    row = measurement(modules, ru_sum=2, ru_count=1)
     report = modules["latency_report"]
     cells, _ = report._aggregate(Rows([row]), "baseline-", STAMP)
-    text = report._fmt_cell("read", backend, cells[("read", backend)])
+    text = report._fmt_cell("read", "driver", cells[("read", "driver")])
     assert "RU/sample=" in text and "ru_samples=1" in text
     assert "terminal_429=" in text and "recorded_non_initial=" in text
     assert "RU/op=" not in text and "retries=" not in text
-    if backend == "core-python":
-        assert "recorded_non_initial= n/a" in text
 
 
 def test_mixed_throughput_counts_shared_window_once(modules):
-    read = measurement(modules, workload_id=f"mixed-blend-rust-{STAMP}")
+    read = measurement(modules, workload_id=f"mixed-blend-driver-{STAMP}")
     create = {**read, "operation": "CreateItem"}
     per_op, blended, _ = modules["mixed_report"]._aggregate(Rows([read, create]), "mixed-", STAMP)
-    assert blended["rust"]["count"] == 4
-    assert blended["rust"]["window_s"] == 60
+    assert blended["driver"]["count"] == 4
+    assert blended["driver"]["window_s"] == 60
     assert len(per_op) == 2
+
+
+def test_mixed_rare_operation_uses_entire_run_for_rate_only(modules):
+    report = modules["mixed_report"]
+    read = measurement(modules, workload_id=f"mixed-blend-driver-{STAMP}", interval_duration_seconds=10)
+    later = {**read, "interval_id": "process-1-2", "interval_number": 2, "elapsed_seconds": 70}
+    stats = modules["perf_stats"].Stats()
+    stats.record("PatchItem", 7)
+    patch = {**read, **stats.drain_all()[0][0]}
+    per_op, _, _ = report._aggregate(Rows([read, patch, later]), "mixed-", STAMP)
+    cell = per_op["driver", "patch"]
+    assert cell["count"] / cell["window_s"] == 0.05
+    assert report._pctile_ms(cell, 99) == pytest.approx(7, abs=0.01)
+    assert "0.05" in report._fmt("patch", cell)
 
 
 def test_zero_success_error_window_needs_no_histogram(modules):
     row = measurement(modules, count=0, errors=1, hist_b64=None)
     cells, _ = modules["latency_report"]._aggregate(Rows([row]), "baseline-", STAMP)
-    assert cells[("read", "rust")]["no_hist_windows"] == 0
-    assert math.isnan(modules["latency_report"]._pctile_ms(cells[("read", "rust")], 99))
+    assert cells[("read", "driver")]["no_hist_windows"] == 0
+    assert math.isnan(modules["latency_report"]._pctile_ms(cells[("read", "driver")], 99))
 
 
 def test_cold_samples_deduplicate_process_windows(modules):
-    row = measurement(modules, workload_id=f"cold-read-rust-{STAMP}",
+    row = measurement(modules, workload_id=f"cold-read-driver-{STAMP}",
                       cold_first_ms=20, cold_first_n_ms=[20, 5])
     later = {**row, "interval_id": "process-1-2", "cold_first_n_ms": [20, 5, 2]}
     cells, _, _ = modules["coldstart_report"]._aggregate(Rows([row, later]), "cold-", STAMP)
-    assert cells[("rust", "read")] == {"firsts": [20], "curves": [[20, 5, 2]]}
+    assert cells[("driver", "read")] == {"firsts": [20], "curves": [[20, 5, 2]]}
 
 
 def test_cold_first_success_does_not_hide_failed_first_call(modules):
-    row = measurement(modules, workload_id=f"cold-read-rust-{STAMP}", errors=1, cold_first_ms=20)
+    row = measurement(modules, workload_id=f"cold-read-driver-{STAMP}", errors=1, cold_first_ms=20)
     with pytest.raises(ValueError, match="first success"):
         modules["coldstart_report"]._aggregate(Rows([row]), "cold-", STAMP)
 
@@ -2428,12 +2464,26 @@ def test_invalid_commit_labels_fail_every_report_gate(modules, value):
     assert not modules["perf_driver_commit_gate"].decide([value], 0, 1)[0]
 
 
+@pytest.mark.parametrize("labels, counted", [
+    ({"config_backend": "driver"}, True),
+    ({"config_backend": "driver-large"}, True),
+    ({"runtime_backend": "ItemOperationClient"}, True),
+    ({"config_backend": "other", "runtime_backend": "ItemOperationClient"}, False),
+    ({"runtime_backend": "UnexpectedClient"}, False),
+])
+def test_commit_gate_finds_driver_rows_by_label_or_runtime_client(modules, labels, counted):
+    gate = modules["perf_driver_commit_gate"]
+    assert gate.is_driver_row(labels) is counted
+    ok, _ = gate.evaluate([{**labels, "driver_commit": "unknown"}])
+    assert ok is not counted
+
+
 def test_partial_unknown_binding_or_wrong_runtime_does_not_pass(modules):
     first = measurement(modules)
     unknown = measurement(modules, binding_calls=-1, elapsed_seconds=120, interval_id="process-1-2")
     validator = modules["perf_validate"]
     assert not validator.check_backend_execution(Rows([first, unknown]), "baseline-", STAMP)[0]
-    wrong = measurement(modules, runtime_backend="AsyncLegacyBackend")
+    wrong = measurement(modules, runtime_backend="UnexpectedClient")
     assert not validator.check_backend_execution(Rows([wrong]), "baseline-", STAMP)[0]
 
 
@@ -2445,53 +2495,47 @@ def test_partial_unknown_binding_or_wrong_runtime_does_not_pass(modules):
 ])
 def test_customer_build_cell_is_scored_on_python_counts_only_when_every_row_says_so(modules, kinds, accepted):
     rows = [measurement(modules, binding_calls=-1, attempt_calls=-1, retry_calls=-1,
-                        rust_build_kind=kind, elapsed_seconds=60.0 * (i + 1),
+                        binding_build_kind=kind, elapsed_seconds=60.0 * (i + 1),
                         interval_id=f"process-1-{i + 1}", interval_number=i + 1)
             for i, kind in enumerate(kinds)]
     ok, lines = modules["perf_validate"].check_backend_execution(Rows(rows), "baseline-", STAMP)
     assert ok is accepted
     if accepted:
-        assert any("rust_execute_calls(customer build)=" in line for line in lines)
+        assert any("execute_calls(customer build)=" in line for line in lines)
 
 
 @pytest.mark.parametrize("fetches, accepted", [(3, True), (0, False)])
 def test_customer_build_query_cell_still_needs_page_fetches(modules, fetches, accepted):
     row = measurement(
         modules, operation="QueryItems", count=100, duration_kind="whole_query",
-        query_measurement={"scenario": "aggregate"}, rust_execute_calls=0,
-        rust_page_fetches=fetches, binding_calls=-1, rust_build_kind="customer",
+        query_measurement={"scenario": "aggregate"}, execute_calls=0,
+        page_fetches=fetches, binding_calls=-1, binding_build_kind="customer",
     )
     assert modules["perf_validate"].check_backend_execution(Rows([row]), "", "")[0] is accepted
 
 
-@pytest.mark.parametrize("pure_python", [True, False], ids=["legacy-python-v4", "v5-python"])
-def test_reporter_records_carry_the_resolved_backend_and_pass_the_validator(modules, monkeypatch, pure_python):
-    import harness_sdk_compat
-
+def test_reporter_records_carry_the_backend_and_pass_the_validator(modules, monkeypatch):
     module = modules["perf_reporter"]
     counters = module.backend_counters
-    backend, kind = ("core-python", "none") if pure_python else ("rust", "customer")
-    monkeypatch.setattr(harness_sdk_compat, "PURE_PYTHON_SDK", pure_python)
-    monkeypatch.delenv("COSMOS_BACKEND", raising=False)
-    monkeypatch.setattr(counters, "rust_build_kind", lambda: kind)
+    backend, kind = "driver", "customer"
+    monkeypatch.setattr(counters, "binding_build_kind", lambda: kind)
     for name in ("binding_operation_count", "binding_attempt_count", "binding_retry_count"):
         monkeypatch.setattr(counters, name, lambda: None)
-    monkeypatch.setattr(counters, "runtime_backend",
-                        lambda: "PurePythonClient" if pure_python else "AsyncBindingAdapter")
+    monkeypatch.setattr(counters, "runtime_backend", lambda: "ItemOperationClient")
     executes = [0]
     monkeypatch.setattr(counters, "execute_count", lambda: executes[0])
     stats = modules["perf_stats"].Stats()
     reporter = module.PerfReporter(stats, {
         "report_interval": 60, "workload_id": f"baseline-read-{backend}-{STAMP}",
-        "commit_sha": "x", "driver_commit": "none" if pure_python else "a" * 40})
+        "commit_sha": "x", "driver_commit": "a" * 40})
     reporter._container = Rows()
     stats.record("ReadItem", 1)
     stats.record_error("ReadItem", "failed", "")
-    executes[0] = 0 if pure_python else 1
+    executes[0] = 1
     reporter.stop()
     records = reporter._container.rows
     assert sorted({row["record_type"] for row in records}) == ["completion", "error", "measurement"]
-    assert {(row["config_backend"], row["rust_build_kind"]) for row in records} == {(backend, kind)}
+    assert {(row["config_backend"], row["binding_build_kind"]) for row in records} == {(backend, kind)}
     ok, lines = modules["perf_validate"].check_backend_execution(Rows(records), "baseline-", STAMP)
     assert ok, lines
 
@@ -2499,7 +2543,7 @@ def test_reporter_records_carry_the_resolved_backend_and_pass_the_validator(modu
 def _report_exit(modules, monkeypatch, capsys, rows, *argv):
     report = modules["latency_report"]
     monkeypatch.setattr(report, "_connect", lambda: Rows(rows))
-    monkeypatch.setattr(sys, "argv", ["latency_report", "--run-id", STAMP, "--gate-backends", "rust", *argv])
+    monkeypatch.setattr(sys, "argv", ["latency_report", "--run-id", STAMP, *argv])
     with pytest.raises(SystemExit) as result:
         report.main()
     return result.value.code, capsys.readouterr().out
@@ -2515,7 +2559,7 @@ def _report_exit(modules, monkeypatch, capsys, rows, *argv):
 ])
 def test_retry_evidence_separates_unverified_from_observed(
         modules, monkeypatch, capsys, check, kind, retries, strict, expected_exit):
-    row = fixed_rate_row(modules, delay_ms=1, sdk_ms=1, rust_build_kind=kind,
+    row = fixed_rate_row(modules, delay_ms=1, sdk_ms=1, binding_build_kind=kind,
                          binding_calls=-1 if retries < 0 else 2, attempt_calls=-1 if retries < 0 else 2 + retries,
                          retry_calls=retries)
     rows = [row, completion(row, fixed_rate_schedules=[schedule_record()])]
@@ -2524,9 +2568,9 @@ def test_retry_evidence_separates_unverified_from_observed(
     assert code == expected_exit, output
     unverified = kind == "customer" and not strict
     assert ("recorded_non_initial=unverified" in output) is (kind == "customer")
-    assert ("### RETRIES UNVERIFIED (customer build, no retry counter): read rust ###" in output) is unverified
+    assert ("### RETRIES UNVERIFIED (customer build, no retry counter): read driver ###" in output) is unverified
     if check != "--workload-health":
-        assert ("[unverified] read rust: customer build has no retry counter" in output) is unverified
+        assert ("[unverified] read driver: customer build has no retry counter" in output) is unverified
         assert ("recorded non-initial requests = 0" in output) is not unverified
     assert "build=" + kind in output
 
@@ -2534,7 +2578,7 @@ def test_retry_evidence_separates_unverified_from_observed(
 @pytest.mark.parametrize("field", ["binding_calls", "attempt_calls", "retry_calls"])
 @pytest.mark.parametrize("value", [0, 1])
 def test_customer_rows_that_record_native_counters_are_refused(modules, field, value):
-    customer = {"binding_calls": -1, "attempt_calls": -1, "retry_calls": -1, "rust_build_kind": "customer"}
+    customer = {"binding_calls": -1, "attempt_calls": -1, "retry_calls": -1, "binding_build_kind": "customer"}
     good = measurement(modules, **customer)
     bad = {**good, field: value, "interval_id": "process-1-2", "interval_number": 2, "elapsed_seconds": 120}
     with pytest.raises(ValueError, match="labeled as a customer build but records native counters"):
@@ -2542,38 +2586,34 @@ def test_customer_rows_that_record_native_counters_are_refused(modules, field, v
 
 
 def test_recorded_retry_is_not_hidden_by_a_window_without_the_counter(modules):
-    first = fixed_rate_row(modules, delay_ms=1, sdk_ms=1, rust_build_kind="probe",
+    first = fixed_rate_row(modules, delay_ms=1, sdk_ms=1, binding_build_kind="probe",
                            binding_calls=-1, attempt_calls=-1, retry_calls=-1)
     second = {**first, "binding_calls": 2, "attempt_calls": 3, "retry_calls": 1,
               "interval_id": "process-1-2", "interval_number": 2, "elapsed_seconds": 120}
-    cell = modules["latency_report"]._aggregate(Rows([first, second]), "baseline-", STAMP)[0][("read", "rust")]
-    assert modules["latency_report"]._retry_evidence("rust", cell) == "observed"
-    assert "recorded_non_initial=>=1(some windows missing)" in modules["latency_report"]._fmt_cell("read", "rust", cell)
+    cell = modules["latency_report"]._aggregate(Rows([first, second]), "baseline-", STAMP)[0][("read", "driver")]
+    assert modules["latency_report"]._retry_evidence(cell) == "observed"
+    assert "recorded_non_initial=>=1(some windows missing)" in modules["latency_report"]._fmt_cell("read", "driver", cell)
 
 
 @pytest.mark.parametrize("name", ["latency_report", "client_service_duration_report", "mixed_report", "coldstart_report"])
 def test_reports_refuse_to_pool_rows_from_different_builds(modules, name):
     prefix = "mixed-" if name == "mixed_report" else "baseline-"
-    first = measurement(modules, workload_id=f"{prefix}read-rust-{STAMP}", rust_build_kind="probe")
-    second = {**first, "rust_build_kind": "customer", "interval_id": "process-1-2",
+    first = measurement(modules, workload_id=f"{prefix}read-driver-{STAMP}", binding_build_kind="probe")
+    second = {**first, "binding_build_kind": "customer", "interval_id": "process-1-2",
               "interval_number": 2, "elapsed_seconds": 120,
               "binding_calls": -1, "attempt_calls": -1, "retry_calls": -1}
     with pytest.raises(ValueError, match="different binding builds"):
         modules[name]._aggregate(Rows([first, second]), prefix, STAMP)
-    # Rows written before the field existed still pool with each other.
-    older = [{k: v for k, v in row.items() if k != "rust_build_kind"} for row in (first, second)]
-    modules[name]._aggregate(Rows(older), prefix, STAMP)
-    if name == "latency_report":
-        cell = modules[name]._aggregate(Rows(older), prefix, STAMP)[0][("read", "rust")]
-        assert cell["count"] == 4 and cell["build_kind"] == "unrecorded"
-        assert "build=unrecorded" in modules[name]._fmt_cell("read", "rust", cell)
+    unlabeled = {k: v for k, v in first.items() if k != "binding_build_kind"}
+    with pytest.raises(ValueError, match="does not record binding_build_kind"):
+        modules[name]._aggregate(Rows([unlabeled]), prefix, STAMP)
 
 
 def _harness_calls(name):
     import ast
 
     for path in sorted(WORKLOADS.glob("*.py")):
-        if path.name.startswith("test_") or path.name == "harness_sdk_compat.py":
+        if path.name.startswith("test_"):
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Call):
@@ -2584,22 +2624,12 @@ def _harness_calls(name):
 
 
 def _splat_keywords(path, node):
-    """Keyword names a call writes out, plus those of **cross_partition_query_kwargs().
+    """Keyword names a call writes out.
 
-    Other ** mappings are built at run time and are not followed here; the shared
+    ** mappings are built at run time and are not followed here; the shared
     per-call one (workload_utils._extra_kwargs) is checked in the query test.
     """
-    import ast
-    from harness_sdk_compat import cross_partition_query_kwargs
-
-    names = []
-    for keyword in node.keywords:
-        if keyword.arg is not None:
-            names.append(keyword.arg)
-        elif (isinstance(keyword.value, ast.Call)
-              and getattr(keyword.value.func, "id", None) == "cross_partition_query_kwargs"):
-            names.extend(cross_partition_query_kwargs())
-    return names
+    return [keyword.arg for keyword in node.keywords if keyword.arg is not None]
 
 
 def test_harness_query_calls_bind_to_real_v5_query_items(modules, monkeypatch):
@@ -2638,7 +2668,7 @@ def _client_constructor_calls():
 
     classes = {"azure.cosmos": CosmosClient, "azure.cosmos.aio": AsyncCosmosClient}
     for path in sorted(WORKLOADS.glob("*.py")):
-        if path.name.startswith("test_") or path.name == "harness_sdk_compat.py":
+        if path.name.startswith("test_"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         names = {
@@ -2669,41 +2699,24 @@ def test_harness_client_calls_bind_to_real_v5_cosmos_client(modules):
             pytest.fail(f"{path}:{node.lineno} {client.__module__}: {exc}")
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-def test_diagnostics_logging_switch_is_legacy_only(modules, monkeypatch, enabled):
-    import harness_sdk_compat
-
-    monkeypatch.setattr(harness_sdk_compat, "PURE_PYTHON_SDK", True)
-    assert harness_sdk_compat.diagnostics_logging_kwargs(enabled) == {"enable_diagnostics_logging": enabled}
-    monkeypatch.setattr(harness_sdk_compat, "PURE_PYTHON_SDK", False)
-    assert harness_sdk_compat.diagnostics_logging_kwargs(enabled) == {}
-
-
-@pytest.mark.parametrize("pure_python, expected", [(True, {"enable_cross_partition_query": True}), (False, {})])
-def test_cross_partition_keyword_is_sent_only_to_legacy_python_v4(modules, monkeypatch, pure_python, expected):
-    import harness_sdk_compat
-
-    monkeypatch.setattr(harness_sdk_compat, "PURE_PYTHON_SDK", pure_python)
-    assert harness_sdk_compat.cross_partition_query_kwargs() == expected
-
-
-def test_concrete_class_name_is_accepted(modules):
-    row = measurement(modules, config_backend="core-python", runtime_backend="AsyncLegacyBackend",
-                      rust_execute_calls=0, binding_calls=0)
-    assert modules["perf_validate"].check_backend_execution(Rows([row]), "baseline-", STAMP)[0]
-
-
-@pytest.mark.parametrize("name", ["ItemOperationClient", "BindingAdapter", "AsyncBindingAdapter", "RustBinding", "AsyncRustBinding"])
-def test_historical_and_current_rust_class_labels_are_accepted(modules, name):
+@pytest.mark.parametrize("name, accepted", [
+    ("ItemOperationClient", True), ("UnexpectedClient", False),
+])
+def test_only_the_item_operation_client_runtime_is_accepted(modules, name, accepted):
     row = measurement(modules, runtime_backend=name)
-    assert modules["perf_validate"].check_backend_execution(Rows([row]), "baseline-", STAMP)[0]
+    assert modules["perf_validate"].check_backend_execution(Rows([row]), "baseline-", STAMP)[0] is accepted
+
+
+def test_unknown_backend_label_is_refused(modules):
+    row = measurement(modules, config_backend="other")
+    assert not modules["perf_validate"].check_backend_execution(Rows([row]), "baseline-", STAMP)[0]
 
 
 def test_profiler_reads_private_process_counters(modules):
     counters = importlib.import_module("perf_backend_counters")
-    from azure.cosmos import _rust
+    from azure.cosmos import _rust as binding
     for kind in ("operation", "attempt", "retry"):
-        probe = getattr(_rust, f"_debug_{kind}_count", None)
+        probe = getattr(binding, f"_debug_{kind}_count", None)
         expected = probe() if probe is not None else None
         assert getattr(counters, f"binding_{kind}_count")() == expected
 
@@ -2718,12 +2731,12 @@ def test_final_missing_window_and_entire_cell_fail(modules):
         "baseline-", STAMP)[0]
     assert not validator.check_completion(
         Rows([row, completion(row)]), "baseline-", STAMP,
-        [row["workload_id"], f"baseline-read-core-python-{STAMP}"])[0]
+        [row["workload_id"], f"baseline-create-driver-{STAMP}"])[0]
 
 
 def test_empty_data_does_not_pass_quality_or_backend_gate(modules):
     rows = Rows([{"record_type": "completion"}])
-    assert not modules["perf_validate"].check_quality(rows, "", "", ["rust"])[0]
+    assert not modules["perf_validate"].check_quality(rows, "", "")[0]
     assert not modules["perf_validate"].check_backend_execution(rows, "", "")[0]
 
 
@@ -2742,7 +2755,7 @@ def test_mixed_continuity_deduplicates_windows(modules):
 def test_reporter_emits_fractional_timeout_and_completion(modules, monkeypatch):
     monkeypatch.setenv("COSMOS_REQUEST_TIMEOUT", "1.5")
     stats = modules["perf_stats"].Stats()
-    config = {"report_interval": 60, "workload_id": f"baseline-read-rust-{STAMP}",
+    config = {"report_interval": 60, "workload_id": f"baseline-read-driver-{STAMP}",
               "commit_sha": "b" * 40, "driver_commit": "a" * 40}
     reporter = modules["perf_reporter"].PerfReporter(stats, config)
     reporter._container = Rows()
@@ -2793,7 +2806,7 @@ def test_reporter_startup_failure_is_sticky(modules, monkeypatch):
 def test_mixed_quality_does_not_hide_a_failing_operation(modules):
     good = measurement(modules)
     failed = {**good, "operation": "CreateItem", "count": 0, "errors": 1, "hist_b64": None}
-    assert not modules["perf_validate"].check_quality(Rows([good, failed]), "baseline-", STAMP, ["rust"])[0]
+    assert not modules["perf_validate"].check_quality(Rows([good, failed]), "baseline-", STAMP)[0]
 
 
 def test_fractional_counts_are_rejected(modules):
@@ -2850,10 +2863,10 @@ def test_fixed_rate_instrumentation_failure_propagates(modules):
 
 
 def test_mixed_unknown_throttles_remain_unknown(modules):
-    row = measurement(modules, workload_id=f"mixed-blend-rust-{STAMP}")
+    row = measurement(modules, workload_id=f"mixed-blend-driver-{STAMP}")
     del row["throttled_429"]
     _, blended, _ = modules["mixed_report"]._aggregate(Rows([row]), "mixed-", STAMP)
-    assert blended["rust"]["throttled_429"] is None
+    assert blended["driver"]["throttled_429"] is None
 
 
 def test_cargo_build_details_use_resolved_git_revision(modules, monkeypatch):
@@ -2888,7 +2901,6 @@ def test_cargo_build_details_read_registry_driver_commit(modules, monkeypatch, t
 
 
 @pytest.mark.parametrize("module, expected", [
-    ({"__rust_driver_commit__": "b" * 40}, "b" * 40),
     ({"__driver_version__": "azure_data_cosmos_driver@1.2.3"}, "c" * 40),
     ({"__driver_version__": "azure_data_cosmos_driver@9.9.9"}, "azure_data_cosmos_driver@9.9.9"),
     ({"__driver_version__": "unknown"}, "unknown"),
@@ -2896,7 +2908,7 @@ def test_cargo_build_details_read_registry_driver_commit(modules, monkeypatch, t
 ])
 def test_extension_driver_commit_maps_v5_release_label_to_locked_commit(
         modules, monkeypatch, tmp_path, module, expected):
-    # v5 Python bindings embed only the crates.io release; the commit comes from the locked crate.
+    # The binding layer embeds only the crates.io release; the commit comes from the locked crate.
     from types import SimpleNamespace
 
     build_details = importlib.import_module("perf_build_details")
@@ -2954,9 +2966,10 @@ def test_source_fingerprint_ignores_workload_unit_tests(modules, monkeypatch, tm
 @pytest.mark.parametrize("profiling_session_id", [None, STAMP, "20260918-120000000"])
 def test_manifest_escapes_values_and_excludes_credentials(modules, monkeypatch, tmp_path, profiling_session_id):
     manifest = importlib.import_module("perf_manifest")
+    monkeypatch.setenv("AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED", "0")
     monkeypatch.setattr(manifest, "driver_commit", lambda: "a" * 40)
     monkeypatch.setattr(manifest, "source_digest", lambda: "b" * 64)
-    monkeypatch.setattr(manifest, "extension_details", lambda: {"rust_extension_sha256": "c" * 64})
+    monkeypatch.setattr(manifest, "extension_details", lambda: {"binding_sha256": "c" * 64})
     monkeypatch.setattr(manifest.subprocess, "check_output", lambda *args, **kwargs: 'value "with quotes"')
     monkeypatch.setenv("COSMOS_DATABASE", 'db"quoted')
     monkeypatch.setenv("COSMOS_KEY", "synthetic-key-must-not-be-written")
@@ -2971,6 +2984,7 @@ def test_manifest_escapes_values_and_excludes_credentials(modules, monkeypatch, 
     assert json.loads(text)["account"]["database"] == 'db"quoted'
     record = json.loads(text)
     assert record["stamp"] == STAMP
+    assert record["queue_requested"] == "disabled" and record["queue_actual"] == "pending"
     assert record["build"]["python_executable"] == sys.executable
     assert record["build"]["python_environment"] == sys.prefix
     assert record.get("profiling_session_id") == profiling_session_id
@@ -2981,10 +2995,71 @@ def test_manifest_escapes_values_and_excludes_credentials(modules, monkeypatch, 
     assert "synthetic-key" not in text and "synthetic-results-key" not in text
 
 
+@pytest.mark.parametrize("flag,path,requested,actual", [
+    (None, "queue", "default", "queue"),
+    ("true", "queue", "enabled", "queue"),
+    (" FALSE ", "bridge", "disabled", "disabled"),
+    ("0", "bridge", "disabled", "disabled"),
+    (None, "bridge", "default", "fallback"),
+    ("1", "bridge", "enabled", "fallback"),
+])
+def test_queue_mode_from_binding_reaches_rows_and_manifest(modules, monkeypatch, tmp_path,
+                                                          flag, path, requested, actual):
+    import azure.cosmos as sdk
+    name = "AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED"
+    monkeypatch.delenv(name, raising=False)
+    if flag is not None:
+        monkeypatch.setenv(name, flag)
+    monkeypatch.setenv("WORKLOAD_USE_SYNC", "false")
+    monkeypatch.setattr(sdk._rust, "_async_completion_path", lambda: path, raising=False)
+    stats = modules["perf_stats"].Stats()
+    reporter = modules["perf_reporter"].PerfReporter(stats, {
+        "report_interval": 60, "workload_id": f"baseline-read-driver-{STAMP}",
+        "commit_sha": "b" * 40, "driver_commit": "a" * 40,
+    })
+    reporter._container = Rows()
+    stats.record("ReadItem", 1)
+    reporter.stop()
+    row, done = reporter._container.rows
+    assert row["queue_requested"] == done["queue_requested"] == requested
+    assert row["queue_actual"] == done["queue_actual"] == actual
+    manifest = tmp_path / f"manifest-{STAMP}.json"
+    manifest.write_text(json.dumps({"stamp": STAMP, "queue_requested": requested, "queue_actual": "pending"}))
+    ok, lines = modules["perf_validate"].check_quality(reporter._container, "baseline-", STAMP, tmp_path)
+    assert ok, lines
+    assert json.loads(manifest.read_text())["queue_actual"] == actual
+
+
+@pytest.mark.parametrize("other", [
+    {"queue_requested": "default", "queue_actual": "fallback"},
+    {"queue_requested": "disabled", "queue_actual": "disabled"},
+    {"queue_requested": "default", "queue_actual": "mixed"},
+    {},
+])
+def test_reports_refuse_unlike_completion_paths(modules, other):
+    first = measurement(modules, queue_requested="default", queue_actual="queue")
+    second = measurement(modules, interval_id="process-1-2", interval_number=2, elapsed_seconds=120, **other)
+    with pytest.raises(ValueError, match="completion mode"):
+        modules["latency_report"]._aggregate(Rows([first, second]), "baseline-", STAMP)
+
+
+@pytest.mark.parametrize("requested,actual", [
+    ("enabled", "unknown"), ("enabled", "unobserved"), ("disabled", "disabled"), ("enabled", "mixed"),
+])
+def test_manifest_does_not_guess_or_override_completion_mode(modules, tmp_path, requested, actual):
+    manifest = tmp_path / f"manifest-{STAMP}.json"
+    original = {"stamp": STAMP, "queue_requested": "enabled", "queue_actual": "pending"}
+    manifest.write_text(json.dumps(original))
+    row = measurement(modules, queue_requested=requested, queue_actual=actual)
+    ok, _ = modules["perf_validate"].check_quality(Rows([row]), "baseline-", STAMP, tmp_path)
+    assert not ok
+    assert json.loads(manifest.read_text()) == original
+
+
 @pytest.mark.parametrize("memory", [None, 0, -1, float("nan"), float("inf")])
 def test_leak_report_rejects_unavailable_memory(modules, monkeypatch, memory):
     module = importlib.import_module("leak_verdict")
-    row = measurement(modules, workload_id=f"leak-read-rust-{STAMP}", memory_bytes=memory)
+    row = measurement(modules, workload_id=f"leak-read-driver-{STAMP}", memory_bytes=memory)
     monkeypatch.setattr(module, "_connect", lambda: Rows([row]))
     monkeypatch.setattr(sys, "argv", ["leak_verdict", "--stamp", STAMP])
     with pytest.raises(ValueError, match="RSS"):
@@ -3083,9 +3158,9 @@ def test_session_validation_checks_the_recorded_python_environment(
 ):
     details = importlib.import_module("perf_build_details")
     extension = {
-        "rust_extension_sha256": "a" * 64,
-        "rust_extension_python_commit": "b" * 40,
-        "rust_extension_driver_commit": "c" * 40,
+        "binding_sha256": "a" * 64,
+        "binding_python_commit": "b" * 40,
+        "binding_driver_commit": "c" * 40,
     }
     current = {"python_executable": sys.executable, "python_environment": sys.prefix}
     monkeypatch.setattr(details, "extension_details", lambda: extension)
@@ -3110,29 +3185,21 @@ def test_session_validation_checks_the_recorded_python_environment(
         assert error.value.code == 1
 
 
-@pytest.mark.parametrize("saved_name", ["PROFILING_SESSION_ID", "RUN_ID", "both", "missing", "conflicting"])
+@pytest.mark.parametrize("saved_name", ["PROFILING_SESSION_ID", "missing"])
 @pytest.mark.parametrize("manifest_id", [None, STAMP, "20260918-120000000"])
 @pytest.mark.parametrize("configuration_hash", [None, "same", "changed"])
-@pytest.mark.parametrize("saved_names", ["current", "legacy", "conflicting"])
-def test_profiling_session_identifier_restore(tmp_path, saved_name, manifest_id, configuration_hash, saved_names):
+def test_profiling_session_identifier_restore(tmp_path, saved_name, manifest_id, configuration_hash):
     shutil.copyfile(WORKLOADS / "profiling_common.sh", tmp_path / "profiling_common.sh")
     folder = tmp_path / "session"
     folder.mkdir()
     settings = ['export PROFILING_SESSION_DIR="$PWD/session"', 'export PROFILING_SESSION_LABEL="point-read-profile"']
-    if saved_names == "legacy":
-        settings = ['export ARTIFACTS="$PWD/session"', 'export PERF_PHASE="point-read-profile"']
-    elif saved_names == "conflicting":
-        settings.append('export PERF_PHASE="other-label"')
-    if saved_name in ("PROFILING_SESSION_ID", "both", "conflicting"):
+    if saved_name == "PROFILING_SESSION_ID":
         settings.append(f'export PROFILING_SESSION_ID="{STAMP}"')
-    if saved_name in ("RUN_ID", "both", "conflicting"):
-        old_id = "20260918-120000000" if saved_name == "conflicting" else STAMP
-        settings.append(f'export RUN_ID="{old_id}"')
     (folder / "session.env").write_text("\n".join(settings) + "\n", encoding="utf-8")
     extension = {
-        "rust_extension_sha256": "a" * 64,
-        "rust_extension_python_commit": "b" * 40,
-        "rust_extension_driver_commit": "c" * 40,
+        "binding_sha256": "a" * 64,
+        "binding_python_commit": "b" * 40,
+        "binding_driver_commit": "c" * 40,
     }
     manifest = {
         "stamp": STAMP, "phase": "point-read-profile",
@@ -3151,22 +3218,19 @@ def test_profiling_session_identifier_restore(tmp_path, saved_name, manifest_id,
     before = {path.name: path.read_bytes() for path in folder.iterdir()}
     env = {**os.environ, "PROFILING_TEST_PYTHON": Path(sys.executable).as_posix(),
            "COSMOS_URI": "https://example.invalid", "COSMOS_DATABASE": "db", "COSMOS_CONTAINER": "items",
-           "RUN_ID": "stale-parent-id", "PROFILING_SESSION_ID": STAMP,
-           "PROFILING_CONFIG_SHA256": "same"}
+           "PROFILING_SESSION_ID": STAMP, "PROFILING_CONFIG_SHA256": "same"}
     command = (
         'source ./profiling_common.sh\n'
         'python3() { "$PROFILING_TEST_PYTHON" "$@"; }\n'
         'profiling_verify_extension_build() { return 0; }\n'
-        'ARTIFACTS="stale-parent-directory"\nPERF_PHASE="stale-parent-label"\n'
         'profiling_load_session "$PWD/session" || exit $?\n'
-        '[[ ! -v ARTIFACTS && ! -v PERF_PHASE ]] || exit 3\n'
         'printf "loaded=%s\\n" "$PROFILING_SESSION_ID"\n'
         'python3 -c \'import os; print("exported=" + os.environ["PROFILING_SESSION_ID"])\'\n'
     )
     result = subprocess.run([bash_executable(), "-c", command], cwd=tmp_path, env=env,
                             capture_output=True, text=True, timeout=15)
-    valid = (saved_name not in ("missing", "conflicting") and manifest_id in (None, STAMP)
-             and configuration_hash in (None, "same") and saved_names != "conflicting")
+    valid = (saved_name != "missing" and manifest_id in (None, STAMP)
+             and configuration_hash in (None, "same"))
     if valid:
         assert result.returncode == 0, result.stdout + result.stderr
         assert f"loaded={STAMP}" in result.stdout and f"exported={STAMP}" in result.stdout
@@ -3198,10 +3262,10 @@ def test_profiling_session_creation_uses_explicit_identifier(tmp_path, recorded,
         "folder, stamp, phase = sys.argv[1:]\n"
         "record = {'stamp': stamp, 'phase': phase, "
         "'profiling_session_id': os.environ['PROFILING_SESSION_ID'], 'build': {"
-        "'git_commit': 'a'*40, 'rust_driver_commit': 'b'*40, "
-        "'rust_extension_path': 'test.so', 'rust_extension_python_commit': 'a'*40, "
-        "'rust_extension_driver_commit': 'b'*40, 'rust_extension_has_operation_counter': 'True', "
-        f"'rust_extension_build_kind': '{recorded}'}}}}\n"
+        "'git_commit': 'a'*40, 'driver_commit': 'b'*40, "
+        "'binding_path': 'test.so', 'binding_python_commit': 'a'*40, "
+        "'binding_driver_commit': 'b'*40, 'binding_has_operation_counter': 'True', "
+        f"'binding_build_kind': '{recorded}'}}}}\n"
         "(pathlib.Path(folder) / f'manifest-{stamp}.json').write_text(json.dumps(record))\n",
         encoding="utf-8",
     )
@@ -3214,7 +3278,7 @@ def test_profiling_session_creation_uses_explicit_identifier(tmp_path, recorded,
                             env=env, capture_output=True, text=True, timeout=15)
     if not accepted:
         assert result.returncode != 0, result.stdout + result.stderr
-        assert f"loaded _rust extension is a {recorded} build" in result.stdout
+        assert f"loaded binding layer is a {recorded} build" in result.stdout
         return
     assert result.returncode == 0, result.stdout + result.stderr
     folder, = (tmp_path / "artifacts").iterdir()
@@ -3384,14 +3448,14 @@ def test_build_check_matches_requested_build_kind(monkeypatch, kind, has_counter
     ((), "customer"),
     (("_debug_operation_count",), "unknown"),
 ])
-def test_rust_build_kind_follows_counter_exports(monkeypatch, names, kind):
+def test_binding_build_kind_follows_counter_exports(monkeypatch, names, kind):
     import types
     import azure.cosmos as sdk
     import perf_backend_counters
 
     extension = types.SimpleNamespace(**{name: (lambda: 0) for name in names})
     monkeypatch.setattr(sdk, "_rust", extension, raising=False)
-    assert perf_backend_counters.rust_build_kind() == kind
+    assert perf_backend_counters.binding_build_kind() == kind
 
 
 @pytest.mark.parametrize("paths", [["/partition_key"], ["/id"], [], ["/partition_key", "/id"], None])
@@ -3459,25 +3523,22 @@ def test_baseline_keeps_validated_target_and_range(tmp_path, override):
            "COSMOS_DATABASE": "verified-db", "COSMOS_CONTAINER": "verified-container",
            "COSMOS_MAX_ITEM_INDEX": "42", "WORKLOAD_ARRIVAL_RATE": "100",
            "RESULTS_COSMOS_DATABASE": "results-db", "RESULTS_COSMOS_CONTAINER": "results",
-           "BASELINE_BACKENDS": "rust", "BASELINE_COMPARISONS": "1"}
+           "BASELINE_COMPARISONS": "1"}
     for name in ("BASELINE_DATABASE", "BASELINE_CONTAINER", "BASELINE_READ_RPS"):
         env.pop(name, None)
     if override:
         env["BASELINE_DATABASE"] = "not-verified"
     result = subprocess.run([bash_executable(), script, "1"], cwd=tmp_path, env=env,
                             capture_output=True, text=True, timeout=15)
-    if override:
-        assert result.returncode != 0
-        assert not (tmp_path / "launched.txt").exists()
-    else:
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert (tmp_path / "launched.txt").read_text().splitlines() == [
-            "verified-db/verified-container/42/100",
-        ]
-        assert (tmp_path / "manifest-rate.txt").read_text().strip() == "100"
-        assert "--expected-rps 100" in (tmp_path / "report-arguments.txt").read_text()
-        assert "--latency-metric sdk-call" in (tmp_path / "report-arguments.txt").read_text()
-        assert "--max-p99-ms 4 " in (tmp_path / "report-arguments.txt").read_text()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "launched.txt").read_text().splitlines() == [
+        "verified-db/verified-container/42/100",
+    ]
+    assert (tmp_path / "manifest-rate.txt").read_text().strip() == "100"
+    assert "--expected-rps 100" in (tmp_path / "report-arguments.txt").read_text()
+    assert "--latency-metric sdk-call" in (tmp_path / "report-arguments.txt").read_text()
+    arguments = (tmp_path / "report-arguments.txt").read_text().split()
+    assert arguments[arguments.index("--max-p99-ms") + 1] == "4"
 
 
 @pytest.fixture
@@ -3509,7 +3570,7 @@ profiling_load_session() {
 }
 write_run_manifest() { python3 write-manifest.py "$@"; }
 perf_check_run() {
-  echo "$2/$4" >> integrity-calls.txt
+  echo "$2/$3" >> integrity-calls.txt
   [[ "${BATCH_FAIL_STAGE:-}" != integrity || $(wc -l < integrity-calls.txt) -ne 2 ]]
 }
 python3() {
@@ -3532,10 +3593,10 @@ timeout() {
         "folder, stamp, phase = sys.argv[1:]\n"
         "record = {'stamp': stamp, 'phase': phase, "
         "'profiling_session_id': os.environ['PROFILING_SESSION_ID'], 'build': {"
-        "'git_commit': 'a'*40, 'rust_driver_commit': 'b'*40, "
-        "'rust_extension_path': 'test.so', 'rust_extension_python_commit': 'a'*40, "
-        "'rust_extension_driver_commit': 'b'*40, 'rust_extension_has_operation_counter': 'True', "
-        "'rust_extension_build_kind': 'probe'}}\n"
+        "'git_commit': 'a'*40, 'driver_commit': 'b'*40, "
+        "'binding_path': 'test.so', 'binding_python_commit': 'a'*40, "
+        "'binding_driver_commit': 'b'*40, 'binding_has_operation_counter': 'True', "
+        "'binding_build_kind': 'probe'}}\n"
         "(pathlib.Path(folder) / f'manifest-{stamp}.json').write_text(json.dumps(record))\n",
         encoding="utf-8")
     source = folder / "prepared-session"
@@ -3570,13 +3631,11 @@ def read_baseline_batch(folder):
     return summary, rows
 
 
-@pytest.mark.parametrize("count,backends", [(None, None), ("3", "rust")])
-def test_baseline_batch_isolates_sessions_and_retains_evidence(baseline_batch, count, backends):
+@pytest.mark.parametrize("count", [None, "3"])
+def test_baseline_batch_isolates_sessions_and_retains_evidence(baseline_batch, count):
     folder, env = baseline_batch
     if count is not None:
         env["BASELINE_COMPARISONS"] = count
-    if backends is not None:
-        env["BASELINE_BACKENDS"] = backends
     result = run_baseline_batch(folder, env)
     assert result.returncode == 0, result.stdout + result.stderr
     expected = int(count or 5)
@@ -3601,7 +3660,7 @@ def test_baseline_batch_isolates_sessions_and_retains_evidence(baseline_batch, c
         assert (logs / "baseline-run.log").is_file()
         assert (logs / "latency-report.txt").is_file()
         assert (logs / f"manifest-{identifier}.json").is_file()
-        workload_id = f"baseline-read-rust-{identifier}"
+        workload_id = f"baseline-read-driver-{identifier}"
         assert (logs / "expected-workloads.txt").read_text().splitlines() == [workload_id]
         assert calls[index].startswith(f"{identifier}/{workload_id}/verified-db/verified-items/42/250/")
         assert "480s python3 workload.py" in calls[index]
@@ -3625,14 +3684,6 @@ def test_baseline_batch_stops_after_failure(baseline_batch, stage, completed):
     assert rows[1][3] == ("setup_failed" if completed == 1 else "failed")
     assert len((folder / "launched.txt").read_text().splitlines()) == completed
     assert "ERROR:" in result.stderr + result.stdout
-
-
-def test_baseline_refuses_retired_backend_before_launch(baseline_batch):
-    folder, env = baseline_batch
-    env["BASELINE_BACKENDS"] = "core-python rust"
-    result = run_baseline_batch(folder, env)
-    assert result.returncode == 2 and "must be rust" in result.stderr
-    assert not (folder / "launched.txt").exists()
 
 
 def test_baseline_single_comparison_preserves_original_layout(baseline_batch):
@@ -3791,32 +3842,6 @@ def test_lifecycle_config_file_remains_authoritative(
         assert result.stdout == expected
 
 
-@pytest.mark.parametrize("current,legacy", [
-    ("PROFILING_SESSION_DIR", "ARTIFACTS"), ("PROFILING_SESSION_LABEL", "PERF_PHASE"),
-    ("PROFILING_CAPTURE_ID", "PROFILE_STAMP"),
-    ("PROFILING_CHECK_ITEM_ID", "PROFILING_PROOF_ITEM"),
-    ("PROFILING_CHECK_PARTITION_KEY_VALUE", "PROFILING_PROOF_PK"),
-])
-@pytest.mark.parametrize("current_value", [None, "saved-value", "conflicting-value"])
-def test_profiling_deprecated_names_are_explicit(tmp_path, current, legacy, current_value):
-    _, env, _ = profiling_config_test_setup(tmp_path)
-    env.pop("ARTIFACTS", None)
-    env.pop("PROFILE_STAMP", None)
-    env[legacy] = "saved-value"
-    if current_value is not None:
-        env[current] = current_value
-    command = (
-        f'source "{(WORKLOADS / "profiling_common.sh").as_posix()}" || exit $?\n'
-        f'[[ ! -v {legacy} ]] || exit 3\nprintf "%s" "${{{current}}}"'
-    )
-    result = subprocess.run([bash_executable(), "-c", command], cwd=tmp_path, env=env,
-                            capture_output=True, text=True, timeout=15)
-    assert result.returncode == (2 if current_value == "conflicting-value" else 0), result.stderr
-    if current_value != "conflicting-value":
-        assert result.stdout == "saved-value"
-        assert "deprecated" in result.stderr
-
-
 @pytest.mark.parametrize("current,legacy,skip_close", [
     ("true", None, False), ("false", None, True), (None, "false", False), (None, "true", True),
 ])
@@ -3928,11 +3953,8 @@ def test_workload_application_label_obeys_native_limits(modules, monkeypatch, la
 
 @pytest.mark.parametrize("invalid", [
     "missing-file", "missing-value", "empty-target", "zero-limit", "negative-rate", "wrong-boolean",
-    "BASELINE_READ_RPS", "BASELINE_DATABASE", "BASELINE_CONTAINER", "BASELINE_OPERATIONS",
-    "PROFILING_PROOF_DATABASE", "PROFILING_PROOF_CONTAINER", "PROFILING_PROOF_PARTITION_KEY",
-    "MEMRAY_ARRIVAL_RATE", "EXPECT_DATABASE",
 ])
-def test_profiling_config_rejects_missing_invalid_and_removed_settings(tmp_path, invalid):
+def test_profiling_config_rejects_missing_and_invalid_settings(tmp_path, invalid):
     config, env, prefix = profiling_config_test_setup(tmp_path)
     text = config.read_text()
     if invalid == "missing-file":
@@ -3948,8 +3970,6 @@ def test_profiling_config_rejects_missing_invalid_and_removed_settings(tmp_path,
         config.write_text(text.replace("WORKLOAD_ARRIVAL_RATE=250", "WORKLOAD_ARRIVAL_RATE=-1"))
     elif invalid == "wrong-boolean":
         config.write_text(text.replace("WORKLOAD_USE_SYNC=false", "WORKLOAD_USE_SYNC=maybe"))
-    else:
-        env[invalid] = "obsolete"
     result = subprocess.run([bash_executable(), "-c", prefix + "profiling_load_config"],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
     assert result.returncode == 2, result.stdout + result.stderr
@@ -4202,7 +4222,7 @@ def test_perf_capture_uses_command_permission_and_never_password_validation(tmp_
 
 
 def test_transport_check_rejects_saved_target_mismatch_before_read(tmp_path):
-    script = "profiling_check_rust_transport.sh"
+    script = "profiling_check_driver_transport.sh"
     shutil.copyfile(WORKLOADS / script, tmp_path / script)
     (tmp_path / "profiling_common.sh").write_text(
         "profiling_load_env() { :; }\nprofiling_load_session() { :; }\n"
@@ -4258,6 +4278,32 @@ def test_build_needs_python_activation_but_not_cosmos_configuration(tmp_path, en
     assert commands[1] == command
 
 
+@pytest.mark.parametrize("standard,mixed,expected", [
+    (("", ""), ("", ""), "lat_probe_db/lat_probe_cont"),
+    (("db", "items"), ("", ""), "db/items"),
+    (("", ""), ("db", "items"), "db/items"),
+    (("db", "items"), ("db", "items"), "db/items"),
+    (("db", "items"), ("other", "items"), None),
+    (("db", "items"), ("db", "other"), None),
+])
+def test_mixed_target_resolved_before_defaults(tmp_path, standard, mixed, expected):
+    shutil.copyfile(WORKLOADS / "run_mixed.sh", tmp_path / "run_mixed.sh")
+    (tmp_path / "perf_secrets.env").write_text("", encoding="utf-8")
+    (tmp_path / "perf_drill_defaults.sh").write_text(
+        'echo "$COSMOS_DATABASE/$COSMOS_CONTAINER" > target.txt\nexit 0\n', encoding="utf-8",
+    )
+    env = dict(os.environ, COSMOS_DATABASE=standard[0], COSMOS_CONTAINER=standard[1],
+               MIXED_COSMOS_DATABASE=mixed[0], MIXED_COSMOS_CONTAINER=mixed[1])
+    result = subprocess.run([bash_executable(), "-c", 'HOME="$PWD" bash ./run_mixed.sh'],
+                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=15)
+    if expected is None:
+        assert result.returncode == 2 and "conflicts" in result.stderr
+        assert not (tmp_path / "target.txt").exists()
+    else:
+        assert result.returncode == 0, result.stderr
+        assert (tmp_path / "target.txt").read_text().strip() == expected
+
+
 @pytest.mark.parametrize("script", ["run_coldstart.sh", "run_docsize.sh", "run_mixed.sh"])
 def test_auxiliary_workloads_use_the_selected_environment(tmp_path, script):
     for name in (script, "profiling_common.sh"):
@@ -4303,7 +4349,7 @@ def test_build_finds_common_helpers_after_changing_to_package_directory(tmp_path
         capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Extension ready" in result.stdout
-    assert len((tmp_path / "helper-paths.txt").read_text().splitlines()) == 2
+    assert len((tmp_path / "helper-paths.txt").read_text().splitlines()) == 1
 
 
 def test_profiling_config_accepts_fractional_timeout(tmp_path):
@@ -4379,11 +4425,13 @@ def test_seed_does_not_write_when_probe_passes_or_crashes(tmp_path, check_rc):
     assert (tmp_path / "calls.txt").read_text().splitlines() == ["checked"]
 
 
+@pytest.mark.parametrize("profile,prefix", [("default", "test"), ("orders", "order")])
 @pytest.mark.parametrize("outcome,expected_rc", [("present", 0), ("missing", 4), ("permission", 3)])
-def test_data_probe_distinguishes_missing_items_from_failure(monkeypatch, outcome, expected_rc):
+def test_data_probe_distinguishes_missing_items_from_failure(modules, monkeypatch, outcome, expected_rc, profile, prefix):
     import azure.cosmos as sdk
     from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 
+    monkeypatch.setattr(modules["workload_utils"], "WORKLOAD_DOC_PROFILE", profile)
     calls = []
     closed = []
 
@@ -4400,7 +4448,7 @@ def test_data_probe_distinguishes_missing_items_from_failure(monkeypatch, outcom
         def read_item(self, item_id, partition_key):
             assert partition_key == item_id
             calls.append(item_id)
-            if item_id == "test-1":
+            if item_id == f"{prefix}-1":
                 if outcome == "missing":
                     raise CosmosResourceNotFoundError(status_code=404, message="missing item")
                 if outcome == "permission":
@@ -4417,8 +4465,7 @@ def test_data_probe_distinguishes_missing_items_from_failure(monkeypatch, outcom
     with pytest.raises(SystemExit) as exc:
         exec(compile(embedded_python("profiling_prepare_test_items.sh"), "data-probe", "exec"), {})
     assert exc.value.code == expected_rc
-    assert calls == (["test-0", "test-1"] if outcome == "permission" else
-                     ["test-0", "test-1", "test-2"])
+    assert calls == [f"{prefix}-{i}" for i in range(2 if outcome == "permission" else 3)]
     assert closed == [True]
 
 
@@ -4430,8 +4477,8 @@ def test_data_probe_distinguishes_missing_items_from_failure(monkeypatch, outcom
     ("TRANSPORT VERDICT: gateway_v2 -- stubbed evidence", 0, 3, 2),
     ("interpreter crashed before a verdict", 1, 0, 2),
 ])
-def test_rust_transport_check_validates_exit_and_evidence(tmp_path, verdict, python_rc, tee_rc, expected):
-    script = "profiling_check_rust_transport.sh"
+def test_driver_transport_check_validates_exit_and_evidence(tmp_path, verdict, python_rc, tee_rc, expected):
+    script = "profiling_check_driver_transport.sh"
     shutil.copyfile(WORKLOADS / script, tmp_path / script)
     (tmp_path / "profiling_common.sh").write_text(
         "profiling_load_env() { return 0; }\n"
@@ -4452,9 +4499,9 @@ def test_rust_transport_check_validates_exit_and_evidence(tmp_path, verdict, pyt
 
 @pytest.mark.parametrize("scenario,expected_rc", [
     ("gateway_v2", 0), ("gateway", 1), ("mixed", 2), ("missing", 2),
-    ("legacy", 2), ("no_counters", 2), ("read_failure", 2), ("no_binding_entry", 2), ("no_requests", 2),
+    ("no_item_client", 2), ("no_counters", 2), ("read_failure", 2), ("no_binding_entry", 2), ("no_requests", 2),
 ])
-def test_rust_transport_check_requires_rust_read_evidence(monkeypatch, capsys, scenario, expected_rc):
+def test_driver_transport_check_requires_binding_read_evidence(monkeypatch, capsys, scenario, expected_rc):
     from types import SimpleNamespace
     import azure.cosmos as sdk
     import azure.cosmos.aio as async_sdk
@@ -4478,7 +4525,7 @@ def test_rust_transport_check_requires_rust_read_evidence(monkeypatch, capsys, s
         def __init__(self, uri, key, **kwargs):
             assert (uri, key) == ("https://test.invalid", "synthetic-key")
             assert kwargs == {"preferred_locations": ["West US 2"]}
-            self.client_connection = SimpleNamespace(item_client=None if scenario == "legacy" else ItemClient())
+            self.client_connection = SimpleNamespace(item_client=None if scenario == "no_item_client" else ItemClient())
 
         async def __aenter__(self):
             return self
@@ -4516,9 +4563,9 @@ def test_rust_transport_check_requires_rust_read_evidence(monkeypatch, capsys, s
                         "PROFILING_CHECK_ITEM_ID": "test-42"}.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(SystemExit) as exc:
-        exec(compile(embedded_python("profiling_check_rust_transport.sh"), "rust-transport-check", "exec"), {})
+        exec(compile(embedded_python("profiling_check_driver_transport.sh"), "driver-transport-check", "exec"), {})
     assert exc.value.code == expected_rc
-    assert calls == (["closed"] if scenario in {"legacy", "no_counters"} else ["read", "closed"])
+    assert calls == (["closed"] if scenario in {"no_item_client", "no_counters"} else ["read", "closed"])
     expected_verdict = scenario if scenario in {"gateway", "gateway_v2"} else "invalid sample"
     assert f"TRANSPORT VERDICT: {expected_verdict} --" in capsys.readouterr().out
 
@@ -4594,12 +4641,12 @@ def test_existing_run_directory_is_not_reused(tmp_path):
 
 
 @pytest.mark.parametrize("name,prefix,middle", [
-    ("latency_report", "baseline-", "read-rust"),
-    ("mixed_report", "mixed-", "blend-rust"),
-    ("coldstart_report", "cold-", "read-rust-r1"),
-    ("scale_verdict", "sweep-", "read-rust-c1"),
-    ("scaleout_report", "scaleout-", "read-rust-c1-N1-r1-p1"),
-    ("leak_verdict", "leak-", "read-rust"),
+    ("latency_report", "baseline-", "read-driver"),
+    ("mixed_report", "mixed-", "blend-driver"),
+    ("coldstart_report", "cold-", "read-driver-r1"),
+    ("scale_verdict", "sweep-", "read-driver-c1"),
+    ("scaleout_report", "scaleout-", "read-driver-c1-N1-r1-p1"),
+    ("leak_verdict", "leak-", "read-driver"),
 ])
 def test_report_cli_accepts_valid_measurement_population(modules, monkeypatch, name, prefix, middle):
     module = importlib.import_module(name)
@@ -4608,7 +4655,7 @@ def test_report_cli_accepts_valid_measurement_population(modules, monkeypatch, n
         elapsed_seconds=600 + i * 60, memory_bytes=100_000_000, system_cpu_percent=10,
         ru_sum=2, ru_count=2, cold_first_ms=1, cold_first_n_ms=[1, 2],
     ) for i in range(1, 4)]
-    rows.append(completion(rows[0], interval_count=3, summary_count=3, total_count=6))
+    rows.append(completion(rows[0], config_backend="driver", interval_count=3, summary_count=3, total_count=6))
     monkeypatch.setattr(module, "_connect", lambda: Rows(rows))
     monkeypatch.setattr(sys, "argv", [name, "--prefix", prefix, "--stamp", STAMP])
     with pytest.raises(SystemExit) as result:
@@ -4617,18 +4664,18 @@ def test_report_cli_accepts_valid_measurement_population(modules, monkeypatch, n
 
 
 @pytest.mark.parametrize("name,prefix,middle", [
-    ("scale_verdict", "sweep-", "read-rust-c1"),
-    ("scaleout_report", "scaleout-", "read-rust-c1-N1-r1-p1"),
-    ("leak_verdict", "leak-", "read-rust"),
+    ("scale_verdict", "sweep-", "read-driver-c1"),
+    ("scaleout_report", "scaleout-", "read-driver-c1-N1-r1-p1"),
+    ("leak_verdict", "leak-", "read-driver"),
 ])
 def test_verdict_cli_refuses_rows_from_different_builds(modules, monkeypatch, name, prefix, middle):
     module = importlib.import_module(name)
     rows = [measurement(
         modules, workload_id=f"{prefix}{middle}-{STAMP}", interval_id=f"process-1-{i}", interval_number=i,
         elapsed_seconds=600 + i * 60, memory_bytes=100_000_000, system_cpu_percent=10,
-        ru_sum=2, ru_count=2, rust_build_kind="probe",
+        ru_sum=2, ru_count=2, binding_build_kind="probe",
     ) for i in range(1, 4)]
-    rows[-1] = {**rows[-1], "rust_build_kind": "customer",
+    rows[-1] = {**rows[-1], "binding_build_kind": "customer",
                 "binding_calls": -1, "attempt_calls": -1, "retry_calls": -1}
     monkeypatch.setattr(module, "_connect", lambda: Rows(rows))
     monkeypatch.setattr(sys, "argv", [name, "--prefix", prefix, "--stamp", STAMP])
@@ -4637,14 +4684,14 @@ def test_verdict_cli_refuses_rows_from_different_builds(modules, monkeypatch, na
 
 
 def test_quality_check_refuses_rows_from_different_builds(modules):
-    first = measurement(modules, workload_id=f"baseline-read-rust-{STAMP}", rust_build_kind="probe")
-    second = {**first, "rust_build_kind": "customer", "interval_id": "process-1-2",
+    first = measurement(modules, workload_id=f"baseline-read-driver-{STAMP}", binding_build_kind="probe")
+    second = {**first, "binding_build_kind": "customer", "interval_id": "process-1-2",
               "interval_number": 2, "elapsed_seconds": 120,
               "binding_calls": -1, "attempt_calls": -1, "retry_calls": -1}
-    ok, lines = modules["perf_validate"].check_quality(Rows([first, second]), "baseline-", STAMP, ["rust"])
+    ok, lines = modules["perf_validate"].check_quality(Rows([first, second]), "baseline-", STAMP)
     assert not ok and "different binding builds" in lines[0]
-    ok, lines = modules["perf_validate"].check_quality(Rows([first]), "baseline-", STAMP, ["rust"])
-    assert ok and "'rust': 'probe'" in lines[0]
+    ok, lines = modules["perf_validate"].check_quality(Rows([first]), "baseline-", STAMP)
+    assert ok and "'driver': 'probe'" in lines[0]
 
 
 def test_read_preparation_does_not_generate_write_body(modules, monkeypatch):
@@ -5056,7 +5103,7 @@ def test_latency_matrix_restores_outside_sequences_and_stops_on_failure(
         assert len(sequences) == 1 and events[-1].startswith("sequence:")
     else:
         assert len(sequences) == 12 and events[-1] == "gate"
-        assert all("-rust-" in event for event in sequences)
+        assert all("-driver-" in event for event in sequences)
     if restore:
         for index, event in enumerate(events):
             if event.startswith("sequence:"):
@@ -5147,23 +5194,35 @@ def test_total_histogram_is_not_sum_of_component_percentiles(modules):
     assert tails["delay_before_call"] + tails["sdk_call"] > 180
 
 
-def test_fixed_rate_timing_and_schedule_survive_reporter_persistence(modules, monkeypatch):
+@pytest.mark.parametrize("configured", [None, 10])
+def test_fixed_rate_timing_and_schedule_survive_reporter_persistence(modules, monkeypatch, configured):
+    workload = importlib.import_module("workload")
+    monkeypatch.setenv("WORKLOAD_OPERATIONS", "read")
     monkeypatch.setenv("WORKLOAD_ARRIVAL_RATE", "250")
-    monkeypatch.setenv("WORKLOAD_MAX_INFLIGHT", "10")
+    monkeypatch.delenv("WORKLOAD_MAX_INFLIGHT", raising=False)
+    if configured is not None:
+        monkeypatch.setenv("WORKLOAD_MAX_INFLIGHT", str(configured))
+    limit = runpy.run_path(str(WORKLOADS / "workload_configs.py"))["WORKLOAD_MAX_INFLIGHT"]
+    monkeypatch.setattr(workload, "WORKLOAD_MAX_INFLIGHT", limit)
     monkeypatch.setenv("WORKLOAD_NUM_CLIENTS", "1")
     monkeypatch.setenv("WORKLOAD_USE_SYNC", "false")
-    stats = modules["perf_stats"].Stats()
-    reporter = modules["perf_reporter"].PerfReporter(
-        stats, {"report_interval": 60, "workload_id": f"baseline-read-rust-{STAMP}",
-                "commit_sha": "b" * 40, "driver_commit": "a" * 40})
+    monkeypatch.setattr(workload, "get_perf_config", lambda: {
+        "enabled": True, "results_endpoint": "https://unused.invalid",
+        "report_interval": 60, "workload_id": f"baseline-read-driver-{STAMP}",
+        "commit_sha": "b" * 40, "driver_commit": "a" * 40,
+    })
+    monkeypatch.setattr(workload.PerfReporter, "start", lambda self: None)
+    stats, reporter = workload._start_reporter()
     reporter._container = Rows()
     stats.record("ReadItem", 25, delay_before_call_ms=20, sdk_call_ms=5)
-    stats.record_schedule(schedule_record())
+    schedule = {**schedule_record(), "max_inflight": limit}
+    stats.record_schedule(schedule)
     reporter.stop()
     row, done = reporter._container.rows
     assert row["duration_kind"] == "total"
     assert row["fixed_rate_timings"]["success"]["sdk_call"]["max_observed_ms"] == 5
-    assert done["fixed_rate_schedules"] == [schedule_record()]
+    assert row["config_max_inflight"] == limit
+    assert done["fixed_rate_schedules"] == [schedule]
     assert modules["perf_validate"].check_completion(Rows([row, done]), "baseline-", STAMP)[0]
 
 
@@ -5253,7 +5312,7 @@ def test_late_stop_observation_does_not_count_an_undue_slot(modules, monkeypatch
 
         await utils.run_fixed_rate(
             None, [], stats, ["read"], 1000, 10, stop, build_call=build_call,
-            stop_requested_ns=(lambda: 1_900_000) if planned_stop else None,
+            window_ns=(0, 1_900_000) if planned_stop else None,
         )
 
     asyncio.run(run())
@@ -5262,28 +5321,72 @@ def test_late_stop_observation_does_not_count_an_undue_slot(modules, monkeypatch
     assert schedule["not_launched_count"] == not_launched
 
 
+@pytest.mark.parametrize("stall", ["before_start", "in_call", "before_task"])
+def test_fixed_rate_stall_does_not_extend_planned_window(modules, monkeypatch, stall):
+    utils = modules["workload_utils"]
+    stats = modules["perf_stats"].Stats()
+    now = 55_000_000 if stall == "before_start" else 0
+    monkeypatch.setattr(utils.time, "perf_counter_ns", lambda: now)
+    calls = []
+
+    async def call():
+        nonlocal now
+        calls.append(now)
+        now = 55_000_000
+        return {}
+
+    async def run():
+        def stall_loop():
+            nonlocal now
+            now = 55_000_000
+        if stall == "before_task":
+            asyncio.get_running_loop().call_soon(stall_loop)
+        await utils.run_fixed_rate(
+            None, [], stats, ["read"], 100, 10, asyncio.Event(),
+            build_call=lambda op: ("ReadItem", call, (), {}), window_ns=(0, 20_000_000),
+        )
+
+    asyncio.run(run())
+    schedule, = stats.schedule_snapshot()
+    assert calls == ([0] if stall == "in_call" else [])
+    assert schedule["scheduling_seconds"] == 0.02
+    assert schedule["scheduled_count"] == 2
+    assert schedule["launched_count"] == len(calls)
+    assert schedule["peak_inflight"] == len(calls)
+    assert schedule["not_launched_count"] == 2 - len(calls)
+
+
+def test_fixed_rate_fractional_interval_excludes_end_boundary(modules, monkeypatch):
+    utils = modules["workload_utils"]
+    stats = modules["perf_stats"].Stats()
+    monkeypatch.setattr(utils.time, "perf_counter_ns", lambda: 1_000_000_000)
+    asyncio.run(utils.run_fixed_rate(None, [], stats, ["read"], 70, 10, window_ns=(0, 1_000_000_000)))
+    schedule, = stats.schedule_snapshot()
+    assert schedule["scheduled_count"] == schedule["not_launched_count"] == 70
+
+
 @pytest.mark.parametrize("gate,issue,expected_exit", [
     ("--fixed-rate-gate", "none", 0), ("--fixed-rate-gate", "unlaunched", 1), ("--fixed-rate-gate", "slow", 1),
     ("--point-read-gate", "none", 1),
 ])
 def test_fixed_rate_gate_checks_every_operation(modules, monkeypatch, capsys, gate, issue, expected_exit):
-    row = fixed_rate_row(modules, delay_ms=1, sdk_ms=1, workload_id=f"baseline-create-rust-{STAMP}",
+    row = fixed_rate_row(modules, delay_ms=1, sdk_ms=1, workload_id=f"baseline-create-driver-{STAMP}",
                          operation="CreateItem")
     if issue == "slow":
         row["interval_duration_seconds"] = 0.005  # 200/s achieved against 250/s planned
     schedule = schedule_record(**({"scheduled_count": 2, "not_launched_count": 1} if issue == "unlaunched" else {}))
     report = modules["latency_report"]
     monkeypatch.setattr(report, "_connect", lambda: Rows([row, completion(row, fixed_rate_schedules=[schedule])]))
-    monkeypatch.setattr(sys, "argv", ["latency_report", "--run-id", STAMP, gate, "--gate-backends", "rust"])
+    monkeypatch.setattr(sys, "argv", ["latency_report", "--run-id", STAMP, gate])
     with pytest.raises(SystemExit) as result:
         report.main()
     assert result.value.code == expected_exit
     output = capsys.readouterr().out
     if gate == "--fixed-rate-gate":
-        assert "### FIXED-RATE GATE ###" in output and "create rust: achieved rate within 5%" in output
+        assert "### FIXED-RATE GATE ###" in output and "create driver: achieved rate within 5%" in output
         assert "p99 <=" not in output
     else:
-        assert "[FAIL] read rust row exists" in output
+        assert "[FAIL] read driver row exists" in output
 
 
 @pytest.mark.parametrize("cancel", [False, True])
@@ -5325,7 +5428,7 @@ def test_overflow_is_reported_instead_of_a_clipped_p99(modules, capsys):
     row = fixed_rate_row(modules, delay_ms=70_000, sdk_ms=5)
     report = modules["latency_report"]
     cells, _ = report._aggregate(Rows([row]), "baseline-", STAMP)
-    cell = cells[("read", "rust")]
+    cell = cells[("read", "driver")]
     assert math.isnan(report._pctile_ms(cell, 99))
     report._print_fixed_rate_details(cell)
     output = capsys.readouterr().out
@@ -5339,7 +5442,7 @@ def test_unknown_old_overflow_evidence_cannot_hide_known_clipping(modules):
     clipped = fixed_rate_row(modules, delay_ms=70_000, sdk_ms=1)
     report = modules["latency_report"]
     for rows in ([old, clipped], [clipped, old]):
-        cell = report._aggregate(Rows(rows), "baseline-", STAMP)[0][("read", "rust")]
+        cell = report._aggregate(Rows(rows), "baseline-", STAMP)[0][("read", "driver")]
         assert cell["latency_overflow_unknown"] and cell["latency_overflow_count"] == 1
         assert math.isnan(report._pctile_ms(cell, 99))
 
@@ -5350,7 +5453,7 @@ def test_component_histograms_pool_across_reporting_windows(modules):
                             interval_number=2, interval_id="process-1-2", elapsed_seconds=120)
     done = completion(first, interval_count=2, summary_count=2, total_count=2, fixed_rate_schedules=[
         schedule_record(scheduled_count=2, launched_count=2)])
-    cell = modules["latency_report"]._aggregate(Rows([first, second, done]), "baseline-", STAMP)[0][("read", "rust")]
+    cell = modules["latency_report"]._aggregate(Rows([first, second, done]), "baseline-", STAMP)[0][("read", "driver")]
     for name in ("delay_before_call", "sdk_call", "total"):
         assert cell["timings"]["success"][name]["hist"].total_count == 2
     assert cell["schedule"]["launched_count"] == 2
@@ -5360,7 +5463,7 @@ def test_primary_sdk_latency_pools_components_without_mutating_total(modules):
     rows = [fixed_rate_row(modules, delay_ms=20, sdk_ms=2),
             fixed_rate_row(modules, delay_ms=40, sdk_ms=8)]
     report = modules["latency_report"]
-    original = report._aggregate(Rows(rows), "baseline-", STAMP)[0][("read", "rust")]
+    original = report._aggregate(Rows(rows), "baseline-", STAMP)[0][("read", "driver")]
     selected = report._latency_view(original, "sdk-call")
     assert selected["hist"].total_count == 2
     assert report._mean_ms(selected) == pytest.approx(5, rel=0.001)
@@ -5374,8 +5477,8 @@ def test_primary_sdk_latency_pools_components_without_mutating_total(modules):
 @pytest.mark.parametrize("rate", [250, 0])
 def test_whole_query_rows_report_with_configured_timing_kind(modules, rate):
     row = fixed_rate_row(modules, delay_ms=20, sdk_ms=5, operation="QueryItems", duration_kind="whole_query",
-                         config_arrival_rate=rate, workload_id=f"baseline-query-rust-{STAMP}")
-    cell = modules["latency_report"]._aggregate(Rows([row]), "baseline-", STAMP)[0][("query", "rust")]
+                         config_arrival_rate=rate, workload_id=f"baseline-query-driver-{STAMP}")
+    cell = modules["latency_report"]._aggregate(Rows([row]), "baseline-", STAMP)[0][("query", "driver")]
     assert cell["duration_kinds"] == ({"total"} if rate else {"sdk_call"})
     bad = {**row, "duration_kind": "sdk_call" if rate else "total"}
     with pytest.raises(ValueError, match="Duration kind disagrees"):
@@ -5388,11 +5491,11 @@ def test_primary_sdk_latency_never_falls_back_to_total(modules, missing):
     del first["fixed_rate_timings"]
     rows = [first] if missing == "all" else [first, fixed_rate_row(modules)]
     report = modules["latency_report"]
-    cell = report._aggregate(Rows(rows), "baseline-", STAMP)[0][("read", "rust")]
+    cell = report._aggregate(Rows(rows), "baseline-", STAMP)[0][("read", "driver")]
     selected = report._latency_view(cell, "sdk-call")
     assert math.isnan(report._pctile_ms(selected, 99))
     assert math.isnan(report._mean_ms(selected))
-    assert "pooled latency unavailable" in report._fmt_cell("read", "rust", selected)
+    assert "pooled latency unavailable" in report._fmt_cell("read", "driver", selected)
     assert not math.isnan(report._pctile_ms(cell, 99))
 
 
@@ -5401,7 +5504,7 @@ def test_primary_sdk_latency_uses_its_own_overflow_evidence(modules, component):
     row = fixed_rate_row(modules, delay_ms=70_000 if component == "delay" else 1,
                          sdk_ms=70_000 if component == "sdk" else 5)
     report = modules["latency_report"]
-    cell = report._aggregate(Rows([row]), "baseline-", STAMP)[0][("read", "rust")]
+    cell = report._aggregate(Rows([row]), "baseline-", STAMP)[0][("read", "driver")]
     assert math.isnan(report._pctile_ms(cell, 99))
     selected = report._latency_view(cell, "sdk-call")
     if component == "sdk":
@@ -5413,21 +5516,17 @@ def test_primary_sdk_latency_uses_its_own_overflow_evidence(modules, component):
 def test_send_and_wait_primary_sdk_latency_preserves_existing_histogram(modules):
     row = measurement(modules, config_arrival_rate=0)
     report = modules["latency_report"]
-    cell = report._aggregate(Rows([row]), "baseline-", STAMP)[0][("read", "rust")]
+    cell = report._aggregate(Rows([row]), "baseline-", STAMP)[0][("read", "driver")]
     assert report._latency_view(cell, "sdk-call") is cell
     with pytest.raises(ValueError, match="fixed-rate"):
         report._latency_view(cell, "total")
 
 
 @pytest.mark.parametrize("metric,expected_exit", [(None, 0), ("sdk-call", 0), ("total", 1)])
-def test_report_summary_comparison_and_gate_use_same_latency_metric(
+def test_report_summary_and_gate_use_same_latency_metric(
         modules, monkeypatch, capsys, metric, expected_exit):
-    rows = []
-    for backend, sdk_ms in (("core-python", 7), ("rust", 3)):
-        row = fixed_rate_row(
-            modules, delay_ms=20, sdk_ms=sdk_ms,
-            workload_id=f"baseline-read-{backend}-{STAMP}", config_backend=backend)
-        rows.extend([row, completion(row, fixed_rate_schedules=[schedule_record()])])
+    row = fixed_rate_row(modules, delay_ms=20, sdk_ms=3)
+    rows = [row, completion(row, fixed_rate_schedules=[schedule_record()])]
     report = modules["latency_report"]
     monkeypatch.setattr(report, "_connect", lambda: Rows(rows))
     argv = ["latency_report", "--run-id", STAMP, "--point-read-gate"]
@@ -5441,11 +5540,10 @@ def test_report_summary_comparison_and_gate_use_same_latency_metric(
     selected = metric or "sdk-call"
     label = "total" if metric == "total" else "SDK-call"
     assert f"Primary latency metric: {selected}" in output
-    assert f"core-python vs rust ({selected}; pooled ms" in output
-    assert output.count(f"duration={selected}") == 2
-    assert f"rust: {label} p99 <= 4 ms" in output
-    rust_line = next(line for line in output.splitlines() if "read     rust" in line)
-    assert ("p99= 23.01" if metric == "total" else "p99=  3.00") in rust_line
+    assert output.count(f"duration={selected}") == 1
+    assert f"driver: {label} p99 <= 4 ms" in output
+    driver_line = next(line for line in output.splitlines() if "read     driver" in line)
+    assert ("p99= 23.01" if metric == "total" else "p99=  3.00") in driver_line
     assert "success total duration: samples=1 p99=23.007" in output
     assert "success delay before SDK call: samples=1" in output
     assert "limit_waits=0" in output
@@ -5458,11 +5556,11 @@ def test_sdk_call_gate_rejects_above_target_and_overflow(modules, monkeypatch, c
     monkeypatch.setattr(report, "_connect", lambda: Rows([
         row, completion(row, fixed_rate_schedules=[schedule_record()])]))
     monkeypatch.setattr(sys, "argv", [
-        "latency_report", "--run-id", STAMP, "--point-read-gate", "--gate-backends", "rust"])
+        "latency_report", "--run-id", STAMP, "--point-read-gate"])
     with pytest.raises(SystemExit) as result:
         report.main()
     assert result.value.code == 1
-    assert "[FAIL] rust: SDK-call p99 <= 4 ms" in capsys.readouterr().out
+    assert "[FAIL] driver: SDK-call p99 <= 4 ms" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("p99,expected_exit", [(3.999, 0), (4.0, 0), (4.001, 1)])
@@ -5475,12 +5573,12 @@ def test_sdk_call_gate_uses_inclusive_unrounded_target(modules, monkeypatch, cap
     monkeypatch.setattr(report, "_pctile_ms",
                         lambda cell, percentile: p99 if percentile == 99 else original_pctile(cell, percentile))
     monkeypatch.setattr(sys, "argv", [
-        "latency_report", "--run-id", STAMP, "--point-read-gate", "--gate-backends", "rust"])
+        "latency_report", "--run-id", STAMP, "--point-read-gate"])
     with pytest.raises(SystemExit) as result:
         report.main()
     assert result.value.code == expected_exit
     verdict = "PASS" if expected_exit == 0 else "FAIL"
-    assert f"[{verdict}] rust: SDK-call p99 <= 4 ms ({p99:.3f} ms)" in capsys.readouterr().out
+    assert f"[{verdict}] driver: SDK-call p99 <= 4 ms ({p99:.3f} ms)" in capsys.readouterr().out
 
 
 def test_missing_one_clients_schedule_is_rejected(modules):
@@ -5496,7 +5594,7 @@ def test_multiple_clients_schedules_reconcile_with_process_totals(modules):
     done = completion(first, interval_count=2, summary_count=2, total_count=2, fixed_rate_schedules=[
         schedule_record(), schedule_record(schedule_id="schedule-2")])
     assert modules["perf_validate"].check_completion(Rows([first, second, done]), "baseline-", STAMP)[0]
-    cell = modules["latency_report"]._aggregate(Rows([first, second, done]), "baseline-", STAMP)[0][("read", "rust")]
+    cell = modules["latency_report"]._aggregate(Rows([first, second, done]), "baseline-", STAMP)[0][("read", "driver")]
     assert cell["schedule"]["scheduled_count"] == 2
 
 
@@ -5527,8 +5625,8 @@ def test_older_rows_never_invent_new_measurements(modules, missing, capsys):
     else:
         del row["latency_overflow_count"]
     report = modules["latency_report"]
-    cell = report._aggregate(Rows([row, done]), "baseline-", STAMP)[0][("read", "rust")]
-    print(report._fmt_cell("read", "rust", cell))
+    cell = report._aggregate(Rows([row, done]), "baseline-", STAMP)[0][("read", "driver")]
+    print(report._fmt_cell("read", "driver", cell))
     report._print_fixed_rate_details(cell)
     output = capsys.readouterr().out
     assert "unavailable" in output or "incomplete" in output
@@ -5550,22 +5648,22 @@ def test_point_read_gate_requires_unconstrained_complete_timing(modules, monkeyp
     report = modules["latency_report"]
     monkeypatch.setattr(report, "_connect", lambda: Rows([row, done]))
     monkeypatch.setattr(sys, "argv", [
-        "latency_report", "--run-id", STAMP, "--point-read-gate", "--gate-backends", "rust"])
+        "latency_report", "--run-id", STAMP, "--point-read-gate"])
     with pytest.raises(SystemExit) as result:
         report.main()
     assert result.value.code == (0 if issue == "none" else 1)
 
 
 def test_mixed_fixed_rate_schedule_is_counted_once(modules):
-    read = fixed_rate_row(modules, workload_id=f"mixed-blend-rust-{STAMP}")
+    read = fixed_rate_row(modules, workload_id=f"mixed-blend-driver-{STAMP}")
     patch = {**read, "operation": "PatchItem"}
     done = completion(read, summary_count=2, total_count=2, fixed_rate_schedules=[
         schedule_record(scheduled_count=2, launched_count=2)])
     per_op, blended, _ = modules["mixed_report"]._aggregate(Rows([read, patch, done]), "mixed-", STAMP)
-    assert blended["rust"]["schedule"]["launched_count"] == 2
-    assert blended["rust"]["window_s"] == read["interval_duration_seconds"]
-    assert blended["rust"]["timings"]["success"]["sdk_call"]["hist"].total_count == 2
-    assert per_op[("rust", "read")]["timings"]["success"]["sdk_call"]["hist"].total_count == 1
+    assert blended["driver"]["schedule"]["launched_count"] == 2
+    assert blended["driver"]["window_s"] == read["interval_duration_seconds"]
+    assert blended["driver"]["timings"]["success"]["sdk_call"]["hist"].total_count == 2
+    assert per_op[("driver", "read")]["timings"]["success"]["sdk_call"]["hist"].total_count == 1
 
 
 def test_timing_population_mismatch_is_rejected(modules):

@@ -8,8 +8,8 @@
 # activates the selected Python environment cannot hand that activation to
 # the next script. If each step does not load its own environment, later steps
 # silently use the system python3 -- a different interpreter, without the built
-# _rust extension and without py-spy or Memray -- and the checks they perform
-# describe an environment that no measured run will ever use.
+# binding layer (azure.cosmos._rust) and without py-spy or Memray -- and the
+# checks they perform describe an environment that no measured run will ever use.
 #
 # Each Python-dependent step activates the selected environment. A missing
 # interpreter is fatal rather than a warning.
@@ -18,28 +18,6 @@
 # complete ~/profiling_config.env, credentials from ~/perf_secrets.env, and
 # functions from perf_common.sh. They never inherit sweep defaults.
 # ---------------------------------------------------------------------------
-
-profiling_resolve_name() {
-  local current="$1" legacy="$2"
-  if [[ -v "$legacy" ]]; then
-    if [[ -v "$current" && "${!current}" != "${!legacy}" ]]; then
-      echo "ERROR: $current conflicts with deprecated $legacy." >&2
-      return 2
-    fi
-    echo "WARNING: $legacy is deprecated; use $current." >&2
-    printf -v "$current" '%s' "${!legacy}"
-    export "$current"
-    unset "$legacy"
-  fi
-}
-
-profiling_normalize_names() {
-  profiling_resolve_name PROFILING_SESSION_DIR ARTIFACTS || return 2
-  profiling_resolve_name PROFILING_SESSION_LABEL PERF_PHASE || return 2
-  profiling_resolve_name PROFILING_CAPTURE_ID PROFILE_STAMP || return 2
-  profiling_resolve_name PROFILING_CHECK_ITEM_ID PROFILING_PROOF_ITEM || return 2
-  profiling_resolve_name PROFILING_CHECK_PARTITION_KEY_VALUE PROFILING_PROOF_PK || return 2
-}
 
 # A phase label reaches the filesystem as a directory name and the manifest as
 # a JSON string value. Restricting it up front is cheaper than escaping it in
@@ -82,54 +60,45 @@ profiling_python_repo() {
   git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null
 }
 
-# Compare embedded labels to the Python checkout and Cargo's resolved Git driver.
+# Compare embedded labels to the Python checkout and the driver locked in Cargo.lock.
 # The session check also compares the binary and local source fingerprints.
 profiling_verify_extension_build() {
-  local python_repo python_commit rust_commit
+  local python_repo python_commit driver_commit
   python_repo="$(profiling_python_repo)" || {
     echo "ERROR: cannot locate the azure-sdk-for-python checkout." >&2
     return 2
   }
   python_commit="$(git -C "${python_repo}" rev-parse HEAD 2>/dev/null || echo unknown)"
-  rust_commit="$(python3 "$(dirname "${BASH_SOURCE[0]}")/perf_build_details.py" driver-commit)" || return 2
-  if [[ "${rust_commit}" == none ]]; then
-    # Pure-Python SDK checkout (harness_sdk_compat.py): there is no extension, so prove none is loaded.
-    python3 -c 'import importlib.util as u, sys; sys.exit(u.find_spec("azure.cosmos._rust") is not None)' || {
-      echo "ERROR: pure-Python SDK checkout, but azure.cosmos._rust is importable." >&2
-      return 1
-    }
-    echo "    pure-Python SDK checkout   : no Rust extension"
-    return 0
-  fi
+  driver_commit="$(python3 "$(dirname "${BASH_SOURCE[0]}")/perf_build_details.py" driver-commit)" || return 2
 
-  python3 - "${python_commit}" "${rust_commit}" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" <<'PY'
+  python3 - "${python_commit}" "${driver_commit}" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" <<'PY'
 import sys
 
-expected_python, expected_rust, workloads_dir = sys.argv[1:]
+expected_python, expected_driver, workloads_dir = sys.argv[1:]
 sys.path.insert(0, workloads_dir)
 try:
-    from azure.cosmos import _rust
+    from azure.cosmos import _rust as binding
 except Exception as exc:
     print(f"ERROR: cannot import azure.cosmos._rust: {exc}", file=sys.stderr)
     raise SystemExit(1)
 from perf_build_details import extension_driver_commit
 
-actual_python = getattr(_rust, "__python_commit__", "unknown")
-actual_rust = extension_driver_commit(_rust)
+actual_python = getattr(binding, "__python_commit__", "unknown")
+actual_driver = extension_driver_commit(binding)
 problems = []
 if actual_python != expected_python:
-    problems.append(f"Python commit: extension={actual_python}, checkout={expected_python}")
-if actual_rust != expected_rust:
-    problems.append(f"Rust driver commit: extension={actual_rust}, Cargo dependency={expected_rust}")
+    problems.append(f"Python commit: binding={actual_python}, checkout={expected_python}")
+if actual_driver != expected_driver:
+    problems.append(f"Rust driver commit: binding={actual_driver}, Cargo dependency={expected_driver}")
 if problems:
-    print("ERROR: loaded _rust build labels disagree with the selected source:", file=sys.stderr)
+    print("ERROR: loaded binding layer build labels disagree with the selected source:", file=sys.stderr)
     for problem in problems:
         print(f"       {problem}", file=sys.stderr)
     print("       Re-run profiling_build_extension.sh.", file=sys.stderr)
     raise SystemExit(1)
 
-print(f"    extension Python commit    : {actual_python}")
-print(f"    extension Rust commit      : {actual_rust}")
+print(f"    binding Python commit      : {actual_python}")
+print(f"    binding driver commit      : {actual_driver}")
 PY
 }
 
@@ -137,9 +106,6 @@ PY
 # manifest, target, and currently imported extension all describe one run.
 profiling_load_session() {
   local session_dir="$1" session_env manifest canonical_dir
-  # Old session.env files exported RUN_ID; never inherit it from another experiment.
-  local RUN_ID=""
-  unset ARTIFACTS PERF_PHASE
   unset PROFILING_SESSION_ID PROFILING_SESSION_DIR PROFILING_SESSION_LABEL
   session_dir="${session_dir%/}"
   session_env="${session_dir}/session.env"
@@ -147,14 +113,6 @@ profiling_load_session() {
 
   # shellcheck disable=SC1090
   source "${session_env}" || return 1
-  profiling_normalize_names || return 1
-  if [[ -n "${RUN_ID}" ]]; then
-    if [[ -n "${PROFILING_SESSION_ID:-}" && "${PROFILING_SESSION_ID}" != "${RUN_ID}" ]]; then
-      echo "ERROR: ${session_env} has conflicting PROFILING_SESSION_ID and historical RUN_ID." >&2
-      return 1
-    fi
-    PROFILING_SESSION_ID="${RUN_ID}"
-  fi
   [[ "${PROFILING_SESSION_ID:-}" =~ ^[0-9]{8}-[0-9]{9}$ ]] || {
     echo "ERROR: ${session_env} has an invalid PROFILING_SESSION_ID." >&2
     return 1
@@ -205,9 +163,9 @@ build = manifest.get("build") or {}
 if build.get("source_sha256") != source_digest():
     bad.append("SDK/binding/workload sources changed since session creation")
 current = extension_details()
-for name in ("rust_extension_sha256", "rust_extension_python_commit", "rust_extension_driver_commit"):
+for name in ("binding_sha256", "binding_python_commit", "binding_driver_commit"):
     if build.get(name) != current[name]:
-        bad.append(f"{name}: loaded extension differs from the session manifest")
+        bad.append(f"{name}: loaded binding layer differs from the session manifest")
 for name, current_value in (
     ("python_executable", sys.executable),
     ("python_environment", sys.prefix),
@@ -268,7 +226,7 @@ profiling_load_config() {
     WORKLOAD_MAX_INFLIGHT WORKLOAD_OPERATIONS COSMOS_REQUEST_TIMEOUT
     WORKLOAD_USE_SYNC WORKLOAD_USE_PROXY WORKLOAD_GC_FREEZE WORKLOAD_LOOP_LAG_MONITOR
     WORKLOAD_MANAGE_CLIENT_LIFECYCLE WORKLOAD_MIX WORKLOAD_DOC_PROFILE COSMOS_LOG_LEVEL
-    COSMOS_ENABLE_DIAGNOSTICS_LOGGING PERF_ENABLED PERF_REPORT_INTERVAL
+    PERF_ENABLED PERF_REPORT_INTERVAL
   )
   local -A inherited=()
   if [[ ! -f "$config" ]]; then
@@ -334,23 +292,12 @@ profiling_load_config() {
     return 2
   fi
   for name in WORKLOAD_USE_SYNC WORKLOAD_USE_PROXY WORKLOAD_GC_FREEZE WORKLOAD_LOOP_LAG_MONITOR \
-      WORKLOAD_MANAGE_CLIENT_LIFECYCLE COSMOS_ENABLE_DIAGNOSTICS_LOGGING COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS PERF_ENABLED; do
+      WORKLOAD_MANAGE_CLIENT_LIFECYCLE COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS PERF_ENABLED; do
     if [[ "${!name}" != true && "${!name}" != false ]]; then
       echo "ERROR: $name must be true or false in $config." >&2
       return 2
     fi
   done
-  for name in BASELINE_READ_RPS BASELINE_DATABASE BASELINE_CONTAINER BASELINE_OPERATIONS \
-      PROFILING_PROOF_DATABASE PROFILING_PROOF_CONTAINER PROFILING_PROOF_PARTITION_KEY MEMRAY_ARRIVAL_RATE; do
-    if [[ -v "$name" ]]; then
-      echo "ERROR: $name is removed. Use ~/profiling_config.env and unset $name." >&2
-      return 2
-    fi
-  done
-  while IFS= read -r name; do
-    echo "ERROR: $name is removed. Confirm the target with --confirm-target, not EXPECT_* settings." >&2
-    return 2
-  done < <(compgen -A variable EXPECT_)
   export PROFILING_CONFIG_PATH="$config"
   PROFILING_CONFIG_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$config")" || return 2
   export PROFILING_CONFIG_SHA256
@@ -419,5 +366,3 @@ profiling_load_env() {
   profiling_load_config || return 2
   source "${here}/perf_common.sh" || return 2
 }
-
-profiling_normalize_names

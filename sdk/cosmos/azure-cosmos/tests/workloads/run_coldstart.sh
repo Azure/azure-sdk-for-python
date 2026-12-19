@@ -3,7 +3,7 @@
 # Each fresh process gets its own workload ID. Repeated cold snapshots are
 # deduplicated by process identity; concurrency is one to preserve call order.
 #
-#   ./run_coldstart.sh 25                          # 25 processes/cell, Rust
+#   ./run_coldstart.sh 25                          # 25 processes/cell
 # Results land in perfdb/perfresults-v2 tagged cold-<op>-<backend>-<stamp>;
 # read them back with coldstart_report.py.
 set -euo pipefail
@@ -21,8 +21,7 @@ perf_require_positive "${ITERATIONS}" "${PROC_SECONDS}"
 # timed delete, so its first timed call already runs on a warmed client and is not a
 # comparable first timed call. Other operations may still have lazy setup.
 OPERATIONS=(read create upsert replace patch)
-[[ "${COLD_BACKENDS-rust}" == rust ]] || { echo "ERROR: COLD_BACKENDS must be rust." >&2; exit 2; }
-BACKENDS=(rust)
+BACKENDS=(driver)
 
 _ns="$(date +%N 2>/dev/null || echo 000000000)"
 [[ "${_ns}" =~ ^[0-9]{9}$ ]] || _ns="000000000"
@@ -85,8 +84,7 @@ done
 echo "=== Cold-start run complete. stamp=${STAMP} ==="
 echo
 echo "=== Running cold-start report + driver commit check ==="
-BACKEND_CSV="$(IFS=,; echo "${BACKENDS[*]}")"
-perf_check_run "${LOG_DIR}" "${STAMP}" "cold-" "${BACKEND_CSV}" || overall_rc=1
+perf_check_run "${LOG_DIR}" "${STAMP}" "cold-" || overall_rc=1
 # Lightweight post-run gate for this mini-phase: validate the Rust driver commit
 # and print first-call pooled distributions for this stamp.
 if python3 coldstart_report.py --prefix "cold-" --stamp "${STAMP}"; then

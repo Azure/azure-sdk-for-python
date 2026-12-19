@@ -27,12 +27,12 @@ def _get_git_sha() -> str:
 def _get_driver_sha() -> str:
     """Read the loaded extension's declared driver revision, not sibling HEAD."""
     try:
-        from azure.cosmos import _rust
+        from azure.cosmos import _rust as binding
     except ImportError:
         return "unknown"
     from perf_build_details import extension_driver_commit
 
-    return extension_driver_commit(_rust)
+    return extension_driver_commit(binding)
 
 
 def _safe_int_env(name: str, default: int) -> int:

@@ -16,7 +16,6 @@ account.
 import argparse
 import sys
 
-from harness_sdk_compat import cross_partition_query_kwargs
 import perf_driver_commit_gate as _driver_gate
 from perf_results import add_histogram, build_kind_per_backend, split_workload_id, summary_rows, interval_key
 from latency_report import (
@@ -25,7 +24,6 @@ from latency_report import (
     MIN_US,
     _connect,
     _latest_run_id,
-    _split_wid,
     _new_timing_fields,
     _add_timing_row,
     _attach_schedule,
@@ -112,11 +110,10 @@ def _aggregate(container, prefix, stamp):
                 {"name": "@prefix", "value": prefix},
                 {"name": "@stamp", "value": stamp},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     per_op, blended = {}, {}
-    prov_commits, prov_missing, prov_rust = set(), 0, 0
+    prov_commits, prov_missing, prov_rows = set(), 0, 0
     measurements = list(summary_rows(rows))
     build_kind_per_backend(measurements, lambda r: split_workload_id(r["workload_id"], prefix)[1])
     for r in measurements:
@@ -126,13 +123,12 @@ def _aggregate(container, prefix, stamp):
         if not backend or op not in _OP_ORDER:
             continue
         c = int(r.get("count", 0) or 0)
-        if backend and "rust" in backend.lower():
-            prov_rust += 1
-            _dc = str(r.get("driver_commit") or "").strip()
-            if _driver_gate.is_stamped_commit(_dc):
-                prov_commits.add(_dc)
-            else:
-                prov_missing += 1
+        prov_rows += 1
+        _dc = str(r.get("driver_commit") or "").strip()
+        if _driver_gate.is_stamped_commit(_dc):
+            prov_commits.add(_dc)
+        else:
+            prov_missing += 1
         cell = per_op.get((backend, op))
         if cell is None:
             cell = per_op[(backend, op)] = _new_cell()
@@ -141,10 +137,13 @@ def _aggregate(container, prefix, stamp):
         if bcell is None:
             bcell = blended[backend] = _new_cell()
         _add_row(bcell, r, c)
+    # An interval without a row for this operation contributes zero calls, not zero time.
+    for (backend, _), cell in per_op.items():
+        cell["window_s"] = blended[backend]["window_s"]
     for backend, cell in blended.items():
         selected = [r for r in measurements if split_workload_id(r["workload_id"], prefix)[1] == backend]
         _attach_schedule(cell, selected, rows)
-    return per_op, blended, (sorted(prov_commits), prov_missing, prov_rust)
+    return per_op, blended, (sorted(prov_commits), prov_missing, prov_rows)
 
 
 def _pctile_ms(cell, q):
@@ -165,7 +164,7 @@ def _fmt(label, cell):
         note += " [!] durations exceeded histogram range; pooled latency unavailable"
     return (
         f"  {label:16s} count={cell['count']:>10d} err={cell['errors']:>5d} "
-        f"429={str(cell['throttled_429']):>5s} rps={rps:>8.1f} "
+        f"429={str(cell['throttled_429']):>5s} rps={rps:>8.2f} "
         f"p50={_pctile_ms(cell,50):>6.2f} p90={_pctile_ms(cell,90):>6.2f} "
         f"p99={_pctile_ms(cell,99):>6.2f} p99.9={_pctile_ms(cell,99.9):>7.2f} "
         f"RU/op={ru:>6.2f} duration={next(iter(cell['duration_kinds'])).replace('_', '-')}{note}"
@@ -210,22 +209,13 @@ def main():
         _print_fixed_rate_details(blended[backend])
         print()
 
-    if "core-python" in backends and "rust" in backends:
-        py, ru = blended["core-python"], blended["rust"]
-        print("-- blended p99 head to head (observed successful-operation mix) --")
-        print(
-            f"  core-python p99={_pctile_ms(py,99):.2f}ms p99.9={_pctile_ms(py,99.9):.2f}ms  |  "
-            f"rust p99={_pctile_ms(ru,99):.2f}ms p99.9={_pctile_ms(ru,99.9):.2f}ms"
-        )
-        print()
-
-    commits, missing, rust_rows = prov_info
+    commits, missing, driver_rows = prov_info
     commit_ok, commit_lines = _driver_gate.decide(
-        commits, missing, rust_rows, strict=_driver_gate.strict_from(args)
+        commits, missing, driver_rows, strict=_driver_gate.strict_from(args)
     )
     for _l in commit_lines:
         print(_l)
-    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(rust driver commit) ###")
+    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(driver commit) ###")
     measurements_ok = all(c["count"] > 0 and not c["no_hist_windows"]
                           and not c["latency_overflow_count"] for c in blended.values())
     sys.exit(0 if commit_ok and measurements_ok else 1)

@@ -10,8 +10,8 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
-from harness_sdk_compat import PURE_PYTHON_SDK
 from perf_build_details import PACKAGE_ROOT, driver_commit, extension_details, source_digest
+from perf_backend_counters import requested_queue_mode
 
 
 def write_manifest(directory, stamp, phase):
@@ -23,11 +23,9 @@ def write_manifest(directory, stamp, phase):
         "git_branch": git("rev-parse", "--abbrev-ref", "HEAD"),
         "git_dirty": bool(git("status", "--porcelain", "--untracked-files=normal")),
         "source_sha256": source_digest(),
-        "rust_driver_commit": driver_commit(),
-        "rust_driver_dirty": False,
-        "pure_python_sdk": PURE_PYTHON_SDK,
-        "driver_source": ("none: pure-Python SDK checkout" if PURE_PYTHON_SDK
-                          else "Cargo resolved locked Git dependency, not the sibling checkout"),
+        "driver_commit": driver_commit(),
+        "driver_dirty": False,
+        "driver_source": "driver release locked in Cargo.lock, not a sibling checkout",
         "python": platform.python_version(),
         "python_executable": sys.executable,
         "python_environment": sys.prefix,
@@ -39,6 +37,8 @@ def write_manifest(directory, stamp, phase):
 
     record = {
         "phase": phase, "stamp": stamp,
+        "queue_requested": requested_queue_mode(),
+        "queue_actual": "pending",
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "build": build,
         "host": {"hostname": platform.node(), "kernel": platform.platform(), "nproc": os.cpu_count()},
@@ -57,7 +57,7 @@ def write_manifest(directory, stamp, phase):
             "gc_freeze": "WORKLOAD_GC_FREEZE", "loop_lag_monitor": "WORKLOAD_LOOP_LAG_MONITOR",
             "workload_mix": "WORKLOAD_MIX", "doc_profile": "WORKLOAD_DOC_PROFILE",
             "item_namespace": "WORKLOAD_ITEM_NAMESPACE", "response_hook": "WORKLOAD_RESPONSE_HOOK",
-            "log_level": "COSMOS_LOG_LEVEL", "diagnostics_logging": "COSMOS_ENABLE_DIAGNOSTICS_LOGGING",
+            "log_level": "COSMOS_LOG_LEVEL",
             "report_interval_s": "PERF_REPORT_INTERVAL",
         }),
         "results_sink": fields({

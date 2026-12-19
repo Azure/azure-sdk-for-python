@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# RESPONSIBILITY: check one completed Rust-backed point read and report the
+# RESPONSIBILITY: check one completed point read through the binding layer and report the
 # transport observed in its retained request diagnostics.
 #
 # Check runtime evidence rather than assuming a transport from configuration.
-# This script requires the Rust path, reads one known seeded item and checks
+# This script requires the binding layer, reads one known seeded item and checks
 # two independent things about it:
 #
-#   1  the binding counters moved   -> the operation really entered Rust
+#   1  the binding counters moved   -> the operation really entered the binding layer
 #   2  the driver's own diagnostics -> which transport was recorded for the read
 #
-# WHY BOTH: the counters prove Rust but say nothing about transport; the
-# diagnostic summary names the transport but is only meaningful if the read it
-# describes actually went through Rust. Either alone is partial evidence.
+# WHY BOTH: the counters prove the binding entry but say nothing about transport;
+# the diagnostic summary names the transport but is only meaningful if the read it
+# describes actually went through the binding layer. Either alone is partial evidence.
 #
 # THE DIAGNOSTIC IS SYNTHETIC: the binding formats the driver's per-attempt
 # record into a summary string and returns it with the reply. The check reads
@@ -30,19 +30,19 @@
 #
 # This is a first read on a fresh client, not a latency baseline. The Rust driver
 # handles endpoint discovery internally; this script neither discovers endpoints
-# through the legacy path nor inventories the account's advertised endpoints.
+# itself nor inventories the account's advertised endpoints.
 # Diagnostic compaction can omit request records. Retain that coverage limit.
 #
 # VERDICT: prints exactly one line beginning "TRANSPORT VERDICT:" and exits
-#   0  gateway_v2      -- Rust binding entry and Gateway V2 diagnostics observed
-#   1  gateway         -- Rust binding entry and Gateway diagnostics observed
-#   2  invalid sample  -- the read did not complete, did not enter Rust,
+#   0  gateway_v2      -- binding entry and Gateway V2 diagnostics observed
+#   1  gateway         -- binding entry and Gateway diagnostics observed
+#   2  invalid sample  -- the read did not complete, did not enter the binding,
 #                         produced no transport evidence, or named more than
 #                         one data-plane transport. Prove nothing from it.
 #
 # Usage:
-#   bash ./profiling_check_rust_transport.sh              # reads test-1 by default
-#   PROFILING_CHECK_ITEM_ID=test-42 bash ./profiling_check_rust_transport.sh
+#   bash ./profiling_check_driver_transport.sh              # reads test-1 by default
+#   PROFILING_CHECK_ITEM_ID=test-42 bash ./profiling_check_driver_transport.sh
 # After a baseline, the script automatically reads that run's saved target.
 # The target comes only from the validated profiling configuration.
 # PROFILING_CHECK_ITEM_ID and PROFILING_CHECK_PARTITION_KEY_VALUE select the item, not another target.
@@ -87,13 +87,13 @@ fi
 unset BASELINE_DATABASE BASELINE_CONTAINER BASELINE_PARTITION_KEY
 
 READ_ITEM="${PROFILING_CHECK_ITEM_ID:-test-1}"
-DIAGNOSTICS_FILE="${PROFILING_SESSION_DIR}/rust-diagnostics-sample.txt"
+DIAGNOSTICS_FILE="${PROFILING_SESSION_DIR}/driver-diagnostics-sample.txt"
 if [[ -e "${DIAGNOSTICS_FILE}" ]]; then
   echo "ERROR: transport evidence already exists; start a new profiling session to preserve it." >&2
   exit 2
 fi
 
-echo "=== Rust transport check: what did one completed read's diagnostics record? ==="
+echo "=== Driver transport check: what did one completed read's diagnostics record? ==="
 echo "    container : ${COSMOS_DATABASE}/${COSMOS_CONTAINER}"
 echo "    item      : ${READ_ITEM}"
 echo "    output    : ${DIAGNOSTICS_FILE}"
@@ -108,15 +108,15 @@ import sys
 
 # Guarded for the same reason the verdicts are three-way: an ImportError would
 # exit 1, which is this script's "standard Gateway" code. A missing extension
-# would then be recorded as a successful Rust read over plain Gateway -- the
+# would then be recorded as a successful binding read over plain Gateway -- the
 # exact confusion these counters exist to prevent.
 try:
     from azure.cosmos.aio import CosmosClient
-    from azure.cosmos import _rust
+    from azure.cosmos import _rust as binding
     import perf_backend_counters
 except Exception as exc:
-    print(f"could not import the Rust-backed SDK: {type(exc).__name__}: {exc}")
-    print("TRANSPORT VERDICT: invalid sample -- the SDK or _rust extension failed to import")
+    print(f"could not import the SDK binding layer: {type(exc).__name__}: {exc}")
+    print("TRANSPORT VERDICT: invalid sample -- the SDK or its binding layer failed to import")
     sys.exit(2)
 
 ITEM = os.environ.get("PROFILING_CHECK_ITEM_ID", "test-1")
@@ -149,11 +149,11 @@ async def main() -> int:
             backend = None
         print("runtime backend:", backend)
         if backend != "ItemOperationClient":
-            print("TRANSPORT VERDICT: invalid sample -- the client is not Rust-backed")
+            print("TRANSPORT VERDICT: invalid sample -- the client does not use the binding layer")
             return 2
         for name in ("_debug_operation_count", "_debug_attempt_count", "_debug_retry_count"):
-            if not hasattr(_rust, name):
-                print("TRANSPORT VERDICT: invalid sample -- no Rust counters; this check needs a "
+            if not hasattr(binding, name):
+                print("TRANSPORT VERDICT: invalid sample -- no binding counters; this check needs a "
                       "probe build (PROFILING_BUILD_KIND=probe)")
                 return 2
 
@@ -161,9 +161,9 @@ async def main() -> int:
             os.environ["COSMOS_DATABASE"]
         ).get_container_client(os.environ["COSMOS_CONTAINER"])
 
-        before_ops = _rust._debug_operation_count()
-        before_attempts = _rust._debug_attempt_count()
-        before_retries = _rust._debug_retry_count()
+        before_ops = binding._debug_operation_count()
+        before_attempts = binding._debug_attempt_count()
+        before_retries = binding._debug_retry_count()
 
         if PK_PATH == "id":
             pk_value = ITEM
@@ -181,9 +181,9 @@ async def main() -> int:
             print("TRANSPORT VERDICT: invalid sample -- the read did not complete")
             return 2
 
-        ops = _rust._debug_operation_count() - before_ops
-        attempts = _rust._debug_attempt_count() - before_attempts
-        retries = _rust._debug_retry_count() - before_retries
+        ops = binding._debug_operation_count() - before_ops
+        attempts = binding._debug_attempt_count() - before_attempts
+        retries = binding._debug_retry_count() - before_retries
 
     print("item id:", item.get("id"))
     print("binding operation delta:", ops)
@@ -191,7 +191,7 @@ async def main() -> int:
     print("retained non-initial request-count delta:", retries)
     print("diagnostics:", seen["diagnostics"] or "(no diagnostics summary in the binding reply)")
 
-    # 1. Did this read enter Rust? One operation, at least one attempt. Retries
+    # 1. Did this read enter the binding layer? One operation, at least one attempt. Retries
     #    are reported rather than failed: a retried read still proves the path,
     #    it just is not the clean single-attempt shape the baseline wants.
     if ops != 1:
@@ -232,10 +232,10 @@ async def main() -> int:
         )
         return 2
     if data_plane[0] == "data_plane/gateway_v2":
-        print("TRANSPORT VERDICT: gateway_v2 -- Rust binding entered, Gateway V2 observed")
+        print("TRANSPORT VERDICT: gateway_v2 -- binding entered, Gateway V2 observed")
         return 0
     if data_plane[0] == "data_plane/gateway":
-        print("TRANSPORT VERDICT: gateway -- Rust binding entered, Gateway observed")
+        print("TRANSPORT VERDICT: gateway -- binding entered, Gateway observed")
         return 1
     print(
         "TRANSPORT VERDICT: invalid sample -- unrecognised data-plane transport "
@@ -291,12 +291,12 @@ echo
 case ${rc} in
   0)
     echo "    Recorded in ${DIAGNOSTICS_FILE}."
-    echo "    A completed read entered the Rust binding; its retained request"
+    echo "    A completed read entered the binding layer; its retained request"
     echo "    diagnostics recorded Gateway V2."
     ;;
   1)
     echo "    Recorded in ${DIAGNOSTICS_FILE}."
-    echo "    A completed read entered the Rust binding; its retained request"
+    echo "    A completed read entered the binding layer; its retained request"
     echo "    diagnostics recorded Gateway, not Gateway V2."
     ;;
   *)

@@ -35,7 +35,7 @@ bash ./profiling_check_target.sh "$@" || exit 1
 
 echo "=== Test items ==="
 echo "    target : ${COSMOS_DATABASE}/${COSMOS_CONTAINER}"
-echo "    range  : test-0 .. test-${COSMOS_MAX_ITEM_INDEX} ($(( COSMOS_MAX_ITEM_INDEX + 1 )) items)"
+echo "    profile: ${WORKLOAD_DOC_PROFILE:-default}, indexes 0 .. ${COSMOS_MAX_ITEM_INDEX}"
 
 verify_test_items() {
   python3 - <<'PY'
@@ -44,6 +44,7 @@ import sys
 
 from azure.cosmos import CosmosClient
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
+from workload_utils import _item_keys
 
 uri = os.environ["COSMOS_URI"]
 key = os.environ["COSMOS_KEY"]
@@ -51,18 +52,13 @@ database = os.environ["COSMOS_DATABASE"]
 container_name = os.environ["COSMOS_CONTAINER"]
 max_index = int(os.environ["COSMOS_MAX_ITEM_INDEX"])
 
-# initial-setup.py gives every seeded item both id="test-N" and pk="pk-N", but
-# only one of those fields is the partition key. workload_configs.py reads the
-# path from COSMOS_PARTITION_KEY and defaults it to "id", so on this target the
-# partition key VALUE is the id itself. Using the wrong field would make every
-# read miss and trigger a pointless reseed.
 pk_field = os.environ.get("COSMOS_PARTITION_KEY", "id")
 if pk_field not in {"id", "pk"} or max_index < 0:
     raise SystemExit("Expected a nonnegative item index and partition field id or pk")
 
 
 def probe_ids(index):
-    fields = {"id": f"test-{index}", "pk": f"pk-{index}"}
+    fields = _item_keys(index)
     return fields["id"], fields[pk_field]
 
 

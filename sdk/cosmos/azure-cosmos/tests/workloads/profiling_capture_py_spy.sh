@@ -37,7 +37,7 @@ done
 
 profiling_require_read_workload || return 2
 PROFILING_CAPTURE_ID="$(date -u +%Y%m%d-%H%M%S%3N)"
-export PERF_WORKLOAD_ID="profile-read-rust-${PROFILING_CAPTURE_ID}"
+export PERF_WORKLOAD_ID="profile-read-driver-${PROFILING_CAPTURE_ID}"
 
 PY_SPY_DURATION="${PY_SPY_DURATION:-60}"
 PY_SPY_RATE="${PY_SPY_RATE:-100}"
@@ -85,7 +85,7 @@ cleanup_workload() {
 trap cleanup_workload EXIT
 trap 'exit 130' INT TERM
 
-echo "=== Warming the Rust point-read workload for ${PY_SPY_WARMUP}s ==="
+echo "=== Warming the point-read workload for ${PY_SPY_WARMUP}s ==="
 sleep "${PY_SPY_WARMUP}"
 
 _py_spy_failed=0
@@ -109,10 +109,10 @@ fi
 
 if [[ "${_py_spy_failed}" -eq 0 ]]; then
   grep -E 'azure.*cosmos.*_rust|_rust.*\.so' "/proc/${WORKLOAD_PID}/maps" \
-    | tee "${PROFILING_SESSION_DIR}/rust-mapping.txt"
+    | tee "${PROFILING_SESSION_DIR}/binding-mapping.txt"
   _py_spy_mapping_rc=("${PIPESTATUS[@]}")
   if [[ "${_py_spy_mapping_rc[*]}" != "0 0" ]]; then
-    echo "ERROR: the Cosmos Rust extension is not loaded in PID ${WORKLOAD_PID}." >&2
+    echo "ERROR: the Cosmos binding layer (azure.cosmos._rust) is not loaded in PID ${WORKLOAD_PID}." >&2
     _py_spy_failed=1
   elif ! cat "/proc/${WORKLOAD_PID}/smaps_rollup" >"${PROFILING_SESSION_DIR}/smaps-before.txt"; then
     echo "ERROR: could not capture initial process memory totals." >&2
@@ -144,7 +144,7 @@ if [[ "${_py_spy_failed}" -eq 0 ]]; then
   elif [[ ! -s "${PY_SPY_SVG}" ]]; then
     echo "ERROR: py-spy produced no flame graph at ${PY_SPY_SVG}." >&2
     _py_spy_failed=1
-  elif ! grep -Eqi 'workload|azure[._/: -]*cosmos|ContainerProxy|ItemOperationClient|AsyncRustBinding' "${PY_SPY_SVG}"; then
+  elif ! grep -Eqi 'workload|azure[._/: -]*cosmos|ContainerProxy|ItemOperationClient' "${PY_SPY_SVG}"; then
     echo "ERROR: the flame graph contains no recognizable workload or Cosmos SDK frames." >&2
     _py_spy_failed=1
   fi

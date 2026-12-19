@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 """Post-run checks for workload quality, continuity, logs, and backend counters.
 
-Check success/error totals and required backend labels per observed operation;
+Check success/error totals and the backend label per observed operation;
 compare elapsed/window times; scan available cell logs for upsert warnings;
 and check backend labels against the recorded counters. A failed check makes
 the exit status nonzero. Overrides can permit weaker log/counter evidence.
@@ -21,11 +21,12 @@ import math
 import glob
 import json
 import os
+from pathlib import Path
 import re
 import sys
-from harness_sdk_compat import cross_partition_query_kwargs
+import tempfile
 from perf_results import (
-    EXPECTED_RUNTIME, TIMING_COMPONENTS, build_kind_per_backend, summary_rows, interval_key,
+    BACKEND, EXPECTED_RUNTIME, TIMING_COMPONENTS, build_kind_per_backend, summary_rows, interval_key,
     fixed_rate_timing, fixed_rate_schedule_totals, add_histogram,
 )
 
@@ -43,9 +44,8 @@ def _gap_tolerance_s(report_interval_s: float) -> float:
 
 
 def _run_id_of(workload_id: str) -> str:
-    # workload_id = lat-{op}-{backend}-r{r}-{YYYYMMDD-HHMMSS}. The backend can
-    # itself contain a dash (core-python), so the run id is always the LAST two
-    # dash-separated fields joined -- never positional from the front.
+    # workload_id = lat-{op}-{backend}-r{r}-{YYYYMMDD-HHMMSS}; the run id is the
+    # last two dash-separated fields.
     parts = workload_id.split("-")
     if len(parts) < 2:
         return ""
@@ -74,7 +74,6 @@ def _latest_run_id(container, prefix: str) -> str:
         container.query_items(
             "SELECT VALUE c.workload_id FROM c WHERE STARTSWITH(c.workload_id, @p)",
             parameters=[{"name": "@p", "value": prefix}],
-            **cross_partition_query_kwargs(),
         )
     )
     run_ids = {_run_id_of(i) for i in ids if i}
@@ -92,13 +91,38 @@ def _latest_run_id(container, prefix: str) -> str:
 _MAX_ERROR_FRACTION = 0.01
 
 
-def check_quality(container, prefix: str, run_id: str, required_backends):
-    """Every cell must have real work (count > 0) and near-zero errors, and every
-    operation must have all requested backends present, before any latency number
-    is believed. This runs first: a "fast" p50 means nothing if the cell did nothing.
+def _record_queue_mode(log_dir, run_id, measured):
+    if not log_dir or not measured or Path(run_id).name != run_id:
+        return
+    path = Path(log_dir) / f"manifest-{run_id}.json"
+    if not path.is_file():
+        return
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if "queue_requested" not in manifest:
+        return  # Historical manifest.
+    if manifest.get("stamp") != run_id or any(
+        row.get("queue_requested") != manifest["queue_requested"] for row in measured
+    ):
+        raise ValueError("Measurement queue request does not match the run manifest")
+    modes = {row["queue_actual"] for row in measured}
+    if len(modes) != 1 or modes & {"unknown", "unobserved"}:
+        raise ValueError(f"Cannot establish one actual completion mode: {modes}")
+    actual = modes.pop()
+    if manifest.get("queue_actual") == actual:
+        return
+    if manifest.get("queue_actual") != "pending":
+        raise ValueError("Recorded completion mode conflicts with the run manifest")
+    manifest["queue_actual"] = actual
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as output:
+        json.dump(manifest, output, indent=2, allow_nan=False)
+        output.write("\n")
+    Path(output.name).replace(path)
 
-    We do not require backends to have equal counts. We just need every requested
-    side to do real, low-error work.
+
+def check_quality(container, prefix: str, run_id: str, log_dir=None):
+    """Every cell must have real work (count > 0) and near-zero errors, and every
+    operation must be measured on the driver backend, before any latency number
+    is believed. This runs first: a "fast" p50 means nothing if the cell did nothing.
     """
     rows = list(
         container.query_items(
@@ -108,7 +132,6 @@ def check_quality(container, prefix: str, run_id: str, required_backends):
                 {"name": "@prefix", "value": prefix},
                 {"name": "@run_id", "value": run_id},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     if not rows:
@@ -120,6 +143,7 @@ def check_quality(container, prefix: str, run_id: str, required_backends):
     measured = list(summary_rows(rows))
     try:
         build_kinds = build_kind_per_backend(measured, lambda r: r.get("config_backend", "?"))
+        _record_queue_mode(log_dir, run_id, measured)
     except ValueError as error:
         return False, [f"  [BAD] {error}"]
     for r in measured:
@@ -184,10 +208,7 @@ def check_quality(container, prefix: str, run_id: str, required_backends):
             f"err_frac={err_frac*100:.2f}%"
         )
 
-    required = set(required_backends)
-    # Every operation must have been measured on every backend the caller asked
-    # for. The default remains the two-sided Rust-vs-core comparison, while an
-    # explicitly selected Rust-only baseline is still a valid path proof.
+    required = {BACKEND}
     for op in sorted(backends_by_op):
         present = backends_by_op[op]
         missing = required - present
@@ -210,7 +231,6 @@ def check_continuity(container, prefix: str, run_id: str, report_interval_s: flo
                 {"name": "@prefix", "value": prefix},
                 {"name": "@run_id", "value": run_id},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     lines = []
@@ -319,7 +339,7 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
     Unknown native counts are accepted only with allow_unknown_binding, or when
     every row of the cell says a customer build (no test-probes) produced it.
     Process-wide deltas, timing slack, and aggregation limit attribution;
-    a passing cell does not prove each row or operation ran entirely in Rust.
+    a passing cell does not prove each row or operation ran entirely in the binding layer.
     """
     rows = list(
         container.query_items(
@@ -329,7 +349,6 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
                 {"name": "@prefix", "value": prefix},
                 {"name": "@run_id", "value": run_id},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     if not rows:
@@ -365,12 +384,12 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
         )
         a["runtimes"].add(r.get("runtime_backend"))
         a["labels"].add(r.get("config_backend"))
-        a["build_kinds"].add(r.get("rust_build_kind"))
+        a["build_kinds"].add(r.get("binding_build_kind"))
         if interval_key(r) in a["windows"]:
             continue
         a["windows"].add(interval_key(r))
-        a["execute"] += int(r.get("rust_execute_calls", 0) or 0)
-        a["page_fetches"] += int(r.get("rust_page_fetches", 0) or 0)
+        a["execute"] += int(r.get("execute_calls", 0) or 0)
+        a["page_fetches"] += int(r.get("page_fetches", 0) or 0)
         b = r.get("binding_calls", -1)
         b = int(b if b is not None else -1)
         if b >= 0:
@@ -388,10 +407,10 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
     for wid in sorted(agg):
         a = agg[wid]
         label = (a["backend"] or "").strip().lower()
-        if label == "rust":
-            # binding_calls is incremented inside the compiled extension, so it
+        if label == BACKEND:
+            # binding_calls is incremented inside the binding layer, so it
             # is the only counter whose movement is evidence that compiled code
-            # ran. rust_execute_calls is incremented by a Python-side wrapper
+            # ran. execute_calls is incremented by a Python-side wrapper
             # around the backend object's execute, so it proves a backend object
             # existed and returned responses -- weaker, and taken on the Python
             # side of the boundary rather than beyond it. A row with no binding_calls cannot
@@ -403,8 +422,8 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
             customer = not a["binding_known"] and a["build_kinds"] == {"customer"}
             proof, proof_name = (
                 (a["binding"], "binding_calls") if known
-                else (a["execute"], "rust_execute_calls(customer build)") if customer
-                else (a["execute"], "rust_execute_calls(binding unknown)")
+                else (a["execute"], "execute_calls(customer build)") if customer
+                else (a["execute"], "execute_calls(binding unknown)")
             )
             min_expected = int(a["count"] * 0.99)
             cell_ok = (
@@ -412,8 +431,8 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
                 and a["execute"] > 0
                 and proof >= min_expected
                 and (known or customer or allow_unknown_binding)
-                and a["runtimes"] <= EXPECTED_RUNTIME["rust"]
-                and a["labels"] == {"rust"}
+                and a["runtimes"] <= EXPECTED_RUNTIME[BACKEND]
+                and a["labels"] == {BACKEND}
             )
             if a["query_rows"]:
                 # Queries fetch binding pages; neither page fetches nor binding
@@ -421,45 +440,35 @@ def check_backend_execution(container, prefix: str, run_id: str, allow_unknown_b
                 cell_ok = (
                     a["query_rows"] == a["rows"] and a["page_fetches"] > 0
                     and ((known and a["binding"] > 0) or customer)
-                    and a["runtimes"] <= EXPECTED_RUNTIME["rust"] and a["labels"] == {"rust"}
+                    and a["runtimes"] <= EXPECTED_RUNTIME[BACKEND] and a["labels"] == {BACKEND}
                 )
             flag = "OK " if cell_ok else "BAD"
             lines.append(
-                f"  [{flag}] {wid}: backend=rust runtime={a['runtime']} "
+                f"  [{flag}] {wid}: backend={BACKEND} runtime={a['runtime']} "
                 f"count={a['count']} {proof_name}={proof} "
-                f"rust_execute_calls={a['execute']} rust_page_fetches={a['page_fetches']} "
+                f"execute_calls={a['execute']} page_fetches={a['page_fetches']} "
                 f"build={','.join(sorted(str(kind) for kind in a['build_kinds']))}"
             )
             if not cell_ok:
                 if not a["binding_known"] and not customer and not allow_unknown_binding:
                     lines.append(
                         "        -> no binding_calls counter on any row, so nothing "
-                        "proves compiled code ran; rust_execute_calls is counted on "
+                        "proves compiled code ran; execute_calls is counted on "
                         "the Python side of the boundary. Re-run with a harness that "
                         "records binding_calls, or pass --allow-unknown-binding to "
                         "score this run on the weaker evidence."
                     )
                 else:
                     lines.append(
-                        "        -> labeled rust but the Rust path did not cover the "
-                        "work; this row may actually be core-python."
+                        f"        -> labeled {BACKEND} but the binding layer did not cover the "
+                        "work, or the client was not the expected item-operation client."
                     )
         else:
-            cell_ok = (
-                label == "core-python" and a["labels"] == {"core-python"}
-                and a["runtimes"] <= EXPECTED_RUNTIME["core-python"]
-                and a["execute"] == 0 and a["binding"] == 0 and a["page_fetches"] == 0
-            )
-            flag = "OK " if cell_ok else "BAD"
+            cell_ok = False
             lines.append(
-                f"  [{flag}] {wid}: backend=core-python runtime={a['runtime']} "
-                f"rust_execute_calls={a['execute']} binding_calls={a['binding']}"
+                f"  [BAD] {wid}: unknown backend label {a['backend']!r} runtime={a['runtime']} "
+                f"(expected {BACKEND})"
             )
-            if not cell_ok:
-                lines.append(
-                    "        -> labeled core-python but Rust activity was counted; "
-                    "run is cross-contaminated."
-                )
         all_ok = all_ok and cell_ok
     return all_ok, lines
 
@@ -469,7 +478,6 @@ def check_completion(container, prefix, run_id, expected_workloads=None):
     rows = list(container.query_items(
         "SELECT * FROM c WHERE STARTSWITH(c.workload_id, @prefix) AND ENDSWITH(c.workload_id, @run_id)",
         parameters=[{"name": "@prefix", "value": prefix}, {"name": "@run_id", "value": run_id}],
-        **cross_partition_query_kwargs(),
     ))
     measurements = list(summary_rows(rows))
     completed = [r for r in rows if r.get("record_type") == "completion"]
@@ -551,10 +559,10 @@ def main():
         "--allow-unknown-binding",
         action="store_true",
         default=os.environ.get("PERF_ALLOW_UNKNOWN_BINDING", "") not in ("", "0", "false"),
-        help="accept rust-labelled rows that carry no binding_calls counter, "
-        "scoring them on rust_execute_calls instead. Weaker evidence: that "
+        help="accept rows that carry no binding_calls counter, "
+        "scoring them on execute_calls instead. Weaker evidence: that "
         "counter is incremented on the Python side of the boundary, not "
-        "inside the compiled extension.",
+        "inside the binding layer.",
     )
     ap.add_argument(
         "--prefix",
@@ -562,23 +570,10 @@ def main():
         help="workload_id prefix identifying the run. Used to find the latest "
         "run id and to label the report.",
     )
-    ap.add_argument(
-        "--required-backends",
-        default="rust",
-        help="comma-separated backends every operation must contain "
-        "(default rust; include core-python for historical comparisons)",
-    )
     ap.add_argument("--expected-workloads", help="File listing every planned workload ID, one per line")
     ap.add_argument("--allow-incomplete-history", action="store_true",
                     help="Inspect historical data without process completion records; not a completeness pass")
     args = ap.parse_args()
-    required_backends = [
-        backend.strip()
-        for backend in args.required_backends.split(",")
-        if backend.strip()
-    ]
-    if not required_backends or not set(required_backends) <= EXPECTED_RUNTIME.keys():
-        ap.error("--required-backends must name core-python and/or rust")
 
     try:
         report_interval_s = float(os.environ.get("PERF_REPORT_INTERVAL", "300"))
@@ -587,10 +582,10 @@ def main():
     if not math.isfinite(report_interval_s) or report_interval_s <= 0:
         ap.error("PERF_REPORT_INTERVAL must be finite and positive")
     with _connect() as container:
-        _run_checks(container, args, required_backends, report_interval_s, ap)
+        _run_checks(container, args, report_interval_s, ap)
 
 
-def _run_checks(container, args, required_backends, report_interval_s, ap):
+def _run_checks(container, args, report_interval_s, ap):
     run_id = args.run_id or _latest_run_id(container, args.prefix)
     if not run_id:
         print(f"ERROR: no {args.prefix}* runs found in the results container.", file=sys.stderr)
@@ -599,11 +594,9 @@ def _run_checks(container, args, required_backends, report_interval_s, ap):
     print(f"=== integrity gate (prefix {args.prefix}, run id {run_id}) ===")
     print(
         "-- 0. work-done: count > 0, near-zero errors, "
-        f"required backends present ({','.join(required_backends)}) --"
+        f"{BACKEND} backend present --"
     )
-    qual_ok, qual_lines = check_quality(
-        container, args.prefix, run_id, required_backends
-    )
+    qual_ok, qual_lines = check_quality(container, args.prefix, run_id, args.log_dir)
     print("\n".join(qual_lines))
     print("-- 1. row-continuity (no dropped windows) --")
     cont_ok, cont_lines = check_continuity(container, args.prefix, run_id, report_interval_s)

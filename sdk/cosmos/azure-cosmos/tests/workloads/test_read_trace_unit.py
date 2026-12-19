@@ -6,7 +6,6 @@ import asyncio
 import importlib
 import json
 from pathlib import Path
-import sys
 import time
 from types import SimpleNamespace
 
@@ -20,7 +19,7 @@ def modules(monkeypatch):
 
 
 def test_bounded_retention_keeps_global_slowest_and_reports_evictions(modules, tmp_path):
-    trace = modules[0].ReadTrace("rust", capacity=2, top_count=2, slow_ms=1)
+    trace = modules[0].ReadTrace("driver", capacity=2, top_count=2, slow_ms=1)
     for duration in (100, 80, 5, 4, 3):
         state, token = trace.begin(0, {})
         state.update(sdk_start_ns=0, sdk_end_ns=duration * 1_000_000, outcome="success")
@@ -43,7 +42,7 @@ def test_bounded_retention_keeps_global_slowest_and_reports_evictions(modules, t
 def test_read_result_headers_and_exact_stats_timing(modules, monkeypatch):
     trace_module, utils, stats_module = modules
     stats = stats_module.Stats()
-    trace = stats.read_trace = trace_module.ReadTrace("rust", slow_ms=0.000001)
+    trace = stats.read_trace = trace_module.ReadTrace("driver", slow_ms=0.000001)
     recorded = []
     original = stats.record
 
@@ -83,7 +82,7 @@ def test_read_result_headers_and_exact_stats_timing(modules, monkeypatch):
 def test_errors_cancellation_and_missing_headers_are_explicit(modules, tmp_path):
     trace_module, utils, stats_module = modules
     stats = stats_module.Stats()
-    trace = stats.read_trace = trace_module.ReadTrace("rust")
+    trace = stats.read_trace = trace_module.ReadTrace("driver")
 
     async def fail(**kwargs):
         raise ValueError("example failure")
@@ -105,7 +104,7 @@ def test_errors_cancellation_and_missing_headers_are_explicit(modules, tmp_path)
 
 def test_concurrent_calls_keep_their_own_binding_spans_and_restore_patches(modules):
     trace_module, utils, stats_module = modules
-    trace = trace_module.ReadTrace("rust", slow_ms=0.000001)
+    trace = trace_module.ReadTrace("driver", slow_ms=0.000001)
     stats = stats_module.Stats()
     stats.read_trace = trace
 

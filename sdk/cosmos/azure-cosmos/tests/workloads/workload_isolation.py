@@ -21,7 +21,7 @@ import time
 
 from azure.core import MatchConditions
 from azure.cosmos.aio import CosmosClient
-from azure.cosmos.exceptions import CosmosResourceNotFoundError
+from azure.cosmos.exceptions import CosmosResourceExistsError, CosmosResourceNotFoundError
 
 from perf_results import OPERATIONS
 from profiling_restore_orders import load_manifest, restoration_config, validate_owned_order
@@ -29,6 +29,35 @@ import workload_configs as config
 import workload_utils as utils
 
 _NO_ACTIVITY = bytes(16)
+
+
+class NamespaceClaim:
+    def __init__(self, namespace):
+        # Outside the order prefix so inventory and cleanup never include the claim.
+        self.item_id = f"workload-claim-{namespace}"
+        self.etag = None
+
+    async def acquire(self, container, extra):
+        properties = await container.read(**extra)
+        if (properties.get("partitionKey", {}).get("paths") != ["/id"]
+                or properties.get("defaultTtl") is not None):
+            raise ValueError("Bounded writes require partition key /id and no container TTL")
+        try:
+            item = await container.create_item({"id": self.item_id}, no_response=False, **extra)
+        except CosmosResourceExistsError as exc:
+            raise RuntimeError(
+                f"Namespace already claimed ({self.item_id}); verify the previous run stopped before recovery"
+            ) from exc
+        if not item or not item.get("_etag"):
+            raise RuntimeError(f"Missing ETag for namespace claim {self.item_id}; explicit recovery required")
+        self.etag = item["_etag"]
+
+    async def release(self, container, extra):
+        await container.delete_item(
+            self.item_id, partition_key=self.item_id, etag=self.etag,
+            match_condition=MatchConditions.IfNotModified, **extra,
+        )
+        self.etag = None
 
 
 async def _run_maintenance(items, operation):
@@ -102,6 +131,7 @@ class PointMeasurement:
         self.expected_items = 0
         self.delete_index = 0
         self.owns_namespace = False
+        self.claim = NamespaceClaim(self.namespace)
         self._op_times = None
         self._timing_header = None
         self._op_detail = None
@@ -150,10 +180,7 @@ class PointMeasurement:
         extra = utils._extra_kwargs(config.REQUEST_EXCLUDED_LOCATIONS)
         async with self._maintenance_client() as client:
             container = self._container(client)
-            properties = await container.read(**extra)
-            if (properties.get("partitionKey", {}).get("paths") != ["/id"]
-                    or properties.get("defaultTtl") is not None):
-                raise ValueError("Bounded writes require partition key /id and no container TTL")
+            await self.claim.acquire(container, extra)
             if config.WORKLOAD_OWNED_INVENTORY == "query":
                 async for _ in self._owned_items(container):
                     raise ValueError("Measurement namespace is not empty; recover it explicitly before a new run")
@@ -350,41 +377,44 @@ class PointMeasurement:
         return succeeded
 
     async def cleanup(self):
-        if not self.owns_namespace:
+        if self.claim.etag is None:
             return
         extra = utils._extra_kwargs(config.REQUEST_EXCLUDED_LOCATIONS)
-        if config.WORKLOAD_OWNED_INVENTORY == "external":
-            await self._delete_tracked(extra)
-            return
         async with self._maintenance_client() as client:
             container = self._container(client)
-            items = [item async for item in self._owned_items(container)]
-            complete_inventory = len(items) >= self.expected_items
-            for item in items:
-                validate_owned_order(item, self.namespace)
-            # Validate the full inventory before deleting; never touch baseline orders.
-            async def delete_owned(item):
-                await container.delete_item(
-                    item["id"], partition_key=item["id"], etag=item["_etag"],
-                    match_condition=MatchConditions.IfNotModified, **extra,
-                )
-            await _run_maintenance(items, delete_owned)
-            async for _ in self._owned_items(container):
-                raise RuntimeError("Owned measurement items remain after cleanup")
-            if not complete_inventory:
-                raise RuntimeError("Cleanup inventory did not cover all acknowledged items; explicit recovery required")
+            try:
+                if not self.owns_namespace:
+                    return
+                if config.WORKLOAD_OWNED_INVENTORY == "external":
+                    await self._delete_tracked(container, extra)
+                    return
+                items = [item async for item in self._owned_items(container)]
+                complete_inventory = len(items) >= self.expected_items
+                for item in items:
+                    validate_owned_order(item, self.namespace)
+                # Validate the full inventory before deleting; never touch baseline orders.
+                async def delete_owned(item):
+                    await container.delete_item(
+                        item["id"], partition_key=item["id"], etag=item["_etag"],
+                        match_condition=MatchConditions.IfNotModified, **extra,
+                    )
+                await _run_maintenance(items, delete_owned)
+                async for _ in self._owned_items(container):
+                    raise RuntimeError("Owned measurement items remain after cleanup")
+                if not complete_inventory:
+                    raise RuntimeError("Cleanup inventory did not cover all acknowledged items; explicit recovery required")
+            finally:
+                self.owns_namespace = False
+                await self.claim.release(container, extra)
 
-    async def _delete_tracked(self, extra):
+    async def _delete_tracked(self, container, extra):
         """Delete every prepared or sent ID; the external sweep then proves the namespace is empty."""
         ids = list(dict.fromkeys([*self.items, *self.sent_ids]))
         if any(not item_id.startswith(self.prefix) for item_id in ids):
             raise ValueError("Tracked item does not belong to the measurement namespace")
-        async with self._maintenance_client() as client:
-            container = self._container(client)
-
-            async def delete_tracked(item_id):
-                try:
-                    await container.delete_item(item_id, partition_key=item_id, **extra)
-                except CosmosResourceNotFoundError:
-                    pass  # already deleted by the measurement, or the create never landed
-            await _run_maintenance(ids, delete_tracked)
+        async def delete_tracked(item_id):
+            try:
+                await container.delete_item(item_id, partition_key=item_id, **extra)
+            except CosmosResourceNotFoundError:
+                pass  # already deleted by the measurement, or the create never landed
+        await _run_maintenance(ids, delete_tracked)

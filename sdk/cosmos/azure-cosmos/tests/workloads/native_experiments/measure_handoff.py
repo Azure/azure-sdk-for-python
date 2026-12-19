@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Offline Python side of the isolated Rust-to-asyncio handoff experiment."""
+"""Offline Python side of the isolated native-to-asyncio handoff experiment."""
 
 import asyncio
 import contextvars
@@ -36,7 +36,7 @@ class DeliveryObserver:
         def enqueue(hook, *args, **kwargs):
             slot = getattr(args[0], TAG, None) if args else None
             if slot is None:
-                # Only this experiment submits Rust completions to its loop.
+                # Only this experiment submits native completions to its loop.
                 # Unknown schedules remain functional and fail coverage if relevant.
                 return self.original(hook, *args, **kwargs)
             record = self.records[slot]
@@ -194,6 +194,7 @@ async def measure(native, python_runtime):
     await asyncio.sleep(0.05)
     durations = [0] * count
     resumed_times = [0] * count
+    native.completion_path()  # Discard evidence from fixtures and warm-up.
     allocations_start = native.allocation_counts(mode in ("allocations", "conversion", "idle"))
     assert allocations_start[0] == (mode in ("allocations", "conversion", "idle"))
     cpu_start = time.process_time_ns()
@@ -216,7 +217,7 @@ async def measure(native, python_runtime):
             assert result == expected
     wall_ns = time.perf_counter_ns() - wall_start
     cpu_ns = time.process_time_ns() - cpu_start
-    # Count delayed Rust task cleanup too; elapsed/CPU measurements end above.
+    # Count delayed native task cleanup too; elapsed/CPU measurements end above.
     await asyncio.sleep(0.05)
     allocations_end = native.allocation_counts(False)
     assert allocations_start[0] == allocations_end[0]
@@ -225,6 +226,7 @@ async def measure(native, python_runtime):
     observer.remove()
     result = {
         "mode": mode,
+        "completion_path": native.completion_path(),
         "iterations": 0 if mode == "idle" else count,
         "wall_ns": wall_ns,
         "process_cpu_ns": cpu_ns,
@@ -234,7 +236,7 @@ async def measure(native, python_runtime):
         "cpu_ns_per_operation": None if mode == "idle" else cpu_ns / count,
         "submit_to_resume": None if mode == "idle" else distribution(durations),
         "stages": stages,
-        "rust_allocation_delta": dict(
+        "native_allocation_delta": dict(
             zip(("allocations", "requested_bytes", "deallocations", "reallocations"), allocation_delta)
         ),
         "body_bytes": len(expected[3]),
@@ -243,11 +245,11 @@ async def measure(native, python_runtime):
             "Cached native response conversion only, no async bridge"
             if mode == "conversion"
             else (
-                "Cached native read response through real binding runner/PyO3/asyncio; "
+                "Cached native read response through isolated PyO3/asyncio bridge; "
                 "no service work or public Python API"
             )
         ),
-        "clock": "All operation markers use one Rust Instant clock",
+        "clock": "All operation markers use one native Instant clock",
     }
     write_result(result, trace, durations)
 

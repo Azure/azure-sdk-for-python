@@ -19,7 +19,6 @@ import argparse
 import os
 import sys
 
-from harness_sdk_compat import cross_partition_query_kwargs
 import perf_driver_commit_gate as _driver_gate
 from perf_results import OPERATIONS, add_histogram, build_kind_per_backend, split_workload_id, summary_rows
 
@@ -63,18 +62,11 @@ def _connect():
 
 
 def _split_wid(workload_id: str):
-    """Return (op, backend, run_id) from ``<prefix><op>-<backend>-<YYYYMMDD-HHMMSS>``.
-
-    The backend can itself contain a dash (``core-python``), so the run id is the
-    LAST two dash fields and the backend is everything between the op and run id.
-    """
-    parts = workload_id.split("-")
-    if len(parts) < 5:
+    """Return (op, backend, run_id) from ``<prefix><op>-<backend>-<YYYYMMDD-HHMMSS>``."""
+    try:
+        return split_workload_id(workload_id)
+    except ValueError:
         return None, None, ""
-    run_id = parts[-2] + "-" + parts[-1]
-    op = parts[1]
-    backend = "-".join(parts[2:-2])
-    return op, backend, run_id
 
 
 def _latest_run_id(container, prefix: str) -> str:
@@ -82,7 +74,6 @@ def _latest_run_id(container, prefix: str) -> str:
         container.query_items(
             "SELECT VALUE c.workload_id FROM c WHERE STARTSWITH(c.workload_id, @p)",
             parameters=[{"name": "@p", "value": prefix}],
-            **cross_partition_query_kwargs(),
         )
     )
     run_ids = {_split_wid(i)[2] for i in ids if i}
@@ -108,11 +99,10 @@ def _aggregate(container, prefix: str, run_id: str):
                 {"name": "@prefix", "value": prefix},
                 {"name": "@run_id", "value": run_id},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     agg = {}
-    prov_commits, prov_missing, prov_rust = set(), 0, 0
+    prov_commits, prov_missing, prov_rows = set(), 0, 0
     measurements = list(summary_rows(rows))
     build_kind_per_backend(measurements, lambda r: split_workload_id(r["workload_id"], prefix)[1])
     for r in measurements:
@@ -120,13 +110,12 @@ def _aggregate(container, prefix: str, run_id: str):
         if r.get("operation") != OPERATIONS.get(op):
             continue
         key = (op, backend)
-        if backend and "rust" in backend.lower():
-            prov_rust += 1
-            _dc = str(r.get("driver_commit") or "").strip()
-            if _driver_gate.is_stamped_commit(_dc):
-                prov_commits.add(_dc)
-            else:
-                prov_missing += 1
+        prov_rows += 1
+        _dc = str(r.get("driver_commit") or "").strip()
+        if _driver_gate.is_stamped_commit(_dc):
+            prov_commits.add(_dc)
+        else:
+            prov_missing += 1
         a = agg.get(key)
         if a is None:
             a = agg[key] = {
@@ -149,7 +138,7 @@ def _aggregate(container, prefix: str, run_id: str):
         sb = r.get("server_hist_b64")
         if not add_histogram(a["server"], sb, r.get("server_count", 0) or 0):
             a["no_server_windows"] += 1
-    return agg, (sorted(prov_commits), prov_missing, prov_rust)
+    return agg, (sorted(prov_commits), prov_missing, prov_rows)
 
 
 def _c(a, q):
@@ -226,35 +215,15 @@ def main():
             )
         print()
 
-    # Compare differences between independently computed percentiles.
-    # This is not the percentile of per-call overhead or a causal attribution.
-    if "core-python" in backends and "rust" in backends:
-        print("-- rust vs core-python: independent percentile difference = cli_999 - srv_999 --")
-        print(f"  {'op':8s} {'py_excess':>10s} {'ru_excess':>10s} {'ru-py':>8s}")
-        for op in _OP_ORDER:
-            py = agg.get((op, "core-python"))
-            ru = agg.get((op, "rust"))
-            if not (py and ru):
-                continue
-            pe = _c(py, 99.9) - _s(py, 99.9)
-            re = _c(ru, 99.9) - _s(ru, 99.9)
-            # Excess is client minus server, so a partial server sample on
-            # either side makes the difference between the two excesses an
-            # apples-to-oranges number rather than a client-side finding.
-            flag = ""
-            if py["server_count"] != py["count"] or ru["server_count"] != ru["count"]:
-                flag = "  [!] partial server coverage; excess is not comparable"
-            print(f"  {op:8s} {pe:>10.2f} {re:>10.2f} {re-pe:>8.2f}{flag}")
-
-    # ---- Rust driver commit check (enforced; scoped to Rust rows) ----
-    commits, missing, rust_rows = prov_info
+    # ---- Driver commit check (enforced) ----
+    commits, missing, driver_rows = prov_info
     commit_ok, commit_lines = _driver_gate.decide(
-        commits, missing, rust_rows, strict=_driver_gate.strict_from(args)
+        commits, missing, driver_rows, strict=_driver_gate.strict_from(args)
     )
     print()
     for _l in commit_lines:
         print(_l)
-    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(rust driver commit) ###")
+    print("\n### GATE:", "FAIL" if not commit_ok else "PASS", "(driver commit) ###")
     sys.exit(0 if commit_ok else 1)
 
 

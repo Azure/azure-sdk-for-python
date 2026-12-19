@@ -1,7 +1,7 @@
 <!-- cspell:disable -->
 # Envoy Configuration Documentation
 
-This configuration is retained for historical reference. The Rust workload client
+This configuration is retained for historical reference. The workload client
 does not support the custom aiohttp transport that previously routed requests here.
 
 **Purpose:**  

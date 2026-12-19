@@ -5,12 +5,9 @@
 import math
 import re
 
-EXPECTED_RUNTIME = {
-    # PurePythonClient: a pure-Python SDK checkout with no backend object (harness_sdk_compat.py).
-    "core-python": {"LegacyBackend", "AsyncLegacyBackend", "PurePythonClient"},
-    # ItemOperationClient is the current class; old class labels remain valid in historical measurement artifacts.
-    "rust": {"ItemOperationClient", "RustBinding", "AsyncRustBinding", "BindingAdapter", "AsyncBindingAdapter"},
-}
+from perf_backend_counters import BACKEND
+# Class name of the item-operation client the SDK builds for each backend label.
+EXPECTED_RUNTIME = {BACKEND: {"ItemOperationClient"}}
 OPERATIONS = {
     "read": "ReadItem", "create": "CreateItem", "upsert": "UpsertItem",
     "replace": "ReplaceItem", "delete": "DeleteItem", "patch": "PatchItem",
@@ -100,27 +97,39 @@ def summary_rows(rows):
 # Fields the results recorder fills from the binding's native counters (-1 when absent).
 NATIVE_COUNTER_FIELDS = ("binding_calls", "attempt_calls", "retry_calls")
 
-# Build kind of a measurement row written before rust_build_kind existed.
-UNRECORDED_BUILD_KIND = "unrecorded"
-
-
 def row_build_kind(row):
-    """Return the binding build kind a measurement row records ("unrecorded" for older rows)."""
-    kind = row.get("rust_build_kind")
-    return kind if isinstance(kind, str) and kind else UNRECORDED_BUILD_KIND
+    """Return the binding build kind a measurement row records; refuse a row without one."""
+    kind = row.get("binding_build_kind")
+    if not isinstance(kind, str) or not kind:
+        raise ValueError(f"Row {row.get('id', '?')} does not record binding_build_kind")
+    return kind
 
 
 def build_kind_per_backend(rows, backend_of):
     """Return backend -> build kind for measurement rows; refuse rows from different builds.
 
     A probe build and a customer build run different code, so their rows must never be
-    pooled into one result. Older rows without the field share the kind "unrecorded" and
-    still pool with each other. A row labeled "customer" that records a native counter
+    pooled into one result. A row labeled "customer" that records a native counter
     is refused, because the label or the counter is wrong.
     """
     kinds = {}
+    modes = {}
     for row in rows:
         kind = row_build_kind(row)
+        backend = backend_of(row)
+        requested, actual = row.get("queue_requested"), row.get("queue_actual")
+        if requested is not None or actual is not None:
+            if requested not in ("default", "enabled", "disabled") or actual not in (
+                "queue", "disabled", "fallback", "sync", "unknown", "unobserved",
+            ):
+                raise ValueError(f"Invalid or mixed completion mode: {requested!r}/{actual!r}")
+            if (actual == "disabled" and requested != "disabled") or (
+                requested == "disabled" and actual in ("queue", "fallback")
+            ):
+                raise ValueError("Requested and actual completion modes disagree")
+        mode = (requested, actual)
+        if modes.setdefault(backend, mode) != mode:
+            raise ValueError(f"Rows with different completion modes cannot be pooled for {backend}")
         if kind == "customer":
             # A customer build has no native counters, so the recorder writes -1.
             # A value of 0 or more means the row and its build label disagree.
@@ -130,7 +139,7 @@ def build_kind_per_backend(rows, backend_of):
                 raise ValueError(
                     f"Row {row.get('id', '?')} is labeled as a customer build but records native counters "
                     f"{recorded}; a customer build has no native counters")
-        kinds.setdefault(backend_of(row), set()).add(kind)
+        kinds.setdefault(backend, set()).add(kind)
     mixed = {backend: sorted(found) for backend, found in kinds.items() if len(found) > 1}
     if mixed:
         raise ValueError(f"Rows from different binding builds cannot be pooled: {mixed}")

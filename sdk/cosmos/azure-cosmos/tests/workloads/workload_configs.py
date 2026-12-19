@@ -43,7 +43,6 @@ __all__ = [
     "COSMOS_DATABASE",
     "USER_AGENT_PREFIX",
     "LOG_LEVEL",
-    "ENABLE_DIAGNOSTICS_LOGGING",
     "APP_INSIGHTS_CONNECTION_STRING",
     "CIRCUIT_BREAKER_ENABLED",
     "USE_MULTIPLE_WRITABLE_LOCATIONS",
@@ -91,13 +90,6 @@ USER_AGENT_PREFIX = os.environ.get("COSMOS_USER_AGENT_PREFIX", "")
 # Quiet by default. DEBUG makes the SDK and harness log heavily, adding CPU and
 # file-I/O cost that skews a perf comparison. Use DEBUG only when debugging.
 LOG_LEVEL = getattr(logging, os.environ.get("COSMOS_LOG_LEVEL", "WARNING"), logging.WARNING)
-# Per-request diagnostics logging. Off by default: when on, the SDK writes a
-# record for every request, adding CPU and file-I/O cost that skews a perf run.
-# RU comes from the result row and 429s from the error count, so a perf run does
-# not need this. Turn it on only for debugging.
-ENABLE_DIAGNOSTICS_LOGGING = (
-    os.environ.get("COSMOS_ENABLE_DIAGNOSTICS_LOGGING", "false").lower() == "true"
-)
 # "on" (default) records RU and server time per call from each response's headers.
 # "off" measures an application that does not read them: RU and server time are
 # then unavailable (reported as nan / n/a, never as zero). The name is kept from
@@ -191,7 +183,7 @@ if WORKLOAD_MAINTENANCE_CONCURRENCY != 1 and not (
     len(WORKLOAD_OPERATIONS) == 1 and WORKLOAD_OPERATIONS <= {"create", "upsert", "replace", "patch", "delete"}
 ):
     raise ValueError("Concurrent owned maintenance is supported only for one bounded write operation")
-# query: the workload checks and sweeps its namespace with a core-python query.
+# query: the workload checks and sweeps its namespace with a single SDK query.
 # external: profiling_owned_items.py does that before and after the run, and the
 # workload deletes only the IDs it prepared or sent, so it never queries.
 WORKLOAD_OWNED_INVENTORY = os.environ.get("WORKLOAD_OWNED_INVENTORY", "query")
@@ -211,6 +203,13 @@ WORKLOAD_POOL_GC_CHECK = os.environ.get("WORKLOAD_POOL_GC_CHECK", "false").lower
 # With WORKLOAD_OP_TIMING_FILE: also record each measured call's service-reported
 # duration, driver duration, attempt count and activity ID in <file>.detail.
 WORKLOAD_OP_DETAIL = os.environ.get("WORKLOAD_OP_DETAIL", "false").lower() == "true"
+if WORKLOAD_OP_TIMING_FILE and (
+    not WORKLOAD_MEASUREMENT_SECONDS or WORKLOAD_ARRIVAL_RATE
+    or WORKLOAD_OPERATIONS & {"read", "query"}
+):
+    raise ValueError("WORKLOAD_OP_TIMING_FILE requires a bounded point write without fixed-rate scheduling")
+if (WORKLOAD_OP_DETAIL or WORKLOAD_POOL_GC_CHECK) and not WORKLOAD_OP_TIMING_FILE:
+    raise ValueError("WORKLOAD_OP_DETAIL and WORKLOAD_POOL_GC_CHECK require WORKLOAD_OP_TIMING_FILE")
 
 # Blended traffic. WORKLOAD_MIX="read=70,create=10,upsert=10,replace=5,patch=5"
 # makes one process issue a weighted BLEND of operations (a realistic app mix)
@@ -346,6 +345,6 @@ if (WORKLOAD_QUERY_MANIFEST or WORKLOAD_QUERY_SCENARIO) and (
     raise ValueError("Query scenario settings require a bounded query-only workload")
 for _name in ("WORKLOAD_USE_SYNC", "WORKLOAD_USE_PROXY",
               "WORKLOAD_GC_FREEZE", "WORKLOAD_LOOP_LAG_MONITOR",
-              "COSMOS_ENABLE_DIAGNOSTICS_LOGGING", "COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS"):
+              "COSMOS_USE_MULTIPLE_WRITABLE_LOCATIONS"):
     if os.environ.get(_name, "false").lower() not in ("true", "false"):
         raise ValueError(f"{_name} must be true or false")

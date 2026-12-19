@@ -25,7 +25,6 @@
 #                             Run reads and writes as SEPARATE invocations if their
 #                             knees differ (e.g. read c256, upsert c512).
 #       SCALEOUT_N_LEVELS     process-count ladder (default "1 2 4 8 12 16").
-#       SCALEOUT_BACKENDS     must be "rust" if set.
 #       SCALEOUT_REPEATS      passes over the whole ladder (default 1; use 3 to
 #                             prove the curve is not a time/order artifact).
 # ---------------------------------------------------------------------------
@@ -57,8 +56,7 @@ fi
 
 CONC="${SCALEOUT_CONCURRENCY:-256}"
 read -r -a N_LEVELS <<< "${SCALEOUT_N_LEVELS:-1 2 4 8 12 16}"
-[[ "${SCALEOUT_BACKENDS-rust}" == rust ]] || { echo "ERROR: SCALEOUT_BACKENDS must be rust." >&2; exit 2; }
-BACKENDS=(rust)
+BACKENDS=(driver)
 REPEATS="${SCALEOUT_REPEATS:-1}"
 perf_require_positive "${DURATION_SECONDS}" "${REPEATS}" "${CONC}" "${N_LEVELS[@]}"
 
@@ -133,8 +131,7 @@ echo "=== Scale-out sweep complete. Raw rows in ${RESULTS_COSMOS_DATABASE}/${RES
 echo "    workload_id LIKE 'scaleout-%-${STAMP}'."
 echo
 echo "=== Running scale-out report (Phase C) ==="
-BACKEND_CSV="$(IFS=,; echo "${BACKENDS[*]}")"
-perf_check_run "${LOG_DIR}" "${STAMP}" "scaleout-" "${BACKEND_CSV}" || overall_rc=1
+perf_check_run "${LOG_DIR}" "${STAMP}" "scaleout-" || overall_rc=1
 if python3 scaleout_report.py --stamp "${STAMP}" --prefix "scaleout-"; then
   echo "=== scale-out backend check PASSED ==="
 else

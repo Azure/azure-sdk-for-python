@@ -21,7 +21,6 @@ import math
 import os
 import sys
 
-from harness_sdk_compat import cross_partition_query_kwargs
 import perf_driver_commit_gate as _driver_gate
 from perf_results import EXPECTED_RUNTIME, build_kind_per_backend, summary_rows
 
@@ -215,7 +214,6 @@ def _latest_stamp(container, prefix: str) -> str:
         container.query_items(
             "SELECT VALUE c.workload_id FROM c WHERE STARTSWITH(c.workload_id, @p)",
             parameters=[{"name": "@p", "value": prefix}],
-            **cross_partition_query_kwargs(),
         )
     )
     stamps = {_stamp_of(i) for i in ids if i}
@@ -245,7 +243,6 @@ def main():
                 {"name": "@p", "value": args.prefix},
                 {"name": "@s", "value": stamp},
             ],
-            **cross_partition_query_kwargs(),
         )
     )
     if not rows:
@@ -290,8 +287,8 @@ def main():
     print("GATE:", "FAIL" if gate_fail else "PASS",
           "(None/blank/mismatched runtime_backend rows mean the backend is unconfirmed)")
 
-    # ---- Rust driver commit check (enforced; scoped to Rust rows) ----
-    commit_ok, commit_lines = _driver_gate.evaluate(rows, strict=_driver_gate.strict_from(args))
+    # ---- Driver commit check (enforced) ----
+    commit_ok, commit_lines = _driver_gate.evaluate(kept, strict=_driver_gate.strict_from(args))
     print()
     for _l in commit_lines:
         print(_l)
@@ -327,26 +324,6 @@ def main():
             print(f"{op:11s} {len(pts):4d} {first_rss:6.0f} {rss_now:6.0f} "
                   f"{rss_now-first_rss:+6.0f} {n_steps:5d} {ci:>22s} {th:>7s} "
                   f"{v:>11s}  {ys[0]:.0f}{spark(ys[::step])}{ys[-1]:.0f}")
-
-    if 'rust' in backends and 'core-python' in backends:
-        print(f"\n### RUST vs CORE (final RSS + recent slope {_PLUS_MINUS}95% CI) ###")
-        print(f"{'op':11s} {'rustRSS':>8s} {'coreRSS':>8s} {'rustRecent':>18s} "
-              f"{'coreRecent':>18s}")
-        for op in ops:
-            def series(bk):
-                return sorted([(e, m / 1e6) for e, m in grp.get((bk, op), [])
-                               if e is not None and m and e > WARMUP_S], key=lambda x: x[0])
-            rp, cp = series('rust'), series('core-python')
-            rr = settled_tail(rp, TAIL_S) if len(rp) >= 3 else None
-            cr = settled_tail(cp, TAIL_S) if len(cp) >= 3 else None
-            rrss = rp[-1][1] if rp else float('nan')
-            crss = cp[-1][1] if cp else float('nan')
-
-            def fmt(d):
-                if d and d.get("slope") is not None and d.get("half") is not None:
-                    return f"{d['slope']:+.2f}{_PLUS_MINUS}{d['half']:.2f}"
-                return "n/a"
-            print(f"{op:11s} {rrss:8.0f} {crss:8.0f} {fmt(rr):>18s} {fmt(cr):>18s}")
 
     sys.exit(1 if (gate_fail or not commit_ok) else 0)
 

@@ -10,8 +10,7 @@
 //! turn the result into a Python tuple with the GIL held.
 
 use std::future::Future;
-#[cfg(any(test, feature = "test-probes"))]
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -27,6 +26,27 @@ use super::diagnostics::{CAPTURE_LOG_DIAGNOSTICS, DRIVER_WALL_MS};
 use super::errors::{catch_operation_panic, operation_join_error};
 use super::AbortOnDrop;
 use crate::runtime::require_runtime_context;
+
+const QUEUE: u8 = 1;
+const BRIDGE: u8 = 2;
+static COMPLETION_PATHS: AtomicU8 = AtomicU8::new(0);
+
+// Process-wide evidence, not a counter. Avoid an atomic write on every call.
+fn record_completion_path(path: u8) {
+    if COMPLETION_PATHS.load(Ordering::Relaxed) & path == 0 {
+        COMPLETION_PATHS.fetch_or(path, Ordering::Relaxed);
+    }
+}
+
+#[pyfunction(name = "_async_completion_path")]
+pub(crate) fn async_completion_path() -> &'static str {
+    match COMPLETION_PATHS.load(Ordering::Relaxed) {
+        0 => "unobserved",
+        QUEUE => "queue",
+        BRIDGE => "bridge",
+        _ => "mixed",
+    }
+}
 
 /// Turns the driver's result into the tuple returned to Python.
 pub(super) type ResponseTupleConverter<R> =
@@ -136,21 +156,26 @@ where
             join,
             move |py, result| convert_timed(py, result, convert_response),
         )? {
-            Ok(awaitable) => return Ok(awaitable),
+            Ok(awaitable) => {
+                record_completion_path(QUEUE);
+                return Ok(awaitable);
+            }
             Err(join) => join,
         }
     } else {
         join
     };
     let abort_guard = AbortOnDrop(join.abort_handle());
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    let awaitable = pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;
         let response_result = join.await.map_err(async_task_error)?;
         Python::with_gil(|py| {
             catch_operation_panic(|| convert_timed(py, response_result, convert_response))
                 .map(|tuple| tuple.into_any().unbind())
         })
-    })
+    })?;
+    record_completion_path(BRIDGE);
+    Ok(awaitable)
 }
 
 /// Turns a failed background task into a Python `RuntimeError`.

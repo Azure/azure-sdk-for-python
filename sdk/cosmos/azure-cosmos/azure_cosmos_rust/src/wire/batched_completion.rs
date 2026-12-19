@@ -15,8 +15,9 @@
 //! `AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED` to `false` or `0` also selects
 //! the bridge.
 //!
-//! Used by point operations and by retained feed pages (query, read_all,
-//! change feed, read_items) fetched with `fetch_page_with_cursor_async`.
+//! Used by point operations, transactional batch, and retained feed pages
+//! (query, read_all, change feed, read_items) fetched with
+//! `fetch_page_with_cursor_async`.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
@@ -99,6 +100,7 @@ impl Shared {
 #[pyclass(weakref)]
 struct CompletionQueue {
     shared: Arc<Shared>,
+    loop_ref: Py<PyAny>,
 }
 
 #[pymethods]
@@ -128,10 +130,30 @@ impl CompletionQueue {
             self.shared.wake();
         }
         if let Some(item) = item {
+            let future = item.future.clone_ref(py);
             if let Err(error) = complete_future(py, item) {
-                error.print(py);
+                fail_future(py, future.bind(py), error);
             }
         }
+    }
+}
+
+/// Fail the awaiting call with `error` so it does not wait forever. The error
+/// is printed only when no call is left to receive it.
+fn fail_future(py: Python<'_>, future: &Bound<'_, PyAny>, error: PyErr) {
+    let delivered = future
+        .call_method0("done")
+        .and_then(|done| done.is_truthy())
+        .and_then(|done| {
+            if done {
+                return Ok(false);
+            }
+            future
+                .call_method1("set_exception", (error.clone_ref(py).into_value(py),))
+                .map(|_| true)
+        });
+    if !matches!(delivered, Ok(true)) {
+        error.print(py);
     }
 }
 
@@ -187,27 +209,30 @@ static QUEUES: GILOnceCell<Py<PyAny>> = GILOnceCell::new();
 
 /// Return the running loop's queue, or None when the loop has no `add_reader`.
 fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<Arc<Shared>>> {
+    if !event_loop.hasattr("add_reader")? {
+        return Ok(None);
+    }
+    // Loop equality and hashing are user-defined. Check the weak identity too,
+    // since a new loop can reuse the address of a collected loop.
+    let key = event_loop.as_ptr() as usize;
     let queues = QUEUES
         .get_or_try_init(py, || -> PyResult<Py<PyAny>> {
             Ok(py
                 .import_bound("weakref")?
-                .getattr("WeakKeyDictionary")?
+                .getattr("WeakValueDictionary")?
                 .call0()?
                 .unbind())
         })?
         .bind(py);
-    let existing = queues.call_method1("get", (event_loop,))?;
-    if !existing.is_none() {
-        if let Some(queue) = existing
-            .call0()?
-            .extract::<Option<PyRef<'_, CompletionQueue>>>()?
-        {
+    let existing = queues.call_method1("get", (key,))?;
+    if let Some(queue) = existing.extract::<Option<PyRef<'_, CompletionQueue>>>()? {
+        if queue.loop_ref.bind(py).call0()?.is(event_loop) {
             return Ok(Some(queue.shared.clone()));
         }
     }
-    if !event_loop.hasattr("add_reader")? {
-        return Ok(None);
-    }
+    let loop_ref = py
+        .import_bound("weakref")?
+        .call_method1("ref", (event_loop,))?;
     let shared = Arc::new(
         Shared::new()
             .map_err(|error| PyRuntimeError::new_err(format!("wake-up socket: {error}")))?,
@@ -216,10 +241,17 @@ fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<A
         py,
         CompletionQueue {
             shared: shared.clone(),
+            loop_ref: loop_ref.unbind(),
         },
     )?;
     let fd = shared.wake_rx.as_raw_fd();
-    match event_loop.call_method1("add_reader", (fd, queue.getattr("_drain")?)) {
+    // asyncio captures the registration context for the lifetime of the reader.
+    let context = py
+        .import_bound("contextvars")?
+        .getattr("Context")?
+        .call0()?;
+    let add_reader = event_loop.getattr("add_reader")?;
+    match context.call_method1("run", (add_reader, fd, queue.getattr("_drain")?)) {
         Ok(_) => {}
         Err(error) if error.is_instance_of::<pyo3::exceptions::PyNotImplementedError>(py) => {
             return Ok(None)
@@ -228,16 +260,17 @@ fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<A
     }
     // The registered reader owns the queue. Closing the loop removes the reader;
     // the cache must not keep an undeliverable future (and its loop) alive.
-    queues.set_item(
-        event_loop,
-        py.import_bound("weakref")?.call_method1("ref", (queue,))?,
-    )?;
+    if let Err(error) = queues.set_item(key, queue) {
+        event_loop.call_method1("remove_reader", (fd,))?;
+        return Err(error);
+    }
     Ok(Some(shared))
 }
 
 /// Same contract as `future_into_py` over the operation task in `join`.
 /// Returns `Err(join)` when the running loop cannot watch the wake-up socket,
-/// so the caller can fall back to the pyo3-async-runtimes bridge.
+/// or setting up the queue fails, so the caller can fall back to the
+/// pyo3-async-runtimes bridge.
 pub(super) fn try_future_into_py<'py, R>(
     py: Python<'py>,
     runtime: &tokio::runtime::Runtime,
@@ -253,7 +286,7 @@ where
     let event_loop = py
         .import_bound("asyncio")?
         .call_method0("get_running_loop")?;
-    let Some(shared) = queue_for(py, &event_loop)? else {
+    let Ok(Some(shared)) = queue_for(py, &event_loop) else {
         setup_guard.disarm();
         return Ok(Err(join));
     };
@@ -353,6 +386,56 @@ def check(enqueue_all):
     }
 
     #[pyfunction]
+    fn enqueue_to(py: Python<'_>, event_loop: &Bound<'_, PyAny>, future: PyObject) -> PyResult<()> {
+        let shared = queue_for(py, event_loop)?.expect("the selector loop supports batching");
+        shared.push(Pending {
+            future,
+            complete: Box::new(|py| Ok(1.into_py(py))),
+        });
+        Ok(())
+    }
+
+    #[test]
+    fn a_result_that_cannot_be_delivered_fails_the_waiting_call() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+import asyncio
+
+class RejectsResults:
+    error = None
+    def done(self):
+        return self.error is not None
+    def set_result(self, value):
+        raise RuntimeError("result rejected")
+    def set_exception(self, error):
+        self.error = error
+
+async def run(enqueue_to):
+    waiting = RejectsResults()
+    enqueue_to(asyncio.get_running_loop(), waiting)
+    while waiting.error is None:
+        await asyncio.sleep(0.01)
+    assert str(waiting.error) == "result rejected"
+
+def check(enqueue_to):
+    asyncio.run(asyncio.wait_for(run(enqueue_to), 5))
+"#,
+                "completion_failure_test.py",
+                "completion_failure_test",
+            )
+            .unwrap();
+            module
+                .getattr("check")
+                .unwrap()
+                .call1((pyo3::wrap_pyfunction_bound!(enqueue_to, py).unwrap(),))
+                .unwrap();
+        });
+    }
+
+    #[pyfunction]
     fn submit(py: Python<'_>, value: i32) -> PyResult<Bound<'_, PyAny>> {
         let runtime = pyo3_async_runtimes::tokio::get_runtime();
         let join = runtime.spawn(async move { value });
@@ -388,6 +471,43 @@ def check(enqueue_all):
     }
 
     #[test]
+    fn queue_cache_uses_identity_without_hashing_loops() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let module = PyModule::from_code_bound(
+                py,
+                r#"
+class Loop:
+    def add_reader(self, fd, callback):
+        self.reader = callback
+    def __eq__(self, other):
+        return True
+    def __hash__(self):
+        return 1
+
+class Unhashable(Loop):
+    __hash__ = None
+
+class Unsupported:
+    __slots__ = ()
+    __hash__ = None
+"#,
+                "queue_cache_test.py",
+                "queue_cache_test",
+            )
+            .unwrap();
+            let new_loop = |name: &str| module.getattr(name).unwrap().call0().unwrap();
+            let first = new_loop("Loop");
+            let second = new_loop("Loop");
+            let unhashable = new_loop("Unhashable");
+            let lookup = |event_loop| queue_for(py, event_loop).unwrap().unwrap();
+            assert!(!Arc::ptr_eq(&lookup(&first), &lookup(&second)));
+            assert!(Arc::ptr_eq(&lookup(&unhashable), &lookup(&unhashable)));
+            assert!(queue_for(py, &new_loop("Unsupported")).unwrap().is_none());
+        });
+    }
+
+    #[test]
     fn delivers_results_and_errors_on_each_running_loop() {
         pyo3::prepare_freethreaded_python();
         Python::with_gil(|py| {
@@ -395,6 +515,24 @@ def check(enqueue_all):
                 py,
                 r#"
 import asyncio
+import contextvars
+import gc
+import weakref
+
+async def check_reader_context(submit):
+    class Request:
+        pass
+
+    current = contextvars.ContextVar("request")
+    token = current.set(Request())
+    request = weakref.ref(current.get())
+    assert await submit(1) == (1,)
+    assert current.get() is request()
+    current.reset(token)
+    await asyncio.sleep(0)
+    gc.collect()
+    assert request() is None, "reader retained the first request"
+    assert await submit(2) == (2,)
 
 async def run(submit, pending):
     results = await asyncio.wait_for(asyncio.gather(
@@ -413,10 +551,18 @@ async def fallback(submit):
     asyncio.get_running_loop().add_reader = unsupported
     assert await submit(42) == 42
 
+async def fallback_on_setup_error(submit):
+    def broken(*args):
+        raise OSError("cannot watch the socket")
+    asyncio.get_running_loop().add_reader = broken
+    assert await submit(43) == 43
+
 def check(submit, pending):
+    asyncio.run(asyncio.wait_for(check_reader_context(submit), 5))
     for _ in range(2):
         asyncio.run(asyncio.wait_for(run(submit, pending), 10))
     asyncio.run(asyncio.wait_for(fallback(submit), 5))
+    asyncio.run(asyncio.wait_for(fallback_on_setup_error(submit), 5))
 "#,
                 "batched_completion_test.py",
                 "batched_completion_test",

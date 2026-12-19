@@ -4,7 +4,7 @@
 
 runtime_backend is the class name of the client's item-operation client.
 The workload wraps that client's raw send method, which item operations, feed
-pages and resource requests use to reach the Rust binding, and counts normal
+pages and resource requests use to reach the binding layer, and counts normal
 returns: a return for a feed page counts as a page fetch, any other as an execute.
 Errors are not counted there.
 These Python counts are not proof of successful service operations.
@@ -18,7 +18,11 @@ Their overhead is not measured by this module.
 """
 
 import contextvars
+import os
 import threading
+
+# The backend label every measurement row records.
+BACKEND = "driver"
 
 _lock = threading.Lock()
 # A caller sets this to see every binding reply made inside its own task or thread.
@@ -26,6 +30,29 @@ reply_observer = contextvars.ContextVar("reply_observer", default=None)
 _execute_calls = 0
 _page_fetches = 0
 _runtime_backend = None
+
+
+def requested_queue_mode():
+    value = os.environ.get("AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED")
+    if value is None:
+        return "default"
+    return "disabled" if value.strip().lower() in ("false", "0") else "enabled"
+
+
+def completion_mode(requested):
+    if os.environ.get("WORKLOAD_USE_SYNC", "false").lower() == "true":
+        return "sync"
+    try:
+        from azure.cosmos import _rust
+    except ImportError:
+        return "unknown"
+    read_path = getattr(_rust, "_async_completion_path", None)
+    if read_path is None:
+        return "unknown"
+    path = read_path()
+    if path == "bridge":
+        return "disabled" if requested == "disabled" else "fallback"
+    return path
 
 
 def record_execute(n: int = 1) -> None:
@@ -135,15 +162,15 @@ def install_binding_wrapper(client, is_async, on_reply=None):
     return type(item_client).__name__
 
 
-def _rust_counter(name: str):
+def _native_counter(name: str):
     """Read an exposed native counter as an integer.
 
-    Return None if importing the extension, finding the function, calling it,
+    Return None if importing the binding layer, finding the function, calling it,
     or converting its result fails. None therefore means unavailable evidence,
-    not just an old build or a missing extension.
+    not just a customer build or a missing binding layer.
     """
-    # Imported lazily: the compiled _rust extension is absent on hosts without the
-    # Rust build, and importing it at module load would break those hosts.
+    # Imported lazily: the compiled binding layer is absent on hosts that have not
+    # built it, and importing it at module load would break those hosts.
     try:
         from azure.cosmos import _rust as module  # type: ignore[attr-defined]
     except Exception:
@@ -161,13 +188,13 @@ def _rust_counter(name: str):
 PROBE_COUNTERS = ("_debug_operation_count", "_debug_attempt_count", "_debug_retry_count")
 
 
-def rust_build_kind():
-    """Name the kind of Rust binding this process loaded.
+def binding_build_kind():
+    """Name the kind of binding layer this process loaded.
 
     "probe": built with --features test-probes, so it exports the three counters and
     puts a diagnostics summary in each reply (the transport check needs both).
     "customer": built without test-probes, like a released package; no counters.
-    "unknown": only some of the counters exist. "none": no Rust binding is loaded.
+    "unknown": only some of the counters exist. "none": no binding layer is loaded.
     """
     try:
         from azure.cosmos import _rust as module  # type: ignore[attr-defined]
@@ -185,7 +212,7 @@ def binding_operation_count():
     Entry can precede failure, and local operations can increment it. A delta
     is not a census of successful operations or HTTP requests.
     """
-    return _rust_counter("_debug_operation_count")
+    return _native_counter("_debug_operation_count")
 
 
 def binding_attempt_count():
@@ -195,7 +222,7 @@ def binding_attempt_count():
     round-trip count, nor does it establish a fixed number of attempts per PATCH.
     Return None when the counter cannot be read.
     """
-    return _rust_counter("_debug_attempt_count")
+    return _native_counter("_debug_attempt_count")
 
 
 def binding_retry_count():
@@ -205,4 +232,4 @@ def binding_retry_count():
     examined; compaction or unrecorded paths can leave retries uncounted.
     Zero is therefore not proof that no retry occurred.
     """
-    return _rust_counter("_debug_retry_count")
+    return _native_counter("_debug_retry_count")

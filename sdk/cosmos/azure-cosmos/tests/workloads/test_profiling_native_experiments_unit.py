@@ -45,6 +45,7 @@ def fixture_package(tmp_path):
         "azure_cosmos_rust/src/wire/response.rs": "pub(super) fn tuple_from_result<'py>() {}\n",
         "azure_cosmos_rust/src/wire/items.rs": "// item operations\n",
         "azure/cosmos/_backend/_async_credential_bridge.py": "# fixture\n",
+        "azure/cosmos/_version.py": 'VERSION = "5.0.0"\n',
         "azure/cosmos/__init__.py": "# Python source is fingerprinted, not transplanted\n",
         "tests/create_item/partition_key_reference_cases.json": "[]\n",
     }
@@ -71,6 +72,7 @@ def test_experiment_changes_only_copy_and_links_embedded_python(
         manifest_path.write_text(manifest, encoding="utf-8")
     before = runner.snapshot(package)
     copied, saved = runner.prepare_copy(package, tmp_path / suite)
+    assert (copied / "azure/cosmos/_version.py").read_bytes() == (package / "azure/cosmos/_version.py").read_bytes()
     runner.instrument(copied, runner.ASSETS, suite, "linux")
     runner.verify_snapshot(package, before)
     assert before == saved

@@ -9,7 +9,7 @@
 #
 # USAGE:
 #   source ./your-private-keys.sh      # exports COSMOS_KEY (+ RESULTS_COSMOS_KEY)
-#   ./run_leak_sweep.sh [DURATION_SECONDS] [rust]
+#   ./run_leak_sweep.sh [DURATION_SECONDS]
 #       DURATION_SECONDS  soak length (default 86400 = 24 h)
 #       The selected operations run in parallel.
 # ---------------------------------------------------------------------------
@@ -32,8 +32,8 @@ host_name="$(hostname 2>/dev/null || echo unknown)"
 
 DURATION_SECONDS="${1:-86400}"
 shift || true
-[[ $# -eq 0 || ( $# -eq 1 && $1 == rust ) ]] || { echo "ERROR: only rust is supported." >&2; exit 2; }
-BACKENDS=(rust)
+[[ $# -eq 0 ]] || { echo "ERROR: expected only an optional duration in seconds." >&2; exit 2; }
+BACKENDS=(driver)
 
 # Which operations to soak. Defaults to all six (the full leak sweep). Override
 # with LEAK_OPERATIONS (space-separated) to soak a SUBSET on the same rig --
@@ -141,11 +141,10 @@ fi
 echo
 echo "=== Running post-run integrity gate (Phase B) ==="
 # Close the gap that only Phase A used to gate: prove no reporting window was
-# dropped (a dropped BAD window could hide a leak step) and that every "rust" row
-# actually ran on Rust (binding_calls check, --prefix leak-). A failure here
+# dropped (a dropped BAD window could hide a leak step) and that every row
+# actually ran through the binding layer (binding_calls check, --prefix leak-). A failure here
 # fails the sweep so a mislabeled/incomplete run cannot pass unnoticed.
-BACKEND_CSV="$(IFS=,; echo "${BACKENDS[*]}")"
-if perf_check_run "${LOG_DIR}" "${STAMP}" "leak-" "${BACKEND_CSV}"; then
+if perf_check_run "${LOG_DIR}" "${STAMP}" "leak-"; then
   echo "=== integrity gate PASSED ==="
 else
   echo "!! integrity gate FAILED -- inspect the rows/logs above before trusting the leak verdict." >&2

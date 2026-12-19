@@ -54,7 +54,7 @@ else
   OPERATIONS=(read upsert)
 fi
 read -r -a LEVELS <<< "${CONCURRENCY_LEVELS:-1 4 8 16 32 64 128 256 512 1024 2048}"
-BACKENDS=(rust)
+BACKENDS=(driver)
 perf_require_positive "${DURATION_SECONDS}" "${LEVELS[@]}"
 
 _ns="$(date +%N 2>/dev/null || echo 000000000)"
@@ -113,8 +113,8 @@ done
 
 echo
 echo "=== Running post-run integrity gate (Phase C) ==="
-# Check for low-error work, missing windows, and Rust binding evidence.
-if perf_check_run "${LOG_DIR}" "${STAMP}" "sweep-" "rust"; then
+# Check for low-error work, missing windows, and binding-layer evidence.
+if perf_check_run "${LOG_DIR}" "${STAMP}" "sweep-"; then
   echo "=== integrity gate PASSED ==="
 else
   echo "!! integrity gate FAILED -- inspect the rows/logs above before trusting results." >&2
@@ -137,7 +137,7 @@ echo "    SCALE-OUT (to push past one process toward the account's thousands/sec
 echo "      take the plateau concurrency C* the verdict reports above, then run N copies in"
 echo "      parallel and SUM their req/s, e.g.:"
 echo "        for i in \$(seq 1 N); do ( export WORKLOAD_OPERATIONS=upsert \\"
-echo "          COSMOS_CONCURRENT_REQUESTS=C* PERF_WORKLOAD_ID=scaleout-upsert-rust-p\$i-${STAMP}; \\"
+echo "          COSMOS_CONCURRENT_REQUESTS=C* PERF_WORKLOAD_ID=scaleout-upsert-driver-p\$i-${STAMP}; \\"
 echo "          timeout --signal=INT ${DURATION_SECONDS}s python3 workload.py ) & done; wait"
 
 echo

@@ -13,10 +13,10 @@
 # probe container and skewing later read-based phases -- no dedicated container or
 # reseeding needed. This is a write-shape test; a read-side size test is deferred.
 #
-#   ./run_docsize.sh 600                          # Rust (default)
+#   ./run_docsize.sh 600
 # Results land in perfdb/perfresults-v2 tagged docsize-create-<backend>-<profile>-<stamp>;
 # read them back with latency_report.py --prefix docsize- (backend column shows
-# <backend>-<profile>, e.g. rust-large).
+# <backend>-<profile>, e.g. driver-large).
 set -euo pipefail
 cd "$(dirname "$0")"
 source ~/perf_secrets.env
@@ -34,8 +34,7 @@ if [[ "${#PROFILES[@]}" -eq 0 ]]; then
   echo "ERROR: DOCSIZE_PROFILES is empty. Provide at least one profile." >&2
   exit 2
 fi
-[[ "${DOCSIZE_BACKENDS-rust}" == rust ]] || { echo "ERROR: DOCSIZE_BACKENDS must be rust." >&2; exit 2; }
-BACKENDS=(rust)
+BACKENDS=(driver)
 
 _ns="$(date +%N 2>/dev/null || echo 000000000)"
 [[ "${_ns}" =~ ^[0-9]{9}$ ]] || _ns="000000000"
@@ -71,9 +70,8 @@ for prof in "${PROFILES[@]}"; do
   for bk in "${BACKENDS[@]}"; do
     # op field is the real op (create) so latency_report's _OP_ORDER matches; the
     # profile is folded into the backend segment, so _split_wid reads
-    # backend="<bk>-<profile>" (e.g. rust-large) and shows one row per
-    # backend/profile. "rust" stays inside the backend string so the driver commit
-    # gate still fires on rust rows.
+    # backend="<bk>-<profile>" (e.g. driver-large) and shows one row per
+    # backend/profile.
     wid="docsize-create-${bk}-${prof}-${STAMP}"
     log="${LOG_DIR}/${wid}.log"
     echo ">>> profile=${prof} backend=${bk} -> ${wid}"
@@ -93,8 +91,7 @@ done
 echo "=== Doc-size run complete. stamp=${STAMP} ==="
 echo
 echo "=== Running doc-size report + driver commit check ==="
-BACKEND_CSV="$(IFS=,; echo "${BACKENDS[*]}")"
-perf_check_run "${LOG_DIR}" "${STAMP}" "docsize-" "${BACKEND_CSV}" || overall_rc=1
+perf_check_run "${LOG_DIR}" "${STAMP}" "docsize-" || overall_rc=1
 # Lightweight post-run gate for this mini-phase: validate the Rust driver commit
 # and print pooled create latency per backend/profile for this stamp.
 if python3 latency_report.py --prefix "docsize-" --run-id "${STAMP}"; then
