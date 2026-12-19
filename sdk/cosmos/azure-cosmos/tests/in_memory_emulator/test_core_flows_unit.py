@@ -11,6 +11,8 @@ import copy
 import json
 import logging
 import pickle
+import runpy
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -118,6 +120,26 @@ def test_deadline_after_query_response_preserves_service_evidence(monkeypatch, c
     assert summary["final_response_received"] is True and summary["last_response_status"] == 200
     assert details.activity_id and summary["activity_id"] == details.activity_id
     assert ("evidence_incomplete" in summary) is not capture
+
+
+@pytest.mark.parametrize("charge, expected", [(None, None), ("0", 0.0), ("2.5", 2.5)])
+def test_native_diagnostics_preserve_charge_availability(monkeypatch, charge, expected):
+    monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
+    rule = throttle_rule("charge", "orders", True)
+    if charge is not None:
+        rule["response_headers"] = {"x-ms-request-charge": charge}
+    with create_test_client(
+        CosmosClient, ENDPOINT, KEY, runtime=create_runtime(), fault_rules=[rule], retry_throttle_total=0
+    ) as client:
+        orders = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
+        with pytest.raises(CosmosHttpResponseError) as caught:
+            orders.read_item("1", "a")
+    assert caught.value.status_code == 429
+    details = caught.value.diagnostics
+    report = json.loads(str(details))
+    assert details.request_charge == report["summary"]["ru"] == expected
+    attempt, = report["attempts"]
+    assert attempt["ru"] == expected
 
 
 @pytest.mark.parametrize("elapsed", [0.1, 1.0])
@@ -492,6 +514,35 @@ def test_mixed_batch_content(container, call_options, write_body):
     assert results.get_response_headers()["x-ms-request-charge"]
 
 
+def test_order_write_retries_sample(client, monkeypatch):
+    orders = client.create_database("sales").create_container("orders", PartitionKey(path="/customerId"))
+    sample = Path(__file__).resolve().parents[2] / "samples" / "order_write_retries.py"
+    run_sample = runpy.run_path(str(sample))["run_sample"]
+    execute_batch = orders.execute_item_batch
+    confirmed_orders = []
+
+    # Inspect the real batch before the sample deletes the order in its finally block.
+    def check_batch(batch_operations, partition_key, **kwargs):
+        before = orders.read_item("order-42", partition_key=partition_key)
+        assert before["quantity"] == 2
+        assert before["_azsdkPatchTracking"]
+        assert batch_operations[0][2]["if_match_etag"] == before["_etag"]
+
+        results = execute_batch(batch_operations, partition_key=partition_key, **kwargs)
+        stored = orders.read_item("order-42", partition_key=partition_key)
+        assert stored["quantity"] == 2
+        assert stored["_azsdkPatchTracking"] == before["_azsdkPatchTracking"]
+        assert results[1]["resourceBody"]["status"] == stored["status"] == "confirmed"
+        confirmed_orders.append(partition_key)
+        return results
+
+    monkeypatch.setattr(orders, "execute_item_batch", check_batch)
+    run_sample(orders)
+    assert len(confirmed_orders) == 1
+    with pytest.raises(CosmosResourceNotFoundError):
+        orders.read_item("order-42", partition_key=confirmed_orders[0])
+
+
 def test_transactional_batch(container):
     container.create_item({"id": "1", "pk": "a", "total": 1})
     results = container.execute_item_batch(
@@ -662,6 +713,24 @@ def test_feed_ranges(container):
     assert ranges
     per_range = [d["id"] for r in ranges for d in container.query_items("SELECT * FROM c", feed_range=r)]
     assert sorted(per_range) == ["1", "2", "3"]
+
+
+def test_feed_range_refreshes_recreated_container_before_rejecting_longer_key():
+    runtime = create_runtime()
+    with CosmosClient(ENDPOINT, KEY, runtime=runtime) as reader, CosmosClient(ENDPOINT, KEY, runtime=runtime) as writer:
+        database = writer.create_database("sales")
+        database.create_container("orders", PartitionKey(path="/customerId"))
+        orders = reader.get_database_client("sales").get_container_client("orders")
+        orders.feed_range_from_partition_key("customer-17")
+
+        database.delete_container("orders")
+        key = PartitionKey(path=["/customerId", "/region"], kind="MultiHash")
+        database.create_container("orders", key)
+        reference = database.create_container("reference", key)
+        values = ["customer-17", "West"]
+        assert orders.feed_range_from_partition_key(values) == reference.feed_range_from_partition_key(values)
+        with pytest.raises(ValueError, match="Expected at most 2 components"):
+            orders.feed_range_from_partition_key([*values, "extra"])
 
 
 def test_hierarchical_partition_key(client):

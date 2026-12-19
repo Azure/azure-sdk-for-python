@@ -60,12 +60,12 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | If your app uses | What to do in vNext |
 |---|---|
 | `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
-| `request_timeout` | To limit the whole operation, including retries and waits, set `timeout` in seconds. |
+| `request_timeout` | In v4, `request_timeout` limited how long the client waited to open a connection, in milliseconds. Divide by 1,000 to convert to seconds. For example, replace `request_timeout=3000` with `ConnectionPoolOptions(connection_timeout=3)` on the runtime shown below. Don't use `timeout=3` for this: it limits the whole operation, including retries and waits. |
 | `connection_timeout` on the client | Set it on `ConnectionPoolOptions` as shown below. |
 | `RequestTimeout`, `DBAConnectionTimeout` or `MaxBackoff` on `ConnectionPolicy` | Remove them. To limit how long opening a connection takes, set `connection_timeout` on the runtime's `ConnectionPoolOptions`. |
 | The `ConnectionRetryPolicy` import or the `ConnectionPolicy` fields `ConnectionRetryConfiguration` and `RetryNonIdempotentWrites` | Remove them. The client retries failed connections and chooses which writes to retry. |
 | `RetryOptions` with a fixed retry interval or a positional wait limit | Remove the interval and pass the wait limit by name, for example `RetryOptions(9, max_wait_time_in_seconds=30)`. |
-| `retry_throttle_backoff_max` | Rename it to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds. |
+| `retry_throttle_backoff_max` | Rename `retry_throttle_backoff_max` to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds unless you passed `0`. In that case, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's wait threshold (30 seconds by default). To preserve that behavior, use the value v4 actually used. In vNext, `0` sets the threshold to zero. |
 | `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. For HTTP 429 responses, use `retry_throttle_total` for the retry count and `throttle_retry_wait_threshold_seconds` for the combined wait threshold. These settings don't control other failures. |
 | `consistency_level` | Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
 | The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
@@ -142,7 +142,7 @@ See how to read and update autoscale throughput:
 [Async example](../samples/autoscale_throughput_management_async.py).
 
 If you used `get_database_account()` to read account settings, use
-[the account settings example](../../azure-mgmt-cosmosdb/generated_samples/cosmos_db_database_account_get.py)
+[the account settings example](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-mgmt-cosmosdb/generated_samples/cosmos_db_database_account_get.py)
 from `azure-mgmt-cosmosdb`. Call `database_accounts.get()` on a `CosmosDBManagementClient`
 with a Microsoft Entra credential. An account key doesn't work for that call.
 

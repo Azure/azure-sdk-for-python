@@ -540,7 +540,7 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | Both clients reject a blank account key at construction with `ValueError` and a non-string `masterKey` with `TypeError`. Passing an async credential to the sync client raises `TypeError`. | In v4, a blank key resulted in HTTP 401 and an async credential on the sync client raised `AttributeError`. |
 | If the key is not valid Base64, the first operation that needs it raises `ValueError` before sending the request. | If the key is correctly encoded but wrong for the account, Cosmos DB returns HTTP 401. |
 | Resource tokens are not supported. A credential with `resourceTokens` or `permissionFeed`, or a list of permissions, raises `ValueError`, even alongside `masterKey` | Use an account key or Microsoft Entra credential. Switching credentials does not preserve a resource token's per-user access rules |
-| `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The old name raises `TypeError` naming the new one, even as `None` or alongside the new name | Keep the same value. The new name gives the unit and says it's a [threshold, not a hard limit](#throttle-threshold) |
+| `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The old name raises `TypeError` naming the new one, even as `None` or alongside the new name | Use the [wait threshold](#throttle-threshold) v4 actually used, in seconds. For `0`, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's threshold (30 seconds by default). In vNext, `0` sets the threshold to zero. |
 | General retry settings such as `retry_total` are removed | Only throttling retries can be tuned. See [removed options and replacements](#options-removed-from-every-call) |
 | `connection_timeout` and `request_timeout` are rejected on the client | Use `timeout` for the whole call or `ConnectionPoolOptions` for a connection or a single attempt. See [timeouts](#timeout-settings-are-explicit-about-their-scope) |
 | `consistency_level` is removed | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how reads see recent writes |
@@ -2227,74 +2227,22 @@ maximum. It does not create capacity or switch modes.
 | One `ThroughputProperties` specifies both manual capacity and an autoscale maximum. | On a manual resource, v4 raised `KeyError`. On an autoscale resource, it saved the maximum and silently ignored the manual amount. | Raises `ValueError` before sending the request. The caller must choose one mode rather than have only part of the request applied. |
 | The app supplies `auto_scale_increment_percent`. | With no maximum, v4 returned success and changed nothing. With a maximum, adding a percentage where none existed could raise `KeyError`; an explicit `0` was ignored. | Supply the percentage **with** `auto_scale_max_throughput`. The confirmed result includes the percentage, even when it is `0`. A percentage alone raises `ValueError`: it does not specify the capacity to set. |
 | The app supplies an empty setting, zero manual capacity, or a boolean. | `ThroughputProperties()` and `ThroughputProperties(offer_throughput=0)` could both report success without a change. For `replace_throughput(True)`, v4 sent JSON `true`: manual capacity returned HTTP 400, but autoscale could report success without changing the maximum. | An empty setting raises `ValueError`; a boolean raises `TypeError`. An explicit manual `0` is **not** treated as omitted: on a manual resource the service rejects it with HTTP 400. None of these inputs successfully sets capacity. |
-| Replace throughput when the resource has no throughput setting of its own | Could raise `AttributeError`. | Raises `CosmosResourceNotFoundError` with status 404 and sub-status 20301, for both databases and containers. If your app checked for sub-status 10004, check for 20301 instead. If the container shares database throughput, change it with `database.begin_replace_throughput()`. See [missing throughput](#missing-throughput). |
+| Replace throughput when the resource has no throughput setting of its own | For a database, raised `CosmosResourceNotFoundError` with status 404 and no sub-status. For a container, raised `IndexError`. | Raises `CosmosResourceNotFoundError` with status 404 and sub-status 20301, for both databases and containers. If the container shares database throughput, change it with `database.begin_replace_throughput()`. See [missing throughput](#missing-throughput). |
 | The app needs the response headers. | A response hook could inspect or change the returned record. | `response_hook` raises `TypeError`. Use `result.get_response_headers()` to read the headers. The request charge includes the lookups and the replacement. |
 
-**Request charges and diagnostics**
+**Checking and resuming a throughput change**
 
-`diagnostics_handler` reports the cost of submitting the change, including the
-resource lookup, all pages of the offer query, any recovery reads, and the
-replacement. It reports each background status check separately as a
-`read_offer` event.
+Use `poller.done()` to check whether polling has finished without waiting.
+Call `poller.result()` to get the throughput settings or raise the error.
 
-For example, if submission costs 6 RU and one status check costs 4 RU,
-`result.diagnostics.request_charge` reports 10 RU. Use either the sum of the
-handler events or the final total. Adding the two counts the same requests twice.
+If your app needs to restart, save `poller.continuation_token()` to resume
+polling without submitting the change again. After resuming, check that the
+current throughput meets your app's needs.
 
-Resuming with a continuation token starts a new total. It includes the requests
-to verify the resource and its offer, plus any status checks made after resuming.
-It does not include charges from the original poller.
+While the change is pending, background checks can consume request units even
+after your app stops waiting.
 
-If a status check fails, the error reports the accumulated request charge.
-The diagnostics identify the failed request and include the total request
-count when available.
-
-Keep the client open while polling. If the change is still pending, the Python
-client checks its status in the background every five seconds, even if you
-never call `wait()` or `result()`. Each check can consume request units.
-A timeout stops your app from waiting, not the background checks. Calling
-`done()` or `status()` does not send another request.
-
-```python
-poller = container.begin_replace_throughput(50000)
-poller.wait(timeout=30)
-if poller.done():
-    result = poller.result()
-else:
-    token = poller.continuation_token()
-```
-
-`status()` reports `InProgress`, `Succeeded` or `Failed`. `done()` means polling
-has ended, not necessarily that the change succeeded. `result()` returns the
-confirmed settings or raises the error. Use `add_done_callback()` to register
-a function to run when polling ends.
-
-Each `wait(timeout=...)` or `result(timeout=...)` starts its own timer in seconds.
-When the time runs out, `wait()` returns and `result()` raises `CosmosClientTimeoutError`
-if the change is still pending. Neither cancels the change. The poller's
-`get_response_headers()` includes the request charge accumulated so far.
-
-To resume after restarting the app, pass the saved token instead of a throughput
-value. On the async client, await
-`begin_replace_throughput()`, `wait()` and `result()`.
-
-```python
-poller = container.begin_replace_throughput(continuation_token=token)
-result = poller.result(timeout=60)
-```
-
-When you resume polling, `result()` returns the current throughput settings for
-the same account and resource. The token does not tell you whether your original
-change took effect.
-
-For example, your app requests 500 RU/s for the `sales` database and saves the
-token. If an administrator sets the throughput to 600 RU/s before your app
-resumes polling, `result()` returns 600 RU/s. That value alone cannot tell you
-whether the database ever ran at 500 RU/s.
-
-If an import requires at least 500 RU/s, save that requirement alongside the
-token. Before starting the import, check that `result.offer_throughput` is at
-least 500.
+See [Check throughput before starting an import (sync and async)](../samples/throughput_before_import.py).
 
 **Async signature** (both proxies; the sync methods take the same arguments)
 

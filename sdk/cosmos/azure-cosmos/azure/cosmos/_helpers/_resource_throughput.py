@@ -33,6 +33,7 @@ _CHARGE = "x-ms-request-charge"
 class _OfferMetrics:
     def __init__(self):
         self.charge = None
+        self._charge_complete = True
         self.started = time.monotonic()
         self.requests = None
         self.status = None
@@ -41,8 +42,7 @@ class _OfferMetrics:
 
     def record(self, response):
         self.headers = response.headers.copy()
-        if _CHARGE in self.headers:
-            self.add_charge(self.headers[_CHARGE])
+        self.add_charge(self.headers.get(_CHARGE))
         self.status = response.status_code
         self.sub_status = response.sub_status
         if response.request_count is not None:
@@ -66,10 +66,17 @@ class _OfferMetrics:
         )
 
     def add_charge(self, charge):
-        self.charge = (self.charge or Decimal(0)) + Decimal(charge)
+        if charge is None:
+            self._charge_complete = False
+            self.charge = None
+        elif self._charge_complete:
+            self.charge = (self.charge or Decimal(0)) + Decimal(charge)
 
     def apply(self, headers):
-        if self.charge is not None:
+        if not self._charge_complete:
+            # A later response's own charge is not a total for the operation.
+            headers.pop(_CHARGE, None)
+        elif self.charge is not None:
             headers[_CHARGE] = str(self.charge)
 
     def snapshot(self):

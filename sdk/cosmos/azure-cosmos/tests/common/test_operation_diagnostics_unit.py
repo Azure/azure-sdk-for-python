@@ -170,6 +170,18 @@ def test_request_charge_distinguishes_missing_from_zero(headers, expected):
     assert case.database.read().diagnostics.request_charge == expected
 
 
+def test_throughput_does_not_use_partial_snapshot_charge():
+    seen = []
+    case = ResourceCase(False)
+    case.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE)
+    case.reply({"Offers": []}, headers={"x-ms-request-charge": "2.5"})
+    case.replies = [(*reply[:4], (1, None, _snapshot())) for reply in case.replies]
+    assert case.database.get_throughput() is None
+    details, = seen
+    assert details.request_charge is None
+
+
 def test_summary_without_snapshot_is_single_line_json():
     details = diagnostics.CosmosDiagnostics("read_item", float("nan"), None, None, "private-id", None)
     text = str(details)

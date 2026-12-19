@@ -398,8 +398,10 @@ def test_old_throttled_wait_keyword_name_is_refused(
     with pytest.raises(
         TypeError,
         match="retry_throttle_backoff_max has been renamed; use throttle_retry_wait_threshold_seconds",
-    ):
+    ) as caught:
         construct(client_module, from_connection_string, **options)
+    assert "30 seconds by default" in str(caught.value)
+    assert "0 sets the threshold to zero" in str(caught.value)
     assert_no_setup(setup_spies)
 
 

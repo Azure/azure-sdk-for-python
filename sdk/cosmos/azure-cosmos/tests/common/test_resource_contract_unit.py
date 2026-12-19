@@ -754,6 +754,29 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("lookup, poll, total", [("1", "2", 5), ("1", "0", 3), ("1", None, None), (None, "2", None)])
+async def test_poller_requires_every_charge_for_a_total(case, monkeypatch, lookup, poll, total):
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
+    header = "x-ms-request-charge"
+    seen = []
+    case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE, headers={header: "1"})
+    case.reply({"Offers": [OFFER]}, headers={header: lookup} if lookup is not None else {})
+    case.reply(status=202, headers={header: "1"})
+    case.reply(OFFER, headers={header: poll} if poll is not None else {})
+    begin = case.database.begin_replace_throughput(800)
+    poller = await begin if case.asynchronous else begin
+    result = await poller.result() if case.asynchronous else poller.result()
+    assert result.diagnostics.request_charge == total
+    for headers in (result.get_response_headers(), poller.get_response_headers()):
+        assert headers.get(header) == (str(total) if total is not None else None)
+    assert {event.operation_name: event.request_charge for event in seen} == {
+        "begin_replace_throughput": 3 if lookup is not None else None,
+        "read_offer": float(poll) if poll is not None else None,
+    }
+
+
+@pytest.mark.asyncio
 async def test_wait_timeout_does_not_cancel_polling_or_reuse_submission_deadline(case, monkeypatch):
     monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0.01)
     release = Event()
@@ -778,8 +801,8 @@ async def test_wait_timeout_does_not_cancel_polling_or_reuse_submission_deadline
 
     submit = binding.replace_throughput_async if case.asynchronous else binding.replace_throughput
     submit.side_effect = accepted_after_deadline
-    case.reply(DATABASE)
-    case.reply({"Offers": [OFFER]})
+    case.reply(DATABASE, headers={"x-ms-request-charge": "0"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "0"})
     case.reply(status=202, headers={"x-ms-request-charge": "3"})
     case.reply(OFFER)
     begin = case.database.begin_replace_throughput(800, timeout=1)
@@ -849,8 +872,8 @@ async def test_failed_poll_without_response_does_not_reuse_submission(case, monk
         failure._cosmos_request_count = 2
     read = binding.read_offer_async if case.asynchronous else binding.read_offer
     read.side_effect = failure
-    case.reply(DATABASE)
-    case.reply({"Offers": [OFFER]})
+    case.reply(DATABASE, headers={"x-ms-request-charge": "0"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "0"})
     case.reply(status=202, headers={"x-ms-request-charge": "3", "x-ms-activity-id": "submission"})
     begin = case.database.begin_replace_throughput(900, timeout=5)
     poller = await begin if case.asynchronous else begin
