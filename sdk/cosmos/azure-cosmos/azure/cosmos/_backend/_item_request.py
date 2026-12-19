@@ -351,6 +351,8 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
         headers.pop(bucket_header, None)
     elif bucket_header not in headers:
         bucket = default_headers.get(bucket_header)
+        if bucket is not None and operation in ("query_items", "query_items_change_feed"):
+            bucket = int(bucket)
     max_age = options.get("maxIntegratedCacheStaleness")
     if max_age is not None:
         validate_cache_staleness_value(max_age)

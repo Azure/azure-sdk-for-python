@@ -51,11 +51,6 @@ def run(surface, client_exclusions, request_exclusions, expected):
                 "readableLocations": locations, "enableMultipleWriteLocations": multi_write}
 
     def respond(request):
-        if request.path.rstrip("/").endswith("/pkranges"):
-            headers = {"etag": '"ranges"'}
-            if request.headers.get("if-none-match") == headers["etag"]:
-                return 304, None, headers
-            return (*item_response(request), headers)
         if request.method == "POST" and request.path.rstrip("/").endswith("/operations/partitionkeydelete"):
             return 200, {}
         return item_response(request)

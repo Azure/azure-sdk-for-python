@@ -4,8 +4,6 @@
 import time
 from dataclasses import replace
 
-from azure.core.utils import CaseInsensitiveDict
-
 from .._base import _format_batch_operations
 from .._constants import _Constants
 from ..exceptions import CosmosBatchOperationError, CosmosHttpResponseError
@@ -22,7 +20,7 @@ def prepare_batch(container, operations, partition_key, kwargs, default_timeout,
     connection = container.client_connection
     no_response = resolve_no_response(kwargs, options, connection)
     headers, settings, deadline = item_settings(
-        kwargs, CaseInsensitiveDict(connection.default_headers), operation=op, started=started,
+        kwargs, connection.default_headers, operation=op, started=started,
         client_headers=client_headers,
     )
     body = _format_batch_operations(list(operations))

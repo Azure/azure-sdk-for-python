@@ -246,11 +246,7 @@ class ChangeFeedConfig:
         kwargs["timeout"] = self.client._default_timeout if timeout is None else timeout
         _reject_options(OPERATION, (options.keys() - _OPTIONS) | (kwargs.keys() - _COMMON_KEYWORDS))
         kwargs["request_options"] = options
-        defaults = CaseInsensitiveDict(self.connection.default_headers)
-        bucket_header = "x-ms-cosmos-throughput-bucket"
-        if bucket_header in defaults:
-            defaults[bucket_header] = int(defaults[bucket_header])
-        headers, settings, _ = item_settings(kwargs, defaults, operation=OPERATION,
+        headers, settings, _ = item_settings(kwargs, self.connection.default_headers, operation=OPERATION,
                                             client_headers=self.client._config["headers"])
         count = _page_size(OPERATION, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds

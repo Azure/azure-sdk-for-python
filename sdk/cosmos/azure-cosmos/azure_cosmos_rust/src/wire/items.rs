@@ -125,7 +125,7 @@ fn timed_item_future(
     container_link: &str,
     partition_key_input: BindingPartitionKey,
     item_target: ItemTarget,
-    body_bytes: Vec<u8>,
+    body_bytes: impl AsRef<[u8]> + Send + 'static,
     modifiers: RequestHeadersAndOptions,
     honor_content_response: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
@@ -164,7 +164,7 @@ pub(crate) fn execute_item_operation_sync<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
-    body_bytes: Vec<u8>,
+    body_bytes: impl AsRef<[u8]> + Send + 'static,
     operation_name: &str,
     honor_content_response: bool,
     #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
@@ -207,7 +207,7 @@ pub(crate) fn execute_item_operation_async<'py>(
     partition_key_input: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     item_target: ItemTarget,
-    body_bytes: Vec<u8>,
+    body_bytes: impl AsRef<[u8]> + Send + 'static,
     operation_name: &str,
     honor_content_response: bool,
     #[cfg(feature = "test-probes")] include_fault_diagnostics: bool,
@@ -258,7 +258,7 @@ fn execute_item_on_driver(
     container_name: String,
     partition_key: Option<PartitionKey>,
     item_target: ItemTarget,
-    body_bytes: Vec<u8>,
+    body_bytes: impl AsRef<[u8]> + Send + 'static,
     modifiers: RequestHeadersAndOptions,
     honor_content_response: bool,
     build_op: impl Fn(ItemReference, Vec<u8>) -> CosmosOperation + Send,
@@ -343,17 +343,18 @@ fn execute_item_on_driver(
             Some(key) => key,
             None => super::request::extract_partition_key_from_body(
                 container.partition_key_definition(),
-                &body_bytes,
+                body_bytes.as_ref(),
             )?,
         };
         // Stop if the time ran out during the lookup or while reading the key
         // from the body, so a request is not started late.
         check_before_send(deadline)?;
-        // Kept only when the key came from the body, in case the request must be sent again.
+        // The driver takes ownership of each send. Keep the original Python bytes for a possible retry.
+        let request_body = body_bytes.as_ref().to_vec();
         let retry = key_from_body.then(|| {
             (
                 item_target.clone(),
-                body_bytes.clone(),
+                body_bytes,
                 modifiers.activity_header.clone(),
                 modifiers.session_header.clone(),
             )
@@ -361,7 +362,7 @@ fn execute_item_on_driver(
         let op = with_request_ids(
             build_op(
                 item_reference(&container, partition_key, item_target),
-                body_bytes,
+                request_body,
             ),
             modifiers.activity_header,
             modifiers.session_header,
@@ -420,7 +421,7 @@ fn execute_item_on_driver(
         }
         let Ok(partition_key) = super::request::extract_partition_key_from_body(
             replacement.partition_key_definition(),
-            &body_bytes,
+            body_bytes.as_ref(),
         ) else {
             return Ok(result);
         };
@@ -433,7 +434,7 @@ fn execute_item_on_driver(
         let op = with_request_ids(
             build_op(
                 item_reference(&replacement, partition_key, item_target),
-                body_bytes,
+                body_bytes.as_ref().to_vec(),
             ),
             activity,
             session,

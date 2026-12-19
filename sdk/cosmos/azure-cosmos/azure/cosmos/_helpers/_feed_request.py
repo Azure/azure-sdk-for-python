@@ -10,8 +10,6 @@ import os
 from typing import ClassVar, Optional
 from uuid import uuid4
 
-from azure.core.utils import CaseInsensitiveDict
-
 from .._backend._item_request import item_settings
 from .._backend._read_many import _component, _max_fan_out, _sequence
 from .._diagnostic_logging import PageLogging
@@ -245,11 +243,7 @@ class FeedConfig:
         allowed = _COMMON | {"availabilityStrategy", "correlatedActivityId"}
         _reject_options(operation, (options.keys() - allowed) | (kwargs.keys() - _COMMON_KEYWORDS))
         kwargs["request_options"] = options
-        defaults = CaseInsensitiveDict(self.connection.default_headers)
-        bucket_header = "x-ms-cosmos-throughput-bucket"
-        if bucket_header in defaults:
-            defaults[bucket_header] = int(defaults[bucket_header])
-        headers, settings, _ = item_settings(kwargs, defaults, operation=operation,
+        headers, settings, _ = item_settings(kwargs, self.connection.default_headers, operation=operation,
                                             client_headers=self.client._config["headers"])
         count = _page_size(operation, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds

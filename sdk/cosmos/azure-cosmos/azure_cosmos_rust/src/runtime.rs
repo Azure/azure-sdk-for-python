@@ -24,9 +24,8 @@ use azure_data_cosmos_driver::{
     options::{
         AvailabilityStrategy, DriverOptions, EndToEndOperationLatencyPolicy, ExcludedRegions,
         HedgeThreshold, HedgingStrategy, OperationOptions, OperationOptionsBuilder,
-        PartitionFailoverOptions, PartitionFailoverOptionsBuilder, PartitionTopologyCacheMode,
-        ReadConsistencyStrategy, Region, ThrottlingRetryOptionsBuilder, UserAgentSuffix,
-        Utf8DecodingMode,
+        PartitionFailoverOptions, PartitionFailoverOptionsBuilder, ReadConsistencyStrategy, Region,
+        ThrottlingRetryOptionsBuilder, UserAgentSuffix, Utf8DecodingMode,
     },
 };
 use tokio::runtime::Runtime as TokioRuntime;
@@ -431,10 +430,7 @@ pub(crate) fn acquire_driver_handle(
 }
 
 pub(crate) fn partition_failover_options() -> PyResult<PartitionFailoverOptions> {
-    // Load the container's partition layout only when an operation first needs it,
-    // not every time the container is looked up.
     PartitionFailoverOptionsBuilder::new()
-        .with_partition_topology_cache_mode(PartitionTopologyCacheMode::Lazy)
         .build()
         .map_err(|error| {
             PyValueError::new_err(format!("invalid partition failover settings: {error}"))

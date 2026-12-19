@@ -168,9 +168,9 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
             if configured is not None:
                 kwargs["availability_strategy"] = {"threshold_ms": configured.threshold_ms}
         kwargs["request_options"] = options
-        defaults = CaseInsensitiveDict(self.connection.default_headers)
         headers, settings, self.deadline = item_settings(
-            kwargs, defaults, operation="read_items", started=started, client_headers=client_headers)
+            kwargs, self.connection.default_headers, operation="read_items", started=started,
+            client_headers=client_headers)
         if inherited is not None:
             self.deadline = inherited if self.deadline is None else min(inherited, self.deadline)
         settings = replace(settings, query=replace(settings.query, max_item_count=count))

@@ -137,11 +137,10 @@ def test_read_sends_item_id_partition_key_and_no_body(point_read):
     point_read.connection.ReadItem.assert_not_called()
 
 
-def test_read_sends_known_container_resource_id(point_read):
-    """If the client already knows the container's resource id, the read sends it along."""
+def test_read_leaves_container_identity_to_driver(point_read):
     point_read.connection._container_properties_cache[_CONTAINER_LINK] = {"_rid": "RID=="}
     point_read.call("item", "pk")
-    assert point_read.prepared.settings.resource.container_rid == "RID=="
+    assert point_read.prepared.settings.resource.container_rid is None
 
 
 def test_arguments_passed_as_none_change_nothing(point_read):

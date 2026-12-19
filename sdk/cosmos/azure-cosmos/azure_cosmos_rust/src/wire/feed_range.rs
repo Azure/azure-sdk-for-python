@@ -310,7 +310,7 @@ mod tests {
         let read = |refresh| read_feed_ranges(driver.clone(), "db".into(), "other".into(), refresh);
         let cold = read(true).await;
         assert!(rule.hit_count() > 0);
-        assert!(matches!(cold, Ok(None)));
+        // Both eager resolution failure and a lazy cache miss must surface as a transport error.
         Python::with_gil(|py| {
             let err = tuple_from_partition_key_ranges_result(py, cold).unwrap_err();
             assert!(err.is_instance_of::<_DriverTransportError>(py));

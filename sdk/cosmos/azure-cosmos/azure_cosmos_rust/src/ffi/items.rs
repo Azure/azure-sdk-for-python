@@ -124,7 +124,7 @@ struct PatchInputs {
     partition_key: BindingPartitionKey,
     modifiers: RequestHeadersAndOptions,
     target: ItemTarget,
-    body_bytes: Vec<u8>,
+    body_bytes: PyBackedBytes,
     precondition: Option<Precondition>,
     tracking_id: Option<PatchTrackingId>,
 }
@@ -812,6 +812,23 @@ mod tests {
             .unwrap()
             .call1((headers, PyBytes::new_bound(py, body)))
             .unwrap()
+    }
+
+    #[test]
+    fn create_keeps_the_original_python_bytes_for_key_extraction_and_retry() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let body = br#"{"id":"item","pk":"A"}"#;
+            let request = patch_request(py, &PyDict::new_bound(py), body);
+            request.setattr("op", "create_item").unwrap();
+            let key = request.getattr("partition_key").unwrap();
+            key.setattr("kind", "extract").unwrap();
+            key.setattr("values", PyTuple::empty_bound(py)).unwrap();
+            let original = request.getattr("body_bytes").unwrap();
+            let bytes = original.downcast::<PyBytes>().unwrap().as_bytes();
+            let inputs = extract_create_body_inputs(&request).unwrap();
+            assert_eq!(inputs.body_bytes.as_ptr(), bytes.as_ptr());
+        });
     }
 
     #[test]
