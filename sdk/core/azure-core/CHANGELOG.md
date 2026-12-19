@@ -2,6 +2,10 @@
 
 ## 1.42.0 (Unreleased)
 
+### Bugs Fixed
+
+- Capped `Retry-After` delays at `retry_backoff_max` and fell back to exponential backoff when the header could not be parsed. #50361
+
 ### Features Added
 
 - Added `ODataV4Format.as_dict()` to convert parsed OData V4 errors, including nested details and model-valued inner errors, to JSON-compatible dictionaries for generated model serialization, preserving `None` values and empty collections.

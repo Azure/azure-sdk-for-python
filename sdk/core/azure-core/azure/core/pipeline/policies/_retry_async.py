@@ -83,6 +83,7 @@ class AsyncRetryPolicy(RetryPolicyBase, AsyncHTTPPolicy[HTTPRequestType, AsyncHT
 
     async def _sleep_for_retry(
         self,
+        settings: Dict[str, Any],
         response: PipelineResponse[HTTPRequestType, AsyncHTTPResponseType],
         transport: AsyncHttpTransport[HTTPRequestType, AsyncHTTPResponseType],
     ) -> bool:
@@ -95,9 +96,12 @@ class AsyncRetryPolicy(RetryPolicyBase, AsyncHTTPPolicy[HTTPRequestType, AsyncHT
         :return: Whether the retry-after value was found.
         :rtype: bool
         """
-        retry_after = self.get_retry_after(response)
+        try:
+            retry_after = self.get_retry_after(response)
+        except ValueError:
+            return False
         if retry_after:
-            await transport.sleep(retry_after)
+            await transport.sleep(min(retry_after, settings["max_backoff"]))
             return True
         return False
 
@@ -137,7 +141,7 @@ class AsyncRetryPolicy(RetryPolicyBase, AsyncHTTPPolicy[HTTPRequestType, AsyncHT
         :type response: ~azure.core.pipeline.PipelineResponse
         """
         if response:
-            slept = await self._sleep_for_retry(response, transport)
+            slept = await self._sleep_for_retry(settings, response, transport)
             if slept:
                 return
         await self._sleep_backoff(settings, transport)

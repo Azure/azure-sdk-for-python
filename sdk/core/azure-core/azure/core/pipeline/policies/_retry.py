@@ -452,6 +452,7 @@ class RetryPolicy(RetryPolicyBase, HTTPPolicy[HTTPRequestType, HTTPResponseType]
 
     def _sleep_for_retry(
         self,
+        settings: Dict[str, Any],
         response: PipelineResponse[HTTPRequestType, HTTPResponseType],
         transport: HttpTransport[HTTPRequestType, HTTPResponseType],
     ) -> bool:
@@ -464,9 +465,12 @@ class RetryPolicy(RetryPolicyBase, HTTPPolicy[HTTPRequestType, HTTPResponseType]
         :return: Whether a sleep was done or not
         :rtype: bool
         """
-        retry_after = self.get_retry_after(response)
+        try:
+            retry_after = self.get_retry_after(response)
+        except ValueError:
+            return False
         if retry_after:
-            transport.sleep(retry_after)
+            transport.sleep(min(retry_after, settings["max_backoff"]))
             return True
         return False
 
@@ -506,7 +510,7 @@ class RetryPolicy(RetryPolicyBase, HTTPPolicy[HTTPRequestType, HTTPResponseType]
         :type response: ~azure.core.pipeline.PipelineResponse
         """
         if response:
-            slept = self._sleep_for_retry(response, transport)
+            slept = self._sleep_for_retry(settings, response, transport)
             if slept:
                 return
         self._sleep_backoff(settings, transport)
