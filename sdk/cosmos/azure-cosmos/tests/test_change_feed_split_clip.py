@@ -10,8 +10,8 @@ from azure.cosmos._change_feed.feed_range_composite_continuation_token import Fe
 from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 
-# A partial hierarchical partition key prefix that lies inside the first child partition ...
-PREFIX = Range("05C1D0", "05C1D0FF", True, False)
+# A partial hierarchical partition key prefix that spans both child partitions ...
+PREFIX = Range("05C1", "05C1FF", True, False)
 # ... and the two physical children the parent partition splits into.
 CHILDREN = [
     {"id": "1", "minInclusive": "", "maxExclusive": "05C1E0"},
@@ -36,8 +36,7 @@ def test_split_keeps_the_prefix_range_sync():
     continuation.handle_feed_range_gone(provider, "dbs/db/colls/c")
 
     # Only the part of each child inside the prefix is kept, never the whole physical partition.
-    for range_min, range_max in _ranges(continuation):
-        assert PREFIX.min <= range_min and range_max <= PREFIX.max
+    assert _ranges(continuation) == [("05C1", "05C1E0"), ("05C1E0", "05C1FF")]
 
 
 def test_split_keeps_the_prefix_range_async():
@@ -47,8 +46,7 @@ def test_split_keeps_the_prefix_range_async():
 
     asyncio.run(continuation.handle_feed_range_gone_async(provider, "dbs/db/colls/c"))
 
-    for range_min, range_max in _ranges(continuation):
-        assert PREFIX.min <= range_min and range_max <= PREFIX.max
+    assert _ranges(continuation) == [("05C1", "05C1E0"), ("05C1E0", "05C1FF")]
 
 
 def test_split_of_a_whole_partition_keeps_the_children():
