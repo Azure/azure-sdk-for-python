@@ -2,7 +2,8 @@
 // Licensed under the MIT License.
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::{Arc, LazyLock, Weak};
 use std::time::Duration;
 
 use super::{
@@ -19,12 +20,16 @@ use azure_data_cosmos_driver::driver::CosmosDriver;
 use azure_data_cosmos_driver::error::CosmosError;
 use azure_data_cosmos_driver::models::ContainerReference;
 use azure_data_cosmos_driver::options::{EndToEndOperationLatencyPolicy, ExcludedRegions};
+use parking_lot::RwLock;
 use pyo3::prelude::*;
+
+type DriverMap = RwLock<HashMap<usize, DriverContainers>>;
 
 /// The containers each driver used for item operations, keyed by the driver's
 /// address. `container.read()` checks this record, so it never asks the service
 /// about a container that item operations have not used.
-static USED_CONTAINERS: OnceLock<Mutex<HashMap<usize, DriverContainers>>> = OnceLock::new();
+static USED_CONTAINERS: LazyLock<[DriverMap; 16]> =
+    LazyLock::new(|| std::array::from_fn(|_| DriverMap::default()));
 
 /// The containers one driver used, by database name and then container name.
 struct DriverContainers {
@@ -50,15 +55,12 @@ impl DriverContainers {
     }
 }
 
-fn used_containers() -> MutexGuard<'static, HashMap<usize, DriverContainers>> {
-    USED_CONTAINERS
-        .get_or_init(Default::default)
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-}
-
-fn driver_key(driver: &Arc<CosmosDriver>) -> usize {
-    Arc::as_ptr(driver) as usize
+fn driver_map(driver: &Arc<CosmosDriver>) -> (usize, &'static DriverMap) {
+    // Hash the address because aligned pointers share their low bits.
+    static HASHER: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+    let key = Arc::as_ptr(driver) as usize;
+    let index = HASHER.hash_one(key) as usize % USED_CONTAINERS.len();
+    (key, &USED_CONTAINERS[index])
 }
 
 /// Records the container that an item operation just used. When the record
@@ -79,9 +81,19 @@ pub(super) fn record_container(
     container: &ContainerReference,
     replace: bool,
 ) -> Option<ContainerReference> {
-    let mut used = used_containers();
+    let (key, map) = driver_map(driver);
+    if map
+        .read()
+        .get(&key)
+        .and_then(|record| record.get(database, container_name))
+        .is_some_and(|known| known.rid() == container.rid())
+    {
+        return None;
+    }
+    // Another operation may have populated or refreshed the entry since the read.
+    let mut used = map.write();
     let record = used
-        .entry(driver_key(driver))
+        .entry(key)
         .or_insert_with(|| DriverContainers::new(driver));
     if record.driver.strong_count() == 0 {
         // A closed driver had this address; its containers don't apply.
@@ -108,10 +120,8 @@ fn used_container(
     database: &str,
     container: &str,
 ) -> Option<ContainerReference> {
-    used_containers()
-        .get(&driver_key(driver))?
-        .get(database, container)
-        .cloned()
+    let (key, map) = driver_map(driver);
+    map.read().get(&key)?.get(database, container).cloned()
 }
 
 /// Drops the record for a driver that no client uses anymore, and the records
@@ -120,9 +130,12 @@ fn used_container(
 /// that moment may add a record back; the next cleanup drops it once that
 /// driver has closed.
 pub(crate) fn forget_used_containers(driver: &Arc<CosmosDriver>) {
-    let mut used = used_containers();
-    used.remove(&driver_key(driver));
-    used.retain(|_, record| record.driver.strong_count() > 0);
+    let (key, _) = driver_map(driver);
+    for shard in USED_CONTAINERS.iter() {
+        shard
+            .write()
+            .retain(|id, record| *id != key && record.driver.strong_count() > 0);
+    }
 }
 
 /// If a container was deleted and created again with the same name, update the

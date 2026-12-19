@@ -472,7 +472,7 @@ An empty ETag on a supported condition raises `ValueError`.
 
 | What changed | Why |
 |---|---|
-| A `priority` other than high or low, in any capitalization, raises `ValueError` before sending, on every call that takes it. A client-level `priority` is checked in `CosmosClient(...)`. v4 sent a value such as `"Medium"`, and the service returned 400 on every request. `"low"` or `"LOW"` is sent as `"Low"`, as in v4 | The mistake is caught without a call to the service |
+| `CosmosClient(priority="Medium")` succeeds. The first operation that uses `"Medium"` raises `ValueError` before sending a request. The same check applies when you set `priority` on an individual call. Both clients accept `"High"` and `"Low"` in any capitalization. For example, `"low"` and `"LOW"` are sent as `"Low"`. | In v4, the client sent `"Medium"` and the service returned HTTP 400. |
 
 <a id="hedging-uses-one-threshold-not-progressive-threshold-steps"></a>
 
@@ -540,11 +540,11 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | Both clients reject a blank account key at construction with `ValueError` and a non-string `masterKey` with `TypeError`. Passing an async credential to the sync client raises `TypeError`. | In v4, a blank key resulted in HTTP 401 and an async credential on the sync client raised `AttributeError`. |
 | If the key is not valid Base64, the first operation that needs it raises `ValueError` before sending the request. | If the key is correctly encoded but wrong for the account, Cosmos DB returns HTTP 401. |
 | Resource tokens are not supported. A credential with `resourceTokens` or `permissionFeed`, or a list of permissions, raises `ValueError`, even alongside `masterKey` | Use an account key or Microsoft Entra credential. Switching credentials does not preserve a resource token's per-user access rules |
-| `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The old name raises `TypeError` naming the new one, even as `None` or alongside the new name | Keep the same value. The new name gives the unit and says it's a [threshold, not a hard limit](#throttle-threshold) |
+| `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The old name raises `TypeError` naming the new one, even as `None` or alongside the new name | Use the [wait threshold](#throttle-threshold) v4 actually used, in seconds. For `0`, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's threshold (30 seconds by default). In vNext, `0` sets the threshold to zero. |
 | General retry settings such as `retry_total` are removed | Only throttling retries can be tuned. See [removed options and replacements](#options-removed-from-every-call) |
 | `connection_timeout` and `request_timeout` are rejected on the client | Use `timeout` for the whole call or `ConnectionPoolOptions` for a connection or a single attempt. See [timeouts](#timeout-settings-are-explicit-about-their-scope) |
 | `consistency_level` is removed | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how reads see recent writes |
-| `availability_strategy` | Omit it or pass `None` to use the driver default. Pass `False` to disable hedging or `{"threshold_ms": 100}` to change the delay. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
+| `availability_strategy` | Omit it or pass `None` to keep hedging on for eligible reads. When at least two regions can serve the read, the client waits up to one second or half the operation timeout, whichever is shorter, before trying a second region. Without a timeout, it waits one second. Pass `False` to disable hedging or `{"threshold_ms": 100}` to set a 100 ms delay. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 | `proxies`, `proxy_config`, `connection_verify`, `ssl_config`, `connection_cert` and `transport` raise `TypeError`, even as `None`. So do `ProxyConfiguration`, `SSLConfiguration` and `DisableSSLVerification` on a `ConnectionPolicy`. The `ProxyConfiguration` and `SSLConfiguration` classes are gone | Custom certificates and transports have no replacement in this preview |
 | Proxies set in the environment, such as `HTTPS_PROXY`, are ignored by default; v4 used them. To use one for every client in the process, also set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true`. For selected clients, pass `runtime=CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=True))`. See [`CosmosRuntime`](#cosmos-runtime) | Apps that require a proxy must explicitly enable it |
 | Passing either `enable_endpoint_discovery` or `multiple_write_locations` raises `TypeError`, even for `False` or `None`. Explicitly setting `EnableEndpointDiscovery` or `UseMultipleWriteLocations` on a `ConnectionPolicy` also raises `TypeError` | Omit both settings. The SDK discovers the account's regions and uses its write configuration. `preferred_locations` and `excluded_locations` guide routing; they do not change which regions are writable |
@@ -1580,11 +1580,10 @@ Python requires an item ID for each selection. It doesn't accept whole partition
 feed ranges, or filters. Python returns all results in one list.
 Its `timeout` covers the whole call, not each page separately.
 
-By default, one call can read from up to 100 physical partitions. This is a limit on the number
-of partitions, not the number of items or requests running at once. If the selection exceeds the
-limit, the call fails with HTTP 400, substatus 20118, before reading any items. Set `max_fan_out`
-to a higher value to allow a wider read. Omitting it, passing `None`, or passing `0` uses the
-driver default.
+If you omit `max_fan_out` or pass `None` or `0`, one `read_items` call can read from up to
+100 physical partitions. This limit counts partitions, not items or concurrent requests.
+If the selection exceeds the limit, the call fails with HTTP 400, substatus 20118, before
+reading any items. Set `max_fan_out` to a higher value to allow a wider read.
 
 <a id="read-items-other-changes"></a>
 
@@ -2228,49 +2227,22 @@ maximum. It does not create capacity or switch modes.
 | One `ThroughputProperties` specifies both manual capacity and an autoscale maximum. | On a manual resource, v4 raised `KeyError`. On an autoscale resource, it saved the maximum and silently ignored the manual amount. | Raises `ValueError` before sending the request. The caller must choose one mode rather than have only part of the request applied. |
 | The app supplies `auto_scale_increment_percent`. | With no maximum, v4 returned success and changed nothing. With a maximum, adding a percentage where none existed could raise `KeyError`; an explicit `0` was ignored. | Supply the percentage **with** `auto_scale_max_throughput`. The confirmed result includes the percentage, even when it is `0`. A percentage alone raises `ValueError`: it does not specify the capacity to set. |
 | The app supplies an empty setting, zero manual capacity, or a boolean. | `ThroughputProperties()` and `ThroughputProperties(offer_throughput=0)` could both report success without a change. For `replace_throughput(True)`, v4 sent JSON `true`: manual capacity returned HTTP 400, but autoscale could report success without changing the maximum. | An empty setting raises `ValueError`; a boolean raises `TypeError`. An explicit manual `0` is **not** treated as omitted: on a manual resource the service rejects it with HTTP 400. None of these inputs successfully sets capacity. |
-| Replace throughput when the resource has no throughput setting of its own | Could raise `AttributeError`. | Raises `CosmosResourceNotFoundError`. If the container shares database throughput, change it with `database.begin_replace_throughput()`. See [missing throughput](#missing-throughput). |
+| Replace throughput when the resource has no throughput setting of its own | For a database, raised `CosmosResourceNotFoundError` with status 404 and no sub-status. For a container, raised `IndexError`. | Raises `CosmosResourceNotFoundError` with status 404 and sub-status 20301, for both databases and containers. If the container shares database throughput, change it with `database.begin_replace_throughput()`. See [missing throughput](#missing-throughput). |
 | The app needs the response headers. | A response hook could inspect or change the returned record. | `response_hook` raises `TypeError`. Use `result.get_response_headers()` to read the headers. The request charge includes the lookups and the replacement. |
 
-**Request charges and diagnostics**
+**Checking and resuming a throughput change**
 
-Changing throughput can require several requests. Python v5 includes the
-resource lookup, every page of the offer query, any recovery reads, the
-replacement, and subsequent status checks in the accumulated request charge.
+Use `poller.done()` to check whether polling has finished without waiting.
+Call `poller.result()` to get the throughput settings or raise the error.
 
-If a status check fails, the error reports the accumulated request charge.
-The diagnostics identify the failed request and include the total request
-count when available.
+If your app needs to restart, save `poller.continuation_token()` to resume
+polling without submitting the change again. After resuming, check that the
+current throughput meets your app's needs.
 
-Keep the client open while polling. The poller checks the same offer every
-five seconds without submitting the change again.
+While the change is pending, background checks can consume request units even
+after your app stops waiting.
 
-```python
-poller = container.begin_replace_throughput(50000)
-poller.wait(timeout=30)
-if poller.done():
-    result = poller.result()
-else:
-    token = poller.continuation_token()
-```
-
-`status()` reports `InProgress`, `Succeeded` or `Failed`. `done()` means polling
-has ended, not necessarily that the change succeeded. `result()` returns the
-confirmed settings or raises the error. Use `add_done_callback()` to register
-a function to run when polling ends.
-
-Each `wait(timeout=...)` or `result(timeout=...)` starts its own timer in seconds.
-When the time runs out, `wait()` returns and `result()` raises `CosmosClientTimeoutError`
-if the change is still pending. Neither cancels the change. The poller's
-`get_response_headers()` includes the request charge accumulated so far.
-
-To resume after restarting the app, pass the saved token instead of a throughput
-value. The token contains only the offer identity. On the async client, await
-`begin_replace_throughput()`, `wait()` and `result()`.
-
-```python
-poller = container.begin_replace_throughput(continuation_token=token)
-result = poller.result(timeout=60)
-```
+See [Check throughput before starting an import (sync and async)](../samples/throughput_before_import.py).
 
 **Async signature** (both proxies; the sync methods take the same arguments)
 
@@ -2471,7 +2443,7 @@ definitions.
 
 | What changed | Why |
 |---|---|
-| Removed. `container.scripts` raises `AttributeError` on both clients, and nothing is sent. The message says stored procedures, triggers, and user-defined functions are not supported in vNext. `ScriptsProxy`, `TriggerType`, and `TriggerOperation` are no longer exported. | vNext does not manage stored procedures, triggers, or user-defined functions. [Script APIs removed in vNext](#script-apis-removed-in-vnext) |
+| Accessing `container.scripts` raises `AttributeError` on both clients without sending a request. The message explains that this version does not support stored procedures, triggers, or user-defined functions. `ScriptsProxy`, `TriggerType`, and `TriggerOperation` are no longer exported. | vNext does not manage stored procedures, triggers, or user-defined functions. [Script APIs removed in vNext](#script-apis-removed-in-vnext) |
 
 <a id="containerproxyis_system_key"></a>
 
@@ -2483,7 +2455,7 @@ On the async client it had to be awaited: `await container.is_system_key`.
 
 | What changed | Why |
 |---|---|
-| Removed. `container.is_system_key` raises `AttributeError` on both clients, and nothing is sent. The message says these containers are not supported and shows how to read the flag: `container.read()["partitionKey"].get("systemKey", False)`. | vNext does not support system-key containers, so it has no use for this check. Removing the check does not make such a container supported or migrate its data. See [older containers](#older-containers-need-their-existing-partition-key-representation) |
+| Accessing `container.is_system_key` raises `AttributeError` on both clients without sending a request. To check whether a container has a system-defined partition key, use `container.read()["partitionKey"].get("systemKey", False)` on the sync client or `(await container.read())["partitionKey"].get("systemKey", False)` on the async client. | Reading the flag does not migrate the container or make it supported in v5. See [older containers](#older-containers-need-their-existing-partition-key-representation) |
 
 <a id="user-and-permission-apis-omitted-in-vnext"></a>
 
@@ -2504,7 +2476,7 @@ see [`CosmosClient` construction](#cosmosclient-construction).
 
 | What changed | Why |
 |---|---|
-| The `DatabaseProxy` user methods in the table below are gone from both clients. Looking one up raises `AttributeError`, for example: "'DatabaseProxy' object has no attribute 'list_users'. Cosmos DB users and permissions are not supported in vNext." | The message says why the method is gone, not only that it's missing |
+| The `DatabaseProxy` user methods listed below are no longer available on either client. Looking up `database.list_users`, for example, raises `AttributeError` with this message: `'DatabaseProxy' object has no attribute 'list_users'. Cosmos DB users and permissions are not supported in this version of the SDK.` | The message says why the method is gone, not only that it's missing |
 | `UserProxy`, `Permission` and `PermissionMode` are gone. Importing them from `azure.cosmos`, `UserProxy` from `azure.cosmos.aio`, or `PermissionMode` from `azure.cosmos.documents` raises `ImportError` | With no users or permissions, these types have nothing to describe |
 | `read_item` and `query_items` reject `resource_token_expiry_seconds` with `TypeError`. v4 accepted the option and sent it to the service | In v4, creating or reading a permission could set how long the returned resource token lasted. vNext has no permission APIs |
 

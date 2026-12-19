@@ -695,28 +695,29 @@ async def use_vector_embedding_policy(db):
         print_dictionary_items(properties["indexingPolicy"])
         print_dictionary_items(properties["vectorEmbeddingPolicy"])
 
-        # We define our own get_embeddings() function for the sake of the sample, but you should be using a third
-        # party service to generate these properly.
+        # Use synthetic vectors with the same dimensions as the /vector policy.
         def get_embeddings(num):
-            return [num, num, num]
+            return [float(num)] * 256
 
         # Create some items with vector embeddings
         for i in range(10):
-            created_container.create_item({"id": "vector_item" + str(i), "embeddings": get_embeddings(i)})
+            await created_container.create_item({"id": "vector_item" + str(i), "vector": get_embeddings(i)})
 
-        # Run vector similarity search queries using VectorDistance
-        query = "SELECT TOP 5 c.id,VectorDistance(c.embeddings, [{}]) AS " \
-                "SimilarityScore FROM c ORDER BY VectorDistance(c.embeddings, [{}])".format(get_embeddings(1),
-                                                                                            get_embeddings(1))
-        async for result in created_container.query_items(query, max_buffered_query_window=5):
+        # The default buffer window is 1,000 rows. TOP 5 with no OFFSET needs only five,
+        # so this query sets a smaller window.
+        parameters = [{"name": "@vector", "value": get_embeddings(1)}]
+        query = (
+            "SELECT TOP 5 c.id, VectorDistance(c.vector, @vector) AS SimilarityScore "
+            "FROM c ORDER BY VectorDistance(c.vector, @vector)"
+        )
+        async for result in created_container.query_items(query, parameters=parameters, max_buffered_query_window=5):
             print(result)
 
-        # Run vector similarity search queries using VectorDistance with specifications
-        query = "SELECT TOP 5 c.id,VectorDistance(c.embeddings, [{}], true, {{'dataType': 'float32' ," \
-                " 'distanceFunction': 'cosine'}}) AS SimilarityScore FROM c ORDER BY VectorDistance(c.embeddings," \
-                " [{}], true, {{'dataType': 'float32', 'distanceFunction': 'cosine'}})".format(get_embeddings(1),
-                                                                                               get_embeddings(1))
-        await query_documents_with_custom_query(created_container, query)
+        # For comparison, true requests a brute-force search without the vector index.
+        distance = 'VectorDistance(c.vector, @vector, true, {"dataType": "float32", "distanceFunction": "euclidean"})'
+        query = f"SELECT TOP 5 c.id, {distance} AS SimilarityScore FROM c ORDER BY {distance}"
+        async for result in created_container.query_items(query, parameters=parameters, max_buffered_query_window=5):
+            print(result)
 
         # Cleanup
         await db.delete_container(created_container)
@@ -736,7 +737,8 @@ async def use_full_text_policy(db):
             "automatic": True,
             "fullTextIndexes": [
                 {"path": "/text1"}
-            ]
+            ],
+            "vectorIndexes": [{"path": "/vector", "type": "flat"}],
         }
         full_text_policy = {
             "defaultLanguage": "en-US",
@@ -756,7 +758,12 @@ async def use_full_text_policy(db):
             id=CONTAINER_ID,
             partition_key=PARTITION_KEY,
             indexing_policy=indexing_policy,
-            full_text_policy=full_text_policy
+            full_text_policy=full_text_policy,
+            vector_embedding_policy={
+                "vectorEmbeddings": [
+                    {"path": "/vector", "dataType": "float32", "dimensions": 3, "distanceFunction": "cosine"}
+                ]
+            },
         )
         properties = await created_container.read()
         print(created_container)
@@ -772,26 +779,25 @@ async def use_full_text_policy(db):
                         "Mozart and Beethoven are some of the most recognizable names in classical music.",
                         "Taylor acts in many movies, and is considered a great artist."]
 
-        # Create some items to use with full text search
-        for i in range(5):
-            created_container.create_item({"id": "full_text_item" + str(i), "text1": sample_texts[i],
-                                           "vector": [1, 2, 3]})
+        for i, text in enumerate(sample_texts):
+            await created_container.create_item({"id": f"full_text_item{i}", "text1": text, "vector": [1, 2, i]})
 
         # Run full text search queries using full text score ranking
-        query = "SELECT TOP 3 c.text1 FROM c ORDER BY RANK FullTextScore(c.text1, ['artist']))"
+        query = "SELECT TOP 3 c.text1 FROM c ORDER BY RANK FullTextScore(c.text1, 'artist')"
         await query_documents_with_custom_query(created_container, query)
 
         # Run full text search queries using RRF ranking
-        query = "SELECT TOP 3 c.text1 FROM c ORDER BY RANK RRF(FullTextScore(c.text1, ['music'])))"
+        query = ("SELECT TOP 3 c.text1 FROM c ORDER BY RANK "
+                 "RRF(FullTextScore(c.text1, 'music'), FullTextScore(c.text1, 'artist'))")
         await query_documents_with_custom_query(created_container, query)
 
         # Run hybrid search queries using RRF ranking wth vector distances
-        query = "SELECT TOP 3 c.text1 FROM c ORDER BY RANK RRF(FullTextScore(c.text1, ['music'])," \
+        query = "SELECT TOP 3 c.text1 FROM c ORDER BY RANK RRF(FullTextScore(c.text1, 'music')," \
                 " VectorDistance(c.vector, [1, 2, 3]))"
         await query_documents_with_custom_query(created_container, query)
 
         # Cleanup
-        db.delete_container(created_container)
+        await db.delete_container(created_container)
         print("\n")
     except exceptions.CosmosResourceExistsError:
         print("Entity already exists")

@@ -137,11 +137,10 @@ def test_read_sends_item_id_partition_key_and_no_body(point_read):
     point_read.connection.ReadItem.assert_not_called()
 
 
-def test_read_sends_known_container_resource_id(point_read):
-    """If the client already knows the container's resource id, the read sends it along."""
+def test_read_leaves_container_identity_to_driver(point_read):
     point_read.connection._container_properties_cache[_CONTAINER_LINK] = {"_rid": "RID=="}
     point_read.call("item", "pk")
-    assert point_read.prepared.settings.resource.container_rid == "RID=="
+    assert point_read.prepared.settings.resource.container_rid is None
 
 
 def test_arguments_passed_as_none_change_nothing(point_read):
@@ -182,6 +181,16 @@ def test_priority_throughput_bucket_and_timeout_are_sent(point_read):
     settings = point_read.prepared.settings
     assert (settings.priority, settings.throughput_bucket, settings.timeout_seconds) == ("High", 1, 30)
     assert point_read.budgets == [30]
+
+
+@pytest.mark.parametrize("value,expected", [("low", "Low"), ("LOW", "Low"), ("high", "High")])
+def test_priority_accepts_any_capitalization(point_read, value, expected):
+    """``priority`` is case-insensitive, on the call and as the client default."""
+    point_read.call("item", "pk", priority=value)
+    assert point_read.prepared.settings.priority == expected
+    point_read.connection.default_headers["x-ms-cosmos-priority-level"] = value
+    point_read.call("item", "pk")
+    assert point_read.prepared.settings.priority == expected
 
 
 @pytest.mark.parametrize("initial_headers", [{}, {"x-ms-cosmos-throughput-bucket": "9"}])

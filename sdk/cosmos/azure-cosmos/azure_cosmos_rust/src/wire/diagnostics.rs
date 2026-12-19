@@ -28,7 +28,7 @@ pub(super) fn capture_enabled() -> bool {
 // Python selects records using the indices in the summary before requesting
 // any individual attempt. Never expose the driver's raw diagnostics or URLs.
 type LogFacts = (
-    f64,
+    Option<f64>,
     Vec<String>,
     usize,
     bool,
@@ -45,7 +45,7 @@ type LogAttempt = (
     Option<u16>,
     u64,
     Option<u64>,
-    f64,
+    Option<f64>,
     &'static str,
     Option<String>,
     &'static str,
@@ -132,11 +132,15 @@ fn host_metrics(summary: &str) -> Option<HostMetrics> {
 pub(super) struct LogDiagnostics {
     driver_wall_ms: Option<f64>,
     context: Option<Arc<DiagnosticsContext>>,
+    pub(super) charge: Option<f64>,
 }
 
 impl LogDiagnostics {
     pub(super) fn new(context: Arc<DiagnosticsContext>) -> Self {
+        // Without a response header the driver's zero may just be its initial value.
+        let total = f64::from(context.total_request_charge());
         Self {
+            charge: (total > 0.0).then_some(total),
             driver_wall_ms: DRIVER_WALL_MS.try_with(|v| *v).unwrap_or(None),
             context: Some(context),
         }
@@ -158,6 +162,7 @@ const MAX_REGIONS: usize = 16;
 #[derive(Clone, Default)]
 pub(super) struct DiagnosticSnapshot {
     origin: Option<std::time::Instant>,
+    has_sources: bool,
     facts: LogFacts,
     // Share immutable rows across merges without keeping the driver's context alive.
     rows: Vec<(usize, Arc<LogAttempt>)>,
@@ -171,7 +176,14 @@ impl DiagnosticSnapshot {
             &mut self.facts;
         let base = *count;
         self.origin = self.origin.or_else(|| source.origin());
-        *charge += next.0;
+        *charge = if self.has_sources {
+            charge
+                .zip(next.0)
+                .map(|(previous, current)| previous + current)
+        } else {
+            next.0
+        };
+        self.has_sources = true;
         for region in next.1 {
             if !regions.contains(&region) {
                 if regions.len() == MAX_REGIONS {
@@ -246,6 +258,7 @@ impl LogDiagnostics {
         previous: Option<PyRef<'_, DiagnosticSnapshot>>,
     ) -> PyResult<(Self, DiagnosticSnapshot, bool, bool, bool)> {
         let latest = Self {
+            charge: self.charge.take(),
             driver_wall_ms: self.driver_wall_ms.take(),
             context: self.context.take(),
         };
@@ -277,7 +290,6 @@ impl LogDiagnostics {
     }
 
     pub(super) fn facts(&self) -> LogFacts {
-        let mut charge = 0.0;
         let mut regions = Vec::new();
         let mut retained = 0;
         let (mut throttle, mut failover) = (None, None);
@@ -294,7 +306,6 @@ impl LogDiagnostics {
                 .map(|region| region.as_str())
                 .filter(|name| safe_region(name))
                 .map(str::to_owned);
-            charge += f64::from(context.total_request_charge());
             for region in context.regions_contacted() {
                 let name = region.as_str();
                 // One extra name lets Python detect truncation without copying the full list.
@@ -326,7 +337,7 @@ impl LogDiagnostics {
             }
         }
         (
-            charge,
+            self.charge,
             regions,
             retained,
             throttled || throttle.is_some(),
@@ -363,6 +374,7 @@ impl LogDiagnostics {
             let requests = context.requests();
             let request = &requests[index];
             let status = request.status();
+            let charge = f64::from(request.request_charge());
             return Ok((
                 request
                     .region()
@@ -377,7 +389,8 @@ impl LogDiagnostics {
                     .saturating_duration_since(origin)
                     .as_millis() as u64,
                 request.completed_at().map(|_| request.duration_ms()),
-                f64::from(request.request_charge()),
+                (charge > 0.0 || (context.request_count() == 1 && self.charge == Some(0.0)))
+                    .then_some(charge),
                 request.transport_kind().as_str(),
                 request
                     .activity_id()

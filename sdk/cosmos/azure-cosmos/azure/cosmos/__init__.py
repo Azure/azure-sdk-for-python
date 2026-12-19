@@ -20,7 +20,7 @@
 # SOFTWARE.
 
 from ._version import VERSION
-from ._cosmos_responses import CosmosDict, CosmosList
+from ._cosmos_responses import CosmosDict, CosmosItemPaged, CosmosList
 from .container import ContainerProxy
 from .cosmos_client import CosmosClient
 from .runtime import ConnectionPoolOptions, CosmosRuntime
@@ -53,6 +53,7 @@ __all__ = (
     "ThroughputPoller",
     "CosmosDict",
     "CosmosList",
+    "CosmosItemPaged",
     "GlobalSecondaryIndexDefinition"
 )
 __version__ = VERSION

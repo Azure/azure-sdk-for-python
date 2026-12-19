@@ -79,7 +79,9 @@ def reject_removed_options(kwargs: Mapping[str, Any]) -> None:
         if "retry_throttle_backoff_max" in options:
             raise TypeError(
                 "retry_throttle_backoff_max has been renamed; "
-                "use throttle_retry_wait_threshold_seconds with the same value in seconds."
+                "use throttle_retry_wait_threshold_seconds with the threshold in seconds. "
+                "In earlier versions, 0 meant a nonzero retry_backoff_max if set, otherwise the retry policy's "
+                "threshold (30 seconds by default). In this version of the SDK, 0 sets the threshold to zero."
             )
         if "read_timeout" in options:
             raise TypeError(

@@ -90,11 +90,11 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         self.aad_credentials: Optional[AsyncTokenCredential] = auth.get("clientSecretCredential")
         self.connection_policy = connection_policy or ConnectionPolicy()
         self.__container_properties_cache: dict[str, dict[str, Any]] = {}
-        self.default_headers: dict[str, Any] = {
+        self.default_headers = CaseInsensitiveDict({
             http_constants.HttpHeaders.CacheControl: "no-cache",
             http_constants.HttpHeaders.Version: http_constants.Versions.CurrentVersion,
             http_constants.HttpHeaders.IsContinuationExpected: False,
-        }
+        })
         throughput_bucket = kwargs.pop("throughput_bucket", None)
         if throughput_bucket is not None:
             self.default_headers[http_constants.HttpHeaders.ThroughputBucket] = throughput_bucket

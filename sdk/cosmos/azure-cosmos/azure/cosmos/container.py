@@ -162,11 +162,20 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword str etag: Container ETag used with ``match_condition`` for a conditional read.
+        :keyword ~azure.core.MatchConditions match_condition: Use ``IfModified`` with ``etag`` to read the container
+            only if it has changed. If it has not changed, the result is an empty dict.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be retrieved.
             This includes if the container does not exist.
         :raises TypeError: A positional argument, retired option, or unsupported setting is supplied.
-            ``no_response`` and ``max_item_count`` are rejected for any value, including inside
-            ``request_options`` or ``feed_options``: this reads one resource's properties.
+            ``no_response`` and ``max_item_count`` are rejected for any value, because this call reads the
+            properties of a single resource.
         :returns: Container properties with response headers available through ``get_response_headers()``.
         :rtype: ~azure.cosmos.CosmosDict
         """
@@ -257,7 +266,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -266,6 +275,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
             not set either, hedging is on when the account has two or more regions it can read from.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
         :returns: A CosmosDict representing the item to be retrieved.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
@@ -335,7 +348,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword int max_integrated_cache_staleness_in_ms: The oldest cached result, in milliseconds, that the
             integrated cache may return. It applies only when the request goes through a dedicated gateway with
             Session or Eventual consistency; a cache miss still reads from the service backend. ``0`` and ``None``
@@ -350,6 +363,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword float timeout: Time limit in seconds for the whole operation, including the container
             lookup and all result pages.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The read-many operation failed.
         :returns: A CosmosList containing the retrieved items. Items that were not found are omitted from the list.
             Result order is not guaranteed.
@@ -635,6 +651,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
         :keyword float timeout: Time limit in seconds for reading one page.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :raises TypeError: max_integrated_cache_staleness_in_ms or availability_strategy is passed, even as None.
         :returns: An iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
             contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
@@ -740,7 +761,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
             ``feed_range``, or with part of a hierarchical partition key are not hedged.
@@ -854,7 +875,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
             ``feed_range``, or with part of a hierarchical partition key are not hedged.
@@ -993,7 +1014,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :keyword str session_token: Token for use with Session consistency.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
+        :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
+            Results resume after that page.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
         :returns: An Iterable of items (dicts).
         :rtype: CosmosItemPaged
 
@@ -1129,12 +1155,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
         :raises TypeError: The body is not a mapping or a JSON object encoded as ``str``, ``bytes``
@@ -1198,12 +1228,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
         :raises ValueError: The item has no ``id`` or its ``id`` is an empty string.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item could not be upserted.
         :raises TypeError: The body is not a mapping, or ``retry_write`` (even ``None``) or
@@ -1271,12 +1305,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
         :raises TypeError: A retired keyword, invalid body type, or non-string ID was supplied,
             or an unsupported retry setting, connection timeout, or write-hedging strategy was supplied.
         :raises ValueError: The ID, JSON body, or timeout is invalid.
@@ -1381,12 +1419,17 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation returns the updated item.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
         :raises TypeError: ``retry_write`` (even ``None``), or ``availability_strategy`` (even ``None``
@@ -1448,11 +1491,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :raises TypeError: A create, upsert or replace body is not a mapping, or ``retry_write``
             (even ``None``) or ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :raises ValueError: An entry has an unknown operation name or the wrong number of arguments, or it is a
@@ -1515,12 +1563,16 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
+            UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
+            the Unicode replacement character (U+FFFD).
         :raises TypeError: An option is not supported for delete, such as ``retry_write`` (even ``None``)
             or ``availability_strategy`` (even ``None`` or ``False``).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The item wasn't deleted successfully.
@@ -1562,6 +1614,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             container read if needed. ``None`` uses the client default. The value must be
             non-negative and less than 2**64. Values below one second round up to one second.
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :returns: The configured manual or autoscale throughput, or ``None`` if the
             container exists but has no dedicated container throughput.
         :rtype: Optional[~azure.cosmos.ThroughputProperties]
@@ -1603,6 +1661,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             Use it instead of ``throughput`` to resume polling without submitting another change.
         :keyword float timeout: Time limit in seconds for submission. Each later status read
             gets a fresh time limit. ``None`` uses the client default.
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
+            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
+            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
+            excluded_location will override existing excluded_locations in client level.
+        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :returns: A poller that tracks the change without resubmitting it.
         :rtype: ~azure.cosmos.ThroughputPoller
         :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The container does not exist
@@ -1642,9 +1706,14 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             key. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str session_token: Token for use with Session consistency.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Sequence[str] excluded_locations: Regions to skip for this request, such as 'West US'. This list
             replaces the client's excluded regions for this request.
+        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
+            request. Once the user has reached their provisioned throughput, low priority requests are throttled
+            before high priority requests start getting throttled. Feature must first be enabled at the account
+            level.
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :raises TypeError: An option is not supported for this method, such as ``etag``, ``match_condition``,
             ``pre_trigger_include`` or ``no_response``, or a header sets the partition key or partition key
             range, or belongs to an option this method does not accept.

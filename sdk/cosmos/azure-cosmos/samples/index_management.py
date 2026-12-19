@@ -688,28 +688,29 @@ def use_vector_embedding_policy(db):
         print_dictionary_items(properties["indexingPolicy"])
         print_dictionary_items(properties["vectorEmbeddingPolicy"])
 
-        # We define our own get_embeddings() function for the sake of the sample, but you should be using a third
-        # party service to generate these properly
+        # Use synthetic vectors with the same dimensions as the /vector policy.
         def get_embeddings(num):
-            return f"{str(num)}, {str(num)}, {str(num)}"
+            return [float(num)] * 256
 
         # Create some items with vector embeddings
         for i in range(10):
-            created_container.create_item({"id": "vector_item" + str(i), "embeddings": get_embeddings(i)})
+            created_container.create_item({"id": "vector_item" + str(i), "vector": get_embeddings(i)})
 
-        # Run vector similarity search queries using VectorDistance
-        query = "SELECT TOP 5 c.id,VectorDistance(c.embeddings, [{}]) AS " \
-                "SimilarityScore FROM c ORDER BY VectorDistance(c.embeddings, [{}])".format(get_embeddings(1),
-                                                                                            get_embeddings(1))
-        for result in created_container.query_items(query, max_buffered_query_window=5):
+        # The default buffer window is 1,000 rows. TOP 5 with no OFFSET needs only five,
+        # so this query sets a smaller window.
+        parameters = [{"name": "@vector", "value": get_embeddings(1)}]
+        query = (
+            "SELECT TOP 5 c.id, VectorDistance(c.vector, @vector) AS SimilarityScore "
+            "FROM c ORDER BY VectorDistance(c.vector, @vector)"
+        )
+        for result in created_container.query_items(query, parameters=parameters, max_buffered_query_window=5):
             print(result)
 
-        # Run vector similarity search queries using VectorDistance with specifications
-        query = "SELECT TOP 5 c.id,VectorDistance(c.embeddings, [{}], true, {{'dataType': 'float32' ," \
-                " 'distanceFunction': 'cosine'}}) AS SimilarityScore FROM c ORDER BY VectorDistance(c.embeddings," \
-                " [{}], true, {{'dataType': 'float32', 'distanceFunction': 'cosine'}})".format(get_embeddings(1),
-                                                                                               get_embeddings(1))
-        query_documents_with_custom_query(created_container, query)
+        # For comparison, true requests a brute-force search without the vector index.
+        distance = 'VectorDistance(c.vector, @vector, true, {"dataType": "float32", "distanceFunction": "euclidean"})'
+        query = f"SELECT TOP 5 c.id, {distance} AS SimilarityScore FROM c ORDER BY {distance}"
+        for result in created_container.query_items(query, parameters=parameters, max_buffered_query_window=5):
+            print(result)
 
         # Cleanup
         db.delete_container(created_container)

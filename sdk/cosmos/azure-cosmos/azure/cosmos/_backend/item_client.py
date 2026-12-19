@@ -485,16 +485,13 @@ class ItemOperationClient:
         if kwargs.get("timeout", options.get("timeout")) is None:
             kwargs["timeout"] = self._default_timeout
         connection = container.client_connection
-        defaults = CaseInsensitiveDict(connection.default_headers)
-        headers, settings, deadline = item_settings(kwargs, defaults, client_headers=self._config["headers"])
+        headers, settings, deadline = item_settings(
+            kwargs, connection.default_headers, client_headers=self._config["headers"]
+        )
         item_id = item if isinstance(item, str) else None
         link = None if item_id is not None else item["_self"]
         if item_id is None and not isinstance(link, str):
             raise TypeError("An item's _self link must be a string.")
-        cached = connection._container_properties_cache.get(container.container_link, {})
-        if cached.get("_rid"):
-            headers.pop("x-ms-cosmos-intended-collection-rid", None)
-            settings = replace(settings, resource=replace(settings.resource, container_rid=cached["_rid"]))
         return connection, headers, settings, deadline, item_id, link
 
     def read(self, container, item, partition_key, **kwargs):

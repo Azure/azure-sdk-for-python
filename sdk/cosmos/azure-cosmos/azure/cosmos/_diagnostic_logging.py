@@ -44,7 +44,7 @@ class _Routing(NamedTuple):
 
 
 class _Facts(NamedTuple):
-    charge: float
+    charge: Optional[float]
     regions: list[str]
     retained: int
     throttled: bool
@@ -62,7 +62,7 @@ class _Attempt(NamedTuple):
     sub_status: Optional[int]
     start_offset_ms: int
     duration_ms: Optional[int]
-    charge: float
+    charge: Optional[float]
     transport: str
     activity_id: Optional[str]
     request_sent: str
@@ -92,12 +92,13 @@ class _Snapshot(Protocol):
     def regions_truncated(self) -> bool: ...
 
     def facts(self) -> tuple[
-        float, list[str], int, bool, bool, Optional[int], Optional[int], Optional[float],
+        Optional[float], list[str], int, bool, bool, Optional[int], Optional[int], Optional[float],
         tuple[bool, Optional[int], bool, Optional[str], int, int],
     ]: ...
 
     def attempts(self) -> list[tuple[
-        Optional[str], str, int, Optional[int], int, Optional[int], float, str, Optional[str], str, Optional[bool],
+        Optional[str], str, int, Optional[int], int, Optional[int], Optional[float], str, Optional[str], str,
+        Optional[bool],
         tuple[Optional[float], Optional[int], int],
     ]]: ...
 
@@ -526,6 +527,10 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
 
     def _request_charge(self) -> Optional[float]:
         charge = _number(self.charge)
+        # For throughput operations, the diagnostics total adds up only the charges it knows,
+        # so it can't be used as the total when a response had no charge.
+        if self.operation in ("get_throughput", "begin_replace_throughput", "read_offer"):
+            return charge
         if charge is not None or self.snapshot is None or self.missing:
             return charge
         try:
