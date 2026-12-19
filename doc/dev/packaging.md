@@ -180,7 +180,8 @@ extends:
 
 Replace `<approved-rust-feed>` with an approved organization-local feed that
 provides the internal Rust toolchain. No prototype test feed is selected by
-default. The working directory must contain `rust-toolchain.toml`.
+default. The working directory must contain a `rust-toolchain.toml` that pins a
+public `X.Y` or `X.Y.Z` channel; see [Microsoft Rust selection](#microsoft-rust-selection).
 The installer refuses to overwrite an existing Cargo configuration in its
 `CARGO_HOME`; provide a clean build environment.
 Rust installation is disabled by default. When enabled, it applies to wheel-build
@@ -193,16 +194,35 @@ timeout; other jobs keep their existing limits.
 
 Linux wheels build inside manylinux containers. The package's `before-all` hook
 must install the internal toolchain and configure Cargo source replacement
-inside each container. The pipeline forwards `PIP_INDEX_URL`,
-`MSRUSTUP_ACCESS_TOKEN`, `MSRUSTUP_FEED_URL`, and the
-`CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_*` index, token, and credential-provider
+inside each container, for example
+`msrustup toolchain install "${MSRUSTUP_TOOLCHAIN:?}"`.
+The pipeline forwards `PIP_INDEX_URL`, `MSRUSTUP_TOOLCHAIN`, `MSRUSTUP_ACCESS_TOKEN`,
+`MSRUSTUP_FEED_URL`, and the `CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_*`
 variables. Credentials stay in the build environment, not checked-in files.
 
 This opt-in also provisions Rust for analysis jobs, but not for source-installing
 test jobs. Prepare test jobs separately before enabling a Rust package,
 and keep real source-distribution testing. Packages with a static
 `[project].version` also need version synchronization with `_version.py` for
-nightly builds. No package is activated by adding this shared support.
+nightly builds.
+
+### Microsoft Rust selection
+
+Keep a single public pin in `rust-toolchain.toml` (for example `1.97.0`) so
+external contributors can build with standard rustup. CI installs the matching
+`ms-prod-<X.Y>` channel and selects it with `MSRUSTUP_TOOLCHAIN`, which overrides
+the toolchain file for msrustup on the host and in Linux build containers. The
+file is never modified.
+
+After packaging, `eng/scripts/check_rust_artifacts.py` fails the build if any
+native binary built by rustc (identified by its `/rustc/<commit>/` source paths)
+lacks the Microsoft rustc version fingerprint (`-ms-YYYYMMDD`), and rejects any
+sdist that pins an internal channel. Non-Rust binaries are ignored.
+
+To use Microsoft Rust locally, install
+[msrustup](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/)
+and set `MSRUSTUP_TOOLCHAIN` to the matching channel, for example
+`MSRUSTUP_TOOLCHAIN=ms-prod-1.97`. External contributors need no extra setup.
 
 ## Windows ARM64 Rust wheels
 

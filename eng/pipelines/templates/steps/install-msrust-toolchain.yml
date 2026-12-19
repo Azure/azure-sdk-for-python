@@ -4,7 +4,7 @@ parameters:
   - name: ToolchainFeed
     type: string
     default: ''
-  # Directory containing rust-toolchain.toml, which selects the compiler version.
+  # Directory containing the public rust-toolchain.toml; CI installs the matching ms-prod channel.
   - name: WorkingDirectory
     type: string
     default: ''
@@ -20,6 +20,7 @@ parameters:
     default: succeeded()
 
 steps:
+  # Derive the Microsoft channel from the public pin; rust-toolchain.toml is never modified.
   - pwsh: |
       $ErrorActionPreference = 'Stop'
       if (-not $env:RUST_TOOLCHAIN_FEED) {
@@ -28,9 +29,20 @@ steps:
       if (-not $env:RUST_WORKING_DIRECTORY) {
         throw 'The directory containing rust-toolchain.toml must be configured.'
       }
-      if (-not (Test-Path (Join-Path $env:RUST_WORKING_DIRECTORY 'rust-toolchain.toml') -PathType Leaf)) {
+      $pin = Join-Path $env:RUST_WORKING_DIRECTORY 'rust-toolchain.toml'
+      if (-not (Test-Path $pin -PathType Leaf)) {
         throw "No rust-toolchain.toml found in $env:RUST_WORKING_DIRECTORY"
       }
+      $toml = Get-Content -Raw $pin
+      $channel = [regex]::Match($toml, '(?m)^\s*channel\s*=\s*"([^"]+)"').Groups[1].Value
+      if ($channel -notmatch '^(\d+\.\d+)(\.\d+)?$') {
+        throw "rust-toolchain.toml must pin a public X.Y or X.Y.Z channel, got '$channel'"
+      }
+      $components = [regex]::Matches(
+        [regex]::Match($toml, '(?m)^\s*components\s*=\s*\[([^\]]*)\]').Groups[1].Value, '"([^"]+)"'
+      ) | ForEach-Object { $_.Groups[1].Value }
+      Write-Host "##vso[task.setvariable variable=MsRustChannel]ms-prod-$($Matches[1])"
+      Write-Host "##vso[task.setvariable variable=MsRustComponents]$($components -join ' ')"
     displayName: 'Validate Rust build configuration'
     condition: ${{ parameters.Condition }}
     env:
@@ -38,14 +50,26 @@ steps:
       RUST_WORKING_DIRECTORY: ${{ parameters.WorkingDirectory }}
 
   # Installs the host toolchain; Linux build containers bootstrap their own.
+  # https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/rustinstallerreference.html
   - task: RustInstaller@1
     displayName: 'Install internal Rust toolchain'
     condition: ${{ parameters.Condition }}
     inputs:
       toolchainFeed: ${{ parameters.ToolchainFeed }}
-      workingDirectory: ${{ parameters.WorkingDirectory }}
+      rustVersion: $(MsRustChannel)
+      components: $(MsRustComponents)
       ${{ if ne(parameters.AdditionalTargets, '') }}:
         additionalTargets: ${{ parameters.AdditionalTargets }}
+
+  # MSRUSTUP_TOOLCHAIN outranks rust-toolchain.toml for msrustup. Publish it for later steps and
+  # Linux build containers; built wheels are verified after packaging.
+  - pwsh: |
+      Write-Host "##vso[task.setvariable variable=MSRUSTUP_TOOLCHAIN]$env:MSRUSTUP_TOOLCHAIN"
+      rustc --version
+    displayName: 'Select Microsoft Rust'
+    condition: ${{ parameters.Condition }}
+    env:
+      MSRUSTUP_TOOLCHAIN: $(MsRustChannel)
 
   # Configure Cargo after RustInstaller defines CARGO_HOME.
   - pwsh: |

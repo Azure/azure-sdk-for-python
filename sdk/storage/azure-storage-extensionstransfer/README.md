@@ -79,6 +79,11 @@ ranged responses must include a valid `Content-Range` total; the response
 
 ## Extension development
 
+Source builds use the public compiler pinned in `rust-toolchain.toml`. Internal
+contributors with msrustup can build with Microsoft Rust by setting
+`MSRUSTUP_TOOLCHAIN=ms-prod-1.97`; see [Microsoft Rust selection](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/packaging.md#microsoft-rust-selection).
+Published artifacts remain wheels only; this package does not publish an sdist.
+
 ### Package version
 
 `azure/storage/extensions/transfer/_version.py` defines the version used by
