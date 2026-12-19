@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 
-"""Verify Rust packages were built with Microsoft Rust and their sdists don't pin an internal channel."""
+"""Verify native Rust binaries were built with Microsoft Rust and sdists don't pin an internal channel."""
 
 import argparse
 from pathlib import Path, PurePosixPath
@@ -11,40 +11,22 @@ import sys
 import tarfile
 import zipfile
 
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib
-
-# Microsoft rustc builds embed versions like 1.97.1-ms-20261116.4 (in .comment and std source paths).
+# Every rustc embeds std source paths under /rustc/<commit>/; Microsoft builds also embed versions
+# like 1.97.1-ms-20261116.4. Binaries without the rustc marker (for example C extensions) are skipped.
+RUST_MARKER = re.compile(rb"/rustc/[0-9a-f]{40}/")
 MS_RUST_FINGERPRINT = re.compile(rb"-ms-\d{8}")
 BINARY_SUFFIXES = (".so", ".pyd", ".dylib")
 TOOLCHAIN_FILES = ("rust-toolchain", "rust-toolchain.toml")
 
 
-def normalize(name):
-    return re.sub(r"[-_.]+", "_", name).lower()
-
-
-def rust_packages(repo_root):
-    names = set()
-    for pin in (repo_root / "sdk").glob("*/*/rust-toolchain.toml"):
-        pyproject = pin.parent / "pyproject.toml"
-        project = tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {}) if pyproject.exists() else {}
-        names.add(normalize(project.get("name", pin.parent.name)))
-    return names
-
-
 def check_wheel(path):
     with zipfile.ZipFile(path) as wheel:
-        binaries = [name for name in wheel.namelist() if name.endswith(BINARY_SUFFIXES)]
-        if not binaries:
-            return [f"{path.name}: no native binaries found"]
-        return [
-            f"{path.name}: {name} was not built with Microsoft Rust"
-            for name in binaries
-            if not MS_RUST_FINGERPRINT.search(wheel.read(name))
-        ]
+        binaries = {name: wheel.read(name) for name in wheel.namelist() if name.endswith(BINARY_SUFFIXES)}
+    rust = [name for name, binary in binaries.items() if RUST_MARKER.search(binary)]
+    public = [name for name in rust if not MS_RUST_FINGERPRINT.search(binaries[name])]
+    if rust and not public:
+        print(f"{path.name}: Rust binaries were built with Microsoft Rust")
+    return [f"{path.name}: {name} was built with public Rust" for name in public]
 
 
 def check_sdist(path):
@@ -61,20 +43,11 @@ def check_sdist(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
-    args = parser.parse_args()
-    if not args.directory.is_dir():
-        sys.exit(f"Artifact directory does not exist: {args.directory}")
-    packages = rust_packages(args.repo_root)
-    errors = []
-    for path in sorted(args.directory.rglob("*.whl")):
-        if normalize(path.name.split("-")[0]) in packages:
-            wheel_errors = check_wheel(path)
-            errors += wheel_errors
-            if not wheel_errors:
-                print(f"{path.name}: built with Microsoft Rust")
-    for path in sorted(args.directory.rglob("*.tar.gz")):
-        errors += check_sdist(path)
+    directory = parser.parse_args().directory
+    if not directory.is_dir():
+        sys.exit(f"Artifact directory does not exist: {directory}")
+    errors = [error for path in sorted(directory.rglob("*.whl")) for error in check_wheel(path)]
+    errors += [error for path in sorted(directory.rglob("*.tar.gz")) for error in check_sdist(path)]
     if errors:
         sys.exit("\n".join(errors))
 

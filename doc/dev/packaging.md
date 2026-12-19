@@ -214,10 +214,10 @@ external contributors can build with standard rustup. CI installs the matching
 the toolchain file for msrustup on the host and in Linux build containers. The
 file is never modified.
 
-After packaging, `eng/scripts/check_rust_artifacts.py` fails the build unless every
-native binary in the wheels of packages with a `rust-toolchain.toml` carries the
-Microsoft rustc version fingerprint (`-ms-YYYYMMDD`), and rejects any sdist that
-pins an internal channel.
+After packaging, `eng/scripts/check_rust_artifacts.py` fails the build if any
+native binary built by rustc (identified by its `/rustc/<commit>/` source paths)
+lacks the Microsoft rustc version fingerprint (`-ms-YYYYMMDD`), and rejects any
+sdist that pins an internal channel. Non-Rust binaries are ignored.
 
 To use Microsoft Rust locally, install
 [msrustup](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/)

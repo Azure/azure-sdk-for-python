@@ -557,10 +557,10 @@ def test_rust_installation_derives_microsoft_channel_from_public_pin(tmp_path, p
     assert f"variable=MsRustComponents]{components}\n" in result.stdout
 
 
-def run_artifact_check(directory, repo_root):
+def run_artifact_check(directory):
     script = REPO_ROOT / "eng" / "scripts" / "check_rust_artifacts.py"
     return subprocess.run(
-        [sys.executable, str(script), str(directory), "--repo-root", str(repo_root)],
+        [sys.executable, str(script), str(directory)],
         capture_output=True,
         text=True,
         timeout=60,
@@ -568,19 +568,24 @@ def run_artifact_check(directory, repo_root):
     )
 
 
-@pytest.mark.parametrize("binary,passes", [(b"rustc 1.97.1-ms-20261116.4", True), (b"rustc 1.97.0", False)])
-def test_artifact_check_requires_microsoft_rust_in_rust_package_wheels(tmp_path, binary, passes):
-    # Only packages with a rust-toolchain.toml are checked; c-pkg stands in for a C extension.
-    (tmp_path / "sdk" / "svc" / "rust-pkg").mkdir(parents=True)
-    (tmp_path / "sdk" / "svc" / "rust-pkg" / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.0"\n')
-    artifacts = tmp_path / "artifacts"
-    artifacts.mkdir()
-    for name in ("rust_pkg", "c_pkg"):
-        with zipfile.ZipFile(artifacts / f"{name}-0.1.0-cp311-abi3-win_amd64.whl", "w") as wheel:
-            wheel.writestr("pkg/_native.pyd", binary)
-    result = run_artifact_check(artifacts, tmp_path)
+RUSTC_SOURCE = b"/rustc/" + b"0123456789abcdef" * 2 + b"01234567/library/core/src/panicking.rs"
+
+
+@pytest.mark.parametrize(
+    "binary,passes",
+    [
+        (RUSTC_SOURCE + b" 1.97.1-ms-20261116.4", True),
+        (RUSTC_SOURCE + b" rustc 1.97.0", False),
+        (b"GCC: (GNU) 14.2.1 crc64", True),  # C extensions have no rustc marker and are skipped.
+    ],
+)
+def test_artifact_check_requires_microsoft_rust_in_rust_binaries(tmp_path, binary, passes):
+    with zipfile.ZipFile(tmp_path / "pkg-0.1.0-cp311-abi3-win_amd64.whl", "w") as wheel:
+        wheel.writestr("pkg/_native.pyd", binary)
+    result = run_artifact_check(tmp_path)
     assert (result.returncode == 0) is passes, result.stderr
-    assert "c_pkg-" not in result.stdout + result.stderr
+    if not passes:
+        assert "pkg/_native.pyd was built with public Rust" in result.stderr
 
 
 @pytest.mark.parametrize("channel", ["1.97.0", "ms-prod-1.97"])
@@ -590,7 +595,7 @@ def test_artifact_check_rejects_internal_channel_in_sdists(tmp_path, channel):
         member = tarfile.TarInfo("example-1.0/rust-toolchain.toml")
         member.size = len(content)
         archive.addfile(member, io.BytesIO(content))
-    result = run_artifact_check(tmp_path, tmp_path)
+    result = run_artifact_check(tmp_path)
     assert (result.returncode == 0) is (channel == "1.97.0"), result.stderr
 
 
