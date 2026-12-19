@@ -236,17 +236,13 @@ def test_minimum_compiler_version_matches_toolchain():
     """Contributors and official builds use the same Rust version.
 
     The minimum compiler version in Cargo.toml (``rust-version``) sets the version.
-    ms-rust-toolchain.toml always selects the Microsoft build of that version.
-    rust-toolchain.toml always selects public Rust of that version, with the
-    same profile and components as the Microsoft file.
+    rust-toolchain.toml selects public Rust of that version with clippy. Official
+    builds derive the Microsoft channel (``ms-prod-<version>``) from this pin.
     """
     version = _read_toml(PACKAGE_ROOT / "Cargo.toml")["workspace"]["package"]["rust-version"]
-    microsoft_path = PACKAGE_ROOT / "ms-rust-toolchain.toml"
-    active_path = PACKAGE_ROOT / "rust-toolchain.toml"
-    microsoft = _read_toml(microsoft_path)["toolchain"]
-    assert microsoft["channel"] == "ms-prod-" + version
-    active = _read_toml(active_path)["toolchain"]
-    assert active == dict(microsoft, channel=version)
+    toolchain = _read_toml(PACKAGE_ROOT / "rust-toolchain.toml")["toolchain"]
+    assert toolchain == {"channel": version, "profile": "minimal", "components": ["clippy"]}
+    assert not (PACKAGE_ROOT / "ms-rust-toolchain.toml").exists()
 
 
 def test_windows_arm64_build_settings():

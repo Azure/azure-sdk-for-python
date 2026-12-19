@@ -5,7 +5,7 @@
 # Checks that a contributor without Microsoft access can build and test the SDK.
 # It builds the Rust extension with public Rust from rustup, then runs the Rust
 # tests and Clippy, in a clean copy of the commit, because earlier steps in this
-# job replaced rust-toolchain.toml with the Microsoft toolchain file. Crates
+# job selected Microsoft Rust and configured internal feeds. Crates
 # (including the Rust driver) come from crates.io, and Python packages from PyPI,
 # with no feed settings or credentials from the rest of the job.
 

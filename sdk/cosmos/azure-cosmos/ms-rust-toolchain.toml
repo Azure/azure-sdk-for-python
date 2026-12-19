@@ -1,8 +1,0 @@
-# Microsoft Rust for official builds. The pipeline selects this channel via
-# MSRUSTUP_TOOLCHAIN. Keep the version the same as rust-toolchain.toml and
-# rust-version in Cargo.toml.
-[toolchain]
-channel = "ms-prod-1.97"
-profile = "minimal"
-# The minimal profile omits clippy; run_rust_ci.py native runs it.
-components = ["clippy"]
