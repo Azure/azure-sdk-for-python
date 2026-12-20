@@ -77,10 +77,10 @@ def validate_client_hedging_strategy(
 
     :param config: Configuration for availability strategy. Can be:
         - True: Returns strategy with the default threshold_ms of 500
-        - False: Returns False (default, explicitly disabled)
+        - False: Returns None, so the client has no strategy and each request can set its own
         - dict: Returns strategy with values from dict, using defaults for missing keys
     :type config: Union[bool, Dict[str, Any]]
-    :returns: Validated configuration object, False if explicitly disabled, or None
+    :returns: Validated configuration object, or None if the client has no strategy
     :rtype: Union[CrossRegionHedgingStrategy, None]
     """
 

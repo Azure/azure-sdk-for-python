@@ -16,7 +16,7 @@ from .._diagnostic_logging import PageLogging
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings, RequestSettings
 from .._constants import _Constants
-from .._routing.routing_range import Range
+from .._routing.routing_range import Range, canonical_epk
 from ._feed_options import take_options, validate_feed_options
 
 
@@ -51,16 +51,18 @@ def _feed_range(feed):
     low, high = bounds["min"], bounds["max"]
     if not isinstance(low, str) or not isinstance(high, str):
         raise TypeError("feed_range Range bounds must be strings.")
+    start, end = canonical_epk(low, "feed_range"), canonical_epk(high, "feed_range")
     low, high = low.upper(), high.upper()
     left, right = bounds.get("isMinInclusive", True), bounds.get("isMaxInclusive", False)
     if not isinstance(left, bool) or not isinstance(right, bool):
         raise TypeError("feed_range Range inclusion flags must be Booleans.")
-    if left and right and low == high:
-        if any(c not in "0123456789abcdefABCDEF" for c in low):
-            raise ValueError("feed_range point bounds must be hexadecimal.")
-        interval = Range(low, high, True, True).to_normalized_range().to_dict()
-        low, high, right = interval["min"], interval["max"], False
-    if not left or right or low >= high:
+    if left and start == end:
+        # Build the one-key range from the longer bound. The shorter one would also cover the keys right after it.
+        point = max(low, high, key=len)
+        interval = Range(point, point, True, True).to_normalized_range()
+        if interval.min < interval.max:
+            return interval.min, interval.max
+    if not left or right or start >= end:
         raise ValueError("feed_range requires a nonempty min-inclusive, max-exclusive Range.")
     return low, high
 
@@ -229,10 +231,6 @@ class FeedConfig:
         query = _query_settings(kwargs, take, source)
         options["correlatedActivityId"] = str(uuid4())
         strategy_option = take("availability_strategy", "availabilityStrategy")
-        if strategy_option is True:
-            strategy = getattr(self.connection, "availability_strategy", None)
-            if strategy is not None:
-                strategy_option = {"threshold_ms": strategy.threshold_ms}
         if strategy_option is not None:
             options["availabilityStrategy"] = strategy_option
         count = take("max_item_count", "maxItemCount")
@@ -245,7 +243,8 @@ class FeedConfig:
         _reject_options(operation, (options.keys() - allowed) | (kwargs.keys() - _COMMON_KEYWORDS))
         kwargs["request_options"] = options
         headers, settings, _ = item_settings(kwargs, self.connection.default_headers, operation=operation,
-                                            client_headers=self.client._config["headers"])
+                                            client_headers=self.client._config["headers"],
+                                            client_strategy=getattr(self.connection, "availability_strategy", None))
         count = _page_size(operation, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
         self.prepared = PreparedFeed(operation, proxy.container_link, body, key, scope, headers,

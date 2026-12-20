@@ -19,7 +19,7 @@ from azure.cosmos._backend import _resource_request
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
-from azure.cosmos.partition_key import NonePartitionKeyValue, _Empty, _Undefined
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 
 RANGES = {"PartitionKeyRanges": [
     {"minInclusive": "", "maxExclusive": "7f"}, {"minInclusive": "7F", "maxExclusive": "FF"},
@@ -297,6 +297,8 @@ def test_service_error_is_raised(service):
     ({}, RequestPartitionKey("components", (UNDEFINED_PARTITION_KEY,))),
     (["a", {}], RequestPartitionKey("components", ("a", UNDEFINED_PARTITION_KEY))),
     (["a", NonePartitionKeyValue], RequestPartitionKey("components", ("a", UNDEFINED_PARTITION_KEY))),
+    (["a", NullPartitionKeyValue], RequestPartitionKey("components", ("a", None))),
+    ((NullPartitionKeyValue, NonePartitionKeyValue), RequestPartitionKey("components", (None, UNDEFINED_PARTITION_KEY))),
     (["a", _Undefined()], RequestPartitionKey("components", ("a", UNDEFINED_PARTITION_KEY))),
     (["a", _Empty()], RequestPartitionKey("components", ("a", None))),
     (NonePartitionKeyValue, RequestPartitionKey("empty_sentinel")),
@@ -387,6 +389,15 @@ def _with(**changes):
 def test_is_feed_range_subset_rejects_invalid_ranges_before_sending(service, child, error, message):
     with pytest.raises(error, match=message):
         service.run(service.proxy.is_feed_range_subset(FULL, child))
+    assert service.sent == []
+
+
+@pytest.mark.parametrize("max_inclusive", [False, True])
+def test_is_feed_range_subset_rejects_empty_parent_and_child(service, max_inclusive):
+    empty = _with(min="2928", max="2928", isMinInclusive=False, isMaxInclusive=max_inclusive)
+    for parent, child in [(FULL, empty), (empty, FULL)]:
+        with pytest.raises(ValueError, match="must include its lower bound"):
+            service.run(service.proxy.is_feed_range_subset(parent, child))
     assert service.sent == []
 
 

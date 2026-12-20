@@ -611,6 +611,22 @@ _POINTS = {
 }
 
 
+@pytest.mark.parametrize("low,high,expected", [
+    ("2928", "2928", ["2928", "2929"]),
+    ("292800", "2928", ["292800", "292801"]),
+])
+def test_change_feed_resumes_point_range_in_either_form(feed, low, high, expected):
+    """A one-key range keeps the same request range whether its ends are equal or the end is excluded."""
+    point = {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": False}}
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(feed_range=point))
+    read()
+    point = {"Range": {"min": low, "max": low, "isMinInclusive": True, "isMaxInclusive": True}}
+    _read_one_page(feed, feed.proxy.query_items_change_feed(
+        feed_range=point, continuation=iterator.continuation_token,
+    ))
+    assert [_body(prepared)["feed_range"] for prepared, _ in feed.calls] == [expected] * 2
+
+
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
 @pytest.mark.parametrize("point", sorted(_POINTS))
 @pytest.mark.parametrize("by_page", [False, True])

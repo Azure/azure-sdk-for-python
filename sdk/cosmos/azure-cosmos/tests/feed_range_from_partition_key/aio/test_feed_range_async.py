@@ -46,3 +46,13 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
             False,
         )
         self.assertEqual(feed_range_epk.get_normalized_range(), expected_range)
+
+    async def test_empty_partition_key_is_rejected_async(self):
+        """An empty list is not a partition key, for one key path or several."""
+        hierarchical = await self.database.create_container(
+            id="c_" + uuid.uuid4().hex[:8],
+            partition_key=PartitionKey(path=["/tenant", "/user"], kind="MultiHash"),
+        )
+        for container in (self.container, hierarchical):
+            with self.assertRaisesRegex(ValueError, "at least one component"):
+                await container.feed_range_from_partition_key([])

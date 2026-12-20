@@ -72,6 +72,19 @@ def test_rows_and_charges_are_collected_across_pages(read):
     assert [entry.kwargs["cursor"] for entry in send.call_args_list] == [None, first, second]
 
 
+@pytest.mark.parametrize("charges", [(None, 2), (2, None), (0, 0)])
+def test_read_items_distinguishes_incomplete_charge_from_zero(read, charges):
+    call, send = read
+    send.side_effect = [page([], charges[0], cursor=object()), page([{"id": "a"}], charges[1])]
+    result = call([("a", "pk")])
+    headers = result.get_response_headers()
+    if None in charges:
+        assert "x-ms-request-charge" not in headers
+        assert result.diagnostics.request_charge is None
+    else:
+        assert float(headers["x-ms-request-charge"]) == result.diagnostics.request_charge == 0
+
+
 def test_empty_read_notifies_handler_without_a_service_request(read_with_proxy):
     call, send, proxy = read_with_proxy
     seen = []
@@ -223,6 +236,22 @@ def test_recovered_row_does_not_require_the_old_partition_key_path(read):
     rows = [{"id": "x", "new_key": "p"}]
     send.return_value = page(rows)
     assert call([("x", "p")]) == rows
+
+
+@pytest.mark.parametrize("items", [[], [("a", "p")]])
+def test_oversized_page_size_rejected_before_backend(read, items):
+    call, send = read
+    with pytest.raises(ValueError, match="max_item_count"):
+        call(items, max_item_count=2**63)
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize("count", [-1, 2**32, 2**63 - 1])
+def test_read_items_preserves_supported_page_size(read, count):
+    call, send = read
+    send.return_value = page([])
+    call([("a", "p")], max_item_count=count)
+    assert send.call_args.args[1].settings.query.max_item_count == count
 
 
 @pytest.mark.parametrize("items,kwargs,error", [

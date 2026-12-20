@@ -412,6 +412,19 @@ def test_request_hedging_setting_reaches_read(point_read, value, expected):
     assert (None if hedging is None else (hedging.enabled, hedging.threshold_ms)) == expected
 
 
+@pytest.mark.parametrize("options, expected", [
+    ({"availability_strategy": True}, (True, 100)),
+    ({"availability_strategy": {}}, (True, 500)),
+    ({"availability_strategy": {"threshold_ms": 150}}, (True, 150)),
+    ({"availability_strategy": False}, (False, None)),
+])
+def test_read_hedging_with_client_threshold(point_read, options, expected):
+    point_read.connection.availability_strategy = SimpleNamespace(threshold_ms=100)
+    point_read.call("item", "pk", **options)
+    hedging = point_read.prepared.settings.hedging
+    assert (hedging.enabled, hedging.threshold_ms) == expected
+
+
 class _FakeConnection:
     """Stands in for the client's connection so no account is contacted."""
 

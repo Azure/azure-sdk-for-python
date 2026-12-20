@@ -25,6 +25,23 @@ database service.
 import binascii
 
 
+def canonical_epk(bound: str, name: str) -> bytes:
+    """Return a range bound as bytes without trailing zero bytes, for comparing positions.
+
+    "80" and "8000" are the same position. Use the result only for comparisons, not in a request.
+
+    :param str bound: The range bound, as hexadecimal text.
+    :param str name: The argument name to show in the error message.
+    :returns: The bound as bytes, without trailing zero bytes.
+    :rtype: bytes
+    :raises ValueError: If the bound is not hexadecimal or has an odd number of digits.
+    """
+    try:
+        return binascii.unhexlify(bound).rstrip(b"\0")
+    except ValueError as exc:
+        raise ValueError(f"{name} must have hexadecimal bounds with an even number of digits.") from exc
+
+
 class Range(object):
     """Range of a partition key."""
     # __slots__ reduces per-instance memory from ~250 bytes to ~64 bytes.

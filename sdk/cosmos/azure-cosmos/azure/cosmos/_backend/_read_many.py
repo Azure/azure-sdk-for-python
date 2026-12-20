@@ -6,14 +6,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 import json
-import math
 import time
 from typing import ClassVar
 
 from azure.core.utils import CaseInsensitiveDict
 
 from .._base import _validate_resource
-from .._cosmos_responses import CosmosList
+from .._cosmos_responses import CosmosList, _RequestCharge
 from .._diagnostic_logging import record_no_requests
 from ._item_request import item_settings
 from ._request_validation import is_sequence, key_component, max_fan_out
@@ -120,30 +119,23 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         if count is not None:
             if type(count) is not int:  # pylint: disable=unidiomatic-typecheck
                 raise TypeError("read_items max_item_count must be an integer or None.")
-            if count == 0 or count < -1:
-                raise ValueError("read_items max_item_count must be positive or -1.")
+            if count != -1 and not 1 <= count < 2**63:
+                raise ValueError("read_items max_item_count must be -1 or an integer from 1 to 9223372036854775807.")
         cache = kwargs.get("max_integrated_cache_staleness_in_ms")
         if cache is None:
             cache = options.get("maxIntegratedCacheStaleness")
         if cache is not None and (isinstance(cache, bool) or not isinstance(cache, int)):
             raise TypeError("read_items cache staleness must be an integer or None.")
-        strategy = kwargs.get("availability_strategy")
-        if strategy is None:
-            strategy = options.get("availabilityStrategy")
-        if strategy is True:
-            configured = getattr(self.connection, "availability_strategy", None)
-            if configured is not None:
-                kwargs["availability_strategy"] = {"threshold_ms": configured.threshold_ms}
         kwargs["request_options"] = options
         headers, settings, self.deadline = item_settings(
             kwargs, self.connection.default_headers, operation="read_items", started=started,
-            client_headers=client_headers)
+            client_headers=client_headers, client_strategy=getattr(self.connection, "availability_strategy", None))
         if inherited is not None:
             self.deadline = inherited if self.deadline is None else min(inherited, self.deadline)
         settings = replace(settings, query=replace(settings.query, max_item_count=count))
         self.prepared = PreparedReadMany(container.container_link, selection, headers, settings, limit)
         self.documents = []
-        self.charge = None
+        self.charge = _RequestCharge()
 
     def consume(self, response):
         self.connection.last_response_headers = response.headers.copy()
@@ -154,16 +146,12 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         rows = envelope.get("Documents") if isinstance(envelope, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise ValueError("read_items received an invalid Documents response.")
-        if "x-ms-request-charge" in response.headers:
-            self.charge = (self.charge or 0) + float(response.headers["x-ms-request-charge"])
-            if not math.isfinite(self.charge):
-                raise ValueError("The service returned a non-finite request charge.")
+        self.charge.add(response.headers)
         self.documents.extend(rows)
 
     def finish(self, remaining):
         headers = CaseInsensitiveDict()
-        if self.charge is not None:
-            headers["x-ms-request-charge"] = str(self.charge)
+        self.charge.apply(headers)
         result = CosmosList(self.documents, response_headers=headers)
         self.connection.last_response_headers = headers.copy()
         remaining(self.deadline)

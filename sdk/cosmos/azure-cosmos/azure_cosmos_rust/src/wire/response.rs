@@ -10,8 +10,7 @@
 
 use super::_UnsupportedQueryFeatureError;
 use pyo3::exceptions::{
-    PyAttributeError, PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError,
-    PyValueError,
+    PyBaseException, PyRuntimeError, PyRuntimeWarning, PyTimeoutError, PyValueError,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyTuple};
@@ -810,9 +809,6 @@ pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
         }
         Err(FeedRangeFromPartitionKeyError::Validation(message)) => {
             Err(PyValueError::new_err(message))
-        }
-        Err(FeedRangeFromPartitionKeyError::Attribute(message)) => {
-            Err(PyAttributeError::new_err(message))
         }
         Err(FeedRangeFromPartitionKeyError::Cosmos(cosmos_error)) => {
             if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?

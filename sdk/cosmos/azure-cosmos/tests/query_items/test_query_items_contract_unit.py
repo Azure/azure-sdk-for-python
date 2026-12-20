@@ -188,7 +188,18 @@ def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, expected_
     assert all(json.loads(prepared.body_bytes) == expected_body for prepared, _, _ in query.calls)
 
 
-@pytest.mark.parametrize("maximum,inclusive", [("B0", False), ("AF", True)])
+@pytest.mark.parametrize("low,high", [("292800", "2928"), ("2928", "292800")])
+@pytest.mark.parametrize("inclusive", [False, True])
+def test_query_preserves_wider_point_bound(query, low, high, inclusive):
+    point = {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": inclusive}}
+    original = deepcopy(point)
+    pager = query.proxy.query_items("SELECT * FROM c", feed_range=point)
+    query.next_page(pager.by_page())
+    assert query.calls[0][0].query_scope.feed_range == ("292800", "292801")
+    assert point == original
+
+
+@pytest.mark.parametrize("maximum,inclusive", [("B0", False), ("AF", True), ("AF", False)])
 def test_mixed_case_feed_range_is_normalized_without_mutation(query, maximum, inclusive):
     feed_range = {"Range": {"min": "af", "max": maximum, "isMaxInclusive": inclusive}}
     original = deepcopy(feed_range)
@@ -206,8 +217,7 @@ def test_mixed_case_feed_range_is_normalized_without_mutation(query, maximum, in
     ({"min": "AA", "max": 1}, TypeError),
     ({"min": "BB", "max": "AA"}, ValueError),
     ({"min": "B0", "max": "af"}, ValueError),
-    ({"min": "AF", "max": "af"}, ValueError),
-    ({"min": "AA", "max": "AA"}, ValueError),
+    ({"min": "AA", "max": "AA", "isMinInclusive": False, "isMaxInclusive": False}, ValueError),
     ({"min": "AA", "max": "AA", "isMinInclusive": False, "isMaxInclusive": True}, ValueError),
     ({"min": "AA", "max": "AA", "isMinInclusive": 1, "isMaxInclusive": True}, TypeError),
     ({"min": "AA", "max": "AA", "isMaxInclusive": 1}, TypeError),
@@ -644,6 +654,29 @@ def test_empty_pages_share_deadline_and_add_their_charge_to_the_next_page(query)
     assert headers["x-ms-continuation"] == pages.continuation_token == "c1.2"
     query.calls[0][1].query_continuation.assert_called_once()
     assert query.calls[1][2] == pytest.approx(0.7)
+
+
+@pytest.mark.parametrize("missing", [0, 1], ids=["empty-response", "response-with-results"])
+def test_query_omits_incomplete_page_charge(query, missing):
+    query.pages = [[], [{"id": "a"}], [{"id": "b"}], None]
+    binding = query.compiled_module
+    fetch = binding.fetch_page_with_cursor_async if query.async_mode else binding.fetch_page_with_cursor
+    original = fetch.side_effect
+
+    def fetch_page(*args, **kwargs):
+        response = original(*args, **kwargs)
+        if len(query.calls) == missing + 1:
+            response[2].clear()
+        return response
+
+    fetch.side_effect = fetch_page
+    pager = query.proxy.query_items("SELECT * FROM c")
+    pages = pager.by_page()
+    assert query.next_page(pages) == [{"id": "a"}]
+    assert "x-ms-request-charge" not in pager.get_response_headers()
+    assert pager.diagnostics.request_charge is None
+    assert query.next_page(pages) == [{"id": "b"}]
+    assert float(pager.get_response_headers()["x-ms-request-charge"]) == pager.diagnostics.request_charge == 2
 
 
 def _page_charges(query, pager):

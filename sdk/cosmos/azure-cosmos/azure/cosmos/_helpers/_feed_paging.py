@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
 import json
-import math
 from threading import Lock
 import time
 
@@ -17,7 +16,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .. import _utils
 from .._backend.item_client import _remaining
-from .._cosmos_responses import CosmosItemPaged
+from .._cosmos_responses import CosmosItemPaged, _RequestCharge
 from .._query_advisor import get_query_advice_info
 from .._response_decoding import decode_response_body
 from ..exceptions import CosmosClientTimeoutError
@@ -28,7 +27,7 @@ from ._feed_request import FeedConfig, validate_token
 @dataclass
 class _PageResponses:
     headers: CaseInsensitiveDict = field(default_factory=CaseInsensitiveDict)
-    charge: float | None = None
+    charge: _RequestCharge = field(default_factory=_RequestCharge)
     last_body: dict | None = None
 
 
@@ -136,11 +135,8 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         self.config.connection.last_response_headers = _snapshot_headers(headers)
         self.page.headers.update(headers)
         self.page.last_body = body
-        if "x-ms-request-charge" in headers:
-            self.page.charge = (self.page.charge or 0) + float(headers["x-ms-request-charge"])
-            if not math.isfinite(self.page.charge):
-                raise ValueError("The service returned a non-finite request charge.")
-            self.page.headers["x-ms-request-charge"] = str(self.page.charge)
+        self.page.charge.add(headers)
+        self.page.charge.apply(self.page.headers)
 
     def consume(self, response, deadline):
         headers = response.headers
@@ -159,7 +155,7 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         self.last_service_token = token
         _remaining(deadline)
         # A cursor may finish without another service response.
-        if rows or headers:
+        if rows or headers or more or response.request_count is not None:
             self.capture(headers, body)
         if not rows and more:
             return None

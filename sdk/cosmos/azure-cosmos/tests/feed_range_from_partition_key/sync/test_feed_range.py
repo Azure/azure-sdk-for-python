@@ -54,6 +54,16 @@ class TestFeedRange(unittest.TestCase):
         )
         self.assertEqual(feed_range_epk.get_normalized_range(), expected_range)
 
+    def test_empty_partition_key_is_rejected(self):
+        """An empty list is not a partition key, for one key path or several."""
+        hierarchical = self.database.create_container(
+            id="c_" + uuid.uuid4().hex[:8],
+            partition_key=PartitionKey(path=["/tenant", "/user"], kind="MultiHash"),
+        )
+        for container in (self.container, hierarchical):
+            with self.assertRaisesRegex(ValueError, "at least one component"):
+                container.feed_range_from_partition_key([])
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("range1, range2, overlaps", test_overlaps_ranges)

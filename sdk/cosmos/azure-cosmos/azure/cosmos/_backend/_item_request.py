@@ -242,6 +242,7 @@ def _operation_options(operation):
 
 def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     kwargs: dict[str, Any], default_headers, *, operation="read_item", started=None, client_headers=None,
+    client_strategy=None,
 ):
     """Check the request options shared by item reads and writes before doing any network work.
 
@@ -254,6 +255,8 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     :paramtype started: float or None
     :keyword client_headers: The headers set on the client for every request, or None.
     :paramtype client_headers: Mapping[str, str] or None
+    :keyword client_strategy: The client's hedging strategy to reuse when the request specifies True.
+    :paramtype client_strategy: CrossRegionHedgingStrategy or None
     :return: The request headers, the request settings, and the deadline (None when there is no timeout).
     :rtype: tuple[dict[str, str], RequestSettings, float or None]
     """
@@ -323,6 +326,8 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         # including a feed_options that request_options hides.
         condition = conditions[0][1] if conditions else None
 
+    if options.get("availabilityStrategy") is True and client_strategy is not None:
+        options["availabilityStrategy"] = {"threshold_ms": client_strategy.threshold_ms}
     settings = _build_item_settings(options, headers, default_headers, operation, is_read, condition)
     if settings.excluded_locations is not None:
         record_excluded_locations(settings.excluded_locations)

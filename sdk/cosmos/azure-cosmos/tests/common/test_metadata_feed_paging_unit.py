@@ -239,21 +239,22 @@ def test_page_charge_includes_skipped_empty_responses(metadata_case):
     assert len(case.requests) == 2
 
 
-def test_page_keeps_known_charge_when_its_last_response_has_none(metadata_case):
-    """If a skipped empty response reported 2 RU and the response holding the results
-    reported no charge, the page still reports the 2 RU that is known.
-    """
+@pytest.mark.parametrize("missing", ["", "next"], ids=["empty-response", "response-with-results"])
+def test_page_omits_incomplete_charge(metadata_case, missing):
     case = metadata_case
     case.responses[""] = _page([], "next")
-    page = _page(["c2"])
-    del page[2]["x-ms-request-charge"]
-    case.responses["next"] = page
+    case.responses["next"] = _page(["c2"], "last")
+    case.responses["last"] = _page(["c3"])
+    del case.responses[missing][2]["x-ms-request-charge"]
     result = case.listing()
     pages = result.by_page()
     assert _next(case, pages) == [{"id": "c2"}]
     headers = result.get_response_headers()
-    assert float(headers["x-ms-request-charge"]) == 2
+    assert "x-ms-request-charge" not in headers
+    assert result.diagnostics.request_charge is None
     assert headers["x-ms-activity-id"] == "c2"
+    assert _next(case, pages) == [{"id": "c3"}]
+    assert float(result.get_response_headers()["x-ms-request-charge"]) == result.diagnostics.request_charge == 2
 
 
 def test_page_charge_does_not_carry_over_to_the_next_page(metadata_case):

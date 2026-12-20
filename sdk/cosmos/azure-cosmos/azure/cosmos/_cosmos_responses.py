@@ -1,6 +1,7 @@
 # The MIT License (MIT)
 # Copyright (c) 2024 Microsoft Corporation
 
+import math
 from typing import Any, Iterable, Mapping, Optional
 
 from azure.core.async_paging import AsyncItemPaged
@@ -8,6 +9,29 @@ from azure.core.paging import ItemPaged
 from azure.core.utils import CaseInsensitiveDict
 
 from .diagnostics import _DiagnosticsMixin
+
+
+class _RequestCharge:
+    """Report a total only if every contributing response supplied a charge."""
+
+    def __init__(self) -> None:
+        self._total: Optional[float] = None
+        self._complete = True
+
+    def add(self, headers: Mapping[str, Any]) -> None:
+        charge = headers.get("x-ms-request-charge")
+        if charge is None:
+            self._complete = False
+            return
+        self._total = (self._total or 0) + float(charge)
+        if not math.isfinite(self._total):
+            raise ValueError("The service returned a non-finite request charge.")
+
+    def apply(self, headers: CaseInsensitiveDict) -> None:
+        if self._complete and self._total is not None:
+            headers["x-ms-request-charge"] = str(self._total)
+        else:
+            headers.pop("x-ms-request-charge", None)
 
 
 class CosmosItemPaged(ItemPaged[dict[str, Any]], _DiagnosticsMixin):

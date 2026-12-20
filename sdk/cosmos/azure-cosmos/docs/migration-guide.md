@@ -93,12 +93,18 @@ runtime = CosmosRuntime.create(
 client = CosmosClient(endpoint, credential=credential, runtime=runtime, timeout=15)
 ```
 
-For a query or the change feed, `timeout` limits each page fetch, not the whole
-loop. Each new page gets the full time again. Database and container listings
-work the same way by default. To give a listing one time limit for all its
-pages, pass `timeout_scope="operation"` to `list_databases`, `query_databases`,
-`list_containers` or `query_containers`. Queries and the change feed don't
-accept `timeout_scope`.
+By default, each page fetch gets its own `timeout`. If the client skips empty
+responses to find the next page of results, those requests share that page's
+time limit.
+
+For `list_databases`, `query_databases`, `list_containers` and `query_containers`,
+pass `timeout_scope="operation"` to use one time limit for all pages. The clock
+starts when you call the method. Time spent before the first fetch and between
+pages counts too.
+
+`query_items` and `query_items_change_feed` always use a separate timeout for
+each page fetch. They don't accept `timeout_scope`. `read_items` returns one
+list, so its timeout covers the entire call.
 
 See how to [share connection settings between clients](../samples/runtime_configuration.py),
 configure throttling retries ([sync](../samples/client_user_configs.py) | [async](../samples/client_user_configs_async.py)),
@@ -273,11 +279,22 @@ See how to [retry an increment and read the updated order in a batch](../samples
 
 ### Check conditional writes
 
-Review `initial_headers` before upgrading. The client now sends headers that
+Review `initial_headers` before upgrading. vNext sends headers that
 4.x ignored. For example, a stale `If-Match` value can stop a write with HTTP
-412 (`CosmosAccessConditionFailedError`). Read the latest order and decide
-whether the change still applies rather than retrying the same stale write.
+412 (`CosmosAccessConditionFailedError`).
 Concurrent increments can also return 412 even if you didn't supply an ETag.
+
+vNext can retry a write even if you didn't enable `retry_write` in 4.x.
+If the service saved the change but the response was lost, the retry can
+fail with 412 because the first attempt changed the ETag. A retried delete
+can return 404 because the first attempt already deleted the order.
+Check whether your change was saved before you repeat it or undo related work.
+
+For example, generate a unique confirmation ID before confirming an order.
+Save it with the order's status. If the write returns 412, read the order
+again. A matching confirmation ID tells you that your change was saved.
+The status `confirmed` alone doesn't tell you which application server
+confirmed it.
 
 See how to read, write, and patch items:
 [Sync example](../samples/document_management.py) |
@@ -395,7 +412,8 @@ operation's `statusCode` without requesting bodies.
 If an order must be created only when it doesn't already exist, use `create`
 instead of `upsert` with `if_none_match_etag="*"`. Don't just remove the
 condition: an unconditional `upsert` can overwrite an existing order. If the
-order already exists, `create` fails with a conflict (409) and the batch rolls back.
+order already exists, `create` fails with a conflict (409) and the service
+rolls back that batch attempt.
 
 To change an order only if it hasn't changed since you read it, pass
 `if_match_etag` on the individual `replace`, `delete` or `upsert` entry.
@@ -406,8 +424,10 @@ missing order even with `if_match_etag`.
 `if_none_match_etag`. An unsupported condition raises `TypeError` before any
 operation runs.
 
-If a batch times out before you receive the result, don't assume it rolled back.
-Check whether the changes were saved before retrying.
+If the service saved the batch but the response was lost, a failed retry
+doesn't undo the first attempt. If a batch times out, or fails with 409 or
+412 on an entry you expected to succeed, check whether the original changes
+were saved before submitting the batch again.
 
 vNext rejects `patch` entries in a batch. Use `patch_item` separately
 only if the patch doesn't need to commit or roll back with the other operations.
@@ -469,10 +489,14 @@ See how to read response headers:
 [Sync example](../samples/cosmos_responses_management.py) |
 [Async example](../samples/cosmos_responses_management_async.py).
 
-You don't need to enable logging to read diagnostics. Remove `logging_enable`
-and `enable_diagnostics_logging` from client and operation calls. Both raise
-`TypeError` in vNext. To log operation summaries, configure the
-`azure.cosmos.diagnostics` logger or pass your own logger to `CosmosClient`:
+Remove `enable_diagnostics_logging` and `logging_enable` from both client and
+operation calls. Both raise `TypeError` in vNext. You don't need to enable
+logging to read diagnostics.
+
+To log summaries, configure `azure.cosmos.diagnostics` or pass your own
+`logger` when you create `CosmosClient`. Don't pass `logger` or
+`diagnostics_handler` to individual calls such as `read_item()`. Both raise
+`TypeError` there.
 
 ```python
 import logging
@@ -483,11 +507,15 @@ logger.setLevel(logging.INFO)
 client = CosmosClient(endpoint, credential=credential, logger=logger)
 ```
 
-Set the log level on the logger, not on individual calls. Failures log at
-`WARNING`. Cancellations and successes after a retry, throttling, or a region
-switch log at `INFO`. Ordinary successes don't produce summaries.
-Summaries are rate-limited. To inspect every completed operation or page
-fetch, pass a function as `diagnostics_handler` to `CosmosClient`.
+Failures log at `WARNING`. Cancellations and successful calls that retried,
+encountered throttling or switched regions log at `INFO`. Ordinary successes
+don't produce summaries, and the client limits how many summaries it logs.
+
+If your app needs to inspect every completed operation or page fetch,
+including ordinary successes and calls that return `None`, pass
+`diagnostics_handler` when you create `CosmosClient`. Use a synchronous
+function for both sync and async clients. It receives one `CosmosDiagnostics`
+object each time, regardless of the log level.
 
 See how to [configure logging and inspect diagnostics for reads, query pages, and errors](../samples/operation_diagnostics.py).
 Run the sample with `--async` for the async client.

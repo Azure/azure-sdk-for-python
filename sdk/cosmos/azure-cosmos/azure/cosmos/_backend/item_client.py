@@ -497,7 +497,8 @@ class ItemOperationClient:
             kwargs["timeout"] = self._default_timeout
         connection = container.client_connection
         headers, settings, deadline = item_settings(
-            kwargs, connection.default_headers, client_headers=self._config["headers"]
+            kwargs, connection.default_headers, client_headers=self._config["headers"],
+            client_strategy=getattr(connection, "availability_strategy", None),
         )
         item_id = item if isinstance(item, str) else None
         link = None if item_id is not None else item["_self"]
@@ -597,7 +598,8 @@ class ItemOperationClient:
 
     @staticmethod
     def _feed_response(raw, context, state):
-        response = _Response(raw, cursor_page=True)
+        # Only an exhausted cursor can finish without a service response.
+        response = _Response(raw, cursor_page=not state.cursor.has_more)
         context.record(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()

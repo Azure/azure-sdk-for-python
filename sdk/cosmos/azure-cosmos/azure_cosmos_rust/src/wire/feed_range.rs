@@ -17,7 +17,7 @@ use serde::Deserialize;
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::CosmosError,
-    models::{FeedRange, PartitionKey, PartitionKeyDefinition, PartitionKeyKind},
+    models::{FeedRange, PartitionKey, PartitionKeyDefinition},
 };
 
 use super::deadline::with_operation_timeout;
@@ -34,8 +34,6 @@ pub(super) enum FeedRangePartitionKeySource {
     Standard,
     /// The typed marker for Python's internal empty partition key.
     EmptySentinel,
-    /// A caller supplied an empty sequence as the partition key.
-    ExplicitEmptySequence,
 }
 
 #[derive(Clone, Debug)]
@@ -55,11 +53,10 @@ pub(super) struct FeedRangeFromPartitionKeyPayload {
 
 #[derive(Debug)]
 /// Errors from feed-range calculation. `Cosmos` is a service backend or driver
-/// error, `Validation` becomes ValueError, and `Attribute` becomes AttributeError.
+/// error and `Validation` becomes ValueError.
 pub(super) enum FeedRangeFromPartitionKeyError {
     Cosmos(CosmosError),
     Validation(String),
-    Attribute(String),
 }
 
 /// Body of a `read_feed_ranges` request.
@@ -84,29 +81,17 @@ pub(crate) fn parse_read_feed_ranges_force_refresh(body_bytes: &[u8]) -> PyResul
     Ok(parsed.force_refresh)
 }
 
-/// Handle the two special partition-key inputs. The empty marker gives the fixed
-/// range ["", "00"). An explicit empty list is calculated normally for MultiHash
-/// containers; for other containers it returns an `Attribute` error.
-pub(super) fn special_partition_key_range(
-    definition: &PartitionKeyDefinition,
+/// The internal empty marker gives the fixed range ["", "00").
+fn special_partition_key_range(
     source: FeedRangePartitionKeySource,
-) -> Result<Option<FeedRangeFromPartitionKeyPayload>, FeedRangeFromPartitionKeyError> {
+) -> Option<FeedRangeFromPartitionKeyPayload> {
     match source {
-        FeedRangePartitionKeySource::Standard => Ok(None),
-        FeedRangePartitionKeySource::EmptySentinel => Ok(Some(FeedRangeFromPartitionKeyPayload {
+        FeedRangePartitionKeySource::Standard => None,
+        FeedRangePartitionKeySource::EmptySentinel => Some(FeedRangeFromPartitionKeyPayload {
             min: String::new(),
             max: "00".to_string(),
             is_max_inclusive: false,
-        })),
-        FeedRangePartitionKeySource::ExplicitEmptySequence => {
-            if definition.kind() == PartitionKeyKind::MultiHash {
-                Ok(None)
-            } else {
-                Err(FeedRangeFromPartitionKeyError::Attribute(
-                    "'int' object has no attribute 'upper'".to_string(),
-                ))
-            }
-        }
+        }),
     }
 }
 
@@ -270,7 +255,7 @@ async fn compute_feed_range_for_partition_key(
         .await
         .map_err(FeedRangeFromPartitionKeyError::Cosmos)?;
     let definition = container.partition_key_definition();
-    if let Some(payload) = special_partition_key_range(definition, partition_key_input.source)? {
+    if let Some(payload) = special_partition_key_range(partition_key_input.source) {
         return Ok(payload);
     }
     let partition_key = partition_key_input.partition_key;
@@ -293,10 +278,7 @@ async fn compute_feed_range_for_partition_key(
     Ok(FeedRangeFromPartitionKeyPayload {
         min: range.min_inclusive().to_hex(),
         max: range.max_exclusive().to_hex(),
-        // Python's explicit empty list represents an empty interval, not a point.
-        is_max_inclusive: partition_key_input.source
-            != FeedRangePartitionKeySource::ExplicitEmptySequence
-            && range.min_inclusive() == range.max_exclusive(),
+        is_max_inclusive: range.min_inclusive() == range.max_exclusive(),
     })
 }
 
@@ -385,51 +367,21 @@ mod tests {
 
     #[test]
     fn empty_marker_gives_minimum_range_for_every_key_kind() {
-        let definitions = [
-            PartitionKeyDefinition::from("/pk").with_version(PartitionKeyVersion::V1),
-            PartitionKeyDefinition::from("/pk").with_version(PartitionKeyVersion::V2),
-            PartitionKeyDefinition::new(vec!["/a".into(), "/b".into()])
-                .with_kind(PartitionKeyKind::MultiHash)
-                .with_version(PartitionKeyVersion::V2),
-        ];
-        for definition in definitions {
-            let payload = special_partition_key_range(
-                &definition,
-                FeedRangePartitionKeySource::EmptySentinel,
-            )
-            .expect("the empty marker should not error")
+        let payload = special_partition_key_range(FeedRangePartitionKeySource::EmptySentinel)
             .expect("_Empty should return the minimum range");
-            assert_eq!(payload.min, "");
-            assert_eq!(payload.max, "00");
-            assert!(!payload.is_max_inclusive);
-        }
+        assert_eq!(payload.min, "");
+        assert_eq!(payload.max, "00");
+        assert!(!payload.is_max_inclusive);
     }
 
     #[test]
-    fn explicit_empty_list_errors_for_hash_and_passes_through_for_multihash() {
-        let hash_v2 = PartitionKeyDefinition::from("/pk")
-            .with_kind(PartitionKeyKind::Hash)
-            .with_version(PartitionKeyVersion::V2);
-        let hash_err = special_partition_key_range(
-            &hash_v2,
-            FeedRangePartitionKeySource::ExplicitEmptySequence,
-        )
-        .expect_err("hash container should reject explicit empty sequence");
-        match hash_err {
-            FeedRangeFromPartitionKeyError::Attribute(message) => {
-                assert!(message.contains("'int' object has no attribute 'upper'"));
-            }
-            other => panic!("unexpected error: {other:?}"),
-        }
-
-        let multihash_v2 = PartitionKeyDefinition::new(vec!["/a".into(), "/b".into()])
-            .with_kind(PartitionKeyKind::MultiHash)
-            .with_version(PartitionKeyVersion::V2);
-        let passthrough = special_partition_key_range(
-            &multihash_v2,
-            FeedRangePartitionKeySource::ExplicitEmptySequence,
-        )
-        .expect("multihash explicit empty sequence should not error");
-        assert!(passthrough.is_none());
+    fn empty_sequence_is_rejected_before_container_lookup() {
+        pyo3::prepare_freethreaded_python();
+        pyo3::Python::with_gil(|py| {
+            let error = super::BindingPartitionKey::EmptySequence
+                .into_feed_range_key()
+                .unwrap_err();
+            assert!(error.is_instance_of::<pyo3::exceptions::PyValueError>(py));
+        });
     }
 }

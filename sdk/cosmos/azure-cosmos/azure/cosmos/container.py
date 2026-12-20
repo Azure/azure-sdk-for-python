@@ -272,8 +272,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
-            not set either, hedging is on when the account has two or more regions it can read from.
+            Omit ``availability_strategy`` to use the client's setting. If neither the client nor the read
+            specifies a strategy, hedging is on when at least two regions can serve the read. ``True`` uses
+            the client's configured delay, or 500 ms if none is configured. ``{}`` sets a 500 ms delay.
+            Pass ``{"threshold_ms": 100}`` to wait 100 ms or ``False`` to disable hedging for this read.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
@@ -361,6 +363,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :paramtype availability_strategy: Union[bool, dict[str, Any]]
+        :keyword int max_item_count: Sets the requested page size, not the total number of results.
+            ``read_items()`` fetches all pages and returns one list. A smaller page size can mean more requests
+            and a higher request charge. To reduce how many orders your app loads at once, pass smaller groups
+            of ``(id, partition_key)`` pairs in separate calls.
         :keyword float timeout: Time limit in seconds for the whole operation, including the container
             lookup and all result pages.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid

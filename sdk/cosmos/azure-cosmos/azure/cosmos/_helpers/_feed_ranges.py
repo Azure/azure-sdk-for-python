@@ -23,7 +23,8 @@ from .._backend.item_client import OperationContext, _remaining, _Response
 from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from .._cosmos_responses import CosmosDict, CosmosItemPaged
 from .._diagnostic_logging import PageLogging
-from ..partition_key import NonePartitionKeyValue, _Empty, _Undefined
+from .._routing.routing_range import canonical_epk
+from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 
 READ_FEED_RANGES = "read_feed_ranges"
 FROM_PARTITION_KEY = "feed_range_from_partition_key"
@@ -108,7 +109,8 @@ def _feed_range_key(value: Any) -> BindingPartitionKey:
         UNDEFINED_PARTITION_KEY
         if (component is NonePartitionKeyValue or isinstance(component, _Undefined)
             or (isinstance(component, Mapping) and not component))
-        else None if isinstance(component, _Empty) else normalize_key_component(component)
+        else None if component is NullPartitionKeyValue or isinstance(component, _Empty)
+        else normalize_key_component(component)
         for component in value
     ))
 
@@ -137,10 +139,7 @@ def validate_subset_ranges(parent_feed_range: Any, child_feed_range: Any) -> Non
             bound = interval[key]
             if not isinstance(bound, str):
                 raise TypeError(f"{name} must have string bounds.")
-            if len(bound) % 2 or any(char not in "0123456789abcdefABCDEF" for char in bound):
-                raise ValueError(f"{name} must have hexadecimal bounds with an even number of digits.")
-        # Trailing zero bytes don't change the position: "80" and "8000" are the same point.
-        if bytes.fromhex(interval["min"]).rstrip(b"\0") > bytes.fromhex(interval["max"]).rstrip(b"\0"):
+        if canonical_epk(interval["min"], name) > canonical_epk(interval["max"], name):
             raise ValueError(f"{name} must not have its lower bound above its upper bound.")
 
 
