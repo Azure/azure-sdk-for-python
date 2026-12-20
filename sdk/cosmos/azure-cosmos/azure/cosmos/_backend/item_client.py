@@ -141,7 +141,7 @@ def _container_read_options(prepared, deadline):
     :return: Keyword arguments for the container's properties lookup.
     :rtype: dict
     """
-    options = {"_resource_deadline": deadline}
+    options = {"_resource_deadline": deadline, "timeout": prepared.settings.timeout_seconds}
     if prepared.settings.excluded_locations is not None:
         options["excluded_locations"] = list(prepared.settings.excluded_locations)
     return options
@@ -178,7 +178,12 @@ class _Response:
         if not cursor_page or self.headers or count is not None or self.status_code != 200:
             snapshot = diagnostics[2] if isinstance(diagnostics, tuple) and len(diagnostics) > 2 else None
             received = diagnostics[3] if isinstance(diagnostics, tuple) and len(diagnostics) > 3 else None
-            record_response(self.status_code, self.sub_status, self.headers, count, snapshot, received)
+            diagnostic_headers = self.headers
+            if isinstance(diagnostics, tuple) and len(diagnostics) > 4:
+                # A throughput lookup returns the final page's headers but charges for all pages.
+                diagnostic_headers = self.headers.copy()
+                diagnostic_headers["x-ms-request-charge"] = diagnostics[4]
+            record_response(self.status_code, self.sub_status, diagnostic_headers, count, snapshot, received)
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))
@@ -232,7 +237,8 @@ def _map_errors(binding, deadline, context):
         yield
     except binding._DriverTransportError as exc:  # pylint: disable=protected-access
         record_transport_failure(
-            getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None)
+            getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None),
+            getattr(exc, "_cosmos_offer_charge", None),
         )
         if getattr(exc, "_cosmos_request_not_sent", False) is True:
             raise ServiceRequestError(message=str(exc)) from exc
@@ -249,7 +255,10 @@ def _map_errors(binding, deadline, context):
             deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
         ):
             raise
-        record_transport_failure(attributes.get("_cosmos_request_count"), attributes.get("_cosmos_log_diagnostics"))
+        record_transport_failure(
+            attributes.get("_cosmos_request_count"), attributes.get("_cosmos_log_diagnostics"),
+            attributes.get("_cosmos_offer_charge"),
+        )
         raise _timeout_error(exc, attributes) from exc
     except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":

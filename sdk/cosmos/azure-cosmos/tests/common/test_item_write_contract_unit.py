@@ -1074,7 +1074,7 @@ def test_container_lookup_for_a_missing_key_uses_the_delete_time_limit_and_regio
     lookup = _container_properties(writes, system_key=False)
     kwargs = {} if excluded is None else {"excluded_locations": excluded}
     writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue, timeout=5, **kwargs)
-    expected = {"_resource_deadline": writes.now + 5}
+    expected = {"_resource_deadline": writes.now + 5, "timeout": 5}
     if excluded is not None:
         expected["excluded_locations"] = excluded
     lookup.assert_called_once_with(**expected)

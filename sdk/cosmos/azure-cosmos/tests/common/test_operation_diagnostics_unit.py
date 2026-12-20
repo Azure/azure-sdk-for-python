@@ -18,11 +18,12 @@ import pytest
 from azure.core.exceptions import ServiceRequestError
 
 from _item_feed_fixture import scripted_feed
-from _resource_fixture import DATABASE, ResourceCase
+from _resource_fixture import CONTAINER, DATABASE, OFFER, ResourceCase
 from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, _rust, exceptions
 from azure.cosmos import _diagnostic_logging as diagnostics
 from azure.cosmos.aio import CosmosClient as AsyncClient
 from azure.cosmos.documents import ConnectionPolicy
+from azure.cosmos.partition_key import NonePartitionKeyValue
 
 
 _ACTIVITY = "11111111-1111-1111-1111-111111111111"
@@ -178,6 +179,73 @@ def _snapshot(count=1, *, throttle=None, failover=None):
     indices = sorted(set([i for i in (throttle, failover) if i is not None] + list(range(min(count, 16)))))
     snapshot.attempts.return_value = [attempt(i) for i in indices[-16:]]
     return snapshot
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("status", [200, 403])
+@pytest.mark.parametrize("lookup_charge", [6.0, None])
+def test_throughput_diagnostics_use_all_pages_without_changing_final_headers(
+    caplog, asynchronous, status, lookup_charge,
+):
+    case = ResourceCase(asynchronous)
+    case.connection._container_properties_cache[case.container.container_link] = CONTAINER
+    case.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, None)
+    caplog.set_level(logging.INFO, logger="azure.cosmos.diagnostics")
+    snapshot = _snapshot(3, throttle=0 if status == 200 else None)
+    snapshot.facts.return_value = (6.0, *snapshot.facts.return_value[1:])
+    headers = {"x-ms-request-charge": "3", "etag": "page-3"}
+    body = {"Offers": [OFFER]} if status == 200 else {"message": "denied"}
+    raw = (status, 0, headers, json.dumps(body).encode(), (3, None, snapshot, None, lookup_charge))
+    case.backend._send_raw = Mock(return_value=raw)
+    case.backend._send_raw_async = AsyncMock(return_value=raw)
+    if status == 200:
+        result = case.call(case.container.get_throughput())
+        assert result.get_response_headers() == headers
+        details = result.diagnostics
+    else:
+        with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+            case.call(case.container.get_throughput())
+        assert caught.value.headers == headers
+        details = caught.value.diagnostics
+    assert json.loads(str(details))["summary"]["ru"] == lookup_charge
+    record, = caplog.records
+    if status == 200:
+        assert record.levelno == logging.INFO
+        assert not hasattr(record, "ru")
+    else:
+        assert record.levelno == logging.WARNING
+        assert record.ru == lookup_charge
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("replace", [False, True])
+def test_throughput_combines_header_only_metadata_with_all_offer_pages(asynchronous, replace):
+    case = ResourceCase(asynchronous)
+    case.reply(CONTAINER, headers={"x-ms-request-charge": "2"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "3"})
+    case.replies[-1] = (*case.replies[-1][:4], (3, None, _snapshot(3), None, 6.0))
+    if replace:
+        case.reply(OFFER, headers={"x-ms-request-charge": "4"})
+        result = case.call(case.container.replace_throughput(800))
+    else:
+        result = case.call(case.container.get_throughput())
+    assert json.loads(str(result.diagnostics))["summary"]["ru"] == (12 if replace else 8)
+    assert result.get_response_headers()["x-ms-request-charge"] == ("4" if replace else "3")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_throughput_timeout_includes_completed_pages(asynchronous):
+    case = ResourceCase(asynchronous)
+    case.connection._container_properties_cache[case.container.container_link] = CONTAINER
+    binding, _ = case.backend._acquire.return_value
+    error = TimeoutError("Offer read timed out")
+    error._cosmos_offer_charge = 2.0
+    error._cosmos_request_count = 1
+    lookup = binding.get_throughput_async if asynchronous else binding.get_throughput
+    lookup.side_effect = error
+    with pytest.raises(exceptions.CosmosClientTimeoutError) as caught:
+        case.call(case.container.get_throughput(timeout=5))
+    assert json.loads(str(caught.value.diagnostics))["summary"]["ru"] == 2
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -404,6 +472,35 @@ def test_handler_control_flow_is_not_swallowed(signal):
     (details, original), = saved
     assert json.loads(original)["summary"]["outcome"] == "success"
     assert str(details) == original
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_query_handler_skips_local_bad_request(monkeypatch, asynchronous):
+    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    seen = []
+    ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
+    with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+        ctx.proxy.query_items("SELECT * FROM c", partition_key=[])
+    assert caught.value.status_code == 400
+    assert not ctx.calls and not seen
+
+    ctx.status = 400
+    with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+        ctx.collect(ctx.proxy.query_items("SELECT * FROM c"))
+    assert caught.value.status_code == 400
+    assert len(ctx.calls) == 1 and seen == [caught.value.diagnostics]
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_query_handler_receives_timeout_before_first_request(monkeypatch, asynchronous):
+    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    seen = []
+    ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
+    ctx.init_delay = 2
+    with pytest.raises(exceptions.CosmosClientTimeoutError) as caught:
+        ctx.collect(ctx.proxy.query_items("SELECT * FROM c", timeout=1))
+    assert not ctx.calls
+    assert seen == [caught.value.diagnostics]
 
 
 def test_handler_skips_bad_arguments():
@@ -977,6 +1074,25 @@ def test_terminal_empty_fetch_keeps_headers_and_diagnostics_together(monkeypatch
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("driver_details,expected", [
+    ((0, None), False), ((1, None), True), ((0, None, None, True), True),
+])
+def test_zero_charge_query_page_response_evidence(monkeypatch, asynchronous, driver_details, expected):
+    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx.pages = [[{"id": "a"}], [{"id": "b"}], None]
+    pager = ctx.proxy.query_items("SELECT * FROM c")
+    pages = pager.by_page()
+    assert ctx.next_page(pages) == [{"id": "a"}]
+    ctx.charge = "0"
+    ctx.diagnostics = driver_details
+    assert ctx.next_page(pages) == [{"id": "b"}]
+    assert pager.diagnostics.request_count == driver_details[0]
+    summary = json.loads(str(pager.diagnostics))["summary"]
+    assert summary["ru"] == 0
+    assert summary["final_response_received"] is expected
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
 def test_empty_second_iteration_does_not_reuse_first_iteration_diagnostics(monkeypatch, asynchronous):
     ctx = scripted_feed("query_items", asynchronous, monkeypatch)
     seen = []
@@ -1192,6 +1308,34 @@ def test_local_status_is_not_a_service_response(status, local):
     summary = json.loads(str(caught.value.diagnostics))["summary"]
     assert summary["status"] == status and summary["final_response_received"] is (not local)
     assert summary["reason"] == ("client" if local else "service")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("aio", [False, True])
+async def test_partition_delete_reports_operation_timeout_with_cold_and_warm_cache(aio):
+    client = (AsyncClient if aio else CosmosClient)("https://localhost:8081", "a2V5", timeout=30)
+    try:
+        lookup = (200, 0, _HEADERS, json.dumps(CONTAINER).encode(), (1, None))
+        deleted = (204, 0, _HEADERS, b"", (1, None))
+        send = (AsyncMock if aio else Mock)(side_effect=[lookup, deleted, deleted])
+        backend = client.client_connection.item_client
+        if aio:
+            backend._send_raw_async = send
+        else:
+            backend._send_raw = send
+        container = client.get_database_client("sales").get_container_client("orders")
+        for expected_calls in (2, 3):
+            result = container.delete_all_items_by_partition_key(NonePartitionKeyValue, timeout=5)
+            if aio:
+                result = await result
+            assert send.call_count == expected_calls
+            assert json.loads(str(result.diagnostics))["timing"]["timeout_seconds"] == 5
+        assert send.call_args_list[0].args[2] == send.call_args_list[1].args[2]
+    finally:
+        if aio:
+            await client.close()
+        else:
+            client.close()
 
 
 @pytest.mark.parametrize("timeout,effective", [(3, 3), (0.25, 1)])

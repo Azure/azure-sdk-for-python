@@ -20,6 +20,7 @@ from azure.cosmos import exceptions
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend import item_client as item_client_module
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey as RequestPartitionKey
+from azure.cosmos._diagnostic_logging import DiagnosticLogging
 from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -52,6 +53,7 @@ def feed(request):
         cursor.index += 1
         cursor.has_more = cursor.index < len(context.pages)
         headers = {"x-ms-continuation": f"{context.prefix}{cursor.index}", "x-ms-request-charge": "1"}
+        headers["x-ms-activity-id"] = f"activity-{cursor.index}"
         if context.etag_name and (context.etag_pages is None or cursor.index in context.etag_pages):
             headers[context.etag_name] = f'"service-{cursor.index}"'
         body = b"" if status == 304 else json.dumps({"Documents": rows, "_count": len(rows)}).encode()
@@ -95,6 +97,40 @@ def feed(request):
 
     context.read_pages, context.page_iterator = pages, page_iterator
     return context
+
+
+def test_change_feed_publishes_diagnostics_for_final_304_then_stops(feed):
+    seen = []
+    feed.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    pages, read = feed.page_iterator(pager)
+    assert not seen
+
+    assert read() == [CHANGE]
+    first, = seen
+    assert pager.diagnostics is first
+    assert first.status_code == 200
+    assert first.activity_id == pager.get_response_headers()["x-ms-activity-id"] == "activity-1"
+    first_token = pages.continuation_token
+    assert first_token and first_token == pager.get_response_headers()["x-ms-continuation"]
+
+    assert read() == []
+    assert len(seen) == 2
+    final = pager.diagnostics
+    headers = pager.get_response_headers()
+    assert final is seen[1] and final is not first
+    assert final.status_code == 304
+    assert final.activity_id == headers["x-ms-activity-id"] == "activity-2"
+    assert pages.continuation_token and pages.continuation_token != first_token
+    assert pages.continuation_token == headers["x-ms-continuation"]
+
+    for _ in range(2):
+        with pytest.raises(StopAsyncIteration if feed.async_mode else StopIteration):
+            read()
+    assert len(feed.calls) == len(seen) == 2
+    assert pager.diagnostics is final
+    assert pager.get_response_headers() == headers
+    assert pages.continuation_token == headers["x-ms-continuation"]
 
 
 def _body(prepared):

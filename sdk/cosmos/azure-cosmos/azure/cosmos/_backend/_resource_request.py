@@ -290,6 +290,7 @@ def request(connection, op, link, body, options, kwargs):
 
 async def request_async(connection, op, link, body, options, kwargs):
     prepared, deadline, context = prepare(connection, op, link, body, options, kwargs)
+    # Let the binding report completed offer pages when the shared deadline expires.
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
-        connection, prepared, deadline, context, enforce_timeout=True)
+        connection, prepared, deadline, context, enforce_timeout=prepared.op != "get_throughput")
     return finish(raw, prepared, deadline, context)

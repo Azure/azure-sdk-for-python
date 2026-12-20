@@ -715,19 +715,32 @@ fn tuple_from_named_feed_result<'py>(
 /// pages becomes `{"Offers":[]}`.
 pub(super) fn tuple_from_offer_feed_result<'py>(
     py: Python<'py>,
-    response_result: Result<Vec<CosmosResponse>, CosmosError>,
+    response_result: Result<Vec<CosmosResponse>, super::offers::OfferQueryError>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     match response_result {
         Ok(responses) => backend_response_tuple_from_offer_feed_success(py, responses),
-        Err(cosmos_error) => {
+        Err(super::offers::OfferQueryError {
+            error: cosmos_error,
+            charge_complete,
+        }) => {
+            let charge = cosmos_error
+                .diagnostics()
+                .and_then(|d| charge_complete.then(|| f64::from(d.total_request_charge())));
             if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
             {
-                Ok(raw_http_error)
-            } else if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
-                Err(timeout)
+                with_offer_charge(py, raw_http_error, charge)
             } else {
-                count_responseless_attempts(&cosmos_error);
-                Err(transport_error(py, "Throughput lookup", &cosmos_error)?)
+                let error =
+                    if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
+                        timeout
+                    } else {
+                        count_responseless_attempts(&cosmos_error);
+                        transport_error(py, "Throughput lookup", &cosmos_error)?
+                    };
+                error
+                    .value_bound(py)
+                    .setattr("_cosmos_offer_charge", charge)?;
+                Err(error)
             }
         }
     }
@@ -888,8 +901,15 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
     let (status_code, sub_status) = status_code_and_sub_status(last.status());
     let response_headers = response_headers_dict(py, last.headers())?;
     let mut body = OfferFeedBody { offers: Vec::new() };
+    let mut charge = Some(0.0);
     let mut combined: Option<ResponseDiagnostics> = None;
     for response in responses.into_iter().chain(std::iter::once(last)) {
+        charge = charge.and_then(|sum| {
+            response
+                .headers()
+                .request_charge
+                .map(|_| sum + f64::from(response.diagnostics().total_request_charge()))
+        });
         let page = record_response_diagnostics(py, response.diagnostics());
         if let Some((count, text, log)) = combined.as_mut() {
             *count += page.0;
@@ -909,14 +929,42 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
     let bytes = serde_json::to_vec(&body).map_err(|error| {
         PyValueError::new_err(format!("Invalid get_throughput result: {error}"))
     })?;
-    backend_response_tuple(
+    let response = backend_response_tuple(
         py,
         status_code,
         sub_status,
         response_headers,
         &bytes,
         combined,
-    )
+    )?;
+    with_offer_charge(py, response, charge)
+}
+
+// Keep the last page's headers untouched. The fifth diagnostics field is the
+// entire lookup's charge, including an explicit None if any page omitted it.
+fn with_offer_charge<'py>(
+    py: Python<'py>,
+    response: Bound<'py, PyTuple>,
+    charge: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let details = response.get_item(4)?;
+    let diagnostics = (
+        details.get_item(0)?,
+        details.get_item(1)?,
+        details.get_item(2)?,
+        py.None(),
+        charge,
+    );
+    Ok(PyTuple::new_bound(
+        py,
+        [
+            response.get_item(0)?.into_py(py),
+            response.get_item(1)?.into_py(py),
+            response.get_item(2)?.into_py(py),
+            response.get_item(3)?.into_py(py),
+            diagnostics.into_py(py),
+        ],
+    ))
 }
 
 /// Build the response tuple for a successful feed page. A list of items is

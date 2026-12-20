@@ -32,6 +32,7 @@ _CURRENT: ContextVar[Optional[_Summary]] = ContextVar("cosmos_operation_summary"
 # Tasks scheduled by a notification inherit its origin, unlike unrelated tasks on the same thread.
 _NOTIFYING: ContextVar[tuple[object, ...]] = ContextVar("cosmos_notification_origins", default=())
 _Result = TypeVar("_Result")
+_THROUGHPUT_OPERATIONS = ("get_throughput", "replace_throughput")
 
 
 class _Routing(NamedTuple):
@@ -369,7 +370,6 @@ class _Report:
                 incomplete |= details.request_count != facts.retained
             except _logging_errors():
                 incomplete = True
-        charge = _number(summary.charge)
         outcome = "success" if summary.error_type is None else "error"
         if reason in ("timeout", "cancelled", "transport"):
             outcome = "unknown"
@@ -396,9 +396,7 @@ class _Report:
             "error_type": summary.error_type,
             "configuration": summary.configuration,
             "overrides": summary.overrides,
-            "request_charge": charge if charge is not None else (
-                facts.charge if facts and not summary.missing else None
-            ),
+            "request_charge": summary.request_charge(facts),
             "throttled": summary.throttled or (None if incomplete else False),
             "failed_over": summary.failed_over or (None if incomplete else False),
             "retried": summary.retried or (False if routing and not incomplete else None),
@@ -527,21 +525,28 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         except _logging_errors():
             self.missing = True
 
+    def request_charge(self, facts: Optional[_Facts]) -> Optional[float]:
+        charge = _number(self.charge)
+        # Driver facts sum known charges even when an offer page omitted its charge.
+        if self.operation in _THROUGHPUT_OPERATIONS or charge is not None or facts is None or self.missing:
+            return charge
+        return _number(facts.charge)
+
     def failure_fields(self, details: CosmosDiagnostics) -> dict[str, Any]:
+        facts = None
         fields: dict[str, Any] = {
             "sub_status": details.sub_status_code, "requests": details.request_count,
-            "ru": _number(self.charge), "cpu_overloaded": self.host.cpu_overloaded,
+            "cpu_overloaded": self.host.cpu_overloaded,
         }
         if self.snapshot is not None:
             try:
                 facts = _Facts(*self.snapshot.facts())
                 if facts.regions:
                     fields["regions"] = ",".join(facts.regions)
-                if fields["ru"] is None and not self.missing:
-                    fields["ru"] = _number(facts.charge)
             except _logging_errors():
                 # Keep the response fields even if the driver summary is unavailable.
                 fields["evidence_incomplete"] = True
+        fields["ru"] = self.request_charge(facts)
         if self.retried:
             fields["retried"] = True
         if self.throttled or details.status_code == 429:
@@ -657,9 +662,11 @@ def record_no_requests() -> None:
         summary.requests = 0
 
 
-def record_transport_failure(count: Optional[int], snapshot: Optional[_LogDiagnostics] = None) -> None:
+def record_transport_failure(
+    count: Optional[int], snapshot: Optional[_LogDiagnostics] = None, charge: Optional[float] = None,
+) -> None:
     # A previous successful metadata read does not describe the failed request.
-    record_response(None, None, {}, count, snapshot, False)
+    record_response(None, None, {"x-ms-request-charge": charge}, count, snapshot, False)
 
 
 def record_response(
@@ -675,11 +682,11 @@ def record_response(
     summary.received = received
     summary.server_duration_ms = headers.get("x-ms-request-duration-ms")
     charge = headers.get("x-ms-request-charge")
+    current = _number(charge)
     if summary.responses == 1:
         summary.charge = charge
     else:
         previous = _number(summary.charge)
-        current = _number(charge)
         summary.charge = previous + current if previous is not None and current is not None else None
     if summary.responses == 1:
         summary.requests = count
@@ -688,17 +695,31 @@ def record_response(
     summary.add_snapshot(snapshot)
     activity = headers.get("x-ms-activity-id")
     summary.activity_id = activity if isinstance(activity, str) else None
+    # A buffered query page can carry a zero charge without a new service request.
+    buffered = count == 0 and current == 0
     if received is None and (
-        summary.activity_id or _number(summary.server_duration_ms) is not None or _number(charge) is not None
+        summary.activity_id or _number(summary.server_duration_ms) is not None or (current is not None and not buffered)
     ):
         summary.received = True
     if not summary.activity_id and received is not False and status is not None:
         summary.recover_reply(status)
+    if summary.received is None and buffered:
+        summary.received = False
     if summary.received:
         summary.last_response_status = status
         summary.last_response_activity = summary.activity_id
     if status is not None and status >= 400:
         summary.last_failure = (status, summary.activity_id, summary.received, summary.server_duration_ms)
+
+
+def _is_argument_error(error: Exception, summary: _Summary) -> bool:
+    if isinstance(error, ValueError):
+        return summary.status is None
+    # Query argument validation can raise an HTTP 400 without a service response.
+    return (
+        isinstance(error, CosmosHttpResponseError) and error.status_code == 400
+        and error.response is None and not summary.responses
+    )
 
 
 @contextmanager
@@ -713,7 +734,7 @@ def _measure(summary: _Summary) -> Iterator[_Summary]:
         summary.finish(error, error)
         raise
     except (AzureError, OSError, RuntimeError, ValueError) as error:
-        if isinstance(error, ValueError) and summary.status is None:
+        if _is_argument_error(error, summary):
             raise
         summary.finish(error, error)
         raise

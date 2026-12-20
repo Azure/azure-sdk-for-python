@@ -25,6 +25,7 @@ class MetadataPages:
         self.config = config
         self.continuation_token = (config.prepared.settings.query.continuation
                                    if continuation_token is None else continuation_token)
+        self._next_token = self.continuation_token
         self.done = False
         self.failed = False
         self.page_charge = None
@@ -35,17 +36,22 @@ class MetadataPages:
             raise RuntimeError("The page iterator failed; start a new iterator to resume.")
         self.failed = True
         self.page_charge = None
+        self._pending_headers = None
         deadline = self.config.deadline
         if self.config.page_timeout is not None:
             deadline = time.monotonic() + self.config.page_timeout
         with self.config.logging.fetch():
             yield deadline
+            if self._pending_headers is not None:
+                self.config.headers.clear()
+                self.config.headers.update(self._pending_headers)
+                self.continuation_token = self._next_token
         self.failed = False
 
     def arguments(self, deadline):
         cfg = self.config
         prepared = cfg.prepared
-        query = replace(prepared.settings.query, continuation=self.continuation_token)
+        query = replace(prepared.settings.query, continuation=self._next_token)
         prepared = replace(prepared, settings=replace(prepared.settings, query=query))
         context = ResourceContext(cfg.connection, prepared.op)
         return cfg.connection, prepared, deadline, context
@@ -61,21 +67,20 @@ class MetadataPages:
             raise ValueError(f"{prepared.op} received an invalid {cfg.key} response.")
         headers = body.get_response_headers()
         token = headers.get("x-ms-continuation")
-        if token and not rows and token == self.continuation_token:
+        if token and not rows and token == self._next_token:
             raise RuntimeError(f"{prepared.op} returned an empty page without continuation progress.")
-        cfg.headers.clear()
-        cfg.headers.update(headers)
         # One page can take several requests when the service returns empty pages first,
         # so the page's charge is the total for all of them.
         if "x-ms-request-charge" in headers:
             self.page_charge = (self.page_charge or 0) + float(headers["x-ms-request-charge"])
             if not math.isfinite(self.page_charge):
                 raise ValueError("The service returned a non-finite request charge.")
-        # Keep the total even when the latest response did not report a charge.
-        if self.page_charge is not None:
-            cfg.headers["x-ms-request-charge"] = str(self.page_charge)
-        self.continuation_token = token
+        self._next_token = token
         self.done = not token
+        if rows or self.done:
+            self._pending_headers = headers
+            if self.page_charge is not None:
+                self._pending_headers["x-ms-request-charge"] = str(self.page_charge)
         return rows
 
     def __iter__(self):
@@ -129,8 +134,6 @@ class MetadataFeed:
         self.connection = connection
         self.logging = PageLogging()
         scope = kwargs.get("timeout_scope", options.get("timeoutScope", "page"))
-        if scope not in ("page", "operation"):
-            raise ValueError("timeout_scope must be 'page' or 'operation'.")
         self.key = "Databases" if op.endswith("databases") else "DocumentCollections"
         body = None if query is None else _query_body(query, parameters, op)
         self.tracing = {key: deepcopy(kwargs[key]) if key.startswith("tracing_") else kwargs[key]
