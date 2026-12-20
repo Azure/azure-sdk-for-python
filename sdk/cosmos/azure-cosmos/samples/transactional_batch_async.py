@@ -57,7 +57,7 @@ async def execute_item_batch(database, container):
         read_item_operation,
         delete_item_operation,
         replace_item_operation,
-        # This below operation fails with status code 412, causing batch to fail and all operations to roll back
+        # The previous replacement changed the ETag, so this one fails with 412.
         replace_item_if_match_operation,  # -> Comment this line out to see batch operations succeeding.
     ]
 
@@ -77,7 +77,7 @@ async def execute_item_batch(database, container):
         error_operation_response = e.operation_responses[error_operation_index]
         error_operation = batch_operations[error_operation_index]
         print("\nError operation: {}, error operation response: {}\n".format(error_operation, error_operation_response))
-        print("\nAn error occurred in the batch operation. All operations have been rolled back.\n")
+        print("\nThe ETag no longer matched. The service rolled back this batch attempt.\n")
 
     
     # Each line of the file must be one JSON item with account_number "Account1".
