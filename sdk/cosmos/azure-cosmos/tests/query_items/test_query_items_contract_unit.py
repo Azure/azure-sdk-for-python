@@ -557,6 +557,7 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch(
 
 
 @pytest.mark.parametrize("kwargs,error,names", [
+    ({"parameters": {"name": "@p", "value": 1}}, TypeError, ["parameters", "list or tuple"]),
     ({"max_itm_count": 10}, TypeError, ["max_itm_count"]),
     ({"unknown_option": None, "max_itm_count": 10}, TypeError, ["unknown_option", "max_itm_count"]),
     ({"connection_timeout": None}, TypeError, ["connection_timeout"]),
@@ -869,8 +870,9 @@ def test_query_initialization_counts_against_page_timeout(query):
     assert not query.calls
 
 
-def test_parameterized_body_is_reused_while_page_settings_advance(query):
-    params = [{"name": "@p", "value": {"nested": [1]}}]
+@pytest.mark.parametrize("collection", [list, tuple])
+def test_parameterized_body_is_reused_while_page_settings_advance(query, collection):
+    params = collection([{"name": "@p", "value": {"nested": [1]}}])
     query.delay = 0.25
     pager = query.proxy.query_items("SELECT VALUE @p", parameters=params, timeout=10)
     params[0]["value"]["nested"].append(2)

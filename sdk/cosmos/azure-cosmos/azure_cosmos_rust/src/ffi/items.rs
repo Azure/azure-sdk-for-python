@@ -75,18 +75,18 @@ fn patch_precondition(
     }
     let payload: serde_json::Value = serde_json::from_slice(body)
         .map_err(|error| PyValueError::new_err(format!("Invalid patch body: {error}")))?;
-    if let Some(condition) = payload.get("condition") {
+    let default_strategy = if let Some(condition) = payload.get("condition") {
         if !condition.is_string() {
             return Err(PyValueError::new_err(
                 "patch_item condition must be a string.",
             ));
         }
-        // Keep filtered patches server-side by default. For explicit Auto, the driver
-        // rejects the predicate if the instructions would require a client-side patch.
-        modifiers
-            .patch_strategy
-            .get_or_insert(PatchStrategy::ServerSide);
-    }
+        PatchStrategy::ServerSide
+    } else {
+        PatchStrategy::Auto
+    };
+    // Leaving this unset would let AZURE_COSMOS_PATCH_STRATEGY override Python's default.
+    modifiers.patch_strategy.get_or_insert(default_strategy);
     modifiers
         .custom_headers
         .remove(&HeaderName::from_static("if-match"))
@@ -758,6 +758,21 @@ mod tests {
         assert_eq!(guard, Some(Precondition::if_match("\"v1\"")));
         assert!(!settings.custom_headers.contains_key(&key));
         assert_eq!(settings.patch_strategy, Some(PatchStrategy::ServerSide));
+    }
+
+    #[test]
+    fn patch_pins_auto_without_a_filter_and_preserves_explicit_strategies() {
+        let mut settings = RequestHeadersAndOptions::for_tests();
+        patch_precondition(&mut settings, br#"{"operations":[]}"#).unwrap();
+        assert_eq!(settings.patch_strategy, Some(PatchStrategy::Auto));
+
+        settings.patch_strategy = Some(PatchStrategy::ClientSide);
+        patch_precondition(&mut settings, br#"{"operations":[]}"#).unwrap();
+        assert_eq!(settings.patch_strategy, Some(PatchStrategy::ClientSide));
+
+        settings.patch_strategy = Some(PatchStrategy::Auto);
+        patch_precondition(&mut settings, br#"{"condition":"FROM c WHERE c.n = 0"}"#).unwrap();
+        assert_eq!(settings.patch_strategy, Some(PatchStrategy::Auto));
     }
 
     #[test]

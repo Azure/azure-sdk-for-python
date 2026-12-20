@@ -80,7 +80,7 @@ def _query_body(query, parameters, operation="query_items"):
     payload = {"query": query}
     if parameters is not None:
         if not isinstance(parameters, (list, tuple)):
-            raise TypeError("Query parameters must be a list of name/value objects.")
+            raise TypeError(f"{operation} parameters must be a list or tuple of name/value objects.")
         for parameter in parameters:
             if not isinstance(parameter, dict):
                 raise TypeError("Each query parameter must be a dictionary with 'name' and 'value'.")

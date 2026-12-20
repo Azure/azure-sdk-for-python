@@ -13,6 +13,7 @@ from azure.core import MatchConditions
 from .._base import _get_match_headers, validate_cache_staleness_value
 from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._availability_strategy_config import DEFAULT_THRESHOLD_MS
+from .._helpers._arguments import validate_seconds
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from .partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from .request_settings import (
@@ -136,11 +137,7 @@ def operation_timeout(timeout, name="timeout", *, client_default=False):
     """
     if timeout is None:
         return None
-    if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
-        raise TypeError(f"{name} must be a number of seconds.")
-    # A large integer below the limit can round up to it when sent as seconds.
-    if not 0 <= timeout < 2**64 or float(timeout) >= 2**64:
-        raise ValueError(f"{name} must be finite, not negative and less than 2**64.")
+    validate_seconds(timeout, name)
     if client_default and timeout < 1:
         raise ValueError(f"{name} must be at least one second.")
     return max(timeout, 1)

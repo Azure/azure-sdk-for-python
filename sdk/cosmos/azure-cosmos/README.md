@@ -1,8 +1,5 @@
 # Azure Cosmos DB SQL API client library for Python
 
-## _Disclaimer_
-_Azure SDK Python packages support for Python 2.7 has ended 01 January 2022. For more information and questions, please refer to https://github.com/Azure/azure-sdk-for-python/issues/20691_
-
 Azure Cosmos DB is a globally distributed, multi-model database service that supports document, key-value, wide-column, and graph databases.
 
 Use the Azure Cosmos DB SQL API SDK for Python to manage databases and the JSON documents they contain in this NoSQL database service. High level capabilities are:
@@ -23,28 +20,29 @@ Use the Azure Cosmos DB SQL API SDK for Python to manage databases and the JSON 
 
 ## Getting started
 
+Upgrading from 4.x? Read the [migration guide][migration_guide]
+before installing the preview.
+
 ### Features not included in this release
 
 This release does not include the features below. They still exist in the
 Azure Cosmos DB service, and your data is not changed.
 
-- **Stored procedures, triggers and user-defined functions (UDFs).** You can't
-  create, change, delete or run them with this SDK. Reading `container.scripts`
-  raises `AttributeError`.
+- **Scripts.** You can't manage stored procedures, triggers or user-defined
+  functions, or run stored procedures. Queries can still call existing
+  user-defined functions, for example `SELECT VALUE udf.band(c.total) FROM c`.
+- **Conflicts.** You can't list, query, read or delete conflicts. You can still
+  set `conflict_resolution_policy` when creating a container.
 - **Trigger options.** `pre_trigger_include` and `post_trigger_include` raise
   `TypeError`.
 - **Users, permissions and resource tokens.** Sign in with an account key or a
   Microsoft Entra ID credential.
 - **Containers without a partition key.**
 
-Queries can still call a UDF that is already in the container, for example
-`SELECT VALUE udf.band(c.total) FROM c`.
-
 ### Prerequisites
 
 * Azure subscription - [Create a free account][azure_sub]
 * Azure [Cosmos DB account][cosmos_account] - SQL API
-* [Python 3.10+][python]
 
 If you need a Cosmos DB SQL API account, you can create one with this [Azure CLI][azure_cli] command:
 
@@ -54,9 +52,16 @@ az cosmosdb create --resource-group <resource-group-name> --name <cosmos-account
 
 ### Install the package
 
+This preview requires [CPython 3.10 or later][python]. To install version
+5.0.0b1 from PyPI once it's published, run:
+
 ```bash
-pip install azure-cosmos
+python -m pip install azure-cosmos==5.0.0b1
 ```
+
+If pip can't find a compatible prebuilt package, it tries to build from
+source. That requires a Rust toolchain, a C compiler and linker, and
+access to Rust dependencies on crates.io.
 
 #### Configure a virtual environment (optional)
 
@@ -567,8 +572,11 @@ Don't stop at the first empty page.
 
 ### Change database or container throughput
 
-Use `begin_replace_throughput()` to change existing throughput. The service
-can accept a change before the new throughput is available.
+`begin_replace_throughput()` changes capacity, not the throughput mode.
+For manual throughput, pass an integer such as `1000`. For autoscale, pass
+`ThroughputProperties(auto_scale_max_throughput=5000)`.
+
+The service can accept a change before the new throughput is available.
 
 The method returns a poller. A poller checks whether the service has finished
 applying the change without submitting it again.
@@ -853,7 +861,11 @@ Suppose you increment an order's quantity from 2 to 3. If the service saves the
 change but the reply is lost, repeating the increment could raise the quantity to 4.
 
 Without a `filter_predicate`, patches that use `add`, `remove`, `incr`, or `move`
-run on the client by default. The client reads the item, applies the changes,
+run on the client by default. The same applies when `set` appends to an array
+at a path such as `/tags/-` or a patch changes both a field and a field inside
+it, such as `/address` and `/address/city`.
+
+The client reads the item, applies the changes,
 and replaces the item. It saves a tracking ID in the item's `_azsdkPatchTracking`
 field so it can recognize a retry and skip an increment it already applied.
 A simple `set` doesn't add this field by default. A client-side patch with an
@@ -863,7 +875,7 @@ The field adds to the item's size and can appear in point reads, queries that
 return the whole item, and change feed records. Don't edit or remove it.
 Preserve it when you replace or upsert the whole item.
 
-If your app retries the same increment, reuse the same `patch_tracking_id`.
+If your app retries a client-side increment, reuse the same `patch_tracking_id`.
 Use a new ID for a new increment. Each entry has a five-minute retention window.
 The client removes expired entries when it adds a new one, not on a timer.
 Each item holds at most 1,024 entries. At that limit, adding a new entry removes
@@ -871,9 +883,16 @@ the oldest one, even if it's less than five minutes old. Once the ID is gone,
 retrying the increment can apply it again.
 
 With `patch_strategy="ServerSide"`, the service applies the patch directly.
-Patches with a `filter_predicate` also run on the service. Neither uses tracking
-IDs. If the outcome is unknown, the client won't resend a server-side patch that
-uses any of those four operations or a filter predicate. Check the order before retrying.
+Omitting the strategy with a `filter_predicate` also selects `"ServerSide"`.
+Server-side patches ignore tracking IDs. If the outcome is unknown, the client
+won't resend a server-side patch that is unsafe to repeat or has a filter
+predicate.
+
+Cancelling an async patch doesn't mean the change failed. `asyncio.CancelledError`
+doesn't include a tracking ID. If you saved an ID before a client-side patch,
+reuse it for the same change while the tracking entry is retained. Otherwise,
+don't repeat an increment unless you can tell it wasn't applied. Reading the
+quantity alone isn't enough if other apps can change it.
 
 Remove `retry_write` from your calls. vNext rejects it with `TypeError`.
 
@@ -1384,11 +1403,11 @@ For more extensive documentation on the Cosmos DB service, see the [Azure Cosmos
 [cosmos_container]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-containers
 [cosmos_database]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-databases
 [cosmos_docs]: https://learn.microsoft.com/azure/cosmos-db/
+[migration_guide]: https://github.com/Azure/azure-sdk-for-python/blob/2c688d2c5e2e9b7cfd6747e2275da4c4422d9279/sdk/cosmos/azure-cosmos/docs/migration-guide.md
 [cosmos_samples]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples
 [cosmos_pypi]: https://pypi.org/project/azure-cosmos/
 [cosmos_http_status_codes]: https://learn.microsoft.com/rest/api/cosmos-db/http-status-codes-for-cosmosdb
 [cosmos_item]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items#azure-cosmos-items
-[cosmos_models]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/azure/cosmos/_models.py
 [cosmos_request_units]: https://learn.microsoft.com/azure/cosmos-db/request-units
 [cosmos_resources]: https://learn.microsoft.com/azure/cosmos-db/databases-containers-items
 [cosmos_sql_queries]: https://learn.microsoft.com/azure/cosmos-db/how-to-sql-query
@@ -1405,28 +1424,28 @@ For more extensive documentation on the Cosmos DB service, see the [Azure Cosmos
 [ref_cosmosclient]: https://aka.ms/azsdk-python-cosmos-ref-cosmos-client
 [ref_database]: https://aka.ms/azsdk-python-cosmos-ref-database
 [ref_httpfailure]: https://aka.ms/azsdk-python-cosmos-ref-http-failure
-[sample_database_mgmt]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/database_management.py
-[sample_compact_utf8_item_writes]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes.py
-[sample_compact_utf8_item_writes_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes_async.py
-[sample_document_mgmt]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/document_management.py
-[sample_document_mgmt_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/document_management_async.py
-[sample_examples_misc]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/examples.py
+[sample_database_mgmt]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/database_management.py
+[sample_compact_utf8_item_writes]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes.py
+[sample_compact_utf8_item_writes_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/compact_utf8_item_writes_async.py
+[sample_document_mgmt]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/document_management.py
+[sample_document_mgmt_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/document_management_async.py
+[sample_examples_misc]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/examples.py
 [source_code]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos
 [venv]: https://docs.python.org/3/library/venv.html
 [virtualenv]: https://virtualenv.pypa.io
-[telemetry_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/tracing_open_telemetry.py
-[timeouts_document]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/docs/TimeoutAndRetriesConfig.md
+[telemetry_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/tracing_open_telemetry.py
+[timeouts_document]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/TimeoutAndRetriesConfig.md
 [cosmos_transactional_batch]: https://learn.microsoft.com/azure/cosmos-db/transactional-batch
-[cosmos_concurrency_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/concurrency_sample.py
-[cosmos_index_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/index_management.py
-[cosmos_index_sample_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/index_management_async.py
+[cosmos_concurrency_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/concurrency_sample.py
+[cosmos_index_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/index_management.py
+[cosmos_index_sample_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/index_management_async.py
 [RRF]: https://learn.microsoft.com/azure/search/hybrid-search-ranking
 [BM25]: https://learn.microsoft.com/azure/search/index-similarity-and-scoring
 [cosmos_fts]: https://aka.ms/cosmosfulltextsearch
 [cosmos_index_policy_change]: https://learn.microsoft.com/azure/cosmos-db/index-policy#modifying-the-indexing-policy
-[cosmos_throughput_bucket_sample]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management.py
-[cosmos_throughput_bucket_sample_async]: https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management_async.py
-[cosmos_runtime_configuration_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py
+[cosmos_throughput_bucket_sample]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management.py
+[cosmos_throughput_bucket_sample_async]: https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/samples/throughput_bucket_management_async.py
+[cosmos_runtime_configuration_sample]: https://github.com/Azure/azure-sdk-for-python/blob/2c688d2c5e2e9b7cfd6747e2275da4c4422d9279/sdk/cosmos/azure-cosmos/samples/runtime_configuration.py
 [cosmos_throughput_bucket_configuration]: https://learn.microsoft.com/azure/cosmos-db/nosql/throughput-buckets#configuring-throughput-buckets
 
 ## Contributing

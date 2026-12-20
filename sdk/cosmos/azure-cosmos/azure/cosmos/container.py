@@ -684,7 +684,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def query_items(  # pylint: disable=too-many-locals
             self,
             query: str,
-            parameters: Optional[list[dict[str, object]]] = None,
+            parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             partition_key: Optional[PartitionKeyType] = None,
             *,
             max_item_count: Optional[int] = None,
@@ -720,10 +720,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :param str query: The Azure Cosmos DB SQL query to execute.
-        :param parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :type parameters: [list[dict[str, object]]]
+        :param parameters: Query parameters with ``name`` and ``value`` keys.
+        :type parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :param partition_key: Partition key at which the query request is targeted. If the partition key is set to
             None, it will perform a cross partition query. To learn more about using partition keys, see `here
             <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
@@ -812,7 +810,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
             max_item_count: Optional[int] = None,
-            parameters: Optional[list[dict[str, object]]] = None,
+            parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             populate_index_metrics: Optional[bool] = None,
             populate_query_metrics: Optional[bool] = None,
             populate_query_advice: Optional[bool] = None,
@@ -866,10 +864,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [list[dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword bool populate_index_metrics: Used to obtain the index metrics to understand how the query engine used
             existing indexes and how it could use potential new indexes. Please note that this option will incur
             overhead, so it should be enabled only when debugging slow queries.
@@ -916,7 +912,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def query_items(  # pylint: disable=docstring-missing-param, too-many-statements, unused-argument, too-many-locals
         self,
         query: str,
-        parameters: Optional[list[dict[str, object]]] = None,
+        parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
         partition_key: PartitionKeyType = None,
         *,
         max_item_count: Optional[int] = None,
@@ -991,10 +987,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [list[dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword partition_key: Partition key to query. Omit it or pass ``None`` to leave the query unscoped by key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword Literal["Local", "Global"] full_text_score_scope: Sets the scope for computing BM25 statistics used

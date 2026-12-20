@@ -237,7 +237,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         throughput_bucket: Optional[int] = None,
         timeout: Optional[float] = None,
         retry_throttle_total: Optional[int] = None,
-        throttle_retry_wait_threshold_seconds: Optional[int] = None,
+        throttle_retry_wait_threshold_seconds: Optional[float] = None,
         no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
@@ -314,7 +314,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         throughput_bucket: Optional[int] = None,
         timeout: Optional[float] = None,
         retry_throttle_total: Optional[int] = None,
-        throttle_retry_wait_threshold_seconds: Optional[int] = None,
+        throttle_retry_wait_threshold_seconds: Optional[float] = None,
         no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
@@ -868,7 +868,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
-        parameters: Optional[list[dict[str, Any]]] = None,
+        parameters: Optional[Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]] = None,
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
@@ -892,10 +892,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             ``parameters``. This argument is required. Explicit ``None`` enumerates all
             databases for compatibility; prefer ``list_databases()`` for that purpose.
         :type query: Union[str, dict[str, Any], None]
-        :keyword list[dict[str, Any]] parameters: Query parameters with ``name`` and ``value`` keys.
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
             Names start with ``@``. Supply parameters here or in the query dictionary, not both.
             Passing parameters (even ``[]``) with ``query=None`` raises ``ValueError``, so a
             lost query never returns every database.
+        :paramtype parameters: Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]
         :keyword int max_item_count: Requested maximum results per page, not a total limit.
             Use a positive integer up to ``2147483647``, ``-1`` for a service-selected size,
             or ``None`` to leave this argument unset.
@@ -959,7 +960,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     @distributed_trace_async
     async def delete_database(  # pylint: disable=unused-argument, client-method-missing-kwargs
         self,
-        database: Union[str, DatabaseProxy, dict[str, Any]],
+        database: Union[str, DatabaseProxy, Mapping[str, Any]],
         *,
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
@@ -976,9 +977,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     ) -> CosmosDict:
         """Delete the database with the given ID (name).
 
-        :param database: The ID (name), dict representing the properties, or :class:`DatabaseProxy`
+        :param database: The ID (name), mapping of database properties, or :class:`DatabaseProxy`
             instance of the database to delete.
-        :type database: Union[str, ~azure.cosmos.DatabaseProxy, dict[str, Any]]
+        :type database: Union[str, ~azure.cosmos.aio.DatabaseProxy, Mapping[str, Any]]
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str etag: ETag to use with a matching condition.

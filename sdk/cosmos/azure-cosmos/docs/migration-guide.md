@@ -17,6 +17,9 @@ Some examples create and delete databases.
 
 Use CPython 3.10 or later. Prebuilt packages are available for Windows x64 and
 ARM64, Linux x64 and ARM64 with glibc 2.28 or later, and macOS ARM64.
+If pip can't find a compatible wheel, it tries to build from source. The
+build needs a Rust toolchain, a C compiler and linker, and access to the
+Rust dependencies on crates.io.
 
 Conflict APIs are not available in vNext. If your app depends on them,
 continue using v4.
@@ -111,6 +114,12 @@ configure throttling retries ([sync](../samples/client_user_configs.py) | [async
 or use Session consistency with a connection string
 ([sync](../samples/client_from_connection_string.py) | [async](../samples/client_from_connection_string_async.py)).
 
+### Check database IDs
+
+If your sync app passes properties such as `{"id": 123}` to
+`get_database_client()`, compare `database.id` with `"123"` instead of
+`123`. Both clients now store the ID as text.
+
 ### Create a database or container if it doesn't exist
 
 You can continue using `create_database_if_not_exists()` and
@@ -179,6 +188,13 @@ throughput = await poller.result()
 
 The same change applies to database throughput.
 
+Use the resource's current mode. When passing `ThroughputProperties`, set
+`offer_throughput` for manual capacity or `auto_scale_max_throughput` for
+autoscale. If you set
+`auto_scale_increment_percent`, include the autoscale maximum. A mode
+mismatch, an empty `ThroughputProperties()` or a percentage alone now raises
+`ValueError` where v4 could report success without changing capacity.
+
 Pass integers, not strings or booleans, for `offer_throughput`,
 `auto_scale_max_throughput`, and `auto_scale_increment_percent`. vNext
 raises `TypeError` before sending a request if any of these values has the
@@ -191,6 +207,13 @@ replacement.
 If you resume polling after restarting your app, use the same account and
 resource. Check the returned settings against your app's requirements.
 Another change may have taken effect while your app was offline.
+
+### Combine session tokens
+
+If your app separates simple tokens from vector tokens (which can also
+record progress by region), you can now pass both formats together to
+`get_latest_session_token()`. For the same partition, the vector token
+takes precedence.
 
 ## 3. Update item reads and writes
 
@@ -266,9 +289,10 @@ If you supply a SQL condition in `filter_predicate` and omit `patch_strategy`,
 the client uses `"ServerSide"`. Explicitly choosing `"Auto"` for this
 filtered increment fails because `"ClientSide"` can't evaluate the condition.
 
-If the exception provides a `patch_tracking_id`, pass that same ID to
-`patch_item` when retrying the same increment. Use a new ID for a new
-increment. If no ID is available, check the outcome before repeating the change.
+Only client-side patches use `patch_tracking_id`. Reuse the ID for the same
+increment, not a new one. If you cancel an async patch, the change may have
+been saved and `asyncio.CancelledError` won't include the ID. Without a
+usable ID, don't repeat the increment unless you know it wasn't applied.
 
 If an order contains `_azsdkPatchTracking`, preserve that field unchanged when
 you replace or upsert the whole item. Editing the item returned by `read_item`

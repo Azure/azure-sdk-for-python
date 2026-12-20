@@ -1085,7 +1085,7 @@ class DatabaseProxy(object):
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
-        parameters: Optional[list[dict[str, Any]]] = None,
+        parameters: Optional[Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]] = None,
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
@@ -1109,7 +1109,7 @@ class DatabaseProxy(object):
             parameters (even ``[]``) raises ``ValueError``.
         :type query: Union[str, dict[str, Any], None]
         :keyword parameters: Optional query parameters, each with ``name`` and ``value`` keys.
-        :paramtype parameters: list[dict[str, Any]]
+        :paramtype parameters: Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch by default. Must be a
             finite number of seconds from 0 up to, but not including, 2**64; booleans are not
