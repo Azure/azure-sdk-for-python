@@ -836,6 +836,37 @@ def test_source_archive_records_python_commit(monkeypatch, tmp_path, explicit):
     assert actual["azure_cosmos-4.17.2/rust-toolchain.toml"] == _PUBLIC_TOOLCHAIN.encode()
 
 
+@pytest.mark.parametrize("pipeline, explicit", [(None, None), ("b" * 40, None), ("b" * 40, "c" * 40)])
+def test_repackaging_preserves_original_python_commit(monkeypatch, tmp_path, pipeline, explicit):
+    marker = tmp_path / "PYTHON_COMMIT"
+    marker.write_text("a" * 40 + "\n", encoding="utf-8")
+    monkeypatch.setattr(build_backend, "_PYTHON_COMMIT_FILE", marker)
+    for name, value in (("BUILD_SOURCEVERSION", pipeline), ("AZURE_COSMOS_BUILD_PYTHON_COMMIT", explicit)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    archive = tmp_path / "azure_cosmos-4.17.2.tar.gz"
+    _write_sdist(archive)
+    build_backend._prepare_sdist(archive)
+    with tarfile.open(archive, "r:gz") as result:
+        assert result.getnames().count("azure_cosmos-4.17.2/PYTHON_COMMIT") == 1
+        assert result.extractfile("azure_cosmos-4.17.2/PYTHON_COMMIT").read() == b"a" * 40
+
+
+@pytest.mark.parametrize("revision", ["  \n", "abc\ndef"])
+def test_repackaging_rejects_invalid_python_commit(monkeypatch, tmp_path, revision):
+    marker = tmp_path / "PYTHON_COMMIT"
+    marker.write_text(revision, encoding="utf-8")
+    monkeypatch.setattr(build_backend, "_PYTHON_COMMIT_FILE", marker)
+    monkeypatch.setenv("BUILD_SOURCEVERSION", "b" * 40)
+    archive = tmp_path / "azure_cosmos-4.17.2.tar.gz"
+    _write_sdist(archive)
+    with pytest.raises(RuntimeError, match="must not be blank|must be a single line"):
+        build_backend._prepare_sdist(archive)
+
+
 @pytest.mark.parametrize("revision", ["abc\ndef", "abc\rdef"], ids=["line feed", "carriage return"])
 def test_source_archive_rejects_multiline_python_commit(monkeypatch, tmp_path, revision):
     """Reject a multiline revision before rewriting the archive."""

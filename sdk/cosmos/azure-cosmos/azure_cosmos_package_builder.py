@@ -47,6 +47,7 @@ _SOURCE_DIRECTORY_ENV = "AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR"
 # Newline-separated names of the files copied into .libs. build.rs checks
 # exactly these, so the rule for which files are native libraries lives only here.
 _STAGED_FILES_ENV = "AZURE_COSMOS_QUERYPLANINTEROP_STAGED_FILES"
+_PYTHON_COMMIT_FILE = Path(__file__).with_name("PYTHON_COMMIT")
 _PACKAGE_LIBS_DIRECTORY = Path(__file__).parent / "azure" / "cosmos" / ".libs"
 _PROJECT_LOCK_KEY = hashlib.sha256(
     str(Path(__file__).resolve().parent).casefold().encode("utf-8")
@@ -777,9 +778,8 @@ def _validate_sdist_license(sdist_path: Path) -> None:
 def _prepare_sdist(sdist_path: Path) -> None:
     """Record the Python revision and select public Rust in the source archive.
 
-    Save AZURE_COSMOS_BUILD_PYTHON_COMMIT in PYTHON_COMMIT. If it is missing
-    or blank, use BUILD_SOURCEVERSION instead. If neither provides a revision
-    and the archive already selects public Rust, leave the archive unchanged.
+    Keep the original PYTHON_COMMIT when repackaging an extracted archive.
+    Without that file, use AZURE_COSMOS_BUILD_PYTHON_COMMIT or BUILD_SOURCEVERSION.
 
     Official builds copy ``ms-rust-toolchain.toml`` (``ms-prod-<version>``) over
     ``rust-toolchain.toml`` before packaging, and Maturin copies that file into
@@ -787,11 +787,20 @@ def _prepare_sdist(sdist_path: Path) -> None:
     public Rust of the same version instead.
 
     :param pathlib.Path sdist_path: The finished source archive returned by Maturin.
-    :raises RuntimeError: If the revision spans multiple lines, or the archive does not have exactly one
-        ``rust-toolchain.toml`` with one ``channel`` line, or selects a
+    :raises RuntimeError: If PYTHON_COMMIT is blank, the revision spans multiple lines,
+        the archive does not have exactly one ``rust-toolchain.toml`` with
+        one ``channel`` line, or the toolchain selects a
         Microsoft channel other than ``ms-prod-<version>``.
     """
-    revision = os.getenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", "").strip() or os.getenv("BUILD_SOURCEVERSION", "").strip()
+    try:
+        revision = _PYTHON_COMMIT_FILE.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        revision = (
+            os.getenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", "").strip() or os.getenv("BUILD_SOURCEVERSION", "").strip()
+        )
+    else:
+        if not revision:
+            raise RuntimeError("PYTHON_COMMIT must not be blank.")
     if "\n" in revision or "\r" in revision:
         raise RuntimeError("The Python revision for the source archive must be a single line.")
     with tarfile.open(sdist_path, "r:gz") as archive:
@@ -826,10 +835,13 @@ def _prepare_sdist(sdist_path: Path) -> None:
                 lines.pop(0)
             public_data = (_PUBLIC_TOOLCHAIN_HEADER + "".join(lines)).encode("utf-8")
 
+        marker_path = PurePosixPath(toolchains[0].name).parent / "PYTHON_COMMIT"
         rewritten_path = sdist_path.with_name(sdist_path.name + ".tmp")
         try:
             with tarfile.open(rewritten_path, "w:gz") as rewritten:
                 for member in members:
+                    if revision and PurePosixPath(member.name) == marker_path:
+                        continue
                     if member is toolchains[0] and public_data is not None:
                         replacement = copy.copy(member)
                         replacement.size = len(public_data)
@@ -838,8 +850,7 @@ def _prepare_sdist(sdist_path: Path) -> None:
                         rewritten.addfile(member, archive.extractfile(member) if member.isfile() else None)
                 if revision:
                     data = revision.encode("utf-8")
-                    root = PurePosixPath(toolchains[0].name).parent
-                    marker = tarfile.TarInfo(f"{root}/PYTHON_COMMIT")
+                    marker = tarfile.TarInfo(str(marker_path))
                     marker.size = len(data)
                     rewritten.addfile(marker, io.BytesIO(data))
         except BaseException:
