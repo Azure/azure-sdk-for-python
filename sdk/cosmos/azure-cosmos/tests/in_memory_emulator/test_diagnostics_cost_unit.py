@@ -14,6 +14,7 @@ from azure.cosmos import CosmosClient, PartitionKey, _diagnostic_logging as diag
 from azure.cosmos.aio import CosmosClient as AsyncClient
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
 from _resource_fixture import CONTAINER, DATABASE, OFFER, ResourceCase
+from config.clients import create_test_client
 from fault_injection._throttle_retry import throttle_rule
 from in_memory_emulator._emulator import ENDPOINT, KEY, create_runtime, requires_emulator
 
@@ -157,9 +158,10 @@ async def test_recovery_logging_never_renders_diagnostics(monkeypatch, aio, mode
     rule = throttle_rule("once", "orders", True)
     rule.update(hit_limit=1, response_headers={"x-ms-retry-after-ms": "10"})
     monkeypatch.setattr(diagnostics, "monotonic", lambda: 0.0)
-    client = (AsyncClient if aio else CosmosClient)(
+    client = create_test_client(
+        AsyncClient if aio else CosmosClient,
         ENDPOINT, KEY, runtime=create_runtime(), logger=logger,
-        _fault_injection_rules=[] if mode == "ordinary" else [rule],
+        fault_rules=[] if mode == "ordinary" else [rule],
     )
     try:
         db = await _call(client.create_database("db"))

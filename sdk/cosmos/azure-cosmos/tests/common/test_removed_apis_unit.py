@@ -24,7 +24,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from azure.cosmos import ConnectionRetryPolicy, CosmosClient, PartitionKey, ThroughputProperties, exceptions
+import azure.cosmos
+from azure.cosmos import CosmosClient, PartitionKey, ThroughputProperties, exceptions
 from azure.cosmos._backend.item_client import _Response
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
@@ -33,7 +34,7 @@ from azure.cosmos.container import ContainerProxy
 from azure.cosmos.documents import ConnectionPolicy
 from azure.cosmos.database import DatabaseProxy
 from azure.cosmos._helpers._removed_attributes import (
-    DELETE_HEADERS, PAGER_HEADERS, PROPERTIES_HEADERS, RESULT_HEADERS,
+    DELETE_HEADERS, PAGER_HEADERS, PROPERTIES_HEADERS, RESULT_HEADERS, THROUGHPUT_HEADERS,
 )
 from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 
@@ -61,7 +62,7 @@ def api_case(request):
 _USERS = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER = "It was removed in this version of the SDK. Use get_throughput() instead."
 _REPLACE_THROUGHPUT = "Use begin_replace_throughput() and call result() on the returned poller."
-_CONFLICTS = "Conflict APIs are not available in this preview. They are planned for general availability."
+_CONFLICTS = "Conflict APIs are not available in the preview."
 REMOVED_MEMBERS = [
     ("client", "get_database_account",
      "Account settings are not part of this client. Read them through the Azure management API, "
@@ -226,10 +227,10 @@ OPERATIONS = [
     ("database", "list_containers", (), {}, PAGER_HEADERS),
     ("database", "query_containers", ("SELECT * FROM r",), {}, PAGER_HEADERS),
     ("database", "read", (), {}, RESULT_HEADERS),
-    ("database", "get_throughput", (), {}, RESULT_HEADERS),
+    ("database", "get_throughput", (), {}, THROUGHPUT_HEADERS),
     ("database", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "read", (), {}, RESULT_HEADERS),
-    ("container", "get_throughput", (), {}, RESULT_HEADERS),
+    ("container", "get_throughput", (), {}, THROUGHPUT_HEADERS),
     ("container", "begin_replace_throughput", (400,), {}, RESULT_HEADERS),
     ("container", "create_item", ({"id": "1"},), {}, RESULT_HEADERS),
     ("container", "upsert_item", ({"id": "1"},), {}, RESULT_HEADERS),
@@ -262,18 +263,16 @@ _CLASSES = {
 
 
 @pytest.mark.parametrize("factory,args", [
-    (PartitionKey, ("/pk",)), (ThroughputProperties, (400,)), (ConnectionRetryPolicy, ()),
+    (PartitionKey, ("/pk",)), (ThroughputProperties, (400,)),
 ])
 def test_configuration_rejects_undeclared_keywords(factory, args):
     with pytest.raises(TypeError, match="timout"):
         factory(*args, timout=1)
 
 
-def test_connection_retry_policy_preserves_zero_and_omits_none():
-    policy = ConnectionRetryPolicy(retry_total=0, retry_read=None, timeout=12)
-    assert policy.total_retries == 0
-    assert policy.read_retries == ConnectionRetryPolicy().read_retries
-    assert policy.timeout == 12
+def test_connection_retry_policy_is_not_public():
+    assert "ConnectionRetryPolicy" not in azure.cosmos.__all__
+    assert not hasattr(azure.cosmos, "ConnectionRetryPolicy")
 
 
 @pytest.mark.parametrize("method,args", [

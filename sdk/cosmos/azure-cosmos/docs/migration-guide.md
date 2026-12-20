@@ -1,0 +1,543 @@
+# Migrate from azure-cosmos 4.x to 5.0.0b1
+
+This guide calls azure-cosmos 5.0.0b1 **vNext**.
+
+This guide uses a `sales` database with an `orders` container partitioned by
+`/customerId`. The examples read and update order `order-42` for `customer-17`.
+Substitute your own database, container, item ID, and partition key.
+
+**Before upgrading**, check whether your app uses a feature that vNext
+doesn't support. If you process the change feed, [choose where to start reading](#5-restart-the-change-feed-and-save-new-continuation-tokens)
+before switching versions. You can't resume from a 4.x continuation token.
+
+Use a test account when running the [samples](../samples/README.md).
+Some examples create and delete databases.
+
+## 1. Check whether you can upgrade
+
+Use CPython 3.10 or later. Prebuilt packages are available for Windows x64 and
+ARM64, Linux x64 and ARM64 with glibc 2.28 or later, and macOS ARM64.
+
+Conflict APIs are not available in vNext. If your app depends on them,
+continue using v4.
+
+Stay on 4.x for now if your app depends on any of the following and you can't
+change that part of the app:
+
+- Containers created without a partition key.
+- Resource tokens, user and permission management, or
+  stored procedures, triggers, and user-defined functions through the Python client.
+- Custom HTTP transports, custom client certificates, or hooks that modify raw
+  HTTP requests or responses.
+- Patch operations that must run in the same transaction as other batch operations.
+
+Install vNext in a separate environment:
+
+```console
+python -m pip install "azure-cosmos==5.0.0b1"
+```
+
+## 2. Update your client settings
+
+Use your account endpoint and an account key or Microsoft Entra credential.
+Create one client and reuse it. The examples assume `endpoint` and `credential`
+come from your app's configuration.
+
+```python
+from azure.cosmos import CosmosClient
+
+client = CosmosClient(endpoint, credential=credential, timeout=15)
+orders = client.get_database_client("sales").get_container_client("orders")
+```
+
+Creating the client doesn't check account access. If your app must verify access
+before accepting traffic, call `orders.read()` at startup. Close the client with
+`client.close()` when the app shuts down.
+
+Remove unsupported arguments entirely. Passing `None` or `False` can still raise
+`TypeError`.
+
+| If your app uses | What to do in vNext |
+|---|---|
+| `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
+| `request_timeout` | In v4, `request_timeout` limited how long the client waited to open a connection, in milliseconds. Divide by 1,000 to convert to seconds. For example, replace `request_timeout=3000` with `ConnectionPoolOptions(connection_timeout=3)` on the runtime shown below. Don't use `timeout=3` for this: it limits the whole operation, including retries and waits. |
+| `connection_timeout` on the client | Set it on `ConnectionPoolOptions` as shown below. |
+| `RequestTimeout`, `DBAConnectionTimeout` or `MaxBackoff` on `ConnectionPolicy` | Remove them. To limit how long opening a connection takes, set `connection_timeout` on the runtime's `ConnectionPoolOptions`. |
+| The `ConnectionRetryPolicy` import or the `ConnectionPolicy` fields `ConnectionRetryConfiguration` and `RetryNonIdempotentWrites` | Remove them. The client retries failed connections and chooses which writes to retry. |
+| `RetryOptions` with a fixed retry interval or a positional wait limit | Remove the interval and pass the wait limit by name, for example `RetryOptions(9, max_wait_time_in_seconds=30)`. |
+| `retry_throttle_backoff_max` | Rename `retry_throttle_backoff_max` to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds unless you passed `0`. In that case, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's wait threshold (30 seconds by default). To preserve that behavior, use the value v4 actually used. In vNext, `0` sets the threshold to zero. |
+| `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. For HTTP 429 responses, use `retry_throttle_total` for the retry count and `throttle_retry_wait_threshold_seconds` for the combined wait threshold. These settings don't control other failures. |
+| `consistency_level` | Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
+| The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
+| `threshold_steps_ms` | Use one `threshold_ms` value in `availability_strategy`. |
+| `proxies` or `proxy_config` | Configure the proxy in the environment and set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true` to allow it for the process. |
+| `connection_verify`, `ssl_config`, `connection_cert`, or `transport` | Remove these arguments. Make sure your environment trusts the account's certificate. |
+
+When at least two regions can serve an eligible read, the client can now send a
+second request to another region by default if the first is slow. This can cost
+more request units. To turn it off, pass `availability_strategy=False`.
+
+Set the client's `timeout` to at least one second. On an individual call,
+`timeout=0` or a positive value below one second gives the operation one second.
+Negative values raise `ValueError`.
+
+To allow three seconds to open a connection and 15 seconds for the whole
+operation, create the client this way instead:
+
+```python
+from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
+
+runtime = CosmosRuntime.create(
+    connection_pool=ConnectionPoolOptions(connection_timeout=3)
+)
+client = CosmosClient(endpoint, credential=credential, runtime=runtime, timeout=15)
+```
+
+For a query or the change feed, `timeout` limits each page fetch, not the whole
+loop. Each new page gets the full time again. Database and container listings
+work the same way by default. To give a listing one time limit for all its
+pages, pass `timeout_scope="operation"` to `list_databases`, `query_databases`,
+`list_containers` or `query_containers`. Queries and the change feed don't
+accept `timeout_scope`.
+
+See how to [share connection settings between clients](../samples/runtime_configuration.py),
+configure throttling retries ([sync](../samples/client_user_configs.py) | [async](../samples/client_user_configs_async.py)),
+or use Session consistency with a connection string
+([sync](../samples/client_from_connection_string.py) | [async](../samples/client_from_connection_string_async.py)).
+
+### Create a database or container if it doesn't exist
+
+You can continue using `create_database_if_not_exists()` and
+`create_container_if_not_exists()` in vNext.
+
+Two behaviors have changed:
+
+- vNext validates the arguments before checking whether the resource
+  exists. Invalid arguments can now raise an error even when the resource
+  already exists.
+- If another instance of your application creates the resource first,
+  vNext tries to read and return that resource instead of immediately
+  raising `CosmosResourceExistsError`.
+
+As in Python v4, the settings you supply do not change an existing resource.
+
+### Read throughput and account settings
+
+Replace `read_offer()` with `get_throughput()`. Check for `None` before reading
+capacity. If the container shares database throughput, read the setting from
+the database:
+
+```python
+throughput = orders.get_throughput()
+if throughput is None:
+    throughput = client.get_database_client("sales").get_throughput()
+```
+
+`None` means the resource has no throughput setting of its own, not that it has
+zero capacity. For manual throughput, read `throughput.offer_throughput`.
+For autoscale, read `throughput.auto_scale_max_throughput`.
+
+See how to read and update autoscale throughput:
+[Sync example](../samples/autoscale_throughput_management.py) |
+[Async example](../samples/autoscale_throughput_management_async.py).
+
+If you used `get_database_account()` to read account settings, use
+[the account settings example](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-mgmt-cosmosdb/generated_samples/cosmos_db_database_account_get.py)
+from `azure-mgmt-cosmosdb`. Call `database_accounts.get()` on a `CosmosDBManagementClient`
+with a Microsoft Entra credential. An account key doesn't work for that call.
+
+### Replace throughput
+
+Replace `replace_throughput()` with `begin_replace_throughput()` and call
+`result()` on the returned poller.
+
+**Python v4**
+
+```python
+throughput = orders.replace_throughput(1000)
+```
+
+**vNext**
+
+```python
+poller = orders.begin_replace_throughput(1000)
+throughput = poller.result()
+```
+
+**vNext async**
+
+```python
+poller = await orders.begin_replace_throughput(1000)
+throughput = await poller.result()
+```
+
+The same change applies to database throughput.
+
+Pass integers, not strings or booleans, for `offer_throughput`,
+`auto_scale_max_throughput`, and `auto_scale_increment_percent`. vNext
+raises `TypeError` before sending a request if any of these values has the
+wrong type.
+
+If waiting for the result times out, the throughput change may still be in
+progress. Wait again on the same poller rather than submitting another
+replacement.
+
+If you resume polling after restarting your app, use the same account and
+resource. Check the returned settings against your app's requirements.
+Another change may have taken effect while your app was offline.
+
+## 3. Update item reads and writes
+
+Supply a nonempty string `id` when creating an item. Remove
+`enable_automatic_id_generation`. If your app generates an ID, reuse it when
+retrying the same create.
+
+`create_item`, `upsert_item`, and `replace_item` return an empty result by
+default. If your app reads fields from the saved item, request the body:
+
+```python
+order = {"id": "order-42", "customerId": "customer-17", "status": "new", "quantity": 2}
+saved = orders.upsert_item(body=order, no_response=False)
+print(saved["id"])
+```
+
+To request bodies by default, pass `no_response_on_write=False` when creating
+the client. `patch_item` returns the updated item by default.
+
+After a delete, don't check for `None`. A successful delete returns an empty
+result. You can still read its response headers.
+
+For `read_items`, pass a list or tuple of `(item ID, partition key)` pairs.
+Remove `max_concurrency` and `executor`.
+
+```python
+items = orders.read_items([("order-42", "customer-17")])
+```
+
+For a hierarchical partition key, supply the complete key or a nonempty prefix.
+A prefix contains the first one or more values in the order defined by the container.
+For example, if the key is `/customerId` followed by `/region`, `("42", ["A"])`
+returns every order with ID `42` for customer A across regions. `("42", ["A", "East"])`
+selects only the East order. If several selections match the same item, it appears only once.
+
+Missing items are omitted, and results may arrive in a different order. Match each
+result by its ID and complete partition key, not by its position in the list. One
+`timeout` covers the entire `read_items` call, including all pages.
+
+For `read_item`, supply every component of the partition key.
+Don't pass more values than the container has partition-key paths.
+
+See how to read multiple items by ID and partition key:
+[Sync example](../samples/read_items_sample.py) |
+[Async example](../samples/read_items_sample_async.py).
+
+### Retry a write without applying the same change twice
+
+Remove `retry_write`. There's no per-call replacement. For `patch_item`,
+use `patch_strategy` to choose where the change is applied.
+
+Suppose `order-42` contains two units of a product. The customer adds one more.
+
+```python
+orders.patch_item(
+    item="order-42",
+    partition_key="customer-17",
+    patch_operations=[{"op": "incr", "path": "/quantity", "value": 1}],
+    patch_strategy="Auto",
+)
+```
+
+If the service saves `quantity = 3` but the reply is lost, sending the same
+increment again could raise the quantity to **4 instead of 3**.
+
+| `patch_strategy` | What happens to this increment |
+|---|---|
+| `"Auto"` | The client chooses `"ClientSide"` because applying the increment twice changes the result. This is the default when you omit `filter_predicate`. |
+| `"ClientSide"` | The client reads the order, changes the quantity from 2 to 3, and replaces the order only if it hasn't changed since the read. It stores a tracking ID in `_azsdkPatchTracking` to recognize a retry of the same increment. The read and replacement can cost more request units than a single patch. |
+| `"ServerSide"` | The client sends the increment directly to the service without adding a tracking field. If the reply is lost and the outcome is uncertain, the client won't automatically resend the increment. |
+
+If you supply a SQL condition in `filter_predicate` and omit `patch_strategy`,
+the client uses `"ServerSide"`. Explicitly choosing `"Auto"` for this
+filtered increment fails because `"ClientSide"` can't evaluate the condition.
+
+If the exception provides a `patch_tracking_id`, pass that same ID to
+`patch_item` when retrying the same increment. Use a new ID for a new
+increment. If no ID is available, check the outcome before repeating the change.
+
+If an order contains `_azsdkPatchTracking`, preserve that field unchanged when
+you replace or upsert the whole item. Editing the item returned by `read_item`
+and sending it back keeps the field. See [Write retries](../README.md#write-retries)
+for how long the client keeps tracking IDs and when it removes them.
+
+See how to [retry an increment and read the updated order in a batch](../samples/order_write_retries.py).
+
+### Check conditional writes
+
+Review `initial_headers` before upgrading. The client now sends headers that
+4.x ignored. For example, a stale `If-Match` value can stop a write with HTTP
+412 (`CosmosAccessConditionFailedError`). Read the latest order and decide
+whether the change still applies rather than retrying the same stale write.
+Concurrent increments can also return 412 even if you didn't supply an ETag.
+
+See how to read, write, and patch items:
+[Sync example](../samples/document_management.py) |
+[Async example](../samples/document_management_async.py).
+
+## 4. Replace `read_all_items` and update queries
+
+To read every order, replace `orders.read_all_items()` with:
+
+```python
+for order in orders.query_items("SELECT * FROM c", max_item_count=10):
+    print(order["id"])
+```
+
+`max_item_count` sets the page size, not the total number of results. Start the
+query from the beginning. A saved `read_all_items` continuation token can't resume it.
+
+Remove `enable_cross_partition_query`. **If you used `False` to keep a query
+within one partition, specify the partition key** rather than just removing
+the flag:
+
+```python
+for order in orders.query_items("SELECT * FROM c", partition_key="customer-17"):
+    print(order["id"])
+```
+
+A new query, a `read_items` call, or a new change feed can cover up to 100
+physical partitions by default. If you need to read 150, pass `max_fan_out=150`.
+This setting limits the number of partitions covered, not the number of
+simultaneous requests.
+
+For vector or hybrid queries that need to buffer more than 1,000 rows, set
+`max_buffered_query_window` on the query. Include rows skipped by `OFFSET`.
+Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
+`AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS`.
+
+If your app saved progress for a query on 4.x, start that query again from the
+beginning. Don't pass a 4.x continuation token to vNext.
+
+If your app saves query progress, read `pages.continuation_token` after
+processing the whole page and before requesting the next one. Don't rely on
+finding a continuation token in the response headers. To resume, pass the saved continuation token
+unchanged to `by_page(continuation_token=token)` with the same query and
+partition scope.
+
+Some queries that span partitions can't be resumed. Examples include `GROUP BY`,
+aggregates, `DISTINCT` without `ORDER BY`, and vector or hybrid search. For
+these, reading `pages.continuation_token` raises `ValueError`. Keep reading
+from the same page iterator instead.
+
+See how to page through query results using continuation tokens:
+[Sync example](../samples/document_management.py) |
+[Async example](../samples/document_management_async.py).
+
+See how to set the buffer limit for a vector search:
+[Sync example](../samples/index_management.py) |
+[Async example](../samples/index_management_async.py).
+
+## 5. Restart the change feed and save new continuation tokens
+
+**Don't pass a 4.x continuation token or a raw service ETag to vNext.** Choose a
+starting point for your first `LatestVersion` read:
+
+- Use `start_time="Beginning"` if you can safely process changes again.
+- Use `start_time="Now"` if you only need future changes. This can skip changes
+  made since your last 4.x poll.
+- Pass a `datetime` as `start_time` if you have a known time from which to
+  resume processing.
+
+A new `AllVersionsAndDeletes` feed must start at `"Now"`.
+
+`LatestVersion` returns a change record. Read the item ID from
+`change["current"]["id"]` instead of `item["id"]`. If you used `item["_lsn"]`,
+read `lsn` from the change metadata when available.
+
+```python
+feed = orders.query_items_change_feed(
+    start_time="Beginning", partition_key="customer-17"
+)
+pages = feed.by_page()
+page = next(pages)
+
+for change in page:
+    order = change["current"]
+    lsn = change.get("metadata", {}).get("lsn")
+    print(order["id"], lsn)
+
+token = pages.continuation_token
+```
+
+Save the continuation token in durable storage **after the whole page succeeds**, even if
+the page was empty. An empty page doesn't mean every partition is caught up.
+`by_page()` keeps polling, so let your app decide when to stop.
+
+Resume on the same container with the saved continuation token unchanged:
+
+```python
+feed = orders.query_items_change_feed(continuation=token)
+```
+
+The continuation token restores the mode and partition scope. To start a new feed for
+all customers, omit `partition_key`. Passing `partition_key=None` selects
+only items whose partition key is JSON `null`.
+
+See how to save a continuation token and resume the change feed:
+[Sync example](../samples/change_feed_management.py) |
+[Async example](../samples/change_feed_management_async.py).
+
+## 6. Update transactional batches and partition deletes
+
+Pass `no_response=False` on `execute_item_batch` if you need item bodies,
+including a read body in a batch that also writes items. You can check each
+operation's `statusCode` without requesting bodies.
+
+If an order must be created only when it doesn't already exist, use `create`
+instead of `upsert` with `if_none_match_etag="*"`. Don't just remove the
+condition: an unconditional `upsert` can overwrite an existing order. If the
+order already exists, `create` fails with a conflict (409) and the batch rolls back.
+
+To change an order only if it hasn't changed since you read it, pass
+`if_match_etag` on the individual `replace`, `delete` or `upsert` entry.
+Use `replace` if the order must already exist. A batch `upsert` can create a
+missing order even with `if_match_etag`.
+
+`create` and `read` don't accept either condition. No batch entry accepts
+`if_none_match_etag`. An unsupported condition raises `TypeError` before any
+operation runs.
+
+If a batch times out before you receive the result, don't assume it rolled back.
+Check whether the changes were saved before retrying.
+
+vNext rejects `patch` entries in a batch. Use `patch_item` separately
+only if the patch doesn't need to commit or roll back with the other operations.
+
+See how to run a transactional batch:
+[Sync example](../samples/transactional_batch.py) |
+[Async example](../samples/transactional_batch_async.py).
+
+For `delete_all_items_by_partition_key`, pass the full partition key through
+`partition_key`. Remove `no_response`, `content_type`, `utf8_decoding_mode`,
+and headers that specify a partition key or partition-key range.
+
+The [order sample](../samples/order_write_retries.py) deletes only its test item
+by default. On a test account with the feature enabled, pass `--delete-partition`
+to start deleting the sample's randomly named partition in the background.
+
+## 7. Replace response hooks and configure logging
+
+Remove `response_hook`, `raw_request_hook`, and `raw_response_hook`. To read
+the request charge or elapsed time, use the result directly:
+
+```python
+order = orders.read_item("order-42", partition_key="customer-17")
+charge = order.get_response_headers().get("x-ms-request-charge")
+print(charge)
+if order.diagnostics is not None:
+    print(order.diagnostics.duration_ms)
+```
+
+`get_throughput()` can succeed and return `None`. In that case, there's no
+result object to read headers from. If you then call `database.get_throughput()`
+to find the shared capacity, its headers describe only the database call, not
+the earlier container call.
+
+To inspect both calls, pass a function as `diagnostics_handler` when you
+create `CosmosClient`. The client calls `diagnostics_handler` once for each
+`get_throughput()` call, even when it returns `None`. A missing charge means
+unknown, not zero.
+
+```python
+from azure.cosmos.diagnostics import CosmosDiagnostics
+
+def observe(details: CosmosDiagnostics) -> None:
+    if details.operation_name == "get_throughput":
+        print("Request charge (RU):", details.request_charge)
+
+client = CosmosClient(endpoint, credential=credential, diagnostics_handler=observe)
+```
+
+For `begin_replace_throughput()`, the handler reports submission and each
+background status check separately. The final result already includes those
+charges. Resuming starts a new total.
+
+For a query or change feed, read headers and diagnostics from the pager after
+fetching a page. They describe the most recent page. If a service request
+fails, read `diagnostics` from the `CosmosHttpResponseError` exception.
+
+See how to read response headers:
+[Sync example](../samples/cosmos_responses_management.py) |
+[Async example](../samples/cosmos_responses_management_async.py).
+
+You don't need to enable logging to read diagnostics. Remove `logging_enable`
+and `enable_diagnostics_logging` from client and operation calls. Both raise
+`TypeError` in vNext. To log operation summaries, configure the
+`azure.cosmos.diagnostics` logger or pass your own logger to `CosmosClient`:
+
+```python
+import logging
+
+logging.basicConfig()
+logger = logging.getLogger("orders.cosmos")
+logger.setLevel(logging.INFO)
+client = CosmosClient(endpoint, credential=credential, logger=logger)
+```
+
+Set the log level on the logger, not on individual calls. Failures log at
+`WARNING`. Cancellations and successes after a retry, throttling, or a region
+switch log at `INFO`. Ordinary successes don't produce summaries.
+Summaries are rate-limited. To inspect every completed operation or page
+fetch, pass a function as `diagnostics_handler` to `CosmosClient`.
+
+See how to [configure logging and inspect diagnostics for reads, query pages, and errors](../samples/operation_diagnostics.py).
+Run the sample with `--async` for the async client.
+
+### Update error handling
+
+If your app handles HTTP 404 or 403, check for these failures under HTTP 503
+after retries. Use `error.sub_status` on `CosmosHttpResponseError` to tell
+them apart:
+
+| HTTP 4.x returned | `error.sub_status` with HTTP 503 | Meaning |
+|---|---|---|
+| 404 | `20310` | The requested session is unavailable. |
+| 403 | `20311` | The write is forbidden. |
+| 403 | `20312` | The service reported that the account wasn't found. |
+
+Don't treat these failures as a missing order or automatically retry every 503.
+
+## 8. Update async code
+
+Use `azure.cosmos.aio.CosmosClient`. Await individual reads and writes.
+Iterate over queries and change feeds with `async for` rather than awaiting
+the call that creates the pager.
+
+```python
+from azure.cosmos.aio import CosmosClient
+
+
+async def read_orders(orders, customer_id):
+    async for item in orders.query_items("SELECT * FROM c", partition_key=customer_id):
+        print(item["id"])
+
+
+async def main(endpoint, credential):
+    async with CosmosClient(endpoint, credential=credential) as client:
+        orders = client.get_database_client("sales").get_container_client("orders")
+        order = await orders.read_item("order-42", partition_key="customer-17")
+        print(order["id"])
+        await read_orders(orders, "customer-17")
+        await read_orders(orders, "customer-18")
+```
+
+## 9. Check your app before switching traffic
+
+- Run the app in its deployment environment and verify that it can access the
+  database through your network and proxy settings.
+- Check that every write that reads the saved item requests a response body.
+- Confirm that queries intended for one customer return only that customer's orders.
+- Stop and restart your change-feed processor using a new continuation token. Check that
+  replaying a page doesn't duplicate a business action, such as sending an order
+  confirmation.
+- Verify that your monitoring still captures request charges and failures
+  without relying on response hooks.

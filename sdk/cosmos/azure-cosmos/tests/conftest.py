@@ -12,7 +12,7 @@ from config import resources
 from config.settings import TestSettings
 from azure.cosmos import CosmosClient as CosmosSyncClient
 
-# Tests may pass _fault_injection_rules only when this is set and the package was built with test probes.
+# Tests may pass fault_rules only when this is set and the package was built with test probes.
 os.environ["COSMOS_ENABLE_FAULT_INJECTION"] = "1"
 
 _PROBE_FUNCTIONS = (

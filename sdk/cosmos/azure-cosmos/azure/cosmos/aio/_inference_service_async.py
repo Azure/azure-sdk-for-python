@@ -23,18 +23,16 @@ import json
 import os
 from typing import Any, cast, Optional
 from urllib.parse import urlparse
-from urllib3.util.retry import Retry
 
 from azure.core import AsyncPipelineClient
 from azure.core.exceptions import DecodeError, ServiceRequestError, ServiceResponseError
-from azure.core.pipeline.policies import (AsyncHTTPPolicy, ContentDecodePolicy,
+from azure.core.pipeline.policies import (AsyncRetryPolicy, ContentDecodePolicy,
                                           DistributedTracingPolicy, HeadersPolicy,
                                           NetworkTraceLoggingPolicy, UserAgentPolicy)
 from azure.core.pipeline.transport import HttpRequest
 from azure.core.utils import CaseInsensitiveDict
 
 from ._inference_auth_policy_async import AsyncInferenceServiceBearerTokenPolicy
-from ._retry_utility_async import _ConnectionRetryPolicy
 from .. import exceptions
 from .._constants import _Constants as Constants
 from .._diagnostic_logging import record_response, record_timeout
@@ -47,13 +45,41 @@ from ..http_constants import HttpHeaders
 # pylint: disable=protected-access,line-too-long
 
 
+class _InferenceRetryPolicy(AsyncRetryPolicy):
+    """Retry connection failures, not HTTP responses from the ranking service."""
+
+    closed = False
+
+    async def send(self, request):
+        """Send a reranking request.
+
+        :param request: The request to send.
+        :type request: ~azure.core.pipeline.PipelineRequest
+        :return: The ranking service response.
+        :rtype: ~azure.core.pipeline.PipelineResponse
+        """
+        settings = self.configure_retries(request.context.options)
+        while not self.closed:
+            try:
+                response = await self.next.send(request)
+            except (ServiceRequestError, ServiceResponseError) as exc:
+                if isinstance(exc, ServiceResponseError):
+                    # pylint: disable=networking-import-outside-azure-core-transport
+                    from aiohttp.client_exceptions import ClientConnectionError
+                    if not isinstance(exc.inner_exception, ClientConnectionError):
+                        raise
+                if self.closed or not self.increment(settings, response=request, error=exc):
+                    raise
+                await self.sleep(settings, request.context.transport)
+            else:
+                self.update_context(response.context, settings)
+                return response
+        raise RuntimeError("The Cosmos client is closed.")
+
+
 class _InferenceService:
     """Internal client for inference service."""
 
-    TOTAL_RETRIES = 3
-    RETRY_BACKOFF_MAX = 120  # seconds
-    RETRY_AFTER_STATUS_CODES = frozenset([429, 500])
-    RETRY_BACKOFF_FACTOR = 0.8
     inference_service_default_scope = Constants.INFERENCE_SERVICE_DEFAULT_SCOPE
 
     def __init__(self, cosmos_client_connection):
@@ -68,9 +94,9 @@ class _InferenceService:
 
         semantic_reranking_inference_endpoint = os.environ.get(Constants.SEMANTIC_RERANKER_INFERENCE_ENDPOINT)
 
-        if semantic_reranking_inference_endpoint is None:
+        if not semantic_reranking_inference_endpoint:
             raise ValueError(
-                f"Semantic reranking inference endpoint is not configured. Please set the environment variable '{Constants.SEMANTIC_RERANKER_INFERENCE_ENDPOINT}' with the appropriate endpoint URL."
+                f"Set {Constants.SEMANTIC_RERANKER_INFERENCE_ENDPOINT} to the ranking service endpoint."
             )
 
         self._inference_endpoint = f"{semantic_reranking_inference_endpoint}/inference/semanticReranking"
@@ -86,40 +112,7 @@ class _InferenceService:
         access_token = self._aad_credentials
         auth_policy = AsyncInferenceServiceBearerTokenPolicy(access_token, self._token_scope)
 
-        connection_policy = self._client_connection.connection_policy
-
-        retry_policy = None
-        if isinstance(connection_policy.ConnectionRetryConfiguration, AsyncHTTPPolicy):
-
-            retry_policy = _ConnectionRetryPolicy(
-                retry_total=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_total',
-                                    self.TOTAL_RETRIES),
-                retry_connect=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_connect', None),
-                retry_read=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_read', None),
-                retry_status=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_status', None),
-                retry_backoff_max=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_backoff_max',
-                                          self.RETRY_BACKOFF_MAX),
-                retry_on_status_codes=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_on_status_codes',
-                                              self.RETRY_AFTER_STATUS_CODES),
-                retry_backoff_factor=getattr(connection_policy.ConnectionRetryConfiguration, 'retry_backoff_factor',
-                                             self.RETRY_BACKOFF_FACTOR)
-            )
-        elif isinstance(connection_policy.ConnectionRetryConfiguration, int):
-            retry_policy = _ConnectionRetryPolicy(retry_total=connection_policy.ConnectionRetryConfiguration)
-        elif isinstance(connection_policy.ConnectionRetryConfiguration, Retry):
-            # Convert a urllib3 retry policy to a Pipeline policy
-            retry_policy = _ConnectionRetryPolicy(
-                retry_total=connection_policy.ConnectionRetryConfiguration.total,
-                retry_connect=connection_policy.ConnectionRetryConfiguration.connect,
-                retry_read=connection_policy.ConnectionRetryConfiguration.read,
-                retry_status=connection_policy.ConnectionRetryConfiguration.status,
-                retry_backoff_max=connection_policy.ConnectionRetryConfiguration.DEFAULT_BACKOFF_MAX,
-                retry_on_status_codes=list(connection_policy.ConnectionRetryConfiguration.status_forcelist),
-                retry_backoff_factor=connection_policy.ConnectionRetryConfiguration.backoff_factor
-            )
-        else:
-            raise TypeError(
-                "Unsupported retry policy. Must be an azure.cosmos.ConnectionRetryPolicy, int, or urllib3.Retry")
+        self._retry_policy = _InferenceRetryPolicy(retry_total=3, retry_backoff_max=120, retry_backoff_factor=0.8)
 
         self._user_agent: str = self._client_connection._user_agent
 
@@ -127,7 +120,7 @@ class _InferenceService:
             HeadersPolicy(),
             UserAgentPolicy(base_user_agent=self._get_user_agent()),
             ContentDecodePolicy(),
-            retry_policy,
+            self._retry_policy,
             auth_policy,
             NetworkTraceLoggingPolicy(),
             DistributedTracingPolicy(),
@@ -158,6 +151,11 @@ class _InferenceService:
         """
         parsed = urlparse(self._inference_endpoint)
         return parsed.hostname not in ("localhost", "127.0.0.1")
+
+    async def close(self) -> None:
+        """Close the HTTP client used for semantic reranking."""
+        self._retry_policy.closed = True
+        await self._inference_pipeline_client.close()
 
     async def rerank(
         self,
@@ -255,12 +253,16 @@ class _InferenceService:
             return CosmosDict(result, response_headers=response_headers)
 
         except (ServiceRequestError, ServiceResponseError) as e:
+            if self._retry_policy.closed:
+                raise RuntimeError("The Cosmos client is closed.") from e
             raise exceptions.CosmosHttpResponseError(
                 status_code=408,
                 message="Inference Service Request Timeout",
                 response=None
             ) from e
         except Exception as e:
+            if self._retry_policy.closed and isinstance(e, (RuntimeError, ValueError)):
+                raise RuntimeError("The Cosmos client is closed.") from e
             # ``DecodeError`` is a typed SDK exception (raised by the
             # decode wrap a few lines up, or by ``json.loads`` failures
             # below it) that already carries the original response and

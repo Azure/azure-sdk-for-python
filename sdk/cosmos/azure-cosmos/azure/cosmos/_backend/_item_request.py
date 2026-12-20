@@ -122,22 +122,28 @@ HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADER
 }
 
 
-def check_timeout(timeout, name="timeout"):
-    """Raise if timeout is not None or a number of seconds from 1 up to, but not including, 2**64.
+def operation_timeout(timeout, name="timeout", *, client_default=False):
+    """Validate the initial timeout and round only per-call overrides up to one second.
 
     :param timeout: The timeout in seconds, or None for no timeout.
     :type timeout: float or int or None
     :param str name: The option name to use in error messages.
+    :keyword bool client_default: Whether the value sets the client's default timeout.
+    :return: The initial time limit in seconds, or None.
+    :rtype: float or int or None
     :raises TypeError: The timeout is not a number.
     :raises ValueError: The timeout is out of range.
     """
     if timeout is None:
-        return
+        return None
     if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
         raise TypeError(f"{name} must be a number of seconds.")
     # A large integer below the limit can round up to it when sent as seconds.
-    if not 1 <= timeout < 2**64 or float(timeout) >= 2**64:
-        raise ValueError(f"{name} must be finite, at least one second and less than 2**64.")
+    if not 0 <= timeout < 2**64 or float(timeout) >= 2**64:
+        raise ValueError(f"{name} must be finite, not negative and less than 2**64.")
+    if client_default and timeout < 1:
+        raise ValueError(f"{name} must be at least one second.")
+    return max(timeout, 1)
 
 
 def _add_headers(headers, conditions, raw, operation, unsupported_headers):
@@ -337,7 +343,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
     if not priority and "x-ms-cosmos-priority-level" not in headers:
         priority = default_headers.get("x-ms-cosmos-priority-level")
     # Leave str subclasses unchanged so RequestSettings can reject them.
-    if operation != "read_item" and type(priority) is str:  # pylint: disable=unidiomatic-typecheck
+    if type(priority) is str:  # pylint: disable=unidiomatic-typecheck
         priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
     bucket_header = "x-ms-cosmos-throughput-bucket"
     bucket = options.get("throughputBucket")
@@ -345,6 +351,8 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
         headers.pop(bucket_header, None)
     elif bucket_header not in headers:
         bucket = default_headers.get(bucket_header)
+        if bucket is not None and operation in ("query_items", "query_items_change_feed"):
+            bucket = int(bucket)
     max_age = options.get("maxIntegratedCacheStaleness")
     if max_age is not None:
         validate_cache_staleness_value(max_age)
@@ -355,14 +363,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
     regions = options.get("excludedLocations")
     if isinstance(regions, str):
         raise TypeError("excluded_locations must be a sequence of region strings.")
-    timeout = options.get("timeout")
-    if timeout is not None:
-        if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
-            raise TypeError(f"{operation} timeout must be a number of seconds.")
-        if not 0 <= timeout < 2**64:
-            raise ValueError(f"{operation} timeout must be finite, not negative and less than 2**64.")
-        # A timeout below one second, including zero, is raised to one second.
-        timeout = max(timeout, 1)
+    timeout = operation_timeout(options.get("timeout"), f"{operation} timeout")
     return RequestSettings(
         priority=priority,
         throughput_bucket=bucket,

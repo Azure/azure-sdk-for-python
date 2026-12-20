@@ -37,6 +37,8 @@ class ThroughputProperties(_DiagnosticsMixin):
     The value of `offer_throughput` will not be allowed to be set in conjunction with the auto-scale settings.
 
     :param int offer_throughput: The provisioned throughput in request units per second as a number.
+    :param properties: The offer properties returned by the service.
+    :type properties: ~azure.cosmos.CosmosDict or None
     :keyword int auto_scale_max_throughput: The max auto-scale throughput. It should have a valid throughput
      value between 1000 and 1000000 inclusive, in increments of 1000.
     :keyword int auto_scale_increment_percent: is the % from the base selected RU it increases at a given time,

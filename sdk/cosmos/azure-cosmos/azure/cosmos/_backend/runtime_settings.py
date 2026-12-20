@@ -6,7 +6,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ..documents import ConnectionPolicy
 from ..runtime import CosmosRuntime
 
 _RUNTIME_SETTINGS = (
@@ -20,8 +19,7 @@ def validate_client_runtime_settings(kwargs: Mapping[str, Any]) -> None:
     """Check runtime= and reject connection settings passed to the client.
 
     Raises TypeError if runtime is not a CosmosRuntime, if a connection setting
-    is passed to the client, even as None, or if connection_policy.RequestTimeout
-    was changed.
+    is passed to the client, even as None, or if connection_policy.RequestTimeout is set.
 
     :param kwargs: The client keyword arguments, including runtime.
     :type kwargs: typing.Mapping[str, typing.Any]
@@ -44,7 +42,7 @@ def validate_client_runtime_settings(kwargs: Mapping[str, Any]) -> None:
             "CosmosRuntime.create()/create_async(), then pass runtime= to CosmosClient."
         )
     policy = kwargs.get("connection_policy")
-    if policy is not None and policy.RequestTimeout != ConnectionPolicy().RequestTimeout:
+    if policy is not None and hasattr(policy, "RequestTimeout"):
         raise TypeError(
             "Move connection_policy.RequestTimeout to ConnectionPoolOptions.connection_timeout "
             "in seconds, and pass an explicitly created runtime to CosmosClient."

@@ -602,7 +602,7 @@ fn response_headers_dict<'py>(
     py: Python<'py>,
     h: &azure_data_cosmos_driver::models::CosmosResponseHeaders,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let headers = py.allow_threads(|| h.to_raw_headers());
+    let headers = h.to_raw_headers();
     let out = PyDict::new_bound(py);
     for (name, value) in headers.iter() {
         out.set_item(name.as_str(), value.as_str())?;
@@ -1441,8 +1441,7 @@ mod tests {
             processors.unwrap() as u64,
             usage["processor_count"].as_u64().unwrap()
         );
-        let busy = usage["cpu_overloaded"].as_bool().unwrap();
-        assert_eq!(overloaded, (busy || !samples.is_empty()).then_some(busy));
+        assert_eq!(overloaded, usage["cpu_overloaded"].as_bool());
     }
 
     #[tokio::test]

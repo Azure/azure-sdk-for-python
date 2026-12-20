@@ -11,6 +11,7 @@ import pytest
 from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import exceptions
 from azure.cosmos.aio import CosmosClient
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count_async
 from _fault_evidence import set_rule_enabled
 from fault_injection._delayed_create import assert_control, assert_route, emit
@@ -36,10 +37,11 @@ async def test_point_read_operation_timeout_async(owned_target, monkeypatch, inj
     item = {"id": item_id, "pk": item_id, "name": "order-17", "state": "confirmed"}
     await asyncio.to_thread(observer.create_item, item)
     rule_id = "read-timeout-" + uuid.uuid4().hex
-    async with CosmosClient(
+    async with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
         read_consistency_strategy="Session",
-        _fault_injection_rules=[read_operation_timeout_rule(rule_id, observer.id, inject)],
+        fault_rules=[read_operation_timeout_rule(rule_id, observer.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(observer.id)
         await container.read(timeout=30)
@@ -85,10 +87,11 @@ async def test_database_read_operation_timeout_async(
 ):
     database_id, _ = owned_target
     rule_id = "database-read-timeout-" + uuid.uuid4().hex
-    async with CosmosClient(
+    async with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
-        _fault_injection_rules=[database_read_operation_timeout_rule(rule_id, inject)],
+        fault_rules=[database_read_operation_timeout_rule(rule_id, inject)],
     ) as client:
         database = client.get_database_client(database_id)
         expected = await database.read(timeout=30)

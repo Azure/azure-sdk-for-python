@@ -392,6 +392,13 @@ def test_time_limit_comes_from_the_keyword(feed, kwargs, limit):
     assert sent > limit - 1
 
 
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_timeout_below_one_second_is_raised_to_one_second(feed, timeout):
+    feed.pages = [(304, [])]
+    feed.read_pages(feed.proxy.query_items_change_feed(timeout=timeout))
+    assert 0.5 < feed.calls[0][0].settings.timeout_seconds <= 1
+
+
 def test_timeout_none_uses_the_client_default(feed):
     feed.connection.item_client._default_timeout = 17
     feed.pages = [(304, [])]

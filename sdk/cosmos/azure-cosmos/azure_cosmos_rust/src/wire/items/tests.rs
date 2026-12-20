@@ -979,8 +979,14 @@ impl RequestObserver for CreateSessionRequests {
 }
 
 #[tokio::test]
-async fn create_uses_lazy_resolution_and_driver_cached_session_policy() {
+async fn create_uses_driver_topology_mode_and_cached_session_policy() {
+    use azure_data_cosmos_driver::options::{PartitionFailoverOptions, PartitionTopologyCacheMode};
+
     pyo3::prepare_freethreaded_python();
+    let mode = PartitionFailoverOptions::builder()
+        .build()
+        .unwrap()
+        .partition_topology_cache_mode();
     for write_mode in [WriteMode::Single, WriteMode::Multi] {
         let url = Url::parse("https://create-session.emulator.local").unwrap();
         let observed = Arc::new(CreateSessionRequests::default());
@@ -1014,8 +1020,10 @@ async fn create_uses_lazy_resolution_and_driver_cached_session_policy() {
             .resolve_container("db", "orders", Default::default())
             .await
             .unwrap();
-        // Looking up the container does not load the partition map.
-        assert_eq!(*observed.partition_map_reads.lock().unwrap(), 0);
+        assert_eq!(
+            *observed.partition_map_reads.lock().unwrap() > 0,
+            mode == PartitionTopologyCacheMode::Eager
+        );
 
         let mut saved_token = None;
         for (index, id) in ["first", "cached", "explicit"].into_iter().enumerate() {
@@ -2427,6 +2435,41 @@ async fn reading_a_recreated_container_updates_the_key_path_for_writes() {
     )
     .await;
     assert_eq!(status_of(&second), 201);
+}
+
+#[tokio::test]
+async fn concurrent_drivers_track_recreated_containers_independently() {
+    let (first_store, first, _) = orders_on_pk().await;
+    let (second_store, second, _) = orders_on_pk().await;
+    let write = |driver: Arc<CosmosDriver>| async move {
+        let result = create_order(
+            &driver,
+            "first",
+            br#"{"id":"first","PK":"A"}"#.to_vec(),
+            RequestHeadersAndOptions::for_tests(),
+        )
+        .await;
+        assert_eq!(status_of(&result), 201);
+    };
+    tokio::join!(write(first.clone()), write(second.clone()));
+    for emulator in [first_store, second_store] {
+        emulator
+            .store()
+            .create_container("db", "orders", PartitionKeyDefinition::from("/partkey"));
+    }
+    crate::wire::forget_used_containers(&first);
+    let refresh = |driver| {
+        crate::wire::container_metadata::refresh_used_container(
+            driver,
+            "db".into(),
+            "orders".into(),
+            "replacement".into(),
+            None,
+            None,
+        )
+    };
+    assert!(!refresh(first).await);
+    assert!(refresh(second).await);
 }
 
 #[tokio::test]

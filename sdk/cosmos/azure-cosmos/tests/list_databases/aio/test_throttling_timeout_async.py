@@ -24,7 +24,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
     @pytest.mark.timeout(90)
     async def test_timeout_on_throttling_error_async(self):
         rule = delayed_throttling_rule()
-        async with clients.create_data_client_async(_fault_injection_rules=[rule]) as client:
+        async with clients.create_data_client_async(fault_rules=[rule]) as client:
 
             async def list_without_fault():
                 return [database async for database in client.list_databases(timeout=10)]

@@ -28,7 +28,8 @@ class ConnectionPoolOptions:
     reading or changing throughput. Data requests are requests that read or
     write items. Metadata requests are the other requests these operations
     send, such as reading the account, a database, or a container. Semantic
-    reranking doesn't use these settings.
+    reranking uses a separate HTTP client. Set ``ConnectionPolicy.InferenceRequestTimeout``
+    for that client instead.
 
     A request timeout covers one try at sending a request and getting the
     whole response. If the SDK retries, each retry gets its own timeout.
@@ -161,10 +162,10 @@ class CosmosRuntime:
         :raises TypeError: connection_pool is not ConnectionPoolOptions or None.
         :raises ValueError: A setting or environment variable is not valid.
         """
-        from ._rust import _create_runtime  # pylint: disable=import-outside-toplevel
+        from . import _rust  # pylint: disable=import-outside-toplevel
 
         options = cls._options(connection_pool)
-        return cls._from_handle(_create_runtime(options), options)
+        return cls._from_handle(_rust._create_runtime(options), options)  # pylint: disable=protected-access
 
     @classmethod
     async def create_async(
@@ -179,7 +180,7 @@ class CosmosRuntime:
         :raises TypeError: connection_pool is not ConnectionPoolOptions or None.
         :raises ValueError: A setting or environment variable is not valid.
         """
-        from ._rust import _create_runtime_async  # pylint: disable=import-outside-toplevel
+        from . import _rust  # pylint: disable=import-outside-toplevel
 
         options = cls._options(connection_pool)
-        return cls._from_handle(await _create_runtime_async(options), options)
+        return cls._from_handle(await _rust._create_runtime_async(options), options)  # pylint: disable=protected-access

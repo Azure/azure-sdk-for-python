@@ -161,7 +161,8 @@ impl PartitionRequest {
                 Err(error) => return Ok(BatchResult::ContainerLookupFailed(error)),
             };
             if self.key.len() != container.partition_key_definition().paths().len() {
-                // A recreated container can have a different key definition.
+                // TODO: Remove this refresh only when batch and delete by partition key
+                // both recover without it after a container is recreated with more or fewer paths.
                 check_before_send(deadline)?;
                 match driver
                     .refresh_container_if_recreated(&container, resolution())

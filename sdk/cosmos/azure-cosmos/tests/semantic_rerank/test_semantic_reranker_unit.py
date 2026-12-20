@@ -11,10 +11,11 @@ import logging
 import os
 import threading
 import unittest
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from azure.core.credentials import AccessToken
 from azure.core.exceptions import DecodeError, ServiceRequestError, ServiceResponseError
 
 import azure.cosmos.exceptions as exceptions
@@ -56,9 +57,9 @@ class TestInferenceServiceTimeout(unittest.TestCase):
     def _create_mock_connection(self, inference_request_timeout=5):
         """Create a mock cosmos client connection with configurable inference timeout."""
         mock_connection = MagicMock()
+        mock_connection._closed = False
         mock_connection.aad_credentials = MagicMock()
         mock_connection.connection_policy.InferenceRequestTimeout = inference_request_timeout
-        mock_connection.connection_policy.ConnectionRetryConfiguration = 3
         mock_connection._user_agent = "test-agent"
         return mock_connection
 
@@ -513,31 +514,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         result = _AsyncCosmosClientConnection._get_inference_service(mock_conn)
         self.assertIsNotNone(result)
 
-    def test_sync_get_inference_service_raises_error_without_env_var(self):
-        """Test that _get_inference_service() wraps ValueError into CosmosHttpResponseError
-        when the env var is missing."""
-        os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
-        mock_conn = self._create_mock_connection()
-        mock_conn._inference_service = None
-        mock_conn._inference_service_lock = threading.Lock()
-
-        with self.assertRaises(exceptions.CosmosHttpResponseError) as ctx:
-            _SyncCosmosClientConnection._get_inference_service(mock_conn)
-        self.assertEqual(ctx.exception.status_code, 400)
-        self.assertIn("Failed to initialize inference service", str(ctx.exception))
-
-    def test_async_get_inference_service_raises_error_without_env_var(self):
-        """Test that async _get_inference_service() wraps ValueError into CosmosHttpResponseError
-        when the env var is missing."""
-        os.environ.pop(_INFERENCE_ENDPOINT_ENV_VAR, None)
-        mock_conn = self._create_mock_connection()
-        mock_conn._inference_service = None
-
-        with self.assertRaises(exceptions.CosmosHttpResponseError) as ctx:
-            _AsyncCosmosClientConnection._get_inference_service(mock_conn)
-        self.assertEqual(ctx.exception.status_code, 400)
-        self.assertIn("Failed to initialize inference service", str(ctx.exception))
-
     def test_sync_get_inference_service_returns_none_without_aad(self):
         """Test that _get_inference_service() returns None when no Microsoft Entra ID credentials
         are present (master key auth)."""
@@ -584,6 +560,134 @@ class TestInferenceServiceTimeout(unittest.TestCase):
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("use_key", [False, True])
+def test_rerank_configuration_errors(monkeypatch, asynchronous, use_key):
+    monkeypatch.delenv(_INFERENCE_ENDPOINT_ENV_VAR, raising=False)
+    client_type = AsyncCosmosClient if asynchronous else CosmosClient
+    credential = "ZmFrZQ==" if use_key else MagicMock(spec=["get_token"])
+    client = client_type("https://account.invalid", credential)
+    container = client.get_database_client("db").get_container_client("products")
+    error = exceptions.CosmosHttpResponseError if use_key else ValueError
+    message = "Semantic reranking requires a Microsoft Entra ID credential" if use_key else _INFERENCE_ENDPOINT_ENV_VAR
+    try:
+        with pytest.raises(error, match=message):
+            result = container.semantic_rerank(context="boots", documents=["rain boots"])
+            if asynchronous:
+                asyncio.run(result)
+    finally:
+        if asynchronous:
+            asyncio.run(client.close())
+        else:
+            client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("status, attempts", [(429, 1), (500, 1), (408, 4)])
+def test_rerank_retries_connection_failures_not_http_responses(monkeypatch, asynchronous, status, attempts):
+    monkeypatch.setenv(_INFERENCE_ENDPOINT_ENV_VAR, "https://example.invalid")
+    credential = MagicMock(spec=["get_token"])
+    credential.get_token = (AsyncMock if asynchronous else MagicMock)(return_value=AccessToken("test", 4102444800))
+    client_type = AsyncCosmosClient if asynchronous else CosmosClient
+    client = client_type("https://account.invalid", credential)
+    service = client.client_connection._get_inference_service()
+    transport = service._inference_pipeline_client._pipeline._transport
+    response = MagicMock(status_code=status, headers={})
+    response.body.return_value = b'{"message":"unavailable"}'
+    try:
+        with patch.object(transport, "send", return_value=response) as send, patch.object(transport, "sleep"):
+            if status == 408:
+                send.side_effect = ServiceRequestError("connection failed")
+            with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+                result = service.rerank("boots", ["rain boots"])
+                if asynchronous:
+                    asyncio.run(result)
+            assert caught.value.status_code == status
+            assert send.call_count == attempts
+            for call in send.call_args_list:
+                assert call.kwargs["connection_timeout"] == call.kwargs["read_timeout"] == 5
+    finally:
+        if asynchronous:
+            asyncio.run(client.close())
+        else:
+            client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+def test_rerank_interrupted_by_close_reports_closed_client(monkeypatch, asynchronous):
+    monkeypatch.setenv(_INFERENCE_ENDPOINT_ENV_VAR, "https://example.invalid")
+    client_type = AsyncCosmosClient if asynchronous else CosmosClient
+    client = client_type("https://account.invalid", MagicMock(spec=["get_token"]))
+    service = client.client_connection._get_inference_service()
+
+    def interrupt(*args, **kwargs):
+        client.close()
+        raise ServiceRequestError("transport closed")
+
+    async def interrupt_async(*args, **kwargs):
+        await client.close()
+        raise ServiceRequestError("transport closed")
+
+    with patch.object(service._inference_pipeline_client._pipeline, "run",
+                      side_effect=interrupt_async if asynchronous else interrupt):
+        with pytest.raises(RuntimeError, match="The Cosmos client is closed"):
+            result = service.rerank("boots", ["rain boots"])
+            if asynchronous:
+                asyncio.run(result)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("failure", [None, "item", "rerank"])
+def test_client_closes_reranking_pipeline_once(monkeypatch, asynchronous, failure):
+    monkeypatch.setenv(_INFERENCE_ENDPOINT_ENV_VAR, "https://example.invalid")
+    client_type = AsyncCosmosClient if asynchronous else CosmosClient
+    client = client_type("https://account.invalid", MagicMock(spec=["get_token"]))
+    connection = client.client_connection
+    pipeline = connection._get_inference_service()._inference_pipeline_client
+
+    async def exit_async():
+        async with client:
+            pass
+
+    def exit_client():
+        if asynchronous:
+            asyncio.run(exit_async())
+        else:
+            with client:
+                pass
+
+    with patch.object(connection.item_client, "close") as close_items, patch.object(pipeline, "close") as close_rerank:
+        if failure:
+            failing_close = close_items if failure == "item" else close_rerank
+            failing_close.side_effect = RuntimeError(failure)
+            with pytest.raises(RuntimeError, match=failure):
+                exit_client()
+        else:
+            exit_client()
+        if asynchronous:
+            asyncio.run(client.close())
+            close_rerank.assert_awaited_once_with()
+        else:
+            client.close()
+            close_rerank.assert_called_once_with()
+        close_items.assert_called_once_with()
+        with pytest.raises(RuntimeError, match="Cosmos client is closed"):
+            connection._get_inference_service()
+
+
+@pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
+def test_close_does_not_initialize_reranking(monkeypatch, client_type):
+    monkeypatch.delenv(_INFERENCE_ENDPOINT_ENV_VAR, raising=False)
+    client = client_type("https://account.invalid", MagicMock(spec=["get_token"]))
+    if client_type is AsyncCosmosClient:
+        asyncio.run(client.close())
+    else:
+        client.close()
+    assert client.client_connection._inference_service is None
+    with pytest.raises(RuntimeError, match="Cosmos client is closed"):
+        client.client_connection._get_inference_service()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("inference_timeout", [None, 7])
 def test_rerank_logs_one_failure_without_request_data(caplog, monkeypatch, asynchronous, inference_timeout):
     monkeypatch.setenv(_INFERENCE_ENDPOINT_ENV_VAR, "https://example.com")
@@ -595,11 +699,9 @@ def test_rerank_logs_one_failure_without_request_data(caplog, monkeypatch, async
         policy.InferenceRequestTimeout = inference_timeout
     client = client_type("https://localhost:8081", "ZmFrZQ==", logger=logger,
                          timeout=10, runtime=runtime, connection_policy=policy, preferred_locations=["East US"])
-    service_type = _AsyncInferenceService if asynchronous else _SyncInferenceService
     connection = client.client_connection
     connection.aad_credentials = MagicMock()
-    service = service_type(connection)
-    monkeypatch.setattr(connection, "_get_inference_service", lambda: service)
+    service = connection._get_inference_service()
     container = client.get_database_client("sales").get_container_client("orders")
     with patch.object(service._inference_pipeline_client._pipeline, "run",
                       side_effect=ServiceRequestError("private-token")) as send, caplog.at_level(logging.INFO):

@@ -56,11 +56,6 @@ async def _exercise(surface, topology):
                 return 204, None, headers
             body = json.loads(request.body) if request.body else dict(ITEM, id=path.rsplit("/", 1)[-1])
             return (201 if request.method == "POST" else 200), body, headers
-        if path.endswith("/pkranges"):
-            headers = {"etag": '"ranges"'}
-            if request.headers.get("if-none-match") == headers["etag"]:
-                return 304, None, headers
-            return (*item_response(request), headers)
         if (request.method, path) in (("POST", "/dbs/db/colls"), ("GET", "/dbs/db/colls/other")):
             # cspell:ignore AQAAAAIAAAA
             return 201 if request.method == "POST" else 200, {

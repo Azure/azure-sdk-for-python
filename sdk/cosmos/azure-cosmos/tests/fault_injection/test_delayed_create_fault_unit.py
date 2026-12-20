@@ -11,6 +11,15 @@ from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from fault_injection._delayed_create import assert_control, assert_failure, assert_route, checked_rules, create_rule
 from config import fault_resources as fixtures
 from config import diagnostics
+from config.clients import create_test_client
+
+
+def test_fault_client_requires_explicit_opt_in(monkeypatch):
+    monkeypatch.delenv("COSMOS_ENABLE_FAULT_INJECTION", raising=False)
+    factory = Mock()
+    with pytest.raises(TypeError, match="COSMOS_ENABLE_FAULT_INJECTION=1"):
+        create_test_client(factory, fault_rules=[])
+    factory.assert_not_called()
 
 
 @pytest.mark.parametrize("inject", [True, False])

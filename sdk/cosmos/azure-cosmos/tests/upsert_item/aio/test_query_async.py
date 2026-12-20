@@ -115,7 +115,7 @@ class TestQueryAsync(unittest.IsolatedAsyncioTestCase):
             with self.subTest(scope=scope):
                 # Count throttle retries without parallel requests to other regions.
                 async with create_data_client_async(
-                    retry_throttle_total=1, availability_strategy=False, _fault_injection_rules=[rule]
+                    retry_throttle_total=1, availability_strategy=False, fault_rules=[rule]
                 ) as client:
                     container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(
                         self.TEST_CONTAINER_ID)

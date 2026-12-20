@@ -120,6 +120,12 @@ def _item(**fields):
     return {"id": "item1", "pk": "pk1", **fields}
 
 
+def test_upsert_leaves_container_identity_to_driver(writes):
+    writes.call("upsert_item", _item())
+    [(prepared, _)] = writes.sent
+    assert prepared.settings.resource.container_rid is None
+
+
 def test_replace_passes_only_remaining_time(writes):
     options = {"timeout": 5}
     writes.setup_delay = 2

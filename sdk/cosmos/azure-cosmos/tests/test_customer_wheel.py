@@ -10,6 +10,7 @@ import pytest
 
 from azure.cosmos import CosmosClient, _rust
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from config.clients import create_test_client
 
 pytestmark = pytest.mark.cosmosCustomerWheel
 
@@ -26,8 +27,10 @@ def test_customer_wheel_has_no_test_probes():
 @pytest.mark.parametrize("rules", [[], (), [{"id": "test", "operation_type": "ReadItem", "status_code": 503}]])
 def test_customer_wheel_rejects_fault_rules_even_with_test_switch(monkeypatch, client_type, rules):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
-    with pytest.raises(TypeError, match="test-probes build"):
+    with pytest.raises(TypeError, match="unexpected keyword argument '_fault_injection_rules'"):
         client_type("https://127.0.0.1:1/", "a2V5", _fault_injection_rules=rules)
+    with pytest.raises(TypeError, match="test-probes build"):
+        create_test_client(client_type, "https://127.0.0.1:1/", "a2V5", fault_rules=rules)
 
 
 @pytest.mark.parametrize("acquire", [False, True])

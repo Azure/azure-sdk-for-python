@@ -9,6 +9,7 @@ import pytest
 
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosClient, exceptions
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count
 from _fault_evidence import set_rule_enabled
 from fault_injection._delayed_create import assert_control, assert_route, emit
@@ -37,10 +38,11 @@ def test_point_read_throttle_retry_limit(owned_target, retry_settings, retry_lim
     rule_id = "throttle-read-" + uuid.uuid4().hex
     wait_budget = "throttle_retry_wait_threshold_seconds" in retry_settings
     rule = throttle_rule(rule_id, observer.id, inject, wait_budget=wait_budget)
-    with CosmosClient(
+    with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"],
         read_consistency_strategy="Session",
-        _fault_injection_rules=[rule],
+        fault_rules=[rule],
         **retry_settings,  # Pass omitted, zero, and None settings unchanged to the public API.
     ) as client:
         container = client.get_database_client(database_id).get_container_client(observer.id)
@@ -108,11 +110,12 @@ def test_database_read_retry_metadata(owned_target, hit_limit, expected_retries)
 def _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject):
     database_id, _ = owned_target
     rule_id = "throttle-database-read-" + uuid.uuid4().hex
-    with CosmosClient(
+    with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
         retry_throttle_total=retry_limit,
-        _fault_injection_rules=[
+        fault_rules=[
             database_read_throttle_rule(rule_id, inject, hit_limit)
         ],
     ) as client:

@@ -13,6 +13,7 @@ import pytest
 from azure.cosmos import _rust, exceptions
 from azure.cosmos.aio import CosmosClient
 from common._operation_checks import run_operation_async
+from config.clients import create_test_client
 from config.settings import TestSettings
 from list_databases._throttling_timeout import (
     assert_throttled_timeout,
@@ -49,10 +50,11 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         # Use the account key even when the test run otherwise signs in with Microsoft
         # Entra ID, because Entra ID sign-in cannot create databases.
-        async with CosmosClient(
+        async with create_test_client(
+            CosmosClient,
             TestSettings.host,
             TestSettings.masterKey,
-            _fault_injection_rules=[rule],
+            fault_rules=[rule],
         ) as client:
             # Run the call without the fault before and after the timed-out call, to check
             # that the database is reachable and that the rule is not hit while it is off.

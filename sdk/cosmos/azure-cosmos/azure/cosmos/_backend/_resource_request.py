@@ -18,7 +18,7 @@ from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
 from .._diagnostic_logging import record_excluded_locations, record_timeout
 from ..exceptions import CosmosClientTimeoutError
-from ._item_request import _hedging, check_timeout
+from ._item_request import _hedging, operation_timeout
 from .item_client import OperationContext, _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
 
@@ -45,7 +45,7 @@ def budget(connection, kwargs, options=None):
     timeout = kwargs.get("timeout", options.get("timeout"))
     if timeout is None:
         timeout = connection.item_client._default_timeout  # pylint: disable=protected-access
-    check_timeout(timeout)
+    timeout = operation_timeout(timeout)
     record_timeout(timeout)
     deadline = kwargs.get("_resource_deadline")
     if deadline is None and timeout is not None:

@@ -19,9 +19,7 @@ _Func = TypeVar("_Func", bound=Callable[..., Any])
 _USERS_REMOVED = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER_REMOVED = "It was removed in this version of the SDK. Use get_throughput() instead."
 _REPLACE_THROUGHPUT_REMOVED = "Use begin_replace_throughput() and call result() on the returned poller."
-_CONFLICTS_NOT_AVAILABLE = (
-    "Conflict APIs are not available in this preview. They are planned for general availability."
-)
+_CONFLICTS_NOT_AVAILABLE = "Conflict APIs are not available in the preview."
 
 REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
     "get_database_account": (
@@ -73,6 +71,11 @@ REMOVED_ASYNC_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
 
 
 RESULT_HEADERS = "Call get_response_headers() on the returned value to read the response headers."
+THROUGHPUT_HEADERS = (
+    "If the result is not None, call result.get_response_headers(). "
+    "To inspect calls that return None, set diagnostics_handler on CosmosClient "
+    "and read request_charge from the diagnostics summary."
+)
 PROPERTIES_HEADERS = (
     "Pass return_properties=True and call get_response_headers() on the returned properties "
     "to read the response headers."
@@ -87,7 +90,12 @@ PAGER_HEADERS = (
 
 
 def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
-    """Validate before tracing and condition decorators can consume undeclared keywords."""
+    """Validate before tracing and condition decorators can consume undeclared keywords.
+
+    :param str replacement: How to read the response headers instead, shown when a removed keyword is passed.
+    :returns: A decorator that checks the keywords passed to the method.
+    :rtype: Callable
+    """
     def decorate(method: _Func) -> _Func:
         parameters = signature(method).parameters
         positional = tuple(

@@ -7,8 +7,8 @@ import math
 import pytest
 
 from azure.cosmos import CosmosClient
-from azure.cosmos._backend.item_client import _snapshot_fault_rules
 from azure.cosmos.exceptions import CosmosHttpResponseError
+from config.clients import _snapshot_fault_rules, create_test_client
 from config.diagnostics import emit as emit  # pylint: disable=unused-import
 
 DELAY_MS = 10000
@@ -26,7 +26,7 @@ def assert_client_rejects_rules(rules, match):
     The client checks its rules before it connects, so the unused local
     address below is never contacted.
     """
-    with CosmosClient("https://127.0.0.1:9/", "a2V5", _fault_injection_rules=rules, timeout=5) as client:
+    with create_test_client(CosmosClient, "https://127.0.0.1:9/", "a2V5", fault_rules=rules, timeout=5) as client:
         with pytest.raises(ValueError, match=match):
             client.get_database_client("unused").read(timeout=5)
 

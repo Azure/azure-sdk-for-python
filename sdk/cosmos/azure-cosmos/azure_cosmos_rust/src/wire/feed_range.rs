@@ -241,13 +241,13 @@ async fn read_feed_ranges(
         .await
 }
 
-/// Rejects a hierarchical key with more values than the container has paths.
+/// Rejects a key with more values than the container has paths.
 fn check_component_count(
     definition: &PartitionKeyDefinition,
     pk_len: usize,
 ) -> Result<(), FeedRangeFromPartitionKeyError> {
     let path_len = definition.paths().len();
-    if definition.kind() == PartitionKeyKind::MultiHash && pk_len > path_len {
+    if pk_len > path_len {
         return Err(FeedRangeFromPartitionKeyError::Validation(format!(
             "{pk_len} partition key components provided. Expected at most {path_len} \
              components (the number of paths in the container's partition key)."
@@ -265,7 +265,7 @@ async fn compute_feed_range_for_partition_key(
     container_name: String,
     partition_key_input: FeedRangePartitionKeyInput,
 ) -> Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError> {
-    let container = driver
+    let mut container = driver
         .resolve_container(&database_name, &container_name, Default::default())
         .await
         .map_err(FeedRangeFromPartitionKeyError::Cosmos)?;
@@ -274,6 +274,19 @@ async fn compute_feed_range_for_partition_key(
         return Ok(payload);
     }
     let partition_key = partition_key_input.partition_key;
+    if partition_key.len() > definition.paths().len() {
+        // A container recreated under the same name may have more key paths.
+        if let Some(replacement) = driver
+            .refresh_container_if_recreated(&container, Default::default())
+            .await
+            .map_err(FeedRangeFromPartitionKeyError::Cosmos)?
+        {
+            container = replacement;
+        }
+    }
+    let definition = container.partition_key_definition();
+    // TODO: Remove this check only when the driver uses the current paths, rejects
+    // overlong keys before calculating a range, and accepts valid hierarchical prefixes.
     check_component_count(definition, partition_key.len())?;
 
     let range = FeedRange::for_partition(partition_key, definition);
@@ -308,7 +321,7 @@ mod tests {
         let read = |refresh| read_feed_ranges(driver.clone(), "db".into(), "other".into(), refresh);
         let cold = read(true).await;
         assert!(rule.hit_count() > 0);
-        assert!(matches!(cold, Ok(None)));
+        // Both eager resolution failure and a lazy cache miss must surface as a transport error.
         Python::with_gil(|py| {
             let err = tuple_from_partition_key_ranges_result(py, cold).unwrap_err();
             assert!(err.is_instance_of::<_DriverTransportError>(py));
@@ -325,6 +338,15 @@ mod tests {
             serde_json::to_value(fallback).unwrap(),
             serde_json::to_value(cached).unwrap()
         );
+    }
+
+    #[test]
+    fn hash_key_with_more_values_than_paths_is_rejected() {
+        let definition = PartitionKeyDefinition::from("/pk");
+        assert!(matches!(
+            check_component_count(&definition, 2),
+            Err(FeedRangeFromPartitionKeyError::Validation(_))
+        ));
     }
 
     #[test]

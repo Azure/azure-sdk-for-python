@@ -15,7 +15,7 @@ from azure.core.exceptions import AzureError, ServiceRequestError, ServiceRespon
 from azure.core.polling import AsyncLROPoller, AsyncPollingMethod, LROPoller, PollingMethod
 from azure.core.utils import CaseInsensitiveDict
 
-from .._base import _deserialize_throughput, _replace_throughput
+from .._base import _deserialize_throughput, _replace_throughput, _validate_throughput_fields
 from .._backend._resource_request import (
     nested_options, prepare, request, request_async, resource_options,
 )
@@ -232,16 +232,16 @@ class OfferOperation:
         return result
 
     def recoverable(self, error):
-        return self.container and (error.status_code, error.sub_status) in {
-            (400, SubStatusCodes.COLLECTION_RID_MISMATCH), (404, SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND),
-        }
+        return (self.container and error.status_code == 400
+                and error.sub_status == SubStatusCodes.COLLECTION_RID_MISMATCH)
 
     def missing(self):
         if not self.replace:
             return None
-        sub_status = SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND if self.container else None
-        raise CosmosResourceNotFoundError(status_code=404, sub_status=sub_status,
-                                          message=f"No throughput offer to replace for {self.link}.")
+        raise CosmosResourceNotFoundError(
+            status_code=404, sub_status=SubStatusCodes.CLIENT_NO_THROUGHPUT_OFFER_FOR_RESOURCE,
+            message=f"No throughput offer to replace for {self.link}.",
+        )
 
 
 class _OfferPolling:
@@ -486,7 +486,7 @@ def _start(proxy, op):
                 return op.finish(request(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
-        refreshed = proxy._read(**op.nested)
+        refreshed = proxy._read(**op.nested)  # pylint: disable=protected-access
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale
@@ -529,7 +529,7 @@ async def _start_async(proxy, op):
                 return op.finish(await request_async(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
-        refreshed = await proxy._read(**op.nested)
+        refreshed = await proxy._read(**op.nested)  # pylint: disable=protected-access
         if refreshed["_rid"] == properties["_rid"]:
             if stale:
                 raise stale
@@ -554,6 +554,7 @@ def validate_replacement_throughput(
     if isinstance(throughput, bool) or not isinstance(throughput, (int, ThroughputProperties)):
         raise TypeError("throughput must be an integer or an instance of ThroughputProperties.")
     if isinstance(throughput, ThroughputProperties):
+        _validate_throughput_fields(throughput)
         if throughput.offer_throughput is not None and (
             throughput.auto_scale_max_throughput is not None
             or throughput.auto_scale_increment_percent is not None

@@ -22,15 +22,11 @@
 """Classes and enums for documents in the Azure Cosmos database service.
 """
 
-from typing import Optional, TYPE_CHECKING, Union
+from typing import Optional
 
 from typing_extensions import Literal, TypedDict
 
 from ._retry_options import RetryOptions
-
-if TYPE_CHECKING:
-    from ._retry_utility import ConnectionRetryPolicy
-    from .aio._retry_utility_async import _ConnectionRetryPolicy
 
 
 class UserConsistencyPolicy(TypedDict, total=False):
@@ -161,27 +157,16 @@ class ConnectionMode:
     """
 
 
-class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
+class ConnectionPolicy:
     """Represents the connection policy for a Cosmos client.
 
-    :ivar int RequestTimeout:
-        Gets or sets the request timeout (time to wait for a response from a
-        network peer). Changing this field raises ``TypeError`` when the client
-        is created. Set ``ConnectionPoolOptions.connection_timeout`` on a
-        ``CosmosRuntime`` instead.
+    :ivar int InferenceRequestTimeout: Semantic reranking only. Limits how long to wait
+        for a connection and how long to wait for response data, each in seconds.
+        Defaults to 5. This is not a time limit for the whole operation.
     :ivar ConnectionMode:
         Gets or sets the connection mode used in the client. (Currently only
         Gateway is supported.)
     :vartype ConnectionMode: ~azure.cosmos.documents.ConnectionMode
-    :ivar boolean EnableEndpointDiscovery:
-        Gets or sets endpoint discovery flag for geo-replicated database
-        accounts. When EnableEndpointDiscovery is true, the client will
-        automatically discover the current write and read locations and direct
-        the requests to the correct location taking into consideration of the
-        user's preference(if provided) as PreferredLocations.
-        The SDK chooses regions from the account settings. Setting this field,
-        even to its default value, raises ``TypeError`` when the policy is
-        passed to a client.
     :ivar PreferredLocations:
         Gets or sets the preferred locations for geo-replicated database
         accounts. When PreferredLocations is
@@ -197,53 +182,20 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         this list are specified as the names of the azure Cosmos locations like,
         'West US', 'East US', 'Central India' and so on.
     :vartype ExcludedLocations: list[str]
-    :ivar RetryOptions:
-        Gets or sets the retry options to be applied to all requests when
-        retrying.
+    :ivar RetryOptions: Retry limits for throttled requests (HTTP 429).
     :vartype RetryOptions: ~RetryOptions
-    :ivar boolean UseMultipleWriteLocations:
-        Flag to enable writes on any locations (regions) for geo-replicated
-        database accounts in the Azure Cosmos database service.
-        The SDK uses the account's multi-region write setting. Setting this
-        field, even to its default value, raises ``TypeError`` when the policy
-        is passed to a client.
-    :ivar ConnectionRetryConfiguration:
-        Leave this field at None; the SDK retries failed connections itself.
-        Both clients raise ``TypeError`` if it is not None.
-    :vartype ConnectionRetryConfiguration:
-        int or ~azure.cosmos.ConnectionRetryPolicy
     :ivar ResponsePayloadOnWriteDisabled: Whether to skip item bodies on writes.
         ``None`` uses the operation default: skip the body on create, upsert, and replace; return it on patch.
     :vartype ResponsePayloadOnWriteDisabled: bool or None
-    :ivar int RetryNonIdempotentWrites:
-        Indicates how many times the client should retry non-idempotent write requests for item operations.
     """
 
-    __defaultRequestTimeout: int = 5  # seconds
-    __defaultDBAConnectionTimeout: int = 3  # seconds
-    __defaultMaxBackoff: int = 1 # seconds
-    __defaultInferenceRequestTimeout: int = 5  # seconds
-
-    # Class defaults distinguish an untouched policy from an explicit assignment,
-    # including one that sets the default value again.
-    EnableEndpointDiscovery: bool = True
-    UseMultipleWriteLocations: bool = False
-
     def __init__(self) -> None:
-        # RequestTimeout is the connection timeout for all operations except database account
-        self.RequestTimeout: int = self.__defaultRequestTimeout
-        self.DBAConnectionTimeout: int = self.__defaultDBAConnectionTimeout
-        self.InferenceRequestTimeout: int = self.__defaultInferenceRequestTimeout
-        self.MaxBackoff: int = self.__defaultMaxBackoff
+        self.InferenceRequestTimeout: int = 5
         self.ConnectionMode: int = ConnectionMode.Gateway
         self.PreferredLocations: list[str] = []
         self.ExcludedLocations: Optional[list[str]] = None
         self.RetryOptions: RetryOptions = RetryOptions()
-        self.ConnectionRetryConfiguration: Optional[
-            Union["ConnectionRetryPolicy", "_ConnectionRetryPolicy"]
-        ] = None
         self.ResponsePayloadOnWriteDisabled: Optional[bool] = None
-        self.RetryNonIdempotentWrites: int = 0
 
 class _OperationType:
     """Represents the type of the operation"""

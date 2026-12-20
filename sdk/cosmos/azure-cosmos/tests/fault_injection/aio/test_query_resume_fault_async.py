@@ -11,6 +11,7 @@ import pytest
 
 from azure.core.exceptions import AzureError
 from azure.cosmos.aio import CosmosClient
+from config.clients import create_test_client
 from config.diagnostics import _binding_operation_count, fault_rule_hit_count_async
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import set_rule_enabled
@@ -48,12 +49,13 @@ async def test_query_failure_resumes_from_delivered_bookmark_async(
     for item in items:
         await asyncio.to_thread(observer.create_item, item)
     rule_id = "query-resume-" + uuid.uuid4().hex
-    async with CosmosClient(
+    async with create_test_client(
+        CosmosClient,
         os.environ["ACCOUNT_HOST"],
         os.environ["ACCOUNT_KEY"],
         read_consistency_strategy="Session",
         retry_throttle_total=0,
-        _fault_injection_rules=[resume_rule(rule_id, observer.id, inject)],
+        fault_rules=[resume_rule(rule_id, observer.id, inject)],
     ) as client:
         container = client.get_database_client(database_id).get_container_client(
             observer.id

@@ -11,6 +11,7 @@ from threading import Thread
 
 import pytest
 
+from common.local_cosmos_server import partition_range_response
 from common.sdk_subprocess import sdk_python_command
 
 COLL = "/dbs/db/colls/coll"
@@ -35,7 +36,7 @@ def item_server():
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, value, headers=None):
-            payload = json.dumps(value).encode()
+            payload = b"" if status == 304 else json.dumps(value).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
@@ -61,9 +62,7 @@ def item_server():
                     "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
                 })
             elif path.endswith("/pkranges"):
-                self.reply(200, {"_rid": "AQAAAAEAAAA=", "_count": 1, "PartitionKeyRanges": [
-                    {"id": "0", "minInclusive": "", "maxExclusive": "FF"},
-                ]})
+                self.reply(*partition_range_response(self.headers))
             elif path == ITEM:
                 self.reply(200, {"id": "utf8-item", "pk": PK, "count": 1, "_etag": '"item-etag"', "_ts": 1},
                            {"etag": '"item-etag"'})

@@ -522,6 +522,16 @@ def test_metadata_feeds_reject_availability_strategy(case, option):
     case.backend._acquire.assert_not_called()
 
 
+@pytest.mark.parametrize("timeout", [0, 0.5])
+def test_resource_read_and_listing_use_one_second_minimum(case, monkeypatch, timeout):
+    monkeypatch.setattr(time, "monotonic", lambda: 100.0)
+    case.reply(DATABASE)
+    case.call(case.database.read(timeout=timeout))
+    case.reply({"Databases": [DATABASE]})
+    case.page(case.client.list_databases(timeout=timeout).by_page())
+    assert [remaining for _, remaining in case.requests] == [1, 1]
+
+
 def test_metadata_query_rejects_timeout_that_rounds_up_to_limit(case):
     for query_resources in (case.client.query_databases, case.database.query_containers):
         with pytest.raises(ValueError, match="timeout"):
@@ -644,6 +654,24 @@ def test_invalid_throughput_options_fail_before_metadata_lookup(case, kind, opti
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
+@pytest.mark.parametrize("field", ["offer_throughput", "auto_scale_max_throughput", "auto_scale_increment_percent"])
+@pytest.mark.parametrize("value", [True, False, "700", 700.0])
+def test_throughput_fields_require_integers_before_dispatch(case, kind, field, value):
+    settings = {field: value}
+    if field == "auto_scale_increment_percent":
+        settings["auto_scale_max_throughput"] = 8000
+    throughput = ThroughputProperties(**settings)
+    with pytest.raises(TypeError, match=field):
+        case.call(getattr(case, kind).begin_replace_throughput(throughput))
+    with pytest.raises(TypeError, match=field):
+        if kind == "database":
+            case.call(case.client.create_database("sales", offer_throughput=throughput))
+        else:
+            case.call(case.database.create_container("orders", PartitionKey("/pk"), offer_throughput=throughput))
+    assert not case.requests
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
 def test_replacement_validation_names_public_method_and_argument(case, kind):
     owner = getattr(case, kind)
     with pytest.raises(TypeError, match=r"^begin_replace_throughput\(\) does not support If-Match"):
@@ -683,8 +711,10 @@ def test_no_offer_is_not_a_missing_resource(case, kind):
     assert case.call(owner.get_throughput()) is None
     case.reply({"Offers": []})
     case.reply(properties)
-    with pytest.raises(CosmosResourceNotFoundError, match="No throughput offer"):
+    with pytest.raises(CosmosResourceNotFoundError, match="No throughput offer") as caught:
         case.call(owner.begin_replace_throughput(900))
+    assert (caught.value.status_code, caught.value.sub_status) == (404, 20301)
+    assert caught.value.diagnostics.sub_status_code == 20301
     assert "replace_throughput" not in case.operations
     case.reply({"Offers": []})
     case.reply({"message": "deleted"}, status=404)
@@ -755,6 +785,8 @@ async def test_poller_requires_every_charge_for_a_total(case, monkeypatch, looku
 @pytest.mark.parametrize("status", [200, 202])
 async def test_background_poller_only_reads_the_original_offer(case, kind, monkeypatch, status):
     monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0.01)
+    seen = []
+    case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
     owner = getattr(case, kind)
     charge = {"x-ms-request-charge": "1.25"}
     case.reply(DATABASE if kind == "database" else CONTAINER, headers=charge)
@@ -781,6 +813,10 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
     assert result.get_response_headers()["etag"] == "final"
     assert result.get_response_headers()["x-ms-request-charge"] == "6.25"
     assert result.diagnostics.request_count == 5
+    assert result.diagnostics.request_charge == 6.25
+    assert sorted((d.operation_name, d.request_count, d.request_charge) for d in seen) == [
+        ("begin_replace_throughput", 3, 3.75), ("read_offer", 1, 1.25), ("read_offer", 1, 1.25)
+    ]
     assert case.operations[-3:] == ["replace_throughput", "read_offer", "read_offer"]
     assert all(p.item_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
 
@@ -859,13 +895,14 @@ async def test_poller_reports_failed_read_and_cumulative_charge(case, monkeypatc
     assert poller.done() and poller.status() == "Failed"
     assert caught.value.status_code == 403
     assert caught.value.headers["x-ms-request-charge"] == "7"
+    # The sync poller can finish a read before the submission callback runs.
+    assert sorted((d.operation_name, d.request_charge, d.status_code) for d in seen) == [
+        ("begin_replace_throughput", 6, 202), ("read_offer", 1, 403)
+    ]
     details = caught.value.diagnostics
     assert details.operation_name == "begin_replace_throughput"
     assert details.request_count == 4
     assert details.request_charge == 7
-    assert sorted((d.operation_name, d.status_code, d.request_charge) for d in seen) == [
-        ("begin_replace_throughput", 202, 6), ("read_offer", 403, 1),
-    ]
     assert (details.status_code, details.sub_status_code, details.activity_id) == (403, 3, activity)
     assert caught.value.continuation_token == poller.continuation_token()
     assert case.operations.count("replace_throughput") == 1
@@ -1020,12 +1057,25 @@ def test_replacement_error_includes_recovery_cost(case):
     assert caught.value.diagnostics.request_count == 5
 
 
-@pytest.mark.parametrize("status,substatus", [(400, SubStatusCodes.COLLECTION_RID_MISMATCH),
-                                             (404, SubStatusCodes.THROUGHPUT_OFFER_NOT_FOUND)])
-def test_offer_lookup_refreshes_after_stale_resource_status(case, status, substatus):
+@pytest.mark.parametrize("replace", [False, True])
+def test_offer_lookup_propagates_legacy_404_without_refresh(case, replace):
+    case.reply(CONTAINER)
+    case.reply({"message": "offer not configured"}, status=404, substatus=10004,
+               headers={"x-ms-substatus": "10004"})
+    with pytest.raises(CosmosResourceNotFoundError, match="offer not configured") as caught:
+        if replace:
+            case.call(case.container.begin_replace_throughput(1200))
+        else:
+            case.call(case.container.get_throughput())
+    assert (caught.value.status_code, caught.value.sub_status) == (404, 10004)
+    assert case.operations == ["read_container", "get_throughput"]
+
+
+def test_offer_lookup_refreshes_after_stale_resource_status(case):
+    substatus = SubStatusCodes.COLLECTION_RID_MISMATCH
     new = {**CONTAINER, "_rid": "new", "_self": "dbs/db/colls/new/"}
     case.reply(CONTAINER)
-    case.reply({"message": "stale resource"}, status=status, substatus=substatus,
+    case.reply({"message": "stale resource"}, status=400, substatus=substatus,
                headers={"x-ms-substatus": str(substatus)})
     case.reply(new)
     case.reply({"Offers": [OFFER]})

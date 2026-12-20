@@ -1,7 +1,7 @@
 //! Runs before Cargo compiles this crate. It does two jobs:
 //!
-//! 1. Records the Python commit and Rust driver release. For a source archive,
-//!    `build_labels.rs` uses the Python revision saved in `PYTHON_COMMIT`.
+//! 1. Embeds the Python package version, repository commit and driver release.
+//!    For source archives, `build_labels.rs` reads the commit from `PYTHON_COMMIT`.
 //! 2. When the package builder copies the QueryPlanInterop library files into the
 //!    package, checks that each file was built for the same CPU as this build.
 //!    QueryPlanInterop is the compiled library the driver uses to plan queries.
@@ -54,9 +54,14 @@ fn main() {
     check_staged_query_plan_files();
 }
 
-/// Records both labels. The archive's `PYTHON_COMMIT` takes precedence over
-/// environment variables. Neither label includes uncommitted changes.
+/// The archive's `PYTHON_COMMIT` takes precedence over environment variables.
 fn embed_build_labels() {
+    let python_version = include_str!("../azure/cosmos/_version.py")
+        .lines()
+        .find_map(|line| line.strip_prefix("VERSION = \"")?.strip_suffix('"'))
+        .filter(|version| !version.is_empty())
+        .expect("Expected VERSION = \"...\" in azure/cosmos/_version.py");
+    println!("cargo:rustc-env=AZURE_COSMOS_PYTHON_VERSION={python_version}");
     let cargo_lock = find_cargo_lock();
     if let Some(path) = &cargo_lock {
         println!("cargo:rerun-if-changed={}", path.display());

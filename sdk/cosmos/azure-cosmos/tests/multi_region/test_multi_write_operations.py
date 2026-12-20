@@ -12,6 +12,7 @@ from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.http_constants import HttpHeaders
 from _fault_evidence import capture_attempts
 from _item_routing import contacted_regions
+from config.clients import create_test_client
 from config.diagnostics import _client_handle
 from config.settings import TestSettings
 from fault_injection._regional_routing import (
@@ -42,12 +43,14 @@ async def multi_write_client(asynchronous, fault=None, secondary_status=None):
                                    container_id=container_id, region=READ_REGION, status_code=secondary_status))
     async with AsyncExitStack() as stack:
         options = dict(preferred_locations=[WRITE_REGION, READ_REGION], read_consistency_strategy="Session",
-                       _fault_injection_rules=configured)
+                       fault_rules=configured)
         if asynchronous:
-            client = await stack.enter_async_context(AsyncCosmosClient(
+            client = await stack.enter_async_context(create_test_client(
+                AsyncCosmosClient,
                 east, TestSettings.masterKey, runtime=await CosmosRuntime.create_async(), **options))
         else:
-            client = stack.enter_context(CosmosClient(
+            client = stack.enter_context(create_test_client(
+                CosmosClient,
                 east, TestSettings.masterKey, runtime=CosmosRuntime.create(), **options))
 
         async def call(function, *args, **kwargs):

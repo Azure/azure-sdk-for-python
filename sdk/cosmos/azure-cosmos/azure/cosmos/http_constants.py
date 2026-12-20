@@ -435,6 +435,7 @@ class SubStatusCodes:
 
     # Client Side substatus codes
     THROUGHPUT_OFFER_NOT_FOUND = 10004
+    CLIENT_NO_THROUGHPUT_OFFER_FOR_RESOURCE = 20301
 
 
 class ResourceType:

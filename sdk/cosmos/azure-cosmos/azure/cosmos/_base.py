@@ -137,6 +137,17 @@ def _validate_resource(resource: Mapping[str, Any]) -> None:
             raise TypeError("Id type must be a string.") from e
 
 
+def _validate_throughput_fields(offer: ThroughputProperties) -> None:
+    for name, value in (
+        ("offer_throughput", offer.offer_throughput),
+        ("auto_scale_max_throughput", offer.auto_scale_max_throughput),
+        ("auto_scale_increment_percent", offer.auto_scale_increment_percent),
+    ):
+        # Only builtin integers are accepted; bool and int subclasses are intentionally excluded.
+        if value is not None and type(value) is not int:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError(f"{name} must be an integer, not a boolean or another type.")
+
+
 def _set_throughput_options(
     offer: Optional[Union[int, ThroughputProperties]], request_options: dict[str, Any],
 ) -> None:
@@ -155,18 +166,12 @@ def _set_throughput_options(
         if isinstance(offer, int):
             request_options["offerThroughput"] = offer
         elif isinstance(offer, ThroughputProperties):
+            _validate_throughput_fields(offer)
             manual = offer.offer_throughput
             maximum = offer.auto_scale_max_throughput
             increment = offer.auto_scale_increment_percent
             if manual is not None and maximum is not None:
                 raise ValueError("Specify manual throughput or autoscale, not both.")
-            for name, value in (
-                ("auto_scale_max_throughput", maximum),
-                ("auto_scale_increment_percent", increment),
-            ):
-                # Only builtin integers are accepted; bool and int subclasses are intentionally excluded.
-                if value is not None and type(value) is not int:  # pylint: disable=unidiomatic-typecheck
-                    raise TypeError(f"{name} must be an integer, not a boolean or another type.")
             if maximum is not None:
                 autoscale: dict[str, Any] = {"maxThroughput": maximum}
                 if increment is not None:

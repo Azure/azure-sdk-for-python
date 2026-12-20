@@ -97,7 +97,9 @@ client = CosmosClient(URL, credential=KEY)
 ### Connection settings and timeouts
 
 Use `timeout` to limit how long one operation can take, including its retries.
-Set it on the client, on a single call, or both. It must be at least 1 second.
+Set it on the client, on a single call, or both. The client default must be at
+least one second. On a call, `timeout=0` or `timeout=0.5` gives the call one
+second. A negative timeout raises `ValueError`.
 For queries, each page gets its own `timeout`.
 
 To change connection settings, create a `CosmosRuntime` and pass it to one or
@@ -115,7 +117,7 @@ client = CosmosClient(URL, credential=KEY, runtime=runtime, timeout=10)
 | `connection_timeout` | Opening a connection (0.1 to 6 seconds) | 5 seconds |
 | `data_http_request_timeout` | One try of an item request | 6 seconds |
 | `metadata_http_request_timeout` | One try of an account, database or container request (0.1 to 65 seconds) | 65 seconds |
-| `idle_connection_timeout` | How long an unused connection stays open (300 seconds or more) | 90 seconds |
+| `idle_connection_timeout` | How long an unused connection stays open. If you set it explicitly, the minimum is 300 seconds. | 90 seconds if omitted |
 | `max_idle_connections_per_endpoint` | Unused connections kept per endpoint | 1000 |
 | `proxy_allowed` | Use the system proxy | `False` |
 
@@ -571,6 +573,12 @@ can accept a change before the new throughput is available.
 The method returns a poller. A poller checks whether the service has finished
 applying the change without submitting it again.
 
+If the change is still pending, the Python client checks its status in the
+background every five seconds, even if you never call `wait()` or `result()`.
+Each check can consume request units. A timeout stops your app from waiting,
+not the background checks. Calling `done()` or `status()` does not send
+another request.
+
 ```python
 import os
 from azure.cosmos import CosmosClient
@@ -614,6 +622,12 @@ the confirmed settings no longer match the requested settings.
 Use the same methods on the database to change shared throughput. On the async client, await
 `begin_replace_throughput()`, `wait()` and `result()`.
 
+Resume polling on the same account and container or database. The token
+lets you check the current settings, not whether your original change took
+effect. If your app needs at least 50,000 RU/s, save that requirement with
+the token and check that `result.offer_throughput` is at least 50,000
+before proceeding.
+
 `get_response_headers()` reports the total request charge in request units
 (RU) for the operation. This includes resource lookups, all pages of throughput
 settings, recovery reads, the replacement and subsequent status checks.
@@ -624,6 +638,10 @@ A reported charge of zero is included in the total.
 
 A resumed poller counts only the requests made since it resumed, including
 the requests that verify the resource and its throughput settings.
+
+`diagnostics_handler` reports submission and each background status check
+separately. Each `read_offer` event includes only that check's charge. Use
+either the sum of the events or the poller's total, not both.
 
 ### Modify container properties
 
@@ -799,7 +817,7 @@ batch operations being passed in.
 
 A transactional batch supports `create`, `upsert`, `read`, `replace`, and `delete`. Each entry is
 `(operation, arguments)` or `(operation, arguments, options)`. Patch is not supported in a batch
-in this preview. A separate `patch_item` call is not part of the transaction.
+in vNext. A separate `patch_item` call is not part of the transaction.
 
 To change an item only if it still has the version you read, pass its ETag on the `upsert`, `replace`,
 or `delete` entry. Omit `if_match_etag` for an unconditional write; do not pass `None`. The example
@@ -827,7 +845,7 @@ For more information on Transactional Batch, see [Azure Cosmos DB Transactional 
 
 ### Write retries
 
-If the service confirms a write, v5 Python returns the result even if the timeout
+If the service confirms a write, vNext returns the result even if the timeout
 expires while Python processes the response. If the connection drops before
 confirmation arrives, the write may still have succeeded.
 
@@ -857,7 +875,7 @@ Patches with a `filter_predicate` also run on the service. Neither uses tracking
 IDs. If the outcome is unknown, the client won't resend a server-side patch that
 uses any of those four operations or a filter predicate. Check the order before retrying.
 
-Remove `retry_write` from your calls. v5 Python rejects it with `TypeError`.
+Remove `retry_write` from your calls. vNext rejects it with `TypeError`.
 
 ### Vector Embeddings and Vector Indexes
 We have added new capabilities to utilize vector embeddings and vector indexing for users to leverage vector
