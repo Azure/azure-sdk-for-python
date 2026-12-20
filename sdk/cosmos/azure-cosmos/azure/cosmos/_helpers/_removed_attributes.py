@@ -162,9 +162,20 @@ def _check_removed_keywords(kwargs: Mapping[str, object], operation: str, replac
     :raises TypeError: One of the removed keywords was passed.
     """
     if "response_hook" in kwargs:
+        if operation == "read_feed_ranges":
+            raise TypeError(
+                "read_feed_ranges does not accept response_hook in this version of the SDK. "
+                "To receive a summary of each lookup, set diagnostics_handler on CosmosClient."
+            )
         raise TypeError(f"{operation} does not accept response_hook in this version of the SDK. {replacement}")
     for name in ("logger", "logging_enable", "enable_diagnostics_logging", "diagnostics_handler"):
         if name in kwargs:
+            if operation == "read_feed_ranges":
+                raise TypeError(
+                    f"read_feed_ranges does not accept {name} in this version of the SDK. Set the log level on "
+                    "azure.cosmos.diagnostics or your custom logger. To receive a summary of each lookup, "
+                    "set diagnostics_handler on CosmosClient."
+                )
             raise TypeError(
                 f"{operation} does not accept {name} in this version of the SDK. Set the log level on "
                 f"azure.cosmos.diagnostics or your custom logger. For every operation or page, "

@@ -5,7 +5,7 @@
 A feed range is an opaque representation of a scope within a container, defined by a contiguous range of partition key hash values. Feed ranges are a flexible way to represent partitioning at different levels of granularity:
 
 - **Entire container** – A single feed range can span the full hash range, covering all data in the container.
-- **Physical partition** – Each feed range returned by `read_feed_ranges()` corresponds to one physical partition. The full set covers the entire container without overlap, and every item belongs to exactly one feed range.
+- **Physical partition** – `read_feed_ranges()` returns one range for each physical partition in the client's partition map. Together, those ranges cover the container without overlap. If a physical partition splits, a range you saved before the split can span both new partitions.
 - **Specific partition key value** – A feed range can represent the narrow hash range for a single partition key, obtained via `feed_range_from_partition_key()`.
 
 In all cases, a feed range is just another way to express a scope within a container's partition key hash space.
@@ -61,7 +61,7 @@ for container_fr in container.read_feed_ranges():
 
 ### `read_feed_ranges()`
 
-Returns all feed ranges for the container. The number of feed ranges corresponds to the number of physical partitions.
+Use `read_feed_ranges()` to divide a container scan among workers. The method returns ranges, not items. The client looks up the ranges when you start iterating.
 
 ```python
 # Sync
@@ -72,9 +72,10 @@ feed_ranges = [fr async for fr in container.read_feed_ranges()]
 ```
 
 **Parameters:**
-- `force_refresh` *(bool, optional)* – When `True`, refreshes the cached partition key ranges before returning. Use this after a known partition split. Default: `False`.
+- `force_refresh` *(bool, optional)* – By default, the client can use its saved partition map. Set `force_refresh=True` to request an updated map from the service. If the refresh fails, the client can still return the saved ranges. Default: `False`.
+- `timeout` *(float, optional)* – The time limit in seconds for looking up the ranges. It starts when you begin iterating, not when you call `read_feed_ranges()`. If omitted, the client's time limit applies. The client raises values from zero up to one second to a minimum of one second and rejects negative values.
 
-**Returns:** `Iterable[dict[str, Any]]` (sync) / `AsyncIterable[dict[str, Any]]` (async)
+**Returns:** `CosmosItemPaged` on the sync client or `CosmosAsyncItemPaged` on the async client. Each result contains one page of feed-range dictionaries. Calling `by_page()` again on the same result returns copies of the same ranges. To look up the ranges again, call `read_feed_ranges()` again.
 
 ---
 
@@ -102,7 +103,7 @@ feed_range = await container.feed_range_from_partition_key("Seattle")
 Checks whether one feed range is fully contained within another. Common use cases include:
 
 - **Partition key → worker routing**: After converting a partition key to a feed range with `feed_range_from_partition_key()`, determine which container-level feed range (and therefore which worker) owns that partition key.
-- **Validating feed range assignments**: In fan-out architectures, verify that a previously stored feed range is still covered by one of the container's current feed ranges after a partition split.
+- **Redistributing work after a split**: To find which new ranges fall inside a worker's previous assignment, pass the saved range as `parent_feed_range` and each new range as `child_feed_range`.
 - **Merging or grouping work**: When redistributing workload, check whether a smaller feed range falls within a larger one to decide if they can be handled together.
 
 ```python
@@ -220,11 +221,14 @@ feed_range = json.loads(serialized)
 ```
 
 ### Partition Splits and Stale Feed Ranges
-As your container's data grows, physical partitions may split, changing the set of feed ranges. The SDK handles stale feed ranges gracefully:
 
-- **Queries with `feed_range`**: The SDK automatically resolves stale feed ranges and routes the query correctly.
-- **Change feed with `feed_range`**: The SDK detects "feed range gone" conditions and transparently handles the split.
-- **To get updated feed ranges**: Call `container.read_feed_ranges(force_refresh=True)`.
+On Monday, the `orders` container has one physical partition. The customer app saves the one range returned by `read_feed_ranges()` and assigns it to a worker. On Tuesday, the partition splits into two.
+
+**To finish the current export**, the worker can keep using Monday's range with `query_items(feed_range=...)`. The client routes the query to both physical partitions. The worker doesn't need to call `read_feed_ranges()` first.
+
+**To divide the next export between two workers**, call `read_feed_ranges(force_refresh=True)`. If the call returns two ranges, assign one to each worker. If it still returns Monday's range, one worker can cover the whole container. Don't assign both the old range and its two replacements for the same export. That would read the same orders twice.
+
+**Change feed with `feed_range`**: The client detects "feed range gone" conditions and transparently handles the split.
 
 ### Mutual Exclusivity
 For `query_items()` and `query_items_change_feed()`, pass either `feed_range` or `partition_key`, not both.

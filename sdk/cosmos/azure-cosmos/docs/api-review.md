@@ -2371,15 +2371,13 @@ async def begin_replace_throughput(
 ### `ContainerProxy.read_feed_ranges`
 
 `read_feed_ranges()` returns ranges, not items. Each range describes a portion
-of the container that a worker can read. Pass the returned dictionary unchanged
-to `query_items(feed_range=...)` or `query_items_change_feed(feed_range=...)`;
-do not depend on its fields. On the sync client, use
+of the container that a worker can read. On the sync client, use
 `list(orders.read_feed_ranges())`. On the async client, use `async for`, not
 `await orders.read_feed_ranges()`.
 
 | Scenario | v4 behavior | What vNext changes and why |
 |---|---|---|
-| The container does not exist. | Sync raised `CosmosResourceNotFoundError` (404) on the call. Async returned an iterator and raised 404 when iteration began. | Both clients defer discovery until iteration. Catch lookup errors around `list(...)` or `async for`; obtaining the iterator does not establish that the container exists. The lookup's [timeout](#database-create-operation-timeout) also starts when iteration begins. |
+| The container does not exist. | Sync raised `CosmosResourceNotFoundError` (404) on the call. Async returned an iterator and raised 404 when iteration began. | Both clients defer discovery until iteration. Catch lookup errors around `list(...)` or `async for`; obtaining the iterator does not establish that the container exists. |
 | The app passes `force_refresh="true"` or `force_refresh=1`. | Neither value requested a refresh. v4 accepted both, but only the boolean `True` meant "refresh." | Both clients raise `TypeError` on the call. Pass `True` explicitly so a configuration mistake cannot silently turn a requested refresh into a cached lookup. |
 | The app misspells a keyword. | With no cached ranges, the mistake raised `TypeError` during iteration. With cached ranges, the same call could succeed and ignore the keyword. | An unknown keyword raises `TypeError` on the call, whether or not the cache is populated. A warm cache no longer hides the mistake. |
 | A forced refresh fails transiently, but the client has previously discovered ranges. | v4 surfaced the refresh error. | vNext can return the previously known ranges so workers can continue. `force_refresh=True` requests a refresh; success does not prove that the ranges are fresh. |
@@ -2474,8 +2472,6 @@ client, `await` the call.
 
 | Scenario | v4 behavior | What vNext changes and why |
 |---|---|---|
-| The child includes a boundary key that the parent excludes. | Could return `True`. For example, when both ranges ran from `3F` to `7F`, v4 said the child fit even though only the child included `3F`. | Returns `False`: the worker does not own key `3F`, so it cannot cover the whole child range. |
-| The parent includes the highest boundary, `FF`. | Could return `False` for a child entirely inside the parent. For example, a parent from `80` through `FF` was reported not to contain a child from `80` up to `90`. | Returns `True`. Including the upper boundary must not exclude keys below it. |
 | The app adds a label to a saved range or removes a required field. | Ignored extra fields. A missing inner field such as `max` raised `KeyError`; a missing top-level `Range` already raised `ValueError`. | Raises `ValueError` for extra or missing fields. Pass the SDK-returned dictionary unchanged and store worker IDs or labels alongside it, not inside it. |
 | A range, bound, or inclusion flag has the wrong type. | A non-dictionary range or numeric bound raised `AttributeError`. v4 did not require a Boolean flag: it accepted `"x"`, `1`, and `None` and returned a containment answer. | Raises `TypeError`. A boundary flag must be `True` or `False`; accepting another value can give the caller a plausible but unintended answer. |
 | A bound is not valid hexadecimal, has an odd number of digits, or the minimum exceeds the maximum. | Could return a Boolean for an invalid range. For example, it reported the reversed range `7F` to `3F` as inside the full range. | Raises `ValueError` rather than assigning work based on a range that does not describe a valid interval. |

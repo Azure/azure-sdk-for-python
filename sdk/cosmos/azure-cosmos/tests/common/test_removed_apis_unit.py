@@ -335,7 +335,7 @@ def test_undeclared_keywords_fail_before_dispatch(api, kind, name, args, kwargs,
     ("enable_diagnostics_logging", True), ("diagnostics_handler", None),
 ], ids=["hook-none", "hook", "logger-none", "logger", "logging-off", "logging-on", "client-logging", "handler"])
 def test_removed_keyword_is_refused_before_any_request(api, kind, name, args, kwargs, replacement, keyword, value):
-    """The keyword is refused even when it is None or False, and the error says how to read the headers.
+    """The keyword is refused even when it is None or False, and the error suggests an alternative.
     Methods that return a pager refuse it when the pager is created, before any page is fetched.
     """
     target = _target(api, kind)
@@ -348,7 +348,14 @@ def test_removed_keyword_is_refused_before_any_request(api, kind, name, args, kw
             pytest.fail(f"{name} created a pager instead of refusing {keyword}")
         finish(result)
     assert str(caught.value).startswith(f"{name} does not accept {keyword} in this version of the SDK")
-    assert str(caught.value).endswith(replacement)
+    if name == "read_feed_ranges":
+        # The pager returns no response headers, so the error points to diagnostics_handler instead.
+        assert str(caught.value).endswith(
+            "To receive a summary of each lookup, set diagnostics_handler on CosmosClient."
+        )
+        assert "get_response_headers" not in str(caught.value)
+    else:
+        assert str(caught.value).endswith(replacement)
     assert api.connection.mock_calls == []
 
 

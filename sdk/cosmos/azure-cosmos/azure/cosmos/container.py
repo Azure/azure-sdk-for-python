@@ -1755,13 +1755,12 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         argument of a query or change-feed call. Calling ``by_page()`` again on the same result returns the same
         ranges without another request; call this method again to read them again.
 
-        :keyword bool force_refresh: If True, read the latest ranges from the service instead of the ranges the
-            client has saved. The default is False.
+        :keyword bool force_refresh: If True, ask the service for an updated partition map. If the refresh
+            fails, the client can still return previously saved ranges. The default is False.
         :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
             client's time limit. Must not be negative.
             A value below one second, including zero, is raised to one second.
-        :returns: An iterable of feed-range dictionaries. ``get_response_headers()`` returns the headers of the
-            response the ranges came from.
+        :returns: An iterable of feed-range dictionaries.
         :rtype: CosmosItemPaged
         :raises TypeError: ``force_refresh`` is not True or False, or an option is not supported.
         :raises ValueError: ``timeout`` is not valid, or a continuation token is passed to ``by_page``.
