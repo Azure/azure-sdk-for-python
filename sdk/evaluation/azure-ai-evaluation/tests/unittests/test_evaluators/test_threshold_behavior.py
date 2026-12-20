@@ -207,13 +207,13 @@ class TestRougeThresholdBehavior:
     @pytest.mark.parametrize(
         "kwargs",
         [
-            {"precision_threshold": 1},
+            {"precision_threshold": True},
             {"recall_threshold": "0.5"},
             {"f1_score_threshold": None},
         ],
     )
     def test_rouge_invalid_threshold_type_error_metadata(self, kwargs):
-        """Test that a non-float threshold raises EvaluationException with correct metadata."""
+        """Test that a non-numeric threshold raises EvaluationException with correct metadata."""
         with pytest.raises(EvaluationException) as exc_info:
             RougeScoreEvaluator(rouge_type=RougeType.ROUGE_L, **kwargs)  # type: ignore
 
@@ -221,6 +221,19 @@ class TestRougeThresholdBehavior:
         assert exc.blame == ErrorBlame.USER_ERROR
         assert exc.category == ErrorCategory.INVALID_VALUE
         assert exc.target == ErrorTarget.ROUGE_EVALUATOR
+
+    def test_rouge_int_threshold(self):
+        """Test that int thresholds are accepted, as they are by the other evaluators."""
+        evaluator = RougeScoreEvaluator(
+            rouge_type=RougeType.ROUGE_1, precision_threshold=1, recall_threshold=0, f1_score_threshold=1
+        )
+
+        assert evaluator._threshold == {"precision": 1, "recall": 0, "f1_score": 1}
+        assert evaluator._get_binary_result(1.0, 0.0, 0.5) == {
+            "rouge_precision_passed": True,
+            "rouge_recall_passed": True,
+            "rouge_f1_score_passed": False,
+        }
 
 
 @pytest.mark.unittest
