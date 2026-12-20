@@ -13,8 +13,9 @@ import pytest_asyncio
 from azure.cosmos import CosmosClient, PartitionKey
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos._backend import _read_many
+from azure.cosmos.partition_key import NonePartitionKeyValue
 from config.settings import TestSettings
-from .test_read_items_paging_and_faults import read_database  # pylint: disable=unused-import
+from ._items_database import items_database_with_documents, key_identity
 
 pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 
@@ -27,9 +28,9 @@ def local_emulator():
 
 
 @pytest.fixture(scope="module")
-def charge_database(read_database):
+def charge_database():
     """Create containers with one partition, several partitions and no items."""
-    with ExitStack() as cleanup:
+    with items_database_with_documents() as (read_database, documents), ExitStack() as cleanup:
         for name, throughput, count in (("ru-by-id", 400, 70), ("ru-scan-empty", 400, 0), ("ru-scan-multi", 12000, 70)):
             container = read_database.create_container(
                 id=name, partition_key=PartitionKey(path="/id"), offer_throughput=throughput
@@ -40,20 +41,27 @@ def charge_database(read_database):
                 assert len(ranges) == 1
             if name == "ru-scan-multi":
                 assert len(ranges) > 1
-            for index in range(count):
-                container.create_item({"id": str(index), "nested": [index], "text": "\u00e9"})
-        yield read_database
+            documents[name] = [
+                container.create_item({"id": str(index), "nested": [index], "text": "\u00e9"}, no_response=False)
+                for index in range(count)
+            ]
+        yield read_database, documents
 
 
 @pytest_asyncio.fixture(params=[False, True], ids=["sync", "async"])
 async def reader(request, charge_database):
     """Yield a sync or async database client."""
+    database, documents = charge_database
     if request.param:
         async with AsyncCosmosClient(TestSettings.host, TestSettings.masterKey, timeout=30) as client:
-            yield client.get_database_client(charge_database.id), True
+            yield client.get_database_client(database.id), True, documents
     else:
         with CosmosClient(TestSettings.host, TestSettings.masterKey, timeout=30) as client:
-            yield client.get_database_client(charge_database.id), False
+            yield client.get_database_client(database.id), False, documents
+
+
+def _sorted_documents(rows):
+    return sorted(json.dumps(row, sort_keys=True) for row in rows)
 
 
 @pytest.mark.parametrize("container_id,pairs,page_size", [
@@ -61,6 +69,7 @@ async def reader(request, charge_database):
     ("ru-by-id", [("0", "0")], None),
     ("ru-by-id", [("missing", "missing")], None),
     ("items", [(str(i), "p") for i in range(3)], None),
+    ("items", [("typed", True), ("typed", 1), ("typed", True), ("0", "wrong")], None),
     ("ru-by-id", [(str(i), str(i)) for i in range(3)], None),
     ("ru-by-id", [(str(i), str(i)) for i in range(3)], 1),
     ("items", [(str(i), "p") for i in range(70)], 4),
@@ -71,7 +80,7 @@ async def reader(request, charge_database):
 ])
 async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_id, pairs, page_size):
     """The request charge of read_items is the total of its page charges."""
-    database, asynchronous = reader
+    database, asynchronous, documents = reader
     container = database.get_container_client(container_id)
     page_charges = []
 
@@ -83,7 +92,12 @@ async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_
         return consume(self, response)
 
     monkeypatch.setattr(_read_many.ReadManyRequest, "consume", capturing_consume)
-    previous = None
+    selected = {(item_id, key_identity(key)) for item_id, key in pairs}
+    key_field = "pk" if container_id == "items" else "id"
+    expected = _sorted_documents(
+        row for row in documents[container_id]
+        if (row["id"], key_identity(row.get(key_field, NonePartitionKeyValue))) in selected
+    )
     for _ in range(2):
         page_charges.clear()
         options = {}
@@ -92,8 +106,7 @@ async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_
         result = container.read_items(pairs, **options)
         result = await result if asynchronous else result
         headers = dict(result.get_response_headers())
-        returned = sorted(row["id"] for row in result)
-        assert returned == sorted({item_id for item_id, _ in pairs if item_id.isdecimal()})
+        assert _sorted_documents(result) == expected
         assert "x-ms-continuation" not in headers
         if pairs:
             charge = float(headers["x-ms-request-charge"])
@@ -104,9 +117,6 @@ async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_
                 assert sum(page_charges) == pytest.approx(charge)
         else:
             assert headers == {}
-        if previous is not None:
-            assert returned == previous
-        previous = returned
 
 
 @pytest.mark.parametrize("container_id,count,page_size", [
@@ -117,7 +127,7 @@ async def test_read_many_aggregates_page_charges(reader, monkeypatch, container_
 ])
 async def test_scan_pages_report_charges(reader, container_id, count, page_size):
     """Every query page reports a positive request charge."""
-    database, asynchronous = reader
+    database, asynchronous, documents = reader
     container = database.get_container_client(container_id)
     charges, rows = [], []
     options = {}
@@ -134,7 +144,7 @@ async def test_scan_pages_report_charges(reader, container_id, count, page_size)
             charges.append(float(pager.get_response_headers()["x-ms-request-charge"]))
     assert all(math.isfinite(charge) and charge > 0 for charge in charges)
     assert all(isinstance(row, dict) for row in rows)
-    rows.sort(key=lambda row: json.dumps(row, sort_keys=True))
     assert len(rows) == count
+    assert _sorted_documents(rows) == _sorted_documents(documents[container_id])
     if count:
         assert charges

@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import AzureError, ServiceResponseError
 from azure.core.polling import AsyncLROPoller, LROPoller
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos._backend.request_settings import _request_settings_schema
@@ -466,7 +466,16 @@ def test_metadata_empty_page_with_same_token_stops_instead_of_looping(case):
     assert len(case.requests) == 1
 
 
-@pytest.mark.parametrize("scope", ["operation", "page"])
+@pytest.mark.parametrize("scope", [None, "invalid"])
+def test_metadata_feeds_reject_invalid_timeout_scope_before_iteration(case, scope):
+    for feed, args in ((case.client.list_databases, ()), (case.client.query_databases, ("SELECT * FROM c",)),
+                       (case.database.list_containers, ()), (case.database.query_containers, ("SELECT * FROM c",))):
+        with pytest.raises(ValueError, match="timeout_scope"):
+            feed(*args, timeout_scope=scope)
+    assert not case.requests
+
+
+@pytest.mark.parametrize("scope", ["operation", "page", pytest.param(None, id="omitted")])
 @pytest.mark.parametrize("kind", ["databases", "containers"])
 def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch, scope, kind):
     now = [100.0]
@@ -479,7 +488,8 @@ def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch,
 
     listing, field, row = ((case.client.list_databases, "Databases", DATABASE) if kind == "databases"
                            else (case.database.list_containers, "DocumentCollections", CONTAINER))
-    pages = listing(timeout=1, timeout_scope=scope, initial_headers=SlowHeaders({"x-custom": "value"})).by_page()
+    options = {} if scope is None else {"timeout_scope": scope}
+    pages = listing(timeout=1, initial_headers=SlowHeaders({"x-custom": "value"}), **options).by_page()
     case.reply({field: [row]})
     if scope == "operation":
         with pytest.raises(CosmosClientTimeoutError):
@@ -713,6 +723,64 @@ def test_no_offer_is_not_a_missing_resource(case, kind):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("poll_status", [200, 403])
+async def test_async_polling_preserves_submission_diagnostics(monkeypatch, poll_status):
+    case = ResourceCase(asynchronous=True)
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
+    reports = []
+
+    def capture(report):
+        reports.append((report, str(report)))
+
+    case.connection._diagnostic_logging = DiagnosticLogging(None, capture)
+    case.reply(DATABASE, headers={"x-ms-request-charge": "0.5"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "0.5"})
+    case.reply(status=202, headers={"x-ms-request-charge": "1"})
+    case.reply(OFFER if poll_status == 200 else {"message": "denied"}, status=poll_status,
+               headers={"x-ms-request-charge": "3"})
+    poller = await case.database.begin_replace_throughput(800)
+    if poll_status == 200:
+        result = await poller.result()
+        assert result.get_response_headers()["x-ms-request-charge"] == "5.0"
+        assert result.diagnostics.request_count == 4
+    else:
+        with pytest.raises(CosmosHttpResponseError) as caught:
+            await poller.result()
+        assert caught.value.headers["x-ms-request-charge"] == "5.0"
+        assert caught.value.diagnostics.request_count == 4
+    (submission, original), (check, _) = reports
+    assert submission.status_code == 202 and submission.request_count == 3
+    assert json.loads(original)["summary"]["ru"] == 2
+    assert str(submission) == original
+    assert (check.operation_name, check.status_code, check.request_count, check.request_charge) == (
+        "read_offer", poll_status, 1, 3,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("lookup,poll,total", [("1", "2", 5), ("1", "0", 3), ("1", None, None), (None, "2", None)])
+async def test_poller_requires_every_charge_for_a_total(case, monkeypatch, lookup, poll, total):
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
+    header = "x-ms-request-charge"
+    seen = []
+    case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE, headers={header: "1"})
+    case.reply({"Offers": [OFFER]}, headers={header: lookup} if lookup is not None else {})
+    case.reply(status=202, headers={header: "1"})
+    case.reply(OFFER, headers={header: poll} if poll is not None else {})
+    begin = case.database.begin_replace_throughput(800)
+    poller = await begin if case.asynchronous else begin
+    result = await poller.result() if case.asynchronous else poller.result()
+    assert result.diagnostics.request_charge == total
+    for headers in (result.get_response_headers(), poller.get_response_headers()):
+        assert headers.get(header) == (str(total) if total is not None else None)
+    assert sorted((event.operation_name, event.request_charge) for event in seen) == [
+        ("begin_replace_throughput", 3 if lookup is not None else None),
+        ("read_offer", float(poll) if poll is not None else None),
+    ]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["database", "container"])
 @pytest.mark.parametrize("status", [200, 202])
 async def test_background_poller_only_reads_the_original_offer(case, kind, monkeypatch, status):
@@ -751,29 +819,6 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
     ]
     assert case.operations[-3:] == ["replace_throughput", "read_offer", "read_offer"]
     assert all(p.item_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("lookup, poll, total", [("1", "2", 5), ("1", "0", 3), ("1", None, None), (None, "2", None)])
-async def test_poller_requires_every_charge_for_a_total(case, monkeypatch, lookup, poll, total):
-    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
-    header = "x-ms-request-charge"
-    seen = []
-    case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
-    case.reply(DATABASE, headers={header: "1"})
-    case.reply({"Offers": [OFFER]}, headers={header: lookup} if lookup is not None else {})
-    case.reply(status=202, headers={header: "1"})
-    case.reply(OFFER, headers={header: poll} if poll is not None else {})
-    begin = case.database.begin_replace_throughput(800)
-    poller = await begin if case.asynchronous else begin
-    result = await poller.result() if case.asynchronous else poller.result()
-    assert result.diagnostics.request_charge == total
-    for headers in (result.get_response_headers(), poller.get_response_headers()):
-        assert headers.get(header) == (str(total) if total is not None else None)
-    assert {event.operation_name: event.request_charge for event in seen} == {
-        "begin_replace_throughput": 3 if lookup is not None else None,
-        "read_offer": float(poll) if poll is not None else None,
-    }
 
 
 @pytest.mark.asyncio
@@ -831,9 +876,9 @@ async def test_wait_timeout_does_not_cancel_polling_or_reuse_submission_deadline
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["database", "container"])
 async def test_poller_reports_failed_read_and_cumulative_charge(case, monkeypatch, kind):
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
     seen = []
     case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
-    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
     activity = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     case.reply(DATABASE if kind == "database" else CONTAINER, headers={"x-ms-request-charge": "1"})
     case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "2"})
@@ -857,6 +902,7 @@ async def test_poller_reports_failed_read_and_cumulative_charge(case, monkeypatc
     details = caught.value.diagnostics
     assert details.operation_name == "begin_replace_throughput"
     assert details.request_count == 4
+    assert details.request_charge == 7
     assert (details.status_code, details.sub_status_code, details.activity_id) == (403, 3, activity)
     assert caught.value.continuation_token == poller.continuation_token()
     assert case.operations.count("replace_throughput") == 1
@@ -902,8 +948,6 @@ async def test_resume_throughput_poller_on_new_client(case, kind, properties):
     assert poller.done() and poller.status() == "Succeeded"
     token = poller.continuation_token()
     resumed = ResourceCase(case.asynchronous)
-    seen = []
-    resumed.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
     resumed.reply(properties, headers={"x-ms-request-charge": "1"})
     resumed.reply({"Offers": [offer]}, headers={"x-ms-request-charge": "3"})
     resumed.reply(offer, headers={"x-ms-request-charge": "2"})
@@ -912,26 +956,64 @@ async def test_resume_throughput_poller_on_new_client(case, kind, properties):
     result = await poller.result(timeout=2) if case.asynchronous else poller.result(timeout=2)
     assert result.offer_throughput == 800
     assert result.get_response_headers()["x-ms-request-charge"] == "6"
-    assert sorted((d.operation_name, d.request_charge) for d in seen) == [
-        ("begin_replace_throughput", 4), ("read_offer", 2)
-    ]
+    assert result.diagnostics.request_count == 3
     assert resumed.operations == [f"read_{kind}", "get_throughput", "read_offer"]
     assert resumed.requests[-1][0].item_id == OFFER["id"]
 
 
-def test_resume_rejects_other_account_or_resource_before_dispatch(case):
-    case.reply(CONTAINER)
+def _autoscale_content(increment):
+    return {"offerAutopilotSettings": {
+        "maxThroughput": 4000, "autoUpgradePolicy": {"throughputPolicy": {"incrementPercent": increment}},
+    }}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("requested,initial,current", [
+    (800, {"offerThroughput": 800}, {"offerThroughput": 900}),
+    (ThroughputProperties(auto_scale_max_throughput=4000),
+     {"offerAutopilotSettings": {"maxThroughput": 4000}}, {"offerAutopilotSettings": {"maxThroughput": 5000}}),
+    (ThroughputProperties(auto_scale_max_throughput=4000, auto_scale_increment_percent=0),
+     _autoscale_content(0), _autoscale_content(10)),
+])
+async def test_resume_rejects_superseded_throughput(case, requested, initial, current):
+    offer = {**OFFER, "resource": DATABASE["_self"], "content": initial}
+    case.reply(DATABASE)
+    case.reply({"Offers": [offer]})
+    case.reply(offer)
+    begin = case.database.begin_replace_throughput(requested)
+    original = await begin if case.asynchronous else begin
+    changed = {**offer, "content": current}
+    charge = {"x-ms-request-charge": "1"}
+    case.reply(DATABASE, headers=charge)
+    case.reply({"Offers": [changed]}, headers=charge)
+    case.reply(changed, headers=charge)
+    begin = case.database.begin_replace_throughput(continuation_token=original.continuation_token())
+    resumed = await begin if case.asynchronous else begin
+    with pytest.raises(AzureError, match="requested throughput change") as caught:
+        if case.asynchronous:
+            await resumed.result(timeout=2)
+        else:
+            resumed.result(timeout=2)
+    assert resumed.status() == "Failed"
+    assert caught.value.diagnostics.request_charge == 3
+    assert caught.value.diagnostics.request_count == 3
+    assert case.operations.count("replace_throughput") == 1
+
+
+@pytest.mark.parametrize("kind,properties", [("database", DATABASE), ("container", CONTAINER)])
+def test_resume_rejects_other_account_or_resource_before_dispatch(case, kind, properties):
+    case.reply(properties)
     case.reply({"Offers": [OFFER]})
     case.reply(OFFER)
-    token = case.call(case.container.begin_replace_throughput(800)).continuation_token()
+    token = case.call(getattr(case, kind).begin_replace_throughput(800)).continuation_token()
     resumed = ResourceCase(case.asynchronous)
     other = resumed.database.get_container_client("other")
-    for proxy in (other, resumed.database):
+    for proxy in (other, resumed.database if kind == "container" else resumed.container):
         with pytest.raises(ValueError, match="account or resource"):
             resumed.call(proxy.begin_replace_throughput(continuation_token=token))
     resumed.connection.url_connection = "https://other.documents.azure.com/"
     with pytest.raises(ValueError, match="account or resource"):
-        resumed.call(resumed.container.begin_replace_throughput(continuation_token=token))
+        resumed.call(getattr(resumed, kind).begin_replace_throughput(continuation_token=token))
     assert not resumed.requests
 
 

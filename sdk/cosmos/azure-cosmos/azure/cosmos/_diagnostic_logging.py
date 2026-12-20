@@ -645,6 +645,15 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         return result
 
 
+@contextmanager
+def detached_operation() -> Iterator[None]:
+    token = _CURRENT.set(None)
+    try:
+        yield
+    finally:
+        _CURRENT.reset(token)
+
+
 def capture_log_diagnostics() -> bool:
     return _CURRENT.get() is not None
 
@@ -667,9 +676,13 @@ def record_no_requests() -> None:
         summary.requests = 0
 
 
-def record_transport_failure(count: Optional[int], snapshot: Optional[_LogDiagnostics] = None) -> None:
+def record_transport_failure(
+    count: Optional[int], snapshot: Optional[_LogDiagnostics] = None,
+    offer_metrics: Optional[tuple[Optional[str], int]] = None,
+) -> None:
     # A previous successful metadata read does not describe the failed request.
-    record_response(None, None, {}, count, snapshot, False)
+    charge = offer_metrics[0] if offer_metrics is not None else None
+    record_response(None, None, {"x-ms-request-charge": charge}, count, snapshot, False)
 
 
 def record_response(
@@ -685,11 +698,11 @@ def record_response(
     summary.received = received
     summary.server_duration_ms = headers.get("x-ms-request-duration-ms")
     charge = headers.get("x-ms-request-charge")
+    current = _number(charge)
     if summary.responses == 1:
         summary.charge = charge
     else:
         previous = _number(summary.charge)
-        current = _number(charge)
         summary.charge = previous + current if previous is not None and current is not None else None
     if summary.responses == 1:
         summary.requests = count
@@ -698,17 +711,31 @@ def record_response(
     summary.add_snapshot(snapshot)
     activity = headers.get("x-ms-activity-id")
     summary.activity_id = activity if isinstance(activity, str) else None
+    # A buffered query page can carry a zero charge without a new service request.
+    buffered = count == 0 and current == 0
     if received is None and (
-        summary.activity_id or _number(summary.server_duration_ms) is not None or _number(charge) is not None
+        summary.activity_id or _number(summary.server_duration_ms) is not None or (current is not None and not buffered)
     ):
         summary.received = True
     if not summary.activity_id and received is not False and status is not None:
         summary.recover_reply(status)
+    if summary.received is None and buffered:
+        summary.received = False
     if summary.received:
         summary.last_response_status = status
         summary.last_response_activity = summary.activity_id
     if status is not None and status >= 400:
         summary.last_failure = (status, summary.activity_id, summary.received, summary.server_duration_ms)
+
+
+def _is_argument_error(error: Exception, summary: _Summary) -> bool:
+    if isinstance(error, ValueError):
+        return summary.status is None
+    # Query argument validation can raise an HTTP 400 without a service response.
+    return (
+        isinstance(error, CosmosHttpResponseError) and error.status_code == 400
+        and error.response is None and not summary.responses
+    )
 
 
 @contextmanager
@@ -723,7 +750,7 @@ def _measure(summary: _Summary) -> Iterator[_Summary]:
         summary.finish(error, error)
         raise
     except (AzureError, OSError, RuntimeError, ValueError) as error:
-        if isinstance(error, ValueError) and summary.status is None:
+        if _is_argument_error(error, summary):
             raise
         summary.finish(error, error)
         raise

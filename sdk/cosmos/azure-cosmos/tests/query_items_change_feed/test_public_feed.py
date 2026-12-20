@@ -58,9 +58,9 @@ async def containers(asynchronous):
                 if asynchronous:
                     await data.__aenter__()
 
-                def create(partition_key=None, **options):
-                    db.create_container("orders", partition_key or PartitionKey(path="/pk"), **options)
-                    return data.get_database_client(db.id).get_container_client("orders")
+                def create(partition_key=None, *, name="orders", **options):
+                    db.create_container(name, partition_key or PartitionKey(path="/pk"), **options)
+                    return data.get_database_client(db.id).get_container_client(name)
 
                 yield db, create
             finally:
@@ -92,6 +92,33 @@ async def test_feed_range_sample_resumes_after_empty_page(containers, asynchrono
     output = capsys.readouterr().out
     assert "Processed 3 new changes (skipped the 1 already-processed items)" in output
     assert output.count("New change: resume-demo-") == 3
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_change_feed_rejects_checkpoint_from_another_container(containers, asynchronous):
+    _, create = containers
+    orders = create()
+    other = create(name="other")
+    await result(orders.create_item({"id": "first", "pk": "a"}))
+    rows, token = await poll(orders, start_time="Beginning")
+    assert [row["current"]["id"] for row in rows] == ["first"]
+
+    for pages in (
+        other.query_items_change_feed(continuation=token).by_page(),
+        other.query_items_change_feed().by_page(token),
+    ):
+        with pytest.raises(CosmosHttpResponseError, match="different container") as caught:
+            if asynchronous:
+                await pages.__anext__()
+            else:
+                next(pages)
+        assert caught.value.status_code == 400
+
+    await result(orders.create_item({"id": "second", "pk": "a"}))
+    resumed, _ = await poll(orders, continuation=token)
+    assert [row["current"]["id"] for row in resumed] == ["second"]
 
 
 @pytest.mark.cosmosEmulator

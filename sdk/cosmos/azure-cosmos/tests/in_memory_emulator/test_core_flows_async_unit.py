@@ -14,7 +14,7 @@ import pytest
 import pytest_asyncio
 
 from azure.core import MatchConditions
-from azure.cosmos import PartitionKey
+from azure.cosmos import PartitionKey, _rust
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.exceptions import (
     CosmosAccessConditionFailedError,
@@ -209,6 +209,32 @@ async def test_patch_tracking_id_on_response_and_error(container):
     with pytest.raises(CosmosResourceNotFoundError) as failed:
         await container.patch_item("missing", "a", increment, patch_tracking_id=tracking_id)
     assert failed.value.patch_tracking_id == tracking_id
+
+
+@pytest.mark.parametrize("operations,options", [
+    ([{"op": "incr", "path": "/total", "value": 1}], {"filter_predicate": "FROM c WHERE c.status = 'open'"}),
+    ([{"op": "incr", "path": "/total", "value": 1}], {}),
+    ([{"op": "set", "path": "/total", "value": 2}], {"patch_strategy": "ClientSide"}),
+    ([{"op": "set", "path": f"/n{i}", "value": 2} for i in range(10)], {"patch_strategy": "Auto"}),
+    ([{"op": "set", "path": f"/n{i}", "value": 2} for i in range(11)], {}),
+    ([{"op": "set", "path": "/tags/-", "value": "new"}], {}),
+    ([{"op": "set", "path": "/nested", "value": {}}, {"op": "set", "path": "/nested/n", "value": 1}], {}),
+])
+async def test_cancelled_patch_does_not_report_tracking_id(container, monkeypatch, operations, options):
+    await container.create_item({"id": "1", "pk": "a", "status": "open", "total": 10, "tags": []})
+    patch = _rust.patch_item_async
+    committed = []
+
+    async def cancel_after_commit(*args, **kwargs):
+        response = await patch(*args, **kwargs)
+        committed.append(response)
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(_rust, "patch_item_async", cancel_after_commit)
+    with pytest.raises(asyncio.CancelledError) as raised:
+        await container.patch_item("1", "a", operations, patch_tracking_id=uuid4(), **options)
+    assert len(committed) == 1
+    assert not hasattr(raised.value, "patch_tracking_id")
 
 
 async def test_patch_operations(container):
