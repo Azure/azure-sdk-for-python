@@ -71,6 +71,7 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m
     )?)?;
     m.add_function(wrap_pyfunction!(runtime::runtime_configuration, m)?)?;
+    m.add_function(wrap_pyfunction!(wire::async_completion_path, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::create_container, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::create_container_async, m)?)?;
     m.add_function(wrap_pyfunction!(ffi::read_container, m)?)?;
