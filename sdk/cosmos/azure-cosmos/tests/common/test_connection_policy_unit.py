@@ -46,7 +46,7 @@ import azure.cosmos.aio._cosmos_client as async_client
 from azure.cosmos._availability_strategy_config import CrossRegionHedgingStrategy
 from azure.cosmos._connection_policy import reject_removed_options, resolve_connection_policy_kwargs
 from azure.cosmos._retry_options import RetryOptions
-from azure.cosmos.documents import ConnectionPolicy
+from azure.cosmos.documents import ConnectionMode, ConnectionPolicy
 
 CONNECTION_STRING = "AccountEndpoint=https://policy.invalid;AccountKey=ZmFrZQ==;"
 
@@ -148,12 +148,32 @@ def test_policy_and_keywords_give_same_settings(construct_client):
     }
 
 
+@pytest.mark.parametrize("from_string", [False, True])
+@pytest.mark.parametrize("mode", ["Direct", False, 1])
+def test_unsupported_connection_mode_fails_before_setup(client_module, setup_spies, from_string, mode):
+    with pytest.raises(ValueError, match="connection_mode"):
+        construct(client_module, from_string, connection_mode=mode)
+    assert_no_setup(setup_spies)
+
+
+@pytest.mark.parametrize("gateway", [ConnectionMode.Gateway, "Gateway"])
+def test_explicit_gateway_overrides_policy_without_changing_it(construct_client, gateway):
+    policy = ConnectionPolicy()
+    policy.ConnectionMode = 1
+    with pytest.raises(ValueError, match="connection_mode"):
+        construct_client(connection_policy=policy)
+    client = construct_client(connection_policy=policy, connection_mode=gateway)
+    assert client.client_connection.connection_policy.ConnectionMode == gateway
+    assert policy.ConnectionMode == 1
+
+
 @pytest.mark.parametrize("from_string", [False, True], ids=["direct", "connection_string"])
-def test_unknown_constructor_keyword(client_module, setup_spies, from_string):
+@pytest.mark.parametrize("extra", [{}, {"connection_policy": {}}])
+def test_unknown_constructor_keyword(client_module, setup_spies, from_string, extra):
     """A misspelled keyword is refused instead of being ignored."""
     # cspell:ignore locatons
     with pytest.raises(TypeError, match=r"CosmosClient\(\) got an unexpected keyword argument 'preferred_locatons'"):
-        construct(client_module, from_string, preferred_locatons=None)
+        construct(client_module, from_string, preferred_locatons=None, **extra)
     assert_no_setup(setup_spies)
 
 

@@ -20,6 +20,7 @@ from azure.cosmos import exceptions
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend import item_client as item_client_module
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey as RequestPartitionKey
+from azure.cosmos._diagnostic_logging import DiagnosticLogging
 from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -52,6 +53,7 @@ def feed(request):
         cursor.index += 1
         cursor.has_more = cursor.index < len(context.pages)
         headers = {"x-ms-continuation": f"{context.prefix}{cursor.index}", "x-ms-request-charge": "1"}
+        headers["x-ms-activity-id"] = f"activity-{cursor.index}"
         if context.etag_name and (context.etag_pages is None or cursor.index in context.etag_pages):
             headers[context.etag_name] = f'"service-{cursor.index}"'
         body = b"" if status == 304 else json.dumps({"Documents": rows, "_count": len(rows)}).encode()
@@ -95,6 +97,40 @@ def feed(request):
 
     context.read_pages, context.page_iterator = pages, page_iterator
     return context
+
+
+def test_change_feed_publishes_diagnostics_for_final_304_then_stops(feed):
+    seen = []
+    feed.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    pages, read = feed.page_iterator(pager)
+    assert not seen
+
+    assert read() == [CHANGE]
+    first, = seen
+    assert pager.diagnostics is first
+    assert first.status_code == 200
+    assert first.activity_id == pager.get_response_headers()["x-ms-activity-id"] == "activity-1"
+    first_token = pages.continuation_token
+    assert first_token and first_token == pager.get_response_headers()["x-ms-continuation"]
+
+    assert read() == []
+    assert len(seen) == 2
+    final = pager.diagnostics
+    headers = pager.get_response_headers()
+    assert final is seen[1] and final is not first
+    assert final.status_code == 304
+    assert final.activity_id == headers["x-ms-activity-id"] == "activity-2"
+    assert pages.continuation_token and pages.continuation_token != first_token
+    assert pages.continuation_token == headers["x-ms-continuation"]
+
+    for _ in range(2):
+        with pytest.raises(StopAsyncIteration if feed.async_mode else StopIteration):
+            read()
+    assert len(feed.calls) == len(seen) == 2
+    assert pager.diagnostics is final
+    assert pager.get_response_headers() == headers
+    assert pages.continuation_token == headers["x-ms-continuation"]
 
 
 def _body(prepared):
@@ -191,16 +227,14 @@ def test_start_time_reads_again_when_the_first_page_is_empty(feed):
 def test_page_read_again_does_not_keep_the_etag_of_the_skipped_empty_page(feed):
     feed.pages = [(200, []), (200, [{"current": CHANGE}]), (304, [])]
     feed.etag_name, feed.etag_pages = "etag", {1}
-    hooked = []
-    pager = feed.proxy.query_items_change_feed(
-        start_time=datetime(2024, 1, 2, tzinfo=timezone.utc),
-        response_hook=lambda headers, body: hooked.append({key.lower(): value for key, value in headers.items()}))
+    pager = feed.proxy.query_items_change_feed(start_time=datetime(2024, 1, 2, tzinfo=timezone.utc))
     iterator, read = feed.page_iterator(pager)
     assert read() == [CHANGE]
     assert len(feed.calls) == 2
-    for headers in (hooked[-1], {key.lower(): value for key, value in pager.get_response_headers().items()}):
-        assert "etag" not in headers
-        assert headers["x-ms-continuation"] == iterator.continuation_token
+    headers = {key.lower(): value for key, value in pager.get_response_headers().items()}
+    assert "etag" not in headers
+    assert headers["x-ms-continuation"] == iterator.continuation_token
+    assert float(headers["x-ms-request-charge"]) == 2
 
 
 def test_all_versions_and_deletes_returns_change_records(feed):
@@ -232,7 +266,7 @@ def test_invalid_settings_fail_before_any_request(feed, kwargs, error, message):
 
 @pytest.mark.parametrize("name", ["retry_total", "no_response", "stream", "max_integrated_cache_staleness_in_ms"])
 def test_unsupported_options_are_rejected(feed, name):
-    with pytest.raises(TypeError, match=f"does not accept {name}"):
+    with pytest.raises(TypeError, match=name):
         feed.proxy.query_items_change_feed(**{name: 1})
     assert feed.calls == []
 
@@ -252,11 +286,9 @@ def test_deprecated_keywords_warn_at_the_caller(feed, name, replacement):
 
 
 @pytest.mark.parametrize("kwargs,limit", [
-    ({"request_options": {"timeout": 5}}, 5),
-    ({"feed_options": {"timeout": 3}}, 3),
-    ({"request_options": {"timeout": 5}, "timeout": 7}, 7),
+    ({"timeout": 5}, 5),
 ])
-def test_time_limit_comes_from_the_keyword_or_the_options(feed, kwargs, limit):
+def test_time_limit_comes_from_the_keyword(feed, kwargs, limit):
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(**kwargs))
     sent = feed.calls[0][0].settings.timeout_seconds
@@ -264,23 +296,10 @@ def test_time_limit_comes_from_the_keyword_or_the_options(feed, kwargs, limit):
     assert sent > limit - 1
 
 
-@pytest.mark.parametrize("request_options,expected", [
-    # None means request_options was not given, so feed_options applies; an empty mapping still wins.
-    (None, RequestPartitionKey("components", ("other",))),
-    ({}, RequestPartitionKey("cross_partition")),
-    ({"partitionKey": "chosen"}, RequestPartitionKey("components", ("chosen",))),
-])
-def test_only_selected_options_supply_the_partition_key(feed, request_options, expected):
-    pager = feed.proxy.query_items_change_feed(request_options=request_options, feed_options={"partitionKey": "other"})
-    feed.read_pages(pager)
-    assert all(prepared.partition_key == expected for prepared, _ in feed.calls)
-    assert feed.calls
-
-
-def test_timeout_none_uses_the_client_default_not_the_options(feed):
+def test_timeout_none_uses_the_client_default(feed):
     feed.connection.item_client._default_timeout = 17
     feed.pages = [(304, [])]
-    feed.read_pages(feed.proxy.query_items_change_feed(timeout=None, request_options={"timeout": 2}))
+    feed.read_pages(feed.proxy.query_items_change_feed(timeout=None))
     sent = feed.calls[0][0].settings.timeout_seconds
     assert 16 < sent <= 17
 
@@ -305,16 +324,15 @@ def test_latest_version_page_without_current_item_fails(feed):
         feed.read_pages(feed.proxy.query_items_change_feed())
 
 
-def test_hook_and_headers_get_the_resumable_token(feed):
-    hook = Mock()
-    pager = feed.proxy.query_items_change_feed(response_hook=hook)
-    feed.read_pages(pager)
-    assert hook.call_count == 2
-    headers, body = hook.call_args_list[0].args
+def test_page_headers_get_the_resumable_token(feed):
+    pager = feed.proxy.query_items_change_feed()
+    iterator, read = feed.page_iterator(pager)
+    assert read() == [CHANGE]
+    headers = pager.get_response_headers()
     assert headers["x-ms-continuation"].startswith("cf1.")
-    assert body["Documents"] == [CHANGE] and body["_count"] == 1
-    assert feed.connection.last_response_headers["x-ms-continuation"] == pager.get_response_headers()[
-        "x-ms-continuation"]
+    assert headers["x-ms-continuation"] == iterator.continuation_token
+    assert float(headers["x-ms-request-charge"]) == 1
+    assert feed.connection.last_response_headers["x-ms-continuation"] == headers["x-ms-continuation"]
 
 
 @pytest.mark.parametrize("kwargs,saved", [
@@ -380,17 +398,6 @@ def test_failed_page_keeps_the_last_token_and_the_pager_stops(feed):
     with pytest.raises(RuntimeError, match="Start a new change feed"):
         read()
     assert len(feed.calls) == 2
-
-
-def test_hook_error_does_not_publish_the_new_token(feed):
-    def hook(headers, body):
-        raise RuntimeError("hook failed")
-    pager = feed.proxy.query_items_change_feed(start_time="Beginning", response_hook=hook)
-    iterator, read = feed.page_iterator(pager)
-    with pytest.raises(RuntimeError, match="hook failed"):
-        read()
-    assert iterator.continuation_token is None
-    assert not pager.get_response_headers()
 
 
 def test_delete_records_are_returned_unchanged(feed):
@@ -540,27 +547,24 @@ def test_partition_key_resumes_in_both_modes_and_new_keywords_are_ignored(feed, 
     assert _key_text(resumed) == _key_text(first)
 
 
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_partition_key_in_the_options_is_used_and_saved_in_the_token(feed, source):
-    options = {"partitionKey": ["customer-17", 0]}
-    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(**{source: options}))
+def test_partition_key_in_the_options_is_used_and_saved_in_the_token(feed):
+    options = {"partition_key": ["customer-17", 0]}
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(**options))
     read()
     _read_one_page(feed, feed.proxy.query_items_change_feed(continuation=iterator.continuation_token))
     assert [_key_text(prepared) for prepared, _ in feed.calls] == ["('customer-17', 0)"] * 2
-    assert options == {"partitionKey": ["customer-17", 0]}
+    assert options == {"partition_key": ["customer-17", 0]}
 
 
 @pytest.mark.parametrize("prefix", ["c1.", "c2."])
 @pytest.mark.parametrize("etag_name", ["etag", "ETag", None])
 def test_caught_up_page_keeps_only_its_own_etag_and_resumes_from_its_token(feed, prefix, etag_name):
     feed.prefix, feed.etag_name = prefix, "etag"
-    hooked = []
-    pager = feed.proxy.query_items_change_feed(
-        response_hook=lambda headers, body: hooked.append({key.lower(): value for key, value in headers.items()}))
+    pager = feed.proxy.query_items_change_feed()
     iterator, read = feed.page_iterator(pager)
     assert read() == [CHANGE]
     first_token = iterator.continuation_token
-    assert hooked[-1]["etag"] == pager.get_response_headers()["etag"] == '"service-1"'
+    assert pager.get_response_headers()["etag"] == '"service-1"'
 
     feed.etag_name = etag_name
     assert read() == []
@@ -568,13 +572,14 @@ def test_caught_up_page_keeps_only_its_own_etag_and_resumes_from_its_token(feed,
     assert caught_up != first_token and caught_up.startswith("cf1.")
     with pytest.raises((StopIteration, StopAsyncIteration)):
         read()
-    assert len(feed.calls) == len(hooked) == 2
-    for headers in (hooked[-1], {key.lower(): value for key, value in pager.get_response_headers().items()}):
-        if etag_name is None:
-            assert "etag" not in headers
-        else:
-            assert headers["etag"] == '"service-2"'
-        assert headers["x-ms-continuation"] == caught_up
+    assert len(feed.calls) == 2
+    headers = {key.lower(): value for key, value in pager.get_response_headers().items()}
+    if etag_name is None:
+        assert "etag" not in headers
+    else:
+        assert headers["etag"] == '"service-2"'
+    assert headers["x-ms-continuation"] == caught_up
+    assert float(headers["x-ms-request-charge"]) == 1
 
     feed.pages.append((200, [{"current": {"id": "b"}}]))
     feed.resume_from_token = True
@@ -606,13 +611,6 @@ def test_more_invalid_inputs_fail_before_any_request(feed, kwargs, error):
     assert feed.calls == []
 
 
-@pytest.mark.parametrize("feed", [False], ids=["sync"], indirect=True)
-def test_sync_client_rejects_an_async_response_hook(feed):
-    with pytest.raises(TypeError):
-        feed.proxy.query_items_change_feed(response_hook=AsyncMock())
-    assert feed.calls == []
-
-
 @pytest.mark.parametrize("name,nested_name,value", [
     ("disable_ru_per_minute_usage", "disableRUPerMinuteUsage", True),
     ("offer_enable_ru_per_minute_throughput", "offerEnableRUPerMinuteThroughput", True),
@@ -629,9 +627,8 @@ def test_sync_client_rejects_an_async_response_hook(feed):
     ("retry_on_methods", "retry_on_methods", ["GET"]),
     ("proxy", "proxy", "http://localhost:8888"),
 ])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, nested_name, value, source):
-    kwargs = {name: value} if source == "keyword" else {source: {nested_name: value}}
+def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, nested_name, value):
+    kwargs = {name: value}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=f"{name}|{nested_name}"):
         feed.proxy.query_items_change_feed(**kwargs)
@@ -644,16 +641,16 @@ def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, ne
     {"etag": None}, {"match_condition": None}, {"if_match": None}, {"if_none_match": None},
     {"access_condition": None},
 ])
-def test_unset_conditions_are_accepted(feed, kwargs):
-    _read_one_page(feed, feed.proxy.query_items_change_feed(**kwargs))
-    assert len(feed.calls) == 1
+def test_undeclared_conditions_are_rejected_even_when_none(feed, kwargs):
+    with pytest.raises(TypeError, match=next(iter(kwargs))):
+        feed.proxy.query_items_change_feed(**kwargs)
+    assert not feed.calls
 
 
 @pytest.mark.parametrize("name,kind", [("If-None-Match", "If-None-Match"), ("if-match", "If-Match")])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_condition_headers_are_rejected_from_every_source(feed, name, kind, source):
+def test_condition_headers_are_rejected_from_every_source(feed, name, kind):
     headers = {name: '"position"', "x-app": "value"}
-    kwargs = {"initial_headers": headers} if source == "keyword" else {source: {"initialHeaders": headers}}
+    kwargs = {"initial_headers": headers}
     original = deepcopy(kwargs)
     with pytest.raises(TypeError, match=f"does not support {kind} conditions") as error:
         feed.proxy.query_items_change_feed(**kwargs)
@@ -673,12 +670,12 @@ def _earlier_sdk_token(mode, key):
     }).encode()).decode()
 
 
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options", "by_page"])
+@pytest.mark.parametrize("source", ["keyword", "by_page"])
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
 @pytest.mark.parametrize("key", [None, False, 0, "", "earlier-etag"])
 def test_tokens_from_earlier_sdk_versions_are_rejected_from_every_source(feed, source, mode, key):
     token = '"42"' if key == "earlier-etag" else _earlier_sdk_token(mode, key)
-    kwargs = {"continuation": token} if source == "keyword" else {source: {"continuation": token}}
+    kwargs = {"continuation": token}
     original = deepcopy(kwargs)
     with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
         if source == "by_page":
@@ -690,33 +687,11 @@ def test_tokens_from_earlier_sdk_versions_are_rejected_from_every_source(feed, s
     assert feed.calls == []
 
 
-def test_a_hook_that_is_false_is_still_called_and_cannot_change_the_results(feed):
-    options = {"maxItemCount": 1, "initialHeaders": {"x-test": "before"}}
-    calls = []
-
-    class Hook:
-        def __bool__(self):
-            return False
-
-        def __call__(self, headers, body):
-            calls.append(dict(headers))
-            headers.clear()
-            body["Documents"].append({"id": "added"})
-
-    pager = feed.proxy.query_items_change_feed(request_options=options, response_hook=Hook())
-    assert options == {"maxItemCount": 1, "initialHeaders": {"x-test": "before"}}
-    options["initialHeaders"]["x-test"] = "after"
+def test_options_are_copied_when_the_pager_is_created(feed):
+    options = {"max_item_count": 1, "initial_headers": {"x-test": "before"}}
+    pager = feed.proxy.query_items_change_feed(**options)
+    assert options == {"max_item_count": 1, "initial_headers": {"x-test": "before"}}
+    options["initial_headers"]["x-test"] = "after"
     assert _read_one_page(feed, pager) == [CHANGE]
-    assert len(calls) == 1
     assert feed.calls[0][0].headers["x-test"] == "before"
     assert pager.get_response_headers()["x-ms-continuation"].startswith("cf1.")
-
-
-def test_stop_iteration_from_the_hook_is_an_error_not_the_end_of_the_feed(feed):
-    def hook(headers, body):
-        raise StopIteration("hook")
-
-    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(response_hook=hook))
-    with pytest.raises(RuntimeError, match="iteration-stop"):
-        read()
-    assert iterator.continuation_token is None

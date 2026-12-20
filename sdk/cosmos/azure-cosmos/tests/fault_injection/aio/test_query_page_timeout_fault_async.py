@@ -43,12 +43,11 @@ async def test_query_page_timeout_async(owned_target, monkeypatch, inject):
         await container.read(timeout=30)
         assert await fault_rule_hit_count_async(client, rule_id) == 0
         calls = capture_page_calls(monkeypatch, asynchronous=True)
-        hooks = []
         before = _binding_operation_count()
-        pages = container.query_items(
+        pager = container.query_items(
             "SELECT * FROM c", partition_key=partition, max_item_count=1, timeout=PAGE_TIMEOUT,
-            response_hook=lambda headers, body: hooks.append(dict(headers)),
-        ).by_page()
+        )
+        pages = pager.by_page()
         assert not calls and pages.state.cursor is None
         assert _binding_operation_count() == before
         error, rows = None, None
@@ -66,14 +65,14 @@ async def test_query_page_timeout_async(owned_target, monkeypatch, inject):
              rule_id=rule_id, elapsed=elapsed, hits=hits, page_calls=list(calls),
              error_type=None if error is None else type(error).__name__,
              error_message=None if error is None else str(error),
-             delivered_count=0 if rows is None else len(rows), hook_count=len(hooks),
+             delivered_count=0 if rows is None else len(rows),
              cursor_released=pages.state.cursor is None,
              operation_delta=after - before)
         assert_route(before, after)
         assert_page_call(calls)
         if inject:
             assert_page_timeout(error, elapsed, hits)
-            assert rows is None and not hooks
+            assert rows is None and not pager.get_response_headers()
             assert pages.state.failed and pages.state.cursor is None
             assert pages.continuation_token is None and error.continuation_token is None
             with pytest.raises(RuntimeError, match="Query pager failed"):
@@ -86,7 +85,8 @@ async def test_query_page_timeout_async(owned_target, monkeypatch, inject):
         else:
             assert error is None
             assert_control_page(rows, items, elapsed, hits)
-            assert len(hooks) == 1 and pages.state.cursor is not None
+            first_headers = pager.get_response_headers()
+            assert first_headers["x-ms-activity-id"] and pages.state.cursor is not None
             await asyncio.sleep(BETWEEN_PAGES_DELAY)
             second_start = time.perf_counter()
             assert second_start - (start + elapsed) > PAGE_TIMEOUT
@@ -100,7 +100,8 @@ async def test_query_page_timeout_async(owned_target, monkeypatch, inject):
             assert_control_page(second, items, second_elapsed,
                                 await fault_rule_hit_count_async(client, rule_id))
             assert {row["id"] for row in rows + second} == {item["id"] for item in items}
-            assert len(hooks) == 2
+            second_headers = pager.get_response_headers()
+            assert second_headers["x-ms-activity-id"] != first_headers["x-ms-activity-id"]
             with pytest.raises(StopAsyncIteration):
                 await pages.__anext__()
             assert pages.state.cursor is None

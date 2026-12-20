@@ -4,7 +4,7 @@
 import unittest
 import uuid
 import test_config
-from _item_routing import ItemRegions, account_regions, expected_write_region, needs_account_regions
+from _item_routing import account_regions, assert_regions, expected_write_region, needs_account_regions, record_item_regions
 import pytest
 import time
 
@@ -103,11 +103,10 @@ def write_item_test_data():
     return get_test_data_with_expected_output(client_only_output_data, client_and_request_output_data)
 
 
-def init_container(preferred_locations, client_excluded_locations, **client_options):
+def init_container(preferred_locations, client_excluded_locations):
     client = test_config.TestConfig.create_data_client(
         preferred_locations=preferred_locations,
         excluded_locations=client_excluded_locations,
-        **client_options,
     )
     db = client.get_database_client(DATABASE_ID)
     container = db.get_container_client(CONTAINER_ID)
@@ -135,16 +134,16 @@ class TestExcludedLocations:
     @pytest.mark.parametrize('test_data', write_item_test_data())
     def test_execute_item_batch(self, test_data):
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
-        item_regions = ItemRegions()
-        client, _, container = init_container(
-            preferred_locations, client_excluded_locations, **item_regions.client_options())
+        client, _, container = init_container(preferred_locations, client_excluded_locations)
         options = {} if request_excluded_locations is None else {'excluded_locations': request_excluded_locations}
         with client:
             ids = [f'doc2-{uuid.uuid4()}' for _ in range(3)]
             batch_operations = [('create', ({'id': item_id, **PARTITION_KEY_ITEMS},)) for item_id in ids]
-            results = container.execute_item_batch(batch_operations=batch_operations, partition_key=PARTITION_KEY_VALUES, **options)
+            with record_item_regions("execute_item_batch") as regions:
+                results = container.execute_item_batch(
+                    batch_operations=batch_operations, partition_key=PARTITION_KEY_VALUES, **options)
             assert [result['resourceBody']['id'] for result in results] == ids
-            item_regions.check([expected_write_region(account_regions(client), expected_locations[-1])])
+            assert_regions(regions, [expected_write_region(account_regions(client), expected_locations[-1])])
 
 
 if __name__ == "__main__":

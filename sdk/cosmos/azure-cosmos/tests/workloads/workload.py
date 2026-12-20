@@ -49,8 +49,6 @@ async def run_workload_async(client_id, client_logger, stats=None, reporter=None
             COSMOS_CREDENTIAL,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
-            enable_diagnostics_logging=True,
-            logger=client_logger,
             user_agent_suffix=get_user_agent_suffix(client_id),
         )
         if not WORKLOAD_SKIP_CLOSE:
@@ -117,8 +115,6 @@ def run_workload_sync(client_id, client_logger):
             COSMOS_CREDENTIAL,
             preferred_locations=PREFERRED_LOCATIONS,
             excluded_locations=CLIENT_EXCLUDED_LOCATIONS,
-            enable_diagnostics_logging=True,
-            logger=client_logger,
             user_agent_suffix=get_user_agent_suffix(client_id),
         ) as client:
             db = client.get_database_client(COSMOS_DATABASE)

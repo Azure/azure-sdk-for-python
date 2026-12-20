@@ -23,6 +23,7 @@
 """
 
 import base64
+import copy
 import time
 import json
 import re
@@ -34,6 +35,7 @@ from urllib.parse import urlsplit
 from azure.core import MatchConditions
 
 from ._constants import _Constants as Constants
+from ._cosmos_responses import CosmosDict
 from .offer import ThroughputProperties
 
 
@@ -391,7 +393,7 @@ def _set_throughput_options(
             raise TypeError("offer_throughput must be int or ThroughputProperties")
 
 
-def _deserialize_throughput(throughput: list[dict[str, dict[str, Any]]]) -> ThroughputProperties:
+def _deserialize_throughput(throughput: list[CosmosDict]) -> ThroughputProperties:
     properties = throughput[0]
     offer_autopilot: Optional[dict[str, Any]] = properties['content'].get('offerAutopilotSettings')
     if offer_autopilot and 'autoUpgradePolicy' in offer_autopilot:
@@ -547,7 +549,8 @@ def _format_batch_operations(
 
 
 def _build_properties_cache(properties: dict[str, Any], container_link: str) -> dict[str, Any]:
+    # Copy the partition key so a caller editing the returned properties cannot change the saved copy.
     return {
         "_self": properties.get("_self", None), "_rid": properties.get("_rid", None),
-        "partitionKey": properties.get("partitionKey", None), "container_link": container_link
+        "partitionKey": copy.deepcopy(properties.get("partitionKey", None)), "container_link": container_link
     }

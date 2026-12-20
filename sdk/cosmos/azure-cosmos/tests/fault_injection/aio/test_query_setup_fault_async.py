@@ -69,14 +69,14 @@ async def test_query_setup_error_retries_same_iterator_async(
         assert (
             await fault_rule_hit_count_async(client, guard_id) == 0
         )
-        calls, hooks = capture_query_calls(monkeypatch, asynchronous=True), []
-        pages = container.query_items(
+        calls = capture_query_calls(monkeypatch, asynchronous=True)
+        pager = container.query_items(
             QUERY,
             partition_key=partition,
             max_item_count=1,
             timeout=PAGE_BUDGET,
-            response_hook=lambda headers, body: hooks.append(dict(headers)),
-        ).by_page()
+        )
+        pages = pager.by_page()
         assert not calls and pages.state.cursor is None
         before = _binding_operation_count()
         error, first = None, None
@@ -103,7 +103,6 @@ async def test_query_setup_error_retries_same_iterator_async(
             sub_status=None if error is None else getattr(error, "sub_status", None),
             metadata_hits=metadata_hits,
             guard_hits=guard_hits,
-            hook_count=len(hooks),
             iterator_failed=pages.state.failed,
             can_retry_setup=(
                 None
@@ -120,7 +119,7 @@ async def test_query_setup_error_retries_same_iterator_async(
         if inject:
             assert first is None
             assert_setup_failure(
-                error, pages, cursor, hooks, metadata_hits, guard_hits, elapsed
+                error, pages, cursor, pager.get_response_headers(), metadata_hits, guard_hits, elapsed
             )
             first = [row async for row in await pages.__anext__()]
             recovered = _binding_operation_count()
@@ -129,7 +128,7 @@ async def test_query_setup_error_retries_same_iterator_async(
         else:
             assert error is None and metadata_hits == guard_hits == 0
         assert len(first) == 1 and first[0]["id"] == items[0]["id"]
-        assert len(hooks) == 1 and pages.state.cursor is cursor
+        assert pager.get_response_headers()["x-ms-activity-id"] and pages.state.cursor is cursor
         assert not pages.state.failed and not cursor.can_retry_setup
         remainder = [row async for page in pages async for row in page]
         assert_complete(first, remainder, items)

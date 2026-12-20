@@ -7,15 +7,20 @@ These tests pass a mocked client connection to the inference service.
 """
 import asyncio
 import json
+import logging
 import os
 import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from azure.core.exceptions import DecodeError, ServiceRequestError, ServiceResponseError
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos._cosmos_client_connection import CosmosClientConnection as _SyncCosmosClientConnection
+from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
+from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos._inference_service import _InferenceService as _SyncInferenceService
 from azure.cosmos.aio._cosmos_client_connection_async import (
     CosmosClientConnection as _AsyncCosmosClientConnection,
@@ -55,7 +60,6 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         mock_connection.connection_policy.InferenceRequestTimeout = inference_request_timeout
         mock_connection.connection_policy.ConnectionRetryConfiguration = 3
         mock_connection._user_agent = "test-agent"
-        mock_connection._enable_diagnostics_logging = False
         return mock_connection
 
     def test_sync_inference_timeout_raises_408(self):
@@ -577,6 +581,49 @@ class TestInferenceServiceTimeout(unittest.TestCase):
         second = _AsyncCosmosClientConnection._get_inference_service(mock_conn)
         self.assertIsNotNone(first)
         self.assertIs(first, second)
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("inference_timeout", [None, 7])
+def test_rerank_logs_one_failure_without_request_data(caplog, monkeypatch, asynchronous, inference_timeout):
+    monkeypatch.setenv(_INFERENCE_ENDPOINT_ENV_VAR, "https://example.com")
+    logger = logging.getLogger("orders.rerank")
+    client_type = AsyncCosmosClient if asynchronous else CosmosClient
+    runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(connection_timeout=2))
+    policy = ConnectionPolicy()
+    if inference_timeout is not None:
+        policy.InferenceRequestTimeout = inference_timeout
+    client = client_type("https://localhost:8081", "ZmFrZQ==", logger=logger,
+                         timeout=10, runtime=runtime, connection_policy=policy, preferred_locations=["East US"])
+    service_type = _AsyncInferenceService if asynchronous else _SyncInferenceService
+    connection = client.client_connection
+    connection.aad_credentials = MagicMock()
+    service = service_type(connection)
+    monkeypatch.setattr(connection, "_get_inference_service", lambda: service)
+    container = client.get_database_client("sales").get_container_client("orders")
+    with patch.object(service._inference_pipeline_client._pipeline, "run",
+                      side_effect=ServiceRequestError("private-token")) as send, caplog.at_level(logging.INFO):
+        with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+            result = container.semantic_rerank(context="private-query", documents=["private-doc"])
+            if asynchronous:
+                asyncio.run(result)
+        assert caught.value.diagnostics.status_code == 408
+        report = json.loads(str(caught.value.diagnostics))
+        assert "runtime_settings" not in report and "driver_version" not in report["summary"]
+        assert "timeout_seconds" not in report["timing"] and "driver_wall_ms" not in report["timing"]
+        for key in ("connection_timeout", "read_timeout"):
+            assert report["timing"][key + "_seconds"] == send.call_args.kwargs[key] == policy.InferenceRequestTimeout
+        if inference_timeout is not None:
+            assert report["client_settings"] == {"connection_policy": {"InferenceRequestTimeout": inference_timeout}}
+        else:
+            assert "client_settings" not in report
+    records = [record for record in caplog.records if record.name == logger.name]
+    assert len(records) == 1 and records[0].operation_type == "semantic_rerank"
+    assert "private-" not in caplog.text
+    if asynchronous:
+        asyncio.run(client.close())
+    else:
+        client.close()
 
 
 if __name__ == "__main__":

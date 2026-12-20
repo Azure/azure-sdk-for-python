@@ -30,5 +30,5 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_get_throughput_none_options_async(self):
-        tp = await self.key_container.get_throughput(response_hook=None)
+        tp = await self.key_container.get_throughput(timeout=None)
         assert tp.offer_throughput > 0

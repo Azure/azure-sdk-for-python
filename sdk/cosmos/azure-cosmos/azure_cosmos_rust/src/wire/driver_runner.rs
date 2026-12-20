@@ -13,7 +13,7 @@ use std::future::Future;
 #[cfg(any(test, feature = "test-probes"))]
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -23,6 +23,7 @@ use azure_data_cosmos_driver::driver::CosmosDriver;
 
 #[cfg(any(test, feature = "test-probes"))]
 use super::diagnostics::OPERATION_COUNT;
+use super::diagnostics::{CAPTURE_LOG_DIAGNOSTICS, DRIVER_WALL_MS};
 use super::errors::{catch_operation_panic, operation_join_error};
 use super::AbortOnDrop;
 use crate::runtime::require_runtime_context;
@@ -33,6 +34,23 @@ pub(super) type ResponseTupleConverter<R> =
 
 /// How often a sync wait checks for Ctrl+C.
 const SIGNAL_CHECK_INTERVAL: Duration = Duration::from_millis(100);
+
+// Time the driver task, not the wait to reacquire the GIL or the sum of parallel requests.
+async fn run_timed<F: Future>(capture: bool, future: F) -> (F::Output, Option<f64>) {
+    let start = capture.then(Instant::now);
+    let result = CAPTURE_LOG_DIAGNOSTICS.scope(capture, future).await;
+    (result, start.map(|s| s.elapsed().as_secs_f64() * 1000.0))
+}
+
+fn convert_timed<'py, R>(
+    py: Python<'py>,
+    (result, elapsed): (R, Option<f64>),
+    convert: ResponseTupleConverter<R>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    CAPTURE_LOG_DIAGNOSTICS.sync_scope(elapsed.is_some(), || {
+        DRIVER_WALL_MS.sync_scope(elapsed, || convert(py, result))
+    })
+}
 
 /// Waits for `future` while checking for Ctrl+C every 100 ms. If Ctrl+C raises an
 /// error, the wait stops and the operation is dropped. Requests already sent to
@@ -82,8 +100,9 @@ where
         let driver = driver_handle.driver();
         let future = prepare(driver)?;
         let runtime_ctx = require_runtime_context(operation_name)?;
-        let response_result = block_on_with_signals(py, runtime_ctx.tokio_rt, future)?;
-        convert_response(py, response_result)
+        let capture = driver_handle.capture_log_diagnostics(py)?;
+        let result = block_on_with_signals(py, runtime_ctx.tokio_rt, run_timed(capture, future))?;
+        convert_timed(py, result, convert_response)
     })
 }
 
@@ -105,13 +124,16 @@ where
     let driver = driver_handle.driver();
     let future = catch_operation_panic(|| prepare(driver))?;
     let runtime_ctx = require_runtime_context(operation_name)?;
-    let join = runtime_ctx.tokio_rt.spawn(future);
+    // A metadata error may be converted inside the driver task. The final
+    // response is converted on a different task, possibly on another thread.
+    let capture = driver_handle.capture_log_diagnostics(py)?;
+    let join = runtime_ctx.tokio_rt.spawn(run_timed(capture, future));
     let abort_guard = AbortOnDrop(join.abort_handle());
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;
         let response_result = join.await.map_err(async_task_error)?;
         Python::with_gil(|py| {
-            catch_operation_panic(|| convert_response(py, response_result))
+            catch_operation_panic(|| convert_timed(py, response_result, convert_response))
                 .map(|tuple| tuple.into_any().unbind())
         })
     })

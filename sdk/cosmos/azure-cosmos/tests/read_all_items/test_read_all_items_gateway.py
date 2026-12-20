@@ -3,7 +3,6 @@
 import asyncio
 import time
 from threading import Event
-from unittest.mock import Mock
 
 import pytest
 
@@ -63,15 +62,13 @@ async def test_read_all_fault_and_fresh_enumeration(asynchronous, failure):
             container = client.get_database_client("db").get_container_client("coll")
             if failure == "timeout":
                 await _enumerate(container, asynchronous)
-            hook = Mock()
             pages = container.read_all_items(
-                max_item_count=1, response_hook=hook, timeout=1 if failure == "timeout" else 10).by_page()
+                max_item_count=1, timeout=1 if failure == "timeout" else 10).by_page()
             if failure == "later-page":
                 assert await _next(pages, asynchronous) == [{"id": "0", "pk": "0"}]
             replies.failure = failure
             if failure in ("retry", "gone"):
                 assert await _next(pages, asynchronous) == [{"id": "0", "pk": "0"}]
-                hook.assert_called_once()
                 assert [status for _, status in requests] == [410 if failure == "gone" else 429, 200]
             else:
                 if failure == "timeout":
@@ -86,7 +83,6 @@ async def test_read_all_fault_and_fresh_enumeration(asynchronous, failure):
                     assert caught.value.headers["x-ms-substatus"] == "32001"
                 with pytest.raises(RuntimeError, match="pager failed"):
                     await _next(pages, asynchronous)
-                assert hook.call_count == (1 if failure == "later-page" else 0)
             assert replies.faults == [1 if failure == "later-page" else 0]
             await _enumerate(container, asynchronous)
         finally:
@@ -103,8 +99,7 @@ async def test_cancel_in_flight_read_all_then_enumerate():
     with failover_gateway(200, regions=("East US",), data_reply=replies) as (options, _, _):
         async with AsyncCosmosClient(**options) as client:
             container = client.get_database_client("db").get_container_client("coll")
-            hook = Mock()
-            pages = container.read_all_items(response_hook=hook).by_page()
+            pages = container.read_all_items().by_page()
             pending = asyncio.create_task(anext(pages))
             try:
                 assert await asyncio.to_thread(replies.started.wait, 5)
@@ -113,7 +108,6 @@ async def test_cancel_in_flight_read_all_then_enumerate():
                     await asyncio.wait_for(pending, 1)
                 with pytest.raises(RuntimeError, match="pager failed"):
                     await anext(pages)
-                hook.assert_not_called()
                 assert replies.faults == [0]
                 await asyncio.wait_for(_enumerate(container, True), 3)
             finally:

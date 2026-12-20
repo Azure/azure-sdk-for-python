@@ -62,7 +62,6 @@ async def test_container_get_or_create_fault_async(
         calls = capture_workflow_calls(
             monkeypatch, client, rule_id, phase, asynchronous=True
         )
-        hooks = []
         error, returned = None, None
         before = _binding_operation_count()
         start = time.perf_counter()
@@ -73,9 +72,6 @@ async def test_container_get_or_create_fault_async(
                 default_ttl=30 if existing else 90,
                 return_properties=return_properties,
                 timeout=30 if fault == "throttle" else OPERATION_TIMEOUT,
-                response_hook=lambda headers, body: hooks.append(
-                    (dict(headers), dict(body))
-                ),
             )
         except (
             exceptions.CosmosHttpResponseError,
@@ -123,7 +119,6 @@ async def test_container_get_or_create_fault_async(
             hit_limit=hit_limit,
             error=error,
             returned=returned,
-            hooks=hooks,
             elapsed=elapsed,
             hits=hits,
             stored=stored,

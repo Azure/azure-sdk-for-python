@@ -17,16 +17,13 @@ from create_container._setup import AsyncCreationCase
 class TestConditionalCreationAsync(AsyncCreationCase):
     async def test_if_missing_is_rejected_before_sending_async(self):
         container_id = "conditional_" + uuid.uuid4().hex
-        hook_calls = []
         # A fresh client for the database, because the shared one also checks that every call reaches the service.
         database = self.client.get_database_client(self._database_id)
-        with pytest.raises(TypeError, match=r"create_container\(\) does not support If-None-Match conditions"):
+        with pytest.raises(TypeError, match=r"create_container\(\) got unexpected keyword arguments: 'match_condition'"):
             await database.create_container(
                 container_id,
                 PartitionKey("/pk"),
                 match_condition=MatchConditions.IfMissing,
-                response_hook=lambda headers, body: hook_calls.append(body),
             )
-        assert hook_calls == []
         with pytest.raises(CosmosResourceNotFoundError):
             await database.get_container_client(container_id).read()

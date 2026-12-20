@@ -24,9 +24,9 @@ def assert_live_page_headers(page_headers: Sequence[Mapping[str, Any]]) -> None:
     to the live service.
 
     ``page_headers`` holds the response headers of each page, usually collected
-    with ``response_hook``. Every page must have an activity ID and a request
-    charge above zero, and no two pages can share an
-    activity ID.
+    by calling ``get_response_headers()`` on the pager after each page. Every
+    page must have an activity ID and a request charge above zero, and no two
+    pages can share an activity ID.
 
     Example::
 

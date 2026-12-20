@@ -44,9 +44,9 @@ async def test_incorrect_key_preserves_401_during_listing(monkeypatch, record_pr
     monkeypatch.setattr(_rust, "acquire_driver_handle", observed_acquire)
     monkeypatch.setattr(_rust, operation, observed_fetch)
     client = (AsyncCosmosClient if asynchronous else CosmosClient)(endpoint, incorrect_key)
-    hooks = []
     try:
-        pager = client.list_databases(timeout=10, response_hook=hooks.append).by_page()
+        listing = client.list_databases(timeout=10)
+        pager = listing.by_page()
         assert calls == [], "Constructing a listing unexpectedly initialized the driver"
         with pytest.raises(CosmosHttpResponseError) as caught:
             if asynchronous:
@@ -56,7 +56,7 @@ async def test_incorrect_key_preserves_401_during_listing(monkeypatch, record_pr
         assert caught.value.status_code == 401
         assert isinstance(caught.value.__cause__, _rust._DriverResponseError)
         assert caught.value.headers["x-ms-activity-id"]
-        assert hooks == []
+        assert not listing.get_response_headers()
         assert pager.continuation_token is None
         assert calls == ["acquire-start"], "Recheck whether authentication now reaches the database-list request"
         with pytest.raises(RuntimeError, match="page iterator failed"):
@@ -94,7 +94,6 @@ async def test_listing_response_preserves_401_after_initialization(monkeypatch, 
     )
     handle = None
     calls = []
-    hooks = []
 
     async def successful_listing():
         if asynchronous:
@@ -126,7 +125,8 @@ async def test_listing_response_preserves_401_after_initialization(monkeypatch, 
         monkeypatch.setattr(_rust, operation, observed_fetch)
         monkeypatch.setattr(_rust, "acquire_driver_handle", observed_acquire)
         _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, True)
-        pager = client.list_databases(timeout=10, response_hook=hooks.append).by_page()
+        listing = client.list_databases(timeout=10)
+        pager = listing.by_page()
         assert calls == []
         with pytest.raises(CosmosHttpResponseError) as caught:
             await next_page(pager)
@@ -139,7 +139,7 @@ async def test_listing_response_preserves_401_after_initialization(monkeypatch, 
         assert calls == [operation], "The failure must come from listing, not initialization"
         hits = _rust._debug_fault_injection_rule_hit_count(handle, rule_id)
         assert hits > 0
-        assert hooks == []
+        assert not listing.get_response_headers()
         assert pager.continuation_token is None
         with pytest.raises(RuntimeError, match="page iterator failed"):
             await next_page(pager)

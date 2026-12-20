@@ -26,8 +26,8 @@ import config
 #   - Debugging and monitoring application behavior in diagnostics
 #   - Analyzing usage patterns across different client applications
 #
-# The user agent string appears in Cosmos DB diagnostics, logs, and monitoring tools,
-# making it easier to pinpoint which client instance is making specific requests.
+# user_agent_suffix identifies your application in the User-Agent header sent to Azure Cosmos DB.
+# It doesn't appear in the Python diagnostics report or automatic log summary.
 # ----------------------------------------------------------------------------------------------------------
 # Note -
 #
@@ -107,7 +107,7 @@ def create_client_with_detailed_user_agent():
     )
     
     print(f'Client created with detailed user agent: {detailed_user_agent}')
-    print('This helps identify the application and environment in diagnostics and logs')
+    print('The User-Agent header identifies the application and environment')
     
     return client
 
@@ -145,7 +145,7 @@ def create_multiple_clients_with_different_user_agents():
     )
     print('Created client for analytics: AnalyticsService-1.0.0')
     
-    print('\nNow you can distinguish requests from different services in diagnostics')
+    print('\nEach service uses a different User-Agent header')
     
     return ingestion_client, query_client, analytics_client
 
@@ -192,7 +192,7 @@ def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient-1.0.0
         print(f'Query executed with user agent: {custom_suffix}')
         print(f'Found {len(items)} item(s)')
         
-        print('\nAll these operations will show your custom user agent in diagnostics')
+        print('\nThese requests include your custom User-Agent suffix')
         
         # Cleanup: Delete the item
         container.delete_item(item='sample_item_1', partition_key='sample_item_1')
@@ -223,7 +223,7 @@ def demonstrate_operations_with_multiple_user_agents():
     operation_with_user_agent("Worker2-1.0.0", "Worker 2")
     operation_with_user_agent("Worker3-1.0.0", "Worker 3")
 
-    print('\nEach operation can be tracked separately in diagnostics')
+    print('\nEach worker uses a different User-Agent suffix')
 
 def run_sample():
     """

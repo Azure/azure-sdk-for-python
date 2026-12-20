@@ -6,8 +6,7 @@
 # release source archive. Earlier steps in this job built the archive and pointed
 # Cargo and pip at Azure Artifacts feeds. This step removes those settings,
 # installs public Rust with rustup, and builds the archive with pip the way a
-# customer's machine would. Python packages come from PyPI, crates from crates.io,
-# and the Rust driver from its public GitHub repository.
+# customer's machine would. Python packages come from PyPI, crates from crates.io.
 
 parameters:
   - name: Condition
@@ -63,8 +62,8 @@ steps:
       }
       $env:BUILD_SOURCEVERSION = $null
       $env:AZURE_COSMOS_BUILD_PYTHON_COMMIT = $null
-      $driverRevision = git show HEAD:sdk/cosmos/azure-cosmos/Cargo.toml |
-        python -I -c "import sys, tomllib; print(tomllib.loads(sys.stdin.read())['workspace']['dependencies']['azure_data_cosmos_driver']['rev'])"
+      $driverVersion = git show HEAD:sdk/cosmos/azure-cosmos/Cargo.toml |
+        python -I -c "import sys, tomllib; name = 'azure_data_cosmos_driver'; pin = tomllib.loads(sys.stdin.read())['workspace']['dependencies'][name]; print(name + '@' + pin.removeprefix('='))"
 
       # Build outside the checkout, so Cargo cannot read a .cargo/config.toml from it.
       Push-Location $customer
@@ -85,7 +84,7 @@ steps:
         & $python -m venv "$customer/venv"
         $customerPython = (Resolve-Path "$customer/venv/Scripts/python.exe").Path
         & $customerPython -m pip install (Get-ChildItem "$customer/wheel" -Filter 'azure_cosmos-*.whl').FullName
-        & $customerPython -I -c "import pathlib, sys; from azure.cosmos import CosmosClient, _rust; assert pathlib.Path(_rust.__file__).resolve().is_relative_to(pathlib.Path(r'$customer/venv').resolve()), _rust.__file__; assert _rust.__driver_commit__ == sys.argv[1], (_rust.__driver_commit__, sys.argv[1]); assert _rust.__python_commit__ == sys.argv[2], (_rust.__python_commit__, sys.argv[2]); print(_rust.__python_commit__, _rust.__driver_commit__)" $driverRevision $pythonRevision
+        & $customerPython -I -c "import pathlib, sys; from azure.cosmos import CosmosClient, _rust; assert pathlib.Path(_rust.__file__).resolve().is_relative_to(pathlib.Path(r'$customer/venv').resolve()), _rust.__file__; assert _rust.__driver_version__ == sys.argv[1], (_rust.__driver_version__, sys.argv[1]); assert _rust.__python_commit__ == sys.argv[2], (_rust.__python_commit__, sys.argv[2]); print(_rust.__python_commit__, _rust.__driver_version__)" $driverVersion $pythonRevision
       } finally {
         Pop-Location
       }

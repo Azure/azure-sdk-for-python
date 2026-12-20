@@ -154,12 +154,15 @@ class PartitionKey(dict):
     ) -> None:
         ...
 
-    def __init__(self, *args, **kwargs):
-        path = args[0] if args else kwargs['path']
-        kind = args[1] if len(args) > 1 else kwargs.get('kind', _PartitionKeyKind.HASH if isinstance(path, str)
-        else _PartitionKeyKind.MULTI_HASH)
-        version = args[2] if len(args) > 2 else kwargs.get('version', _PartitionKeyVersion.V2)
-        super().__init__(paths=[path] if isinstance(path, str) else path, kind=kind, version=version)
+    def __init__(
+        self,
+        path: Union[str, list[str]],
+        kind: Union[Literal["Hash", "MultiHash"], None] = None,
+        version: int = _PartitionKeyVersion.V2,
+    ) -> None:
+        default_kind = _PartitionKeyKind.HASH if isinstance(path, str) else _PartitionKeyKind.MULTI_HASH
+        super().__init__(paths=[path] if isinstance(path, str) else path,
+                         kind=default_kind if kind is None else kind, version=version)
 
     def __repr__(self) -> str:
         return "<PartitionKey [{}]>".format(self.path)[:1024]

@@ -4,8 +4,8 @@
 use pyo3::prelude::*;
 
 #[cfg(test)]
-#[path = "../build_commit.rs"]
-mod build_commit;
+#[path = "../build_labels.rs"]
+mod build_labels;
 mod credential;
 mod driver_runtime;
 mod feed_range_subset;
@@ -33,6 +33,7 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         )?)?;
         m.add_function(wrap_pyfunction!(wire::operation_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::attempt_count, m)?)?;
+        m.add_function(wrap_pyfunction!(wire::diagnostics_json_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::retry_count, m)?)?;
         m.add_class::<wire::lifecycle::AsyncOperationProbe>()?;
         m.add_function(wrap_pyfunction!(
@@ -141,14 +142,18 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         "_DriverTransportError",
         m.py().get_type_bound::<wire::_DriverTransportError>(),
     )?;
+    m.add(
+        "_PanicException",
+        m.py().get_type_bound::<pyo3::panic::PanicException>(),
+    )?;
     // The source versions used for this build.
     m.add(
         "__python_commit__",
         env!("AZURE_COSMOS_BUILD_PYTHON_COMMIT"),
     )?;
     m.add(
-        "__driver_commit__",
-        env!("AZURE_COSMOS_BUILD_DRIVER_COMMIT"),
+        "__driver_version__",
+        env!("AZURE_COSMOS_BUILD_DRIVER_VERSION"),
     )?;
     Ok(())
 }

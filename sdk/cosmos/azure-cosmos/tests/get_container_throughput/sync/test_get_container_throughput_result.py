@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Container ``get_throughput`` returns the exact offer and keeps caller state private."""
+"""Container ``get_throughput`` returns the exact offer with its response headers and does not change the caller's options."""
 
 from copy import deepcopy
 import os
@@ -33,30 +33,25 @@ def database_id():
 
 @pytest.mark.parametrize("kind", ["manual", "autoscale"])
 @pytest.mark.parametrize("warm", [False, True], ids=["cold", "warm"])
-def test_get_container_throughput_returns_offer_fields_and_isolates_hook(database_id, kind, warm):
-    """Manual 400 or autoscale 5000 (0 increment) comes back exactly, charges RU, and the hook cannot alter it.
+def test_get_container_throughput_returns_offer_fields_and_headers(database_id, kind, warm):
+    """Manual 400 or autoscale 5000 (0 increment) comes back exactly with the response headers.
 
-    The request options are not mutated, and the hook receives the result's own headers.
+    The request options are not changed, and changing the returned headers does not change the result.
     """
     options = {"initialHeaders": {"x-ms-client-request-id": "container-throughput-check"}}
     original = deepcopy(options)
-    callbacks = []
-
-    def hook(headers, offers):
-        callbacks.append(dict(headers))
-        headers.clear()
-        offers[0]["content"]["offerThroughput"] = 999
-        offers.clear()
 
     with _key_client() as client:
         container = client.get_database_client(database_id).get_container_client(kind)
         if warm:
             container.read()
-        result = run_operation(client, lambda: container.get_throughput(request_options=options, response_hook=hook))
+        result = run_operation(client, lambda: container.get_throughput(initial_headers=options["initialHeaders"]))
 
     assert options == original
-    assert callbacks == [dict(result.get_response_headers())]
-    assert float(result.get_response_headers()["x-ms-request-charge"]) > 0
+    headers = result.get_response_headers()
+    assert float(headers["x-ms-request-charge"]) > 0
+    headers.clear()
+    assert result.get_response_headers()["x-ms-activity-id"]
     assert result.properties["content"]
     if kind == "manual":
         assert result.offer_throughput == 400

@@ -1,18 +1,431 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Builds the diagnostics log summary, plus test-only data and counters.
+//! Private operation logs and separate, test-only driver diagnostics.
 
-use azure_data_cosmos_driver::diagnostics::DiagnosticsContext;
-#[cfg(any(test, feature = "test-probes"))]
-use azure_data_cosmos_driver::diagnostics::ExecutionContext;
-#[cfg(any(test, feature = "test-probes"))]
+use azure_data_cosmos_driver::diagnostics::{
+    DiagnosticsContext, ExecutionContext, RequestDiagnostics, RequestEventType,
+};
+use azure_data_cosmos_driver::options::DiagnosticsVerbosity;
 use pyo3::prelude::*;
 #[cfg(any(test, feature = "test-probes"))]
 use pyo3::types::{PyDict, PyList};
 #[cfg(any(test, feature = "test-probes"))]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+tokio::task_local! {
+    pub(crate) static CAPTURE_LOG_DIAGNOSTICS: bool;
+    pub(super) static DRIVER_WALL_MS: Option<f64>;
+}
+
+pub(super) fn capture_enabled() -> bool {
+    CAPTURE_LOG_DIAGNOSTICS
+        .try_with(|enabled| *enabled)
+        .unwrap_or(false)
+}
+
+// Python selects records using the indices in the summary before requesting
+// any individual attempt. Never expose the driver's raw diagnostics or URLs.
+type LogFacts = (
+    f64,
+    Vec<String>,
+    usize,
+    bool,
+    bool,
+    Option<usize>,
+    Option<usize>,
+    Option<f64>,
+    (bool, Option<usize>, bool, Option<String>, usize, usize),
+);
+type LogAttempt = (
+    Option<String>,
+    &'static str,
+    u16,
+    Option<u16>,
+    u64,
+    Option<u64>,
+    f64,
+    &'static str,
+    Option<String>,
+    &'static str,
+    Option<bool>,
+    (Option<f64>, Option<u64>, u32),
+);
+
+fn is_retry(kind: ExecutionContext) -> bool {
+    matches!(
+        kind,
+        ExecutionContext::OperationRetry | ExecutionContext::TransportRetry
+    )
+}
+
+fn response_received(request: &RequestDiagnostics) -> Option<bool> {
+    if request.status().is_transport_generated_503() || request.request_sent().definitely_not_sent()
+    {
+        Some(false)
+    } else if request
+        .events()
+        .iter()
+        .any(|event| event.event_type().indicates_request_sent())
+    {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn safe_region(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'-'))
+}
+
+type HostMetrics = (Vec<f64>, Option<u64>, Option<usize>, Option<bool>);
+
+// Driver 1.1.1 exposes host readings only in serialized diagnostics. Keep this
+// adapter private and never pass raw diagnostics or arbitrary strings to Python.
+fn host_metrics(summary: &str) -> Option<HostMetrics> {
+    #[derive(serde::Deserialize)]
+    struct Summary<'a> {
+        #[serde(borrow)]
+        system_usage: Usage<'a>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Usage<'a> {
+        #[serde(borrow)]
+        cpu: Option<Cpu<'a>>,
+        memory_available_mb: Option<u64>,
+        processor_count: Option<usize>,
+        cpu_overloaded: Option<bool>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Cpu<'a> {
+        #[serde(borrow)]
+        samples: Vec<&'a str>,
+    }
+    let usage = serde_json::from_str::<Summary>(summary).ok()?.system_usage;
+    let mut samples = Vec::new();
+    if let Some(cpu) = usage.cpu {
+        for sample in cpu.samples.iter().rev().take(6).rev() {
+            let value = sample
+                .strip_prefix('(')
+                .and_then(|s| s.strip_suffix("%)"))
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| (0.0..=100.0).contains(v));
+            if let Some(percent) = value {
+                samples.push(percent);
+            }
+        }
+    }
+    Some((
+        samples,
+        usage.memory_available_mb,
+        usage.processor_count,
+        usage.cpu_overloaded,
+    ))
+}
+
+#[pyclass(name = "_LogDiagnostics")]
+pub(super) struct LogDiagnostics {
+    driver_wall_ms: Option<f64>,
+    first: Option<Arc<DiagnosticsContext>>,
+    // Only get_throughput joins multiple driver responses in the binding.
+    pages: Vec<Arc<DiagnosticsContext>>,
+}
+
+impl LogDiagnostics {
+    pub(super) fn new(first: Arc<DiagnosticsContext>) -> Self {
+        Self {
+            driver_wall_ms: DRIVER_WALL_MS.try_with(|v| *v).unwrap_or(None),
+            first: Some(first),
+            pages: Vec::new(),
+        }
+    }
+
+    pub(super) fn append(&mut self, page: Self) {
+        self.pages.extend(page.first);
+        self.pages.extend(page.pages);
+    }
+
+    fn contexts(&self) -> impl Iterator<Item = &Arc<DiagnosticsContext>> {
+        self.first.iter().chain(&self.pages)
+    }
+
+    fn origin(&self) -> Option<std::time::Instant> {
+        self.contexts().find_map(|context| {
+            context
+                .requests()
+                .first()
+                .map(|attempt| attempt.started_at())
+        })
+    }
+}
+
+const MAX_ATTEMPTS: usize = 16;
+const MAX_REGIONS: usize = 16;
+
+#[pyclass(name = "_DiagnosticSnapshot")]
+#[derive(Clone, Default)]
+pub(super) struct DiagnosticSnapshot {
+    origin: Option<std::time::Instant>,
+    facts: LogFacts,
+    // Share immutable rows across merges without keeping the driver's context alive.
+    rows: Vec<(usize, Arc<LogAttempt>)>,
+    regions_truncated: bool,
+}
+
+impl DiagnosticSnapshot {
+    pub(super) fn extend(&mut self, source: &LogDiagnostics) -> PyResult<()> {
+        let next = source.facts();
+        let (charge, regions, count, throttled, failed_over, throttle, failover, wall, routing) =
+            &mut self.facts;
+        let base = *count;
+        self.origin = self.origin.or_else(|| source.origin());
+        *charge += next.0;
+        for region in next.1 {
+            if !regions.contains(&region) {
+                if regions.len() == MAX_REGIONS {
+                    self.regions_truncated = true;
+                    break;
+                }
+                regions.push(region);
+            }
+        }
+        *count += next.2;
+        *throttled |= next.3;
+        *failed_over |= next.4;
+        *throttle = throttle.or_else(|| next.5.map(|i| base + i));
+        *failover = failover.or_else(|| next.6.map(|i| base + i));
+        *wall = next.7;
+        let (retried, retry, hedged, region, dispatches, replies) = routing;
+        let (did_retry, position, did_hedge, response_region, sent, received) = next.8;
+        *retried |= did_retry;
+        *retry = retry.or_else(|| position.map(|i| base + i));
+        *hedged |= did_hedge;
+        *region = response_region;
+        *dispatches += sent;
+        *replies += received;
+        if base == 0 {
+            self.rows.reserve_exact(next.2.min(MAX_ATTEMPTS));
+        }
+        let highlights = [*throttle, *failover, *retry];
+        // Keep both ends of the operation and the first example of each recovery.
+        for index in base..*count {
+            if index >= MAX_ATTEMPTS / 2
+                && index < count.saturating_sub(MAX_ATTEMPTS / 2)
+                && !highlights.contains(&Some(index))
+            {
+                continue;
+            }
+            let row = source.row(index - base, self.origin)?;
+            if self.rows.len() == MAX_ATTEMPTS {
+                let mut middle = MAX_ATTEMPTS / 2;
+                while highlights.contains(&Some(self.rows[middle].0)) {
+                    middle -= 1;
+                }
+                self.rows.remove(middle);
+            }
+            self.rows.push((index, Arc::new(row)));
+        }
+        Ok(())
+    }
+}
+
+#[pymethods]
+impl DiagnosticSnapshot {
+    pub(super) fn facts(&self) -> LogFacts {
+        self.facts.clone()
+    }
+
+    pub(super) fn attempts(&self) -> Vec<LogAttempt> {
+        self.rows.iter().map(|(_, row)| (**row).clone()).collect()
+    }
+
+    #[getter]
+    fn regions_truncated(&self) -> bool {
+        self.regions_truncated
+    }
+}
+
+#[pymethods]
+impl LogDiagnostics {
+    // Detach the latest context for a possible host lookup. Only the bounded copy escapes completion.
+    #[pyo3(signature = (previous=None))]
+    fn take(
+        &mut self,
+        previous: Option<PyRef<'_, DiagnosticSnapshot>>,
+    ) -> PyResult<(Self, DiagnosticSnapshot, bool, bool, bool)> {
+        let latest = Self {
+            driver_wall_ms: self.driver_wall_ms.take(),
+            first: self.first.take(),
+            pages: std::mem::take(&mut self.pages),
+        };
+        // Python keeps the previous evidence if conversion of a later response fails.
+        let mut snapshot = previous.as_deref().cloned().unwrap_or_default();
+        snapshot.extend(&latest)?;
+        let (_, _, _, throttle, failover, _, _, _, (retry, _, _, _, _, _)) = snapshot.facts;
+        Ok((latest, snapshot, throttle, failover, retry))
+    }
+
+    fn last_reply(&self, status: u16) -> Option<(Option<String>, Option<bool>)> {
+        let context = self.pages.last().or(self.first.as_ref())?;
+        let requests = context.requests();
+        let request = requests.last()?;
+        if u16::from(request.status().status_code()) != status {
+            return None;
+        }
+        Some((
+            request.activity_id().map(|id| id.as_str().to_owned()),
+            response_received(request),
+        ))
+    }
+
+    pub(super) fn host_metrics(&self) -> Option<HostMetrics> {
+        let context = self.pages.last().or(self.first.as_ref())?;
+        #[cfg(feature = "test-probes")]
+        DIAGNOSTICS_JSON_COUNT.fetch_add(1, Ordering::Relaxed);
+        host_metrics(context.to_json_string(Some(DiagnosticsVerbosity::Summary)))
+    }
+
+    pub(super) fn facts(&self) -> LogFacts {
+        let mut charge = 0.0;
+        let mut regions = Vec::new();
+        let mut retained = 0;
+        let (mut throttle, mut failover) = (None, None);
+        let (mut throttled, mut failed_over) = (false, false);
+        let (mut retried, mut retry, mut hedged) = (false, None, false);
+        let (mut response_region, mut dispatches, mut replies) = (None, 0, 0);
+        for context in self.contexts() {
+            dispatches += context.total_requested_regions();
+            replies += context.total_responded_regions();
+            hedged |= context.hedging_started();
+            response_region = context
+                .hedge_diagnostics()
+                .and_then(|hedge| hedge.response_region())
+                .map(|region| region.as_str())
+                .filter(|name| safe_region(name))
+                .map(str::to_owned);
+            charge += f64::from(context.total_request_charge());
+            for region in context.regions_contacted() {
+                let name = region.as_str();
+                // One extra name lets Python detect truncation without copying the full list.
+                if regions.len() <= MAX_REGIONS
+                    && safe_region(name)
+                    && !regions.iter().any(|r| r == name)
+                {
+                    regions.push(name.to_owned());
+                }
+            }
+            for attempt in context.requests().iter() {
+                if is_retry(attempt.execution_context()) || attempt.local_shard_retry_count() > 0 {
+                    retry.get_or_insert(retained);
+                }
+                if attempt.status().is_throttled() {
+                    throttle.get_or_insert(retained);
+                }
+                if attempt.execution_context() == ExecutionContext::RegionFailover {
+                    failover.get_or_insert(retained);
+                }
+                retained += 1;
+            }
+            if let Some(compaction) = context.compaction() {
+                for run in &compaction.runs {
+                    retried |= is_retry(run.execution_context);
+                    throttled |= run.status.is_throttled();
+                    failed_over |= run.execution_context == ExecutionContext::RegionFailover;
+                }
+            }
+        }
+        (
+            charge,
+            regions,
+            retained,
+            throttled || throttle.is_some(),
+            failed_over || failover.is_some(),
+            throttle,
+            failover,
+            self.driver_wall_ms,
+            (
+                retried || retry.is_some(),
+                retry,
+                hedged,
+                response_region,
+                dispatches,
+                replies,
+            ),
+        )
+    }
+}
+
+impl LogDiagnostics {
+    #[cfg(test)]
+    pub(super) fn attempt(&self, index: usize, first: &Self) -> PyResult<LogAttempt> {
+        self.row(index, first.origin())
+    }
+
+    fn row(&self, mut index: usize, origin: Option<std::time::Instant>) -> PyResult<LogAttempt> {
+        let origin = origin
+            .ok_or_else(|| pyo3::exceptions::PyIndexError::new_err("No first retained attempt"))?;
+        for context in self.contexts() {
+            if index >= context.retained_request_count() {
+                index -= context.retained_request_count();
+                continue;
+            }
+            let requests = context.requests();
+            let request = &requests[index];
+            let status = request.status();
+            return Ok((
+                request
+                    .region()
+                    .map(|r| r.as_str())
+                    .filter(|name| safe_region(name))
+                    .map(str::to_owned),
+                request.execution_context().as_str(),
+                u16::from(status.status_code()),
+                status.sub_status().map(|s| s.value()),
+                request
+                    .started_at()
+                    .saturating_duration_since(origin)
+                    .as_millis() as u64,
+                request.completed_at().map(|_| request.duration_ms()),
+                f64::from(request.request_charge()),
+                request.transport_kind().as_str(),
+                request
+                    .activity_id()
+                    .map(|id| id.as_str())
+                    .filter(|id| id.len() == 36)
+                    .map(str::to_owned),
+                request.request_sent().as_str(),
+                response_received(request),
+                (
+                    request.server_duration_ms(),
+                    request
+                        .events()
+                        .iter()
+                        .find(|event| {
+                            matches!(
+                                event.event_type(),
+                                RequestEventType::ResponseHeadersReceived
+                            )
+                        })
+                        .map(|event| {
+                            event
+                                .timestamp()
+                                .saturating_duration_since(request.started_at())
+                                .as_millis() as u64
+                        }),
+                    request.local_shard_retry_count(),
+                ),
+            ));
+        }
+        Err(pyo3::exceptions::PyIndexError::new_err(
+            "No retained attempt at this index",
+        ))
+    }
+}
 
 /// Test-only. Lists each attempt for the fault-injection tests: endpoint,
 /// region, pipeline, transport, status, and which fault rules were checked and
@@ -77,6 +490,15 @@ pub(crate) static ATTEMPT_COUNT: AtomicU64 = AtomicU64::new(0);
 #[cfg(any(test, feature = "test-probes"))]
 pub(crate) static RETRY_COUNT: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(feature = "test-probes")]
+static DIAGNOSTICS_JSON_COUNT: AtomicU64 = AtomicU64::new(0);
+
+#[pyfunction(name = "_debug_diagnostics_json_count")]
+#[cfg(feature = "test-probes")]
+pub(crate) fn diagnostics_json_count() -> u64 {
+    DIAGNOSTICS_JSON_COUNT.load(Ordering::Relaxed)
+}
+
 /// Returns `OPERATION_COUNT`.
 #[pyfunction(name = "_debug_operation_count")]
 #[cfg(feature = "test-probes")]
@@ -98,13 +520,13 @@ pub(crate) fn retry_count() -> u64 {
     RETRY_COUNT.load(Ordering::Relaxed)
 }
 
-/// Builds the summary text: the driver's summary, then
+/// Test-only. Counts the attempts, then builds the summary text: the driver's summary, then
 /// `transports=[pipeline/transport,...]` with one entry per kept attempt record,
 /// then `regions=[...]` with each region the operation contacted, in order.
 /// The driver may keep only some records, so the transport list can be shorter
 /// than the attempt count.
+#[cfg(any(test, feature = "test-probes"))]
 pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String {
-    #[cfg(any(test, feature = "test-probes"))]
     count_attempts(&diagnostics);
     let requests = diagnostics.requests();
     let mut summary = diagnostics.to_string();
@@ -136,6 +558,7 @@ pub(super) fn count_attempts(diagnostics: &DiagnosticsContext) {
 }
 
 /// Appends ` transports=[pipeline/transport,...]` to `summary`.
+#[cfg(any(test, feature = "test-probes"))]
 fn append_transport_summary<'a>(
     summary: &mut String,
     attempts: impl IntoIterator<Item = (&'a str, &'a str)>,
@@ -153,6 +576,7 @@ fn append_transport_summary<'a>(
 }
 
 /// Appends ` regions=[region,...]` to `summary`.
+#[cfg(any(test, feature = "test-probes"))]
 fn append_region_summary<'a>(summary: &mut String, regions: impl IntoIterator<Item = &'a str>) {
     summary.push_str(" regions=[");
     for (index, region) in regions.into_iter().enumerate() {
@@ -167,6 +591,26 @@ fn append_region_summary<'a>(summary: &mut String, regions: impl IntoIterator<It
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_metrics_keep_only_recent_numeric_readings() {
+        let json = r#"{"machine_id":"private","system_usage":{
+            "cpu":{"samples":["(1.0%)","(2.5%)","(NaN%)","private","(101%)","(0%)","(95.0%)"]},
+            "memory_available_mb":4096,"processor_count":4,"cpu_overloaded":true}}"#;
+        assert_eq!(
+            host_metrics(json),
+            Some((vec![2.5, 0.0, 95.0], Some(4096), Some(4), Some(true)))
+        );
+        assert_eq!(host_metrics(r#"{"truncated":true}"#), None);
+        assert_eq!(
+            host_metrics(r#"{"system_usage":{"cpu":{"samples":[]},"cpu_overloaded":false}}"#),
+            Some((vec![], None, None, Some(false)))
+        );
+        assert_eq!(
+            host_metrics(r#"{"system_usage":{"cpu":{"samples":[]}}}"#),
+            Some((vec![], None, None, None))
+        );
+    }
 
     #[test]
     fn summary_lists_transports_and_regions_in_order() {

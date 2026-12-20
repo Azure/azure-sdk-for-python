@@ -39,8 +39,9 @@ enum BatchResult {
     /// The partition key does not match the container, so the batch was not sent.
     PartitionKeyMismatch(CosmosError),
     /// The driver ran the batch request. Holds its result. If the result is an
-    /// error, the batch may or may not have reached the service backend.
-    Executed(Result<CosmosResponse, CosmosError>),
+    /// error, the batch may or may not have reached the service backend. The
+    /// response is boxed because it is much larger than an error.
+    Executed(Result<Box<CosmosResponse>, CosmosError>),
 }
 
 /// Turns a batch result into the Python response or error.
@@ -48,7 +49,7 @@ fn finish_batch<'py>(py: Python<'py>, result: BatchResult) -> PyResult<Bound<'py
     let response = match result {
         BatchResult::ContainerLookupFailed(error) => return Err(metadata_error(py, error)),
         BatchResult::PartitionKeyMismatch(error) => Err(error),
-        BatchResult::Executed(result) => result,
+        BatchResult::Executed(result) => result.map(|response| *response),
     };
     tuple_from_result(py, response)
 }
@@ -208,7 +209,10 @@ impl PartitionRequest {
             );
             check_before_send(deadline)?;
             Ok(BatchResult::Executed(
-                driver.execute_singleton_operation(operation, options).await,
+                driver
+                    .execute_singleton_operation(operation, options)
+                    .await
+                    .map(Box::new),
             ))
         };
         async move {
@@ -413,7 +417,7 @@ mod tests {
             .resolve_container("sales", "missing", Default::default())
             .await
             .unwrap_err();
-        (response, error)
+        (*response, error)
     }
 
     #[tokio::test]
@@ -421,7 +425,7 @@ mod tests {
         let (response, _) = response_and_metadata_error().await;
         let diagnostics = response.diagnostics();
         Python::with_gil(|py| {
-            let result = BatchResult::Executed(Ok(response));
+            let result = BatchResult::Executed(Ok(Box::new(response)));
             let ordinary = finish_batch(py, result).unwrap();
             let bytes = ordinary.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
             let operations: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();

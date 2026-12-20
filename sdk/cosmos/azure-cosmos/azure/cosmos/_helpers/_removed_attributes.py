@@ -7,7 +7,14 @@ attribute, but the message also says why the member is gone and what to use
 instead. Misspelled names get Python's usual message with nothing added.
 """
 
-from typing import Mapping
+from functools import wraps
+from inspect import iscoroutinefunction, signature
+from typing import Any, Callable, Mapping, TypeVar
+
+from .._diagnostic_logging import operation_logging
+from .._diagnostic_settings import _SCALARS, _explicit_settings
+
+_Func = TypeVar("_Func", bound=Callable[..., Any])
 
 _USERS_REMOVED = "Cosmos DB users and permissions are not supported in this version of the SDK."
 _OFFER_REMOVED = "It was removed in this version of the SDK. Use get_throughput() instead."
@@ -59,6 +66,101 @@ REMOVED_ASYNC_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
         '(await container.read())["partitionKey"].get("systemKey", False).'
     ),
 }
+
+
+RESULT_HEADERS = "Call get_response_headers() on the returned value to read the response headers."
+PROPERTIES_HEADERS = (
+    "Pass return_properties=True and call get_response_headers() on the returned properties "
+    "to read the response headers."
+)
+DELETE_HEADERS = (
+    "The call returns an empty result; call get_response_headers() on it to read the response headers."
+)
+PAGER_HEADERS = (
+    "After fetching a page, call get_response_headers() on the returned pager to read that page's "
+    "response headers."
+)
+
+
+def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
+    """Validate before tracing and condition decorators can consume undeclared keywords."""
+    def decorate(method: _Func) -> _Func:
+        parameters = signature(method).parameters
+        positional = tuple(
+            (i, name) for i, (name, param) in enumerate(parameters.items())
+            if param.kind == param.POSITIONAL_OR_KEYWORD and name in _SCALARS
+        )
+        operation = {"DatabaseProxy.read": "read_database", "ContainerProxy.read": "read_container"}.get(
+            method.__qualname__, method.__name__
+        )
+
+        def validate(kwargs: dict[str, Any]) -> None:
+            unknown = kwargs.keys() - parameters.keys()
+            if unknown:
+                _check_removed_keywords(kwargs, method.__name__, replacement)
+                names = ", ".join(repr(key) for key in sorted(unknown))
+                raise TypeError(f"{method.__name__}() got unexpected keyword arguments: {names}")
+            for name in ("tracing_options", "tracing_attributes"):
+                if kwargs.get(name) is None:
+                    kwargs.pop(name, None)
+
+        def diagnostics(args, kwargs):
+            owner = args[0] if args else kwargs.get("self")
+            overrides = _explicit_settings(kwargs) if kwargs else None
+            if positional and len(args) > positional[0][0]:
+                supplied = _explicit_settings({name: args[i] for i, name in positional if i < len(args)})
+                if supplied:
+                    overrides = {**supplied, **(overrides or {})}
+            return operation_logging(owner, operation, timeout=kwargs.get("timeout"), overrides=overrides)
+
+        if iscoroutinefunction(method):
+            @wraps(method)
+            async def invoke_async(*args, **kwargs):
+                validate(kwargs)
+                with diagnostics(args, kwargs) as summary:
+                    result = await method(*args, **kwargs)
+                return summary.complete(result, pager=replacement == PAGER_HEADERS)
+
+            return invoke_async  # type: ignore[return-value]
+
+        @wraps(method)
+        def invoke(*args, **kwargs):
+            validate(kwargs)
+            with diagnostics(args, kwargs) as summary:
+                result = method(*args, **kwargs)
+            return summary.complete(result, pager=replacement == PAGER_HEADERS)
+
+        return invoke  # type: ignore[return-value]
+    return decorate
+
+
+def _check_removed_keywords(kwargs: Mapping[str, object], operation: str, replacement: str) -> None:
+    """Explain removed keywords and unsupported batch conditions before any work starts.
+
+    Each keyword is refused even when its value is ``None`` or ``False``, so code written for earlier
+    versions fails clearly instead of silently losing the callback or the log entries.
+
+    :param kwargs: The keyword arguments the operation received.
+    :type kwargs: Mapping[str, object]
+    :param str operation: The operation name to show in the error.
+    :param str replacement: How to read the response headers instead.
+    :raises TypeError: One of the removed keywords was passed.
+    """
+    if "response_hook" in kwargs:
+        raise TypeError(f"{operation} does not accept response_hook in this version of the SDK. {replacement}")
+    for name in ("logger", "logging_enable", "enable_diagnostics_logging", "diagnostics_handler"):
+        if name in kwargs:
+            raise TypeError(
+                f"{operation} does not accept {name} in this version of the SDK. Set the log level on "
+                f"azure.cosmos.diagnostics or your custom logger. For every operation or page, "
+                f"set diagnostics_handler on CosmosClient. {replacement}"
+            )
+    if operation == "execute_item_batch":
+        for name in ("etag", "match_condition"):
+            if name in kwargs:
+                raise TypeError(
+                    f"{operation}() does not support batch-wide {name}; set a condition on an individual entry."
+                )
 
 
 def missing_attribute(owner: object, name: str, removed: Mapping[str, str]) -> AttributeError:

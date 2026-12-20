@@ -3,7 +3,6 @@
 """Shared test helpers:
 
 - functions that build container settings for vector and full-text search;
-- ResponseHookCaller, a response hook that counts how many responses the SDK received;
 - MockHandler, a log handler that saves every log entry so a test can check what the SDK logged.
 """
 
@@ -61,16 +60,6 @@ def get_full_text_policy(path):
             }
         ]
     }
-
-
-class ResponseHookCaller:
-    """Response hook that counts how many times the SDK calls it."""
-
-    def __init__(self):
-        self.count = 0
-
-    def __call__(self, *args, **kwargs):
-        self.count += 1
 
 
 class MockHandler(logging.Handler):

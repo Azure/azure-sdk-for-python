@@ -71,15 +71,16 @@ async def test_one_container_per_page_returns_every_container_async(populated_da
         page_headers = []
 
         async def target():
-            return [
-                [item async for item in page]
-                async for page in database.list_containers(
-                    max_item_count=1,
-                    timeout=10,
-                    initial_headers={"x-company-trace": "list-containers"},
-                    response_hook=lambda headers, _results: page_headers.append(dict(headers)),
-                ).by_page()
-            ]
+            pager = database.list_containers(
+                max_item_count=1,
+                timeout=10,
+                initial_headers={"x-company-trace": "list-containers"},
+            )
+            pages = []
+            async for page in pager.by_page():
+                pages.append([item async for item in page])
+                page_headers.append(dict(pager.get_response_headers()))
+            return pages
 
         pages = await run_operation_async(client, target)
     assert_live_page_headers(page_headers)

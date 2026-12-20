@@ -300,7 +300,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         try:
             # delete all items for partition key 1
-            assert await created_collection.delete_all_items_by_partition_key(partition_key1) is None
+            assert await created_collection.delete_all_items_by_partition_key(partition_key1) == {}
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))

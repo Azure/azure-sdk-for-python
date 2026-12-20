@@ -77,9 +77,8 @@ async def test_multi_write_response_session_tokens(asynchronous):
         batch = await call(container.execute_item_batch, [("replace", (key, dict(item, updated=True)))], key)
         batch_token = batch.get_response_headers()[HttpHeaders.SessionToken]
         assert batch_token and batch_token != token
-        delete_headers = {}
-        await call(container.delete_item, key, key, response_hook=lambda headers, _: delete_headers.update(headers))
-        delete_token = delete_headers[HttpHeaders.SessionToken]
+        deleted = await call(container.delete_item, key, key)
+        delete_token = deleted.get_response_headers()[HttpHeaders.SessionToken]
         assert delete_token and delete_token != batch_token
 
 

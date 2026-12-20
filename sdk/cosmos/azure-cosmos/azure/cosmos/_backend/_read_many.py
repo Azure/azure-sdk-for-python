@@ -6,7 +6,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, replace
-import inspect
 import json
 import math
 import time
@@ -16,6 +15,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._base import ParsePaths, _validate_resource
 from .._cosmos_responses import CosmosList
+from .._diagnostic_logging import record_no_requests
 from ..exceptions import CosmosHttpResponseError
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from ._item_request import item_settings, normalize_key_component
@@ -31,8 +31,8 @@ _REQUEST_OPTIONS = {
 _KEYWORDS = {
     "timeout", "read_consistency_strategy", "session_token", "initial_headers", "excluded_locations",
     "priority", "throughput_bucket", "availability_strategy", "max_item_count",
-    "max_integrated_cache_staleness_in_ms", "utf8_decoding_mode", "response_hook", "_item_operation_deadline",
-    "request_options", "feed_options", "options", "tracing_options", "tracing_attributes", "logger", "logging_enable",
+    "max_integrated_cache_staleness_in_ms", "utf8_decoding_mode", "_item_operation_deadline",
+    "request_options", "feed_options", "options", "tracing_options", "tracing_attributes",
 }
 
 
@@ -149,7 +149,6 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
     def __init__(self, container, items, kwargs, default_timeout, client_headers=None):
         started = time.monotonic()
         _validate_options(kwargs)
-        self.hook = kwargs.pop("response_hook", None)
         selection = _selection(items)
         self.connection = container.client_connection
         options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
@@ -177,7 +176,7 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         kwargs["request_options"] = options
         defaults = CaseInsensitiveDict(self.connection.default_headers)
         headers, settings, self.deadline = item_settings(
-            kwargs, self.hook, defaults, operation="read_items", started=started, client_headers=client_headers)
+            kwargs, defaults, operation="read_items", started=started, client_headers=client_headers)
         if inherited is not None:
             self.deadline = inherited if self.deadline is None else min(inherited, self.deadline)
         settings = replace(settings, query=replace(settings.query, max_item_count=count))
@@ -217,11 +216,6 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         )
         self.connection.last_response_headers = headers.copy()
         remaining(self.deadline)
-        if self.identities and self.hook is not None:
-            body = CosmosList(deepcopy(list(result)), response_headers=headers.copy())
-            returned = self.hook(headers.copy(), body)
-            if inspect.iscoroutine(returned):
-                returned.close()
-            if inspect.isawaitable(returned) or inspect.isasyncgen(returned):
-                raise TypeError("read_items response_hook must be synchronous.")
+        if not self.prepared.read_many_items:
+            record_no_requests()
         return result

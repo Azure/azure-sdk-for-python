@@ -80,12 +80,10 @@ def batch(request):
 
 def test_batch_result_and_request_settings(batch):
     """A successful batch returns its results and sends the caller's settings."""
-    hook = Mock()
-    result = batch.call(response_hook=hook, session_token="0:1", excluded_locations=["westus"])
+    result = batch.call(session_token="0:1", excluded_locations=["westus"])
     assert isinstance(result, CosmosList)
     assert result == [{"statusCode": 201, "resourceBody": ITEM}]
     assert result.get_response_headers() == batch.connection.last_response_headers == HEADERS
-    hook.assert_called_once_with(HEADERS, result)
     assert batch.prepared.op == "execute_item_batch"
     assert batch.prepared.container_link == "dbs/db/colls/orders"
     assert batch.prepared.partition_key.values == ("private-bank",)
@@ -186,7 +184,7 @@ def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     ({"max_item_count": 1}, TypeError), ({"max_item_count": False}, TypeError),
     ({"request_options": {}, "feed_options": {"populate_query_metrics": False}}, TypeError),
     ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, TypeError),
-    ({"response_hook": object()}, TypeError),
+    ({"response_hook": None}, TypeError),
     ({"populate_query_metrics": None}, TypeError), ({"request_options": {"populateQueryMetrics": True}}, TypeError),
     ({"max_item_count": None}, TypeError), ({"request_options": {"maxItemCount": None}}, TypeError),
     ({"request_options": {}, "feed_options": {"max_item_count": 1}}, TypeError),
@@ -200,7 +198,6 @@ def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     ({"raw_response_hook": None}, TypeError), ({"post_trigger_include": ["trigger"]}, TypeError),
     ({"pre_trigger_include": None}, TypeError), ({"post_trigger_include": None}, TypeError),
     ({"unrecognized_option": 1}, TypeError), ({"timeout": -1}, ValueError),
-    ({"response_hook": AsyncMock()}, TypeError),
 ])
 def test_unsupported_options_do_not_dispatch(batch, options, error):
     """Options that a batch does not support raise an error before anything is sent."""
@@ -211,9 +208,11 @@ def test_unsupported_options_do_not_dispatch(batch, options, error):
 
 @pytest.mark.parametrize("options,name", [
     ({"max_item_count": 1}, "max_item_count"), ({"retry_write": 0}, "retry_write"),
-    ({"request_options": {}, "feed_options": {"populate_query_metrics": False}}, "populate_query_metrics"),
-    ({"request_options": {"availabilityStrategy": {"threshold_ms": 10}}}, "availability_strategy"),
-    ({"match_condition": MatchConditions.IfNotModified}, "match_condition"),
+    ({"populate_query_metrics": False}, "populate_query_metrics"),
+    ({"availability_strategy": {"threshold_ms": 10}}, "availability_strategy"),
+    ({"match_condition": MatchConditions.IfNotModified},
+     "batch-wide match_condition; set a condition on an individual entry"),
+    ({"etag": None}, "batch-wide etag; set a condition on an individual entry"),
 ])
 def test_unsupported_option_error_names_the_option(batch, options, name):
     """The error tells the caller which option to remove."""
@@ -221,11 +220,10 @@ def test_unsupported_option_error_names_the_option(batch, options, name):
         batch.call(**options)
 
 
-@pytest.mark.parametrize("form", ["request_options", "initial_headers"])
-def test_batch_headers_override_client_defaults(batch, form):
+def test_batch_headers_override_client_defaults(batch):
     """Per-call priority and throughput bucket replace the client defaults."""
     headers = {"x-ms-cosmos-priority-level": "Low", "x-ms-cosmos-throughput-bucket": 3}
-    batch.call(**{form: headers})
+    batch.call(initial_headers=headers)
     wire = {key.lower(): value for key, value in batch.prepared.headers.items()}
     assert wire["x-ms-cosmos-priority-level"] == "Low"
     assert wire["x-ms-cosmos-throughput-bucket"] == "3"
@@ -277,13 +275,11 @@ def test_failed_operation_not_failed_dependency_is_reported(batch, status):
     """The error names the operation that failed, not the ones skipped because of it."""
     results = [{"statusCode": 424}, {"statusCode": status}, {"statusCode": 424}]
     batch.send.return_value = _reply(results, 207)
-    hook = Mock()
     with pytest.raises(CosmosBatchOperationError) as caught:
-        batch.call([("read", ("a",))] * 3, response_hook=hook)
+        batch.call([("read", ("a",))] * 3)
     assert caught.value.error_index == 1 and caught.value.status_code == status
     assert caught.value.operation_responses == results
     assert batch.connection.last_response_headers == HEADERS
-    hook.assert_not_called()
     batch.send.assert_called_once()
 
 
@@ -292,9 +288,8 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
     """A rejected request raises with the service response and is sent only once."""
     body = b'{"Errors":["Request size is too large"]}' if status == 413 else b'{"message":"rejected"}'
     batch.send.return_value = _reply(body, status)
-    hook = Mock()
     with pytest.raises(CosmosHttpResponseError) as caught:
-        batch.call(response_hook=hook)
+        batch.call()
     assert caught.value.status_code == status
     assert caught.value.response.body() == body
     assert caught.value.response.text() == caught.value.http_error_message == body.decode()
@@ -303,7 +298,6 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
         assert caught.value.error.code == "RequestEntityTooLarge"
         assert caught.value.message.startswith("(RequestEntityTooLarge)")
     assert batch.connection.last_response_headers == HEADERS
-    hook.assert_not_called()
     batch.send.assert_called_once()
 
 
@@ -315,11 +309,9 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
 def test_invalid_response_is_not_a_batch_outcome(batch, results):
     """A malformed service response raises an error instead of being returned as results."""
     batch.send.return_value = _reply(results)
-    hook = Mock()
     with pytest.raises(RuntimeError):
-        batch.call(response_hook=hook)
+        batch.call()
     assert batch.connection.last_response_headers == HEADERS
-    hook.assert_not_called()
     batch.send.assert_called_once()
 
 
@@ -339,13 +331,11 @@ def test_invalid_status_code_names_its_position(batch, index, value):
 def test_all_minus_one_is_a_public_bad_request(batch, count):
     """A response where every status is -1 raises a 400 error."""
     batch.send.return_value = _reply([{"statusCode": -1, "requestCharge": 0}] * count)
-    hook = Mock()
     with pytest.raises(CosmosHttpResponseError, match="rejected the whole transactional batch") as caught:
-        batch.call([("read", ("a",))] * count, response_hook=hook)
+        batch.call([("read", ("a",))] * count)
     assert type(caught.value) is CosmosHttpResponseError
     assert caught.value.status_code == 400
     assert caught.value.headers == batch.connection.last_response_headers == HEADERS
-    hook.assert_not_called()
     batch.send.assert_called_once()
 
 
@@ -356,27 +346,12 @@ def test_all_minus_one_is_a_public_bad_request(batch, count):
 ])
 def test_request_failure_preserves_cause_without_replay(batch, failure, expected):
     """Connection, timeout and lookup failures raise SDK errors that keep the original cause."""
-    hook = Mock()
     batch.connection.last_response_headers = {"previous": "headers"}
     batch.send.side_effect = failure
     with pytest.raises(expected) as caught:
-        batch.call(response_hook=hook)
+        batch.call()
     assert caught.value.__cause__ is failure
     assert batch.connection.last_response_headers == {"previous": "headers"}
-    hook.assert_not_called()
-    batch.send.assert_called_once()
-
-
-def test_hook_failure_after_successful_batch_does_not_repeat_the_transaction(batch):
-    """An error from the response hook does not send the batch again."""
-    results = [{"statusCode": status} for status in (200, 201, 204, 304)]
-    batch.send.return_value = _reply(results)
-    failure = ValueError("hook failed")
-    hook = Mock(side_effect=failure)
-    with pytest.raises(ValueError) as caught:
-        batch.call([("read", ("a",))] * len(results), response_hook=hook)
-    assert caught.value is failure
-    hook.assert_called_once_with(HEADERS, results)
     batch.send.assert_called_once()
 
 
@@ -405,10 +380,8 @@ def test_batch_creates_one_span_under_the_caller(batch, spans, failure):
     status = 207 if failure else 200
     results = [{"statusCode": 409 if failure else 201}]
     batch.send.return_value = _reply(results, status)
-    hooks = []
     with trace.get_tracer("test").start_as_current_span("checkout") as parent:
-        kwargs = {"tracing_options": {"enabled": True},
-                  "response_hook": lambda headers, body: hooks.append(trace.get_current_span().get_span_context())}
+        kwargs = {"tracing_options": {"enabled": True}}
         if failure:
             with pytest.raises(CosmosBatchOperationError):
                 batch.call(**kwargs)
@@ -420,16 +393,14 @@ def test_batch_creates_one_span_under_the_caller(batch, spans, failure):
     assert operation.name == "ContainerProxy.execute_item_batch"
     assert operation.parent == caller.context
     assert operation.status.status_code == (trace.StatusCode.ERROR if failure else trace.StatusCode.UNSET)
-    assert hooks == ([] if failure else [operation.context])
     assert not any(key.startswith("azure.cosmosdb.") for key in operation.attributes)
     assert ITEM["id"] not in repr(operation.attributes) and "private-bank" not in repr(operation.attributes)
 
 
-@pytest.mark.parametrize("failure", ["invalid-json", "hook", "metadata", "transport", "unavailable", "only-424"])
+@pytest.mark.parametrize("failure", ["invalid-json", "metadata", "transport", "unavailable", "only-424"])
 def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, failure):
     """The batch span is marked as failed whenever the call raises."""
     trace, exporter = spans
-    hook = Mock()
     if failure == "invalid-json":
         batch.send.return_value = _reply(b"invalid")
         expected = json.JSONDecodeError
@@ -439,9 +410,6 @@ def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, fai
     elif failure == "only-424":
         batch.send.return_value = _reply([{"statusCode": 424}], 207)
         expected = RuntimeError
-    elif failure == "hook":
-        hook.side_effect = ValueError("hook failed")
-        expected = ValueError
     elif failure == "metadata":
         batch.send.side_effect = _DriverResponseError(_reply(b'{"message":"missing"}', 404))
         expected = CosmosResourceNotFoundError
@@ -449,13 +417,9 @@ def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, fai
         batch.send.side_effect = ConnectionError("failed")
         expected = ServiceResponseError
     with pytest.raises(expected) as caught:
-        batch.call(tracing_options={"enabled": True}, response_hook=hook)
+        batch.call(tracing_options={"enabled": True})
     if failure in ("metadata", "transport"):
         assert caught.value.__cause__ is batch.send.side_effect
-    if failure == "hook":
-        assert caught.value is hook.side_effect
-    else:
-        hook.assert_not_called()
     batch.send.assert_called_once()
     [operation] = exporter.get_finished_spans()
     assert operation.name == "ContainerProxy.execute_item_batch"
@@ -502,7 +466,6 @@ def test_async_batch_cancellation_drains_request(timeout):
     """Cancelling an async batch waits for the in-flight request to stop."""
     batch = _Batch(True)
     batch.connection.item_client._default_timeout = None
-    hook = Mock()
 
     async def run():
         entered = asyncio.Event()
@@ -517,7 +480,7 @@ def test_async_batch_cancellation_drains_request(timeout):
 
         batch.send.side_effect = send
         task = asyncio.create_task(batch.container.execute_item_batch(
-            [("create", (ITEM,))], "bank", timeout=timeout, response_hook=hook,
+            [("create", (ITEM,))], "bank", timeout=timeout,
         ))
         try:
             await asyncio.wait_for(entered.wait(), 5)
@@ -529,26 +492,18 @@ def test_async_batch_cancellation_drains_request(timeout):
 
     asyncio.run(run())
     batch.send.assert_awaited_once()
-    hook.assert_not_called()
 
 
-def test_hook_can_run_another_batch():
-    """The response hook can run another batch, and each call keeps its own result and headers."""
-    batch = _Batch(False)
+def test_each_batch_result_keeps_its_own_headers(batch):
+    """A second batch does not change the result or headers returned by the first one."""
     inner_headers = {"x-ms-request-charge": "1.0", "x-ms-session-token": "0:2"}
     batch.send.side_effect = [
         _reply([{"statusCode": 201}]),
         (200, 0, inner_headers.copy(), b'[{"statusCode":200}]', None),
     ]
-    seen = []
-
-    def hook(headers, result):
-        seen.append((dict(headers), list(result)))
-        if len(seen) == 1:
-            assert batch.call([("read", ("a",))]) == [{"statusCode": 200}]
-
-    result = batch.call(response_hook=hook)
-    assert result == [{"statusCode": 201}]
-    assert result.get_response_headers() == HEADERS
-    assert seen == [(HEADERS, [{"statusCode": 201}])]
+    first = batch.call()
+    second = batch.call([("read", ("a",))])
+    assert first == [{"statusCode": 201}] and first.get_response_headers() == HEADERS
+    assert second == [{"statusCode": 200}] and second.get_response_headers() == inner_headers
+    assert batch.connection.last_response_headers == inner_headers
     assert batch.send.call_count == 2

@@ -20,13 +20,14 @@
 # SOFTWARE.
 """Connection retry policy."""
 import time
-from typing import Optional
+from typing import Iterable, Optional
 
 from azure.core.exceptions import AzureError, ClientAuthenticationError, ServiceRequestError, ServiceResponseError
 from azure.core.pipeline import PipelineRequest
-from azure.core.pipeline.policies import RetryPolicy
+from azure.core.pipeline.policies import RetryMode, RetryPolicy
 
 from . import exceptions
+from ._helpers._arguments import call_options
 from .documents import _OperationType
 from .exceptions import CosmosHttpResponseError
 from .http_constants import HttpHeaders, ResourceType
@@ -59,9 +60,24 @@ def _configure_timeout(request: PipelineRequest, absolute: Optional[int], per_re
 
 class ConnectionRetryPolicy(RetryPolicy):
 
-    def __init__(self, **kwargs):
-        clean_kwargs = {k: v for k, v in kwargs.items() if v is not None}
-        super(ConnectionRetryPolicy, self).__init__(**clean_kwargs)
+    def __init__(
+        self,
+        *,
+        retry_total: Optional[int] = None,
+        retry_connect: Optional[int] = None,
+        retry_read: Optional[int] = None,
+        retry_status: Optional[int] = None,
+        retry_backoff_factor: Optional[float] = None,
+        retry_backoff_max: Optional[int] = None,
+        retry_mode: Optional[RetryMode] = None,
+        retry_on_status_codes: Optional[Iterable[int]] = None,
+        timeout: Optional[int] = None,
+    ) -> None:
+        super().__init__(**call_options(
+            retry_total=retry_total, retry_connect=retry_connect, retry_read=retry_read, retry_status=retry_status,
+            retry_backoff_factor=retry_backoff_factor, retry_backoff_max=retry_backoff_max, retry_mode=retry_mode,
+            retry_on_status_codes=retry_on_status_codes, timeout=timeout,
+        ))
 
     def send(self, request):  # pylint: disable=too-many-statements
         """Sends the PipelineRequest object to the next policy. Uses retry settings if necessary.

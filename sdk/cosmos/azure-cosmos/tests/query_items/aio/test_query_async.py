@@ -614,8 +614,8 @@ class TestQueryAsync(_QueryTestCase):
 
         assert len([item async for item in query_iterable]) >= 2
 
-    async def test_partitioned_query_response_hook_async(self):
-        container_id = "query_response_hook_test" + str(uuid.uuid4())
+    async def test_partitioned_query_response_headers_async(self):
+        container_id = "query_response_headers_test" + str(uuid.uuid4())
         created_collection = await self._create_container_if_not_exists_for_test(
             container_id, PartitionKey(path="/pk"))
         items = [
@@ -630,10 +630,10 @@ class TestQueryAsync(_QueryTestCase):
         for item in items:
             await created_collection.create_item(body=item)
 
-        response_hook = ResponseHookCaller()
-        item_list = [item async for item in created_collection.query_items("select * from c", partition_key="0", response_hook=response_hook)]
+        pager = created_collection.query_items("select * from c", partition_key="0")
+        item_list = [item async for item in pager]
         assert len(item_list) == 3
-        assert response_hook.count == 1
+        assert float(pager.get_response_headers()["x-ms-request-charge"]) > 0
         await self._delete_container_for_test(container_id)
 
     async def test_query_pagination_with_max_item_count_async(self):
@@ -1012,10 +1012,3 @@ class TestQueryRegressionsAsync(_QueryTestCase):
                 self.assertEqual(caught.exception.status_code, 400)
                 self.assertIn("Cross partition query is required but disabled", caught.exception.message)
 
-
-class ResponseHookCaller:
-    def __init__(self):
-        self.count = 0
-
-    def __call__(self, *args, **kwargs):
-        self.count += 1

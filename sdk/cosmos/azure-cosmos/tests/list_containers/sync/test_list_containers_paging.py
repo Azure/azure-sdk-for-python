@@ -77,15 +77,16 @@ def test_one_container_per_page_returns_every_container(client, populated_databa
     page_headers = []
 
     def target():
-        return [
-            list(page)
-            for page in database.list_containers(
-                max_item_count=1,
-                timeout=10,
-                initial_headers={"x-company-trace": "list-containers"},
-                response_hook=lambda headers, _results: page_headers.append(dict(headers)),
-            ).by_page()
-        ]
+        pager = database.list_containers(
+            max_item_count=1,
+            timeout=10,
+            initial_headers={"x-company-trace": "list-containers"},
+        )
+        pages = []
+        for page in pager.by_page():
+            pages.append(list(page))
+            page_headers.append(dict(pager.get_response_headers()))
+        return pages
 
     pages = run_operation(client, target)
     assert_live_page_headers(page_headers)

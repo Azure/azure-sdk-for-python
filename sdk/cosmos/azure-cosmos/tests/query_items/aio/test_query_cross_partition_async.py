@@ -22,7 +22,6 @@ import azure.cosmos.exceptions as exceptions
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient, DatabaseProxy, ContainerProxy
 from azure.cosmos.partition_key import PartitionKey
-from common._test_helpers import ResponseHookCaller
 from config.clients import create_data_client_async
 from config.settings import TestSettings, unique_database_id
 
@@ -306,9 +305,9 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         assert len(token.encode('utf-8')) <= 1024
         print("Test done")
 
-    async def test_cross_partition_query_response_hook_async(self):
+    async def test_cross_partition_query_response_headers_async(self):
         created_collection_ref = await self.key_db.create_container_if_not_exists(
-            id="query_response_hook_test" + str(uuid.uuid4()),
+            id="query_response_headers_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=12000
         )
@@ -325,10 +324,10 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         for item in items:
             await created_collection.create_item(body=item)
 
-        response_hook = ResponseHookCaller()
-        item_list = [item async for item in created_collection.query_items("select * from c", response_hook=response_hook)]
+        pager = created_collection.query_items("select * from c")
+        item_list = [item async for item in pager]
         assert len(item_list) == 6
-        assert response_hook.count == 2
+        assert float(pager.get_response_headers()["x-ms-request-charge"]) > 0
         await self.key_db.delete_container(created_collection_ref.id)
 
     async def test_cross_partition_query_pagination_with_max_item_count_async(self):

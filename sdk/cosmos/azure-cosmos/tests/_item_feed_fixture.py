@@ -42,7 +42,7 @@ def scripted_feed(operation, async_mode, monkeypatch, **client_options):
     monkeypatch.setattr(item_client, "time", clock)
     monkeypatch.setattr(_feed_paging, "time", clock)
     context = SimpleNamespace(
-        calls=[], async_mode=async_mode, clock=clock, status=200, setup_status=0,
+        calls=[], async_mode=async_mode, clock=clock, status=200, setup_status=0, charge="2",
         delay=0, init_delay=0, resumable=is_query, failure=None, token_prefix="c1.", diagnostics=None,
         pages=[[{"id": "a", "nested": [1]}], [], [7, None, ["value"], "text"] if is_query else [{"id": "b"}],
                None if is_query else []],
@@ -70,7 +70,7 @@ def scripted_feed(operation, async_mode, monkeypatch, **client_options):
         state.continuation_supported = context.resumable
         headers = {}
         if rows is not None:
-            headers = {"x-ms-request-charge": "2", "x-ms-session-token": "session", "x-custom": "preserved"}
+            headers = {"x-ms-request-charge": context.charge, "x-ms-session-token": "session", "x-custom": "preserved"}
             if context.resumable:
                 headers["x-ms-continuation"] = context.token_prefix + str(state.index)
         return context.status, 0, headers, json.dumps({"Documents": rows or []}).encode(), context.diagnostics

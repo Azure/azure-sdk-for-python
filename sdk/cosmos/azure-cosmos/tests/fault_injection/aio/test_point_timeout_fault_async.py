@@ -96,7 +96,6 @@ async def test_database_read_operation_timeout_async(
         budgets = capture_read_budget(
             monkeypatch, asynchronous=True, operation="read_database"
         )
-        hooks = []
         before = _binding_operation_count()
         error, returned = None, None
         set_rule_enabled(client, rule_id, True)
@@ -105,7 +104,6 @@ async def test_database_read_operation_timeout_async(
             try:
                 returned = await database.read(
                     timeout=OPERATION_TIMEOUT,
-                    response_hook=lambda headers, body: hooks.append(body),
                 )
             except (
                 exceptions.CosmosClientTimeoutError,
@@ -132,11 +130,12 @@ async def test_database_read_operation_timeout_async(
         assert_read_budget(budgets)
         if inject:
             assert_point_timeout(error, elapsed, hits)
-            assert returned is None and not hooks
+            assert returned is None
             assert database._properties is expected
         else:
             assert error is None and hits == 0
-            assert returned == expected and hooks == [expected]
+            assert returned == expected
+            assert returned.get_response_headers()["x-ms-activity-id"]
             assert_read_elapsed(elapsed)
         assert await database.read(timeout=30) == expected
         assert (

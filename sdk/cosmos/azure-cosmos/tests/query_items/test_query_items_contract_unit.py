@@ -5,7 +5,6 @@
 import asyncio
 from copy import deepcopy
 import json
-from unittest.mock import MagicMock
 
 import pytest
 from azure.core.exceptions import ServiceResponseError
@@ -30,12 +29,8 @@ def query(request, monkeypatch):
 
 
 @pytest.mark.parametrize("value,expected", [(None, None), (0, None), (1000, 1000)])
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_retains_cache_staleness(query, value, expected, source):
-    kwargs = (
-        {"max_integrated_cache_staleness_in_ms": value}
-        if source == "keyword" else {source: {"maxIntegratedCacheStaleness": value}}
-    )
+def test_query_retains_cache_staleness(query, value, expected):
+    kwargs = {"max_integrated_cache_staleness_in_ms": value}
     query.collect(query.proxy.query_items("SELECT * FROM c", **kwargs))
     assert query.calls
     assert all(prepared.settings.item.max_staleness_ms == expected for prepared, _, _ in query.calls)
@@ -118,42 +113,26 @@ def test_hybrid_limit_is_snapshotted_separately_from_vector_limit(
     )
 
 
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-@pytest.mark.parametrize("override", [False, True])
-def test_query_option_precedence(query, source, override):
-    nested = {
-        "populateQueryMetrics": True, "populateIndexMetrics": True, "populateQueryAdvice": True,
-        "enableScanInQuery": True, "responseContinuationTokenLimitInKb": 2, "fullTextScoreScope": "Global",
-    }
-    flag = False if override else None
+@pytest.mark.parametrize("flag", [False, True])
+def test_query_options_reach_each_page(query, flag):
     pager = query.proxy.query_items(
-        "SELECT * FROM c", **{source: nested}, populate_query_metrics=flag, populate_index_metrics=flag,
-        populate_query_advice=flag, enable_scan_in_query=flag, continuation_token_limit=0 if override else None,
-        full_text_score_scope="Local" if override else None,
+        "SELECT * FROM c", populate_query_metrics=flag, populate_index_metrics=flag,
+        populate_query_advice=flag, enable_scan_in_query=flag, continuation_token_limit=2 if flag else 0,
+        full_text_score_scope="Global" if flag else "Local",
     )
     query.collect(pager)
     assert query.calls
     for prepared, _, _ in query.calls:
         settings = prepared.settings.query
         assert (settings.populate_query_metrics, settings.populate_index_metrics,
-                settings.populate_query_advice, settings.enable_scan) == ((None if override else True),) * 4
-        assert settings.continuation_limit_kb == (None if override else 2)
-        assert settings.full_text_score_scope == ("Local" if override else "Global")
-
-
-def test_query_rejects_async_response_hook_before_iteration(query):
-    async def hook(headers, rows):
-        pass
-
-    with pytest.raises(TypeError, match="query_items response_hook must be .*synchronous"):
-        query.proxy.query_items("SELECT * FROM c", response_hook=hook)
-    assert not query.calls
+                settings.populate_query_advice, settings.enable_scan) == ((True if flag else None),) * 4
+        assert settings.continuation_limit_kb == (2 if flag else None)
+        assert settings.full_text_score_scope == ("Global" if flag else "Local")
 
 
 @pytest.mark.parametrize("scope", [None, "Local", "Global"])
-@pytest.mark.parametrize("nested", [False, True])
-def test_full_text_scope_reaches_retained_query_settings(query, scope, nested):
-    options = {"request_options": {"fullTextScoreScope": scope}} if nested else {"full_text_score_scope": scope}
+def test_full_text_scope_reaches_retained_query_settings(query, scope):
+    options = {"full_text_score_scope": scope}
     pager = query.proxy.query_items(
         "SELECT TOP 10 c.id FROM c ORDER BY RANK FullTextScore(c.text, 'late')",
         **options,
@@ -243,10 +222,8 @@ def test_deployed_udf_call_remains_an_ordinary_item_query(query):
 
 @pytest.mark.parametrize("status", [429, 503])
 def test_initial_setup_service_error_can_retry_same_page_iterator(query, status):
-    hooks = []
-    pages = query.proxy.query_items(
-        "SELECT * FROM c", response_hook=lambda headers, body: hooks.append(body)
-    ).by_page()
+    pager = query.proxy.query_items("SELECT * FROM c")
+    pages = pager.by_page()
     query.setup_status = status
     with pytest.raises(CosmosHttpResponseError) as caught:
         query.next_page(pages)
@@ -254,11 +231,10 @@ def test_initial_setup_service_error_can_retry_same_page_iterator(query, status)
     cursor = pages.state.cursor
     assert cursor is not None and not pages.state.failed
     assert pages.continuation_token is None
-    assert hooks == []
     query.setup_status = 0
     assert query.next_page(pages) == [{"id": "a", "nested": [1]}]
     assert query.calls[0][1] is query.calls[1][1] is cursor
-    assert len(hooks) == 1
+    assert float(pager.get_response_headers()["x-ms-request-charge"]) == 2
 
 
 def test_first_execution_service_error_still_invalidates(query):
@@ -518,20 +494,17 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch(
     ({"unknown_option": None, "max_itm_count": 10}, TypeError, ["unknown_option", "max_itm_count"]),
     ({"connection_timeout": None}, TypeError, ["connection_timeout"]),
     ({"raw_request_hook": lambda request: request}, TypeError, ["raw_request_hook"]),
-    ({"feed_options": {"connection_timeout": 2}}, TypeError, ["'connection_timeout'"]),
-    ({"request_options": {"populateQueryMetrics": "yes"}}, TypeError, ["request_options['populateQueryMetrics']"]),
-    ({"feed_options": {"populateQueryMetrics": "yes"}}, TypeError, ["feed_options['populateQueryMetrics']"]),
-    ({"populate_query_metrics": "yes", "request_options": {"populateQueryMetrics": True}},
-     TypeError, ["populate_query_metrics"]),
+    ({"feed_options": {"connection_timeout": 2}}, TypeError, ["feed_options"]),
+    ({"request_options": {"populateQueryMetrics": "yes"}}, TypeError, ["request_options"]),
+    ({"populate_query_metrics": "yes"}, TypeError, ["populate_query_metrics"]),
     ({"retry_total": 0}, TypeError, ["retry_total"]),
-    ({"feed_options": {"retry_total": 0}}, TypeError, ["retry_total"]),
     (
         {
             "connection_timeout": 2,
             "request_options": {"partitionKeyRangeId": "private-value"},
         },
         TypeError,
-        ["connection_timeout", "partition_key_range_id"],
+        ["connection_timeout"],
     ),
     (
         {"max_itm_count": 10, "connection_timeout": 2},
@@ -581,14 +554,9 @@ def test_invalid_raw_page_size_header_fails_without_dispatch(query, count):
 
 @pytest.mark.parametrize("key", [[], ()])
 @pytest.mark.parametrize("cross", [None, False, True])
-@pytest.mark.parametrize("nested", [False, True])
-def test_empty_partition_key_error_contract(query, key, cross, nested):
+def test_empty_partition_key_error_contract(query, key, cross):
 
-    options = (
-        {"request_options": {"partitionKey": key, "enableCrossPartitionQuery": cross}}
-        if nested
-        else {"partition_key": key, "enable_cross_partition_query": cross}
-    )
+    options = {"partition_key": key, "enable_cross_partition_query": cross}
     if cross is True:
         query.collect(query.proxy.query_items("SELECT * FROM c", **options))
         assert query.calls
@@ -623,71 +591,47 @@ def test_exclusive_scope_error_contract(query, key):
     assert not query.calls
 
 
-def test_empty_pages_share_deadline_and_preserve_hook_accounting(query):
+def test_empty_pages_share_deadline_and_add_their_charge_to_the_next_page(query):
     query.pages = [[], [{"id": "a"}], None]
     query.delay = 0.3
-    calls = []
-
-    class Hook:
-        def __bool__(self):
-            return False
-
-        def __call__(self, headers, body):
-            calls.append((deepcopy(dict(headers)), deepcopy(dict(body))))
-            headers["x-ms-continuation"] = "corrupt"
-            body["Documents"].clear()
-
-    pager = query.proxy.query_items("SELECT * FROM c", timeout=1, response_hook=Hook())
-    assert query.collect(pager) == [{"id": "a"}]
-    assert len(calls) == 2
-    assert [float(headers["x-ms-request-charge"]) for headers, _ in calls] == [2, 2]
-    assert all(headers["x-custom"] == "preserved" for headers, _ in calls)
-    assert [headers["x-ms-continuation"] for headers, _ in calls] == ["c1.1", "c1.2"]
-    assert [body["Documents"] for _, body in calls] == [[], [{"id": "a"}]]
-    assert float(pager.get_response_headers()["x-ms-request-charge"]) == 4
-    assert "x-ms-continuation" not in pager.get_response_headers()
+    pager = query.proxy.query_items("SELECT * FROM c", timeout=1)
+    pages = pager.by_page()
+    assert query.next_page(pages) == [{"id": "a"}]
+    headers = pager.get_response_headers()
+    # The skipped empty response (2) and the response with the item (2) are both counted.
+    assert float(headers["x-ms-request-charge"]) == 4
+    assert headers["x-custom"] == "preserved"
+    assert headers["x-ms-continuation"] == pages.continuation_token == "c1.2"
     assert query.calls[1][2] == pytest.approx(0.7)
 
 
+def _page_charges(query, pager):
+    """Read every page and return the charge seen after each page and after the end."""
+    pages = pager.by_page()
+    charges = []
+    while True:
+        try:
+            query.next_page(pages)
+        except (StopIteration, StopAsyncIteration):
+            break
+        charges.append(float(pager.get_response_headers()["x-ms-request-charge"]))
+    return charges, float(pager.get_response_headers()["x-ms-request-charge"])
+
+
 @pytest.mark.parametrize("resumable", [False, True])
-@pytest.mark.parametrize("rows", [[[], [], None], [[], [7, None, ["value"]], [], None]])
-def test_each_exposed_query_response_notifies_hook_without_terminal_callback(query, resumable, rows):
+@pytest.mark.parametrize("rows,page_charges,final_charge", [
+    ([[], [], None], [], 4),
+    ([[], [7, None, ["value"]], [], None], [4], 2),
+    ([[{"id": "a"}], [], None], [2], 2),
+    ([[{"id": "a"}], None], [2], 2),
+], ids=["all-empty", "skipped-and-trailing-empty", "trailing-empty", "final-step-without-charge"])
+def test_page_charge_counts_every_response_once(query, resumable, rows, page_charges, final_charge):
     query.pages = rows
     query.resumable = resumable
-    calls = []
-    pager = query.proxy.query_items(
-        "SELECT VALUE c.result FROM c",
-        response_hook=lambda headers, body: calls.append((dict(headers), deepcopy(dict(body)))),
-    )
-    assert query.collect(pager) == [item for page in rows if page is not None for item in page]
-    assert [body["Documents"] for _, body in calls] == rows[:-1]
-    assert [float(headers["x-ms-request-charge"]) for headers, _ in calls] == [2] * (len(rows) - 1)
+    pager = query.proxy.query_items("SELECT VALUE c.result FROM c")
+    assert _page_charges(query, pager) == (page_charges, final_charge)
     assert len(query.calls) == len(rows)
-
-
-@pytest.mark.parametrize("failure_call", [2, 3])
-@pytest.mark.parametrize("error_type", [ValueError, StopIteration, StopAsyncIteration])
-def test_empty_response_hook_failure_preserves_delivered_bookmark(query, failure_call, error_type):
-    query.pages = [[{"id": "previous"}], [], [{"id": "next"}], None]
-    calls = []
-
-    def hook(headers, body):
-        calls.append(deepcopy(body["Documents"]))
-        if len(calls) == failure_call:
-            raise error_type("hook failed")
-
-    pages = query.proxy.query_items("SELECT * FROM c", response_hook=hook).by_page()
-    assert query.next_page(pages) == [{"id": "previous"}]
-    bookmark = pages.continuation_token
-    expected_error = ValueError if error_type is ValueError else RuntimeError
-    with pytest.raises(expected_error, match="hook"):
-        query.next_page(pages)
-    assert pages.continuation_token == bookmark == "c1.1"
-    assert calls[1] == []
-    assert len(query.calls) == failure_call
-    with pytest.raises(RuntimeError, match="failed"):
-        query.next_page(pages)
-    assert len(query.calls) == failure_call
+    assert "x-ms-continuation" not in pager.get_response_headers()
 
 
 def test_errors_do_not_replay_and_keep_last_delivered_bookmark(query):
@@ -713,38 +657,11 @@ def test_timeout_and_service_error_surface(query):
     assert error.value.status_code == 429
 
 
-def test_hook_failure_does_not_advance_public_bookmark(query):
-    def hook(headers, body):
-        raise ValueError("hook failed")
-
-    pages = query.proxy.query_items("SELECT * FROM c", response_hook=hook).by_page()
-    with pytest.raises(ValueError, match="hook failed"):
-        query.next_page(pages)
-    assert pages.continuation_token is None
-    with pytest.raises(RuntimeError, match="failed"):
-        query.next_page(pages)
-
-
-@pytest.mark.parametrize("source", ["keyword", "request_options", "feed_options"])
-def test_query_rejects_negative_cache_staleness(query, source):
-    kwargs = (
-        {"max_integrated_cache_staleness_in_ms": -1}
-        if source == "keyword" else {source: {"maxIntegratedCacheStaleness": -1}}
-    )
+def test_query_rejects_negative_cache_staleness(query):
+    kwargs = {"max_integrated_cache_staleness_in_ms": -1}
     with pytest.raises(ValueError, match="query_items cache staleness"):
         query.proxy.query_items("SELECT * FROM c", **kwargs)
     assert not query.calls
-
-
-@pytest.mark.parametrize("source", ["request_options", "feed_options"])
-def test_query_validates_effective_cache_staleness(query, source):
-    query.collect(query.proxy.query_items(
-        "SELECT * FROM c",
-        max_integrated_cache_staleness_in_ms=1000,
-        **{source: {"maxIntegratedCacheStaleness": -1}},
-    ))
-    assert query.calls
-    assert all(prepared.settings.item.max_staleness_ms == 1000 for prepared, _, _ in query.calls)
 
 
 @pytest.mark.parametrize(
@@ -779,52 +696,20 @@ def test_query_cross_partition_defaults(query, scope, query_options, expected):
     assert all(prepared.query_scope.allow_cross_partition is expected for prepared, _, _ in query.calls)
 
 
-@pytest.mark.parametrize("mapping", ["request_options", "feed_options"])
 @pytest.mark.parametrize("key,cross,expected_key,expected_cross", [
-    (None, None, "a", False),
+    ("a", False, "a", False),
     ("b", True, "b", True),
 ])
-def test_query_scope_option_precedence(query, mapping, key, cross, expected_key, expected_cross):
+def test_query_scope_options(query, key, cross, expected_key, expected_cross):
     pager = query.proxy.query_items(
         "SELECT * FROM c",
         partition_key=key,
         enable_cross_partition_query=cross,
-        **{mapping: {"partitionKey": "a", "enableCrossPartitionQuery": False}},
     )
     query.collect(pager)
     prepared = query.calls[0][0]
     assert json.loads(partition_key_header_text(prepared)) == [expected_key]
     assert prepared.query_scope.allow_cross_partition is expected_cross
-
-
-@pytest.mark.parametrize("request_options,expected", [(None, ("components", '["a"]')), ({}, ("cross_partition", None))])
-def test_query_request_options_none_does_not_hide_feed_options(query, request_options, expected):
-    # None means request_options was not given, so the partition key in feed_options applies.
-    # An empty mapping was given, so it wins and the key in feed_options is not used.
-    query.collect(query.proxy.query_items(
-        "SELECT * FROM c", request_options=request_options, feed_options={"partitionKey": "a"},
-        enable_cross_partition_query=True,
-    ))
-    prepared = query.calls[0][0]
-    kind = prepared.partition_key.kind
-    assert (kind, partition_key_header_text(prepared) if kind == "components" else None) == expected
-
-
-def test_reused_query_hook_is_cleared_before_iteration(query):
-    class Collector(list):
-        def __call__(self, headers, body):
-            self.extend(body["Documents"])
-
-    hook = Collector()
-    query.pages = [["first"], None]
-    query.collect(query.proxy.query_items("SELECT VALUE c.id FROM c", response_hook=hook))
-    assert hook == ["first"]
-
-    query.pages = [["second"], None]
-    pager = query.proxy.query_items("SELECT VALUE c.id FROM c", response_hook=hook)
-    assert hook == []
-    assert query.collect(pager) == ["second"]
-    assert hook == ["second"]
 
 
 def test_query_page_headers_survive_another_operation(query):
@@ -976,7 +861,6 @@ def test_unsupported_aggregate_wording_preserves_error_details(query, source):
         query.compiled_module.fetch_page_with_cursor_async
         if query.async_mode else query.compiled_module.fetch_page_with_cursor
     )
-    hook = MagicMock()
     if source == "driver":
         DriverUnsupportedQueryError = query.compiled_module._UnsupportedQueryFeatureError
         driver_error = DriverUnsupportedQueryError(
@@ -997,7 +881,7 @@ def test_unsupported_aggregate_wording_preserves_error_details(query, source):
         method.side_effect = lambda *_args, **_kwargs: (400, 1004, headers, body, None)
         expected = CosmosHttpResponseError
     with pytest.raises(expected) as caught:
-        query.collect(query.proxy.query_items("SELECT VALUE COUNT(1) FROM c", response_hook=hook))
+        query.collect(query.proxy.query_items("SELECT VALUE COUNT(1) FROM c"))
     error = caught.value
     assert summary in str(error)
     assert "Upgrade your SDK" not in str(error)
@@ -1014,7 +898,6 @@ def test_unsupported_aggregate_wording_preserves_error_details(query, source):
         assert "Upgrade your SDK" in error.response.text()
         assert f"Query contained {source}" in str(error)
     method.assert_called_once()
-    hook.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -1035,12 +918,11 @@ def test_other_driver_query_errors_keep_their_wording(query, message):
     assert len(query.calls) == 1
 
 
-def test_query_advice_and_index_headers_are_decoded_before_hooks(query, monkeypatch):
+def test_query_advice_and_index_headers_are_decoded_in_page_headers(query, monkeypatch):
     """Index and query advice headers are decoded before anyone sees them.
 
-    Both arrive from the service in an encoded form. By the time the response
-    hook runs they have been decoded, so a customer reading them gets usable
-    text rather than a raw blob they would have to decode themselves.
+    Both arrive from the service in an encoded form. The page headers hold the
+    decoded text, so a customer reading them does not have to decode a raw blob.
 
     The decoded values are also what gets recorded as the last response
     headers on the client, so the two views agree.
@@ -1068,14 +950,11 @@ def test_query_advice_and_index_headers_are_decoded_before_hooks(query, monkeypa
         return result
 
     method.side_effect = page
-    calls = []
-    pager = query.proxy.query_items(
-        "SELECT * FROM c",
-        response_hook=lambda headers, body: calls.append(dict(headers)),
-    )
-    query.collect(pager)
-    assert calls[0]["x-ms-cosmos-index-utilization"] == "index:raw"
-    assert calls[0]["x-ms-cosmos-query-advice"] == "advice:raw"
+    pager = query.proxy.query_items("SELECT * FROM c")
+    query.next_page(pager.by_page())
+    headers = pager.get_response_headers()
+    assert headers["x-ms-cosmos-index-utilization"] == "index:raw"
+    assert headers["x-ms-cosmos-query-advice"] == "advice:raw"
     assert (
         query.connection.last_response_headers[
             "x-ms-cosmos-query-advice"
@@ -1099,25 +978,6 @@ def test_next_method_advances_the_same_page_iterator(query):
     assert list(next(pages)) == query.pages[2]
 
 
-@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
-@pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-def test_page_diagnostics_report_each_fetch_without_logging_rows(monkeypatch, async_mode, operation, caplog):
-    import logging
-
-    logger = logging.getLogger("test.query.diagnostics")
-    caplog.set_level(logging.DEBUG, logger=logger.name)
-    feed = scripted_feed(operation, async_mode, monkeypatch)
-    feed.diagnostics = "service diagnostics"
-    args = ["SELECT * FROM c"] if operation == "query_items" else []
-    pages = getattr(feed.proxy, operation)(*args, logger=logger, logging_enable=True).by_page()
-    assert not feed.calls
-    feed.next_page(pages)
-    feed.next_page(pages)
-    events = [r for r in caplog.records if getattr(r, "operation_type", None) == operation]
-    assert [r.diagnostics for r in events] == ["service diagnostics"] * 3
-    assert all("nested" not in r.getMessage() and r.status_code == 200 for r in events)
-
-
 def test_cursor_dispatch_rejects_an_unregistered_handle(query):
     driver = pytest.importorskip("azure.cosmos._rust", reason="The compiled Cosmos extension is not installed.")
     query.next_page(query.proxy.query_items("SELECT * FROM c").by_page())
@@ -1129,24 +989,25 @@ def test_cursor_dispatch_rejects_an_unregistered_handle(query):
 
 @pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
 @pytest.mark.parametrize("nested,error", [
-    ({"initialHeaders": {"If-Match": "a"}}, TypeError),
-    ({"initialHeaders": {"If-None-Match": "b"}}, TypeError),
+    ({"initial_headers": {"If-Match": "a"}}, TypeError),
+    ({"initial_headers": {"If-None-Match": "b"}}, TypeError),
     ({"read_consistency_strategy": "stronger"}, ValueError),
 ])
-def test_invalid_shadowed_options_fail_before_fetch(query, operation, nested, error):
+def test_invalid_feed_options_fail_before_fetch(query, operation, nested, error):
     fetch = getattr(query.proxy, operation)
     with pytest.raises(error):
-        fetch(*(["SELECT * FROM c"] if operation == "query_items" else []), request_options={}, feed_options=nested)
+        fetch(*(["SELECT * FROM c"] if operation == "query_items" else []), **nested)
     query.backend._acquire.assert_not_called()
 
 
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
-def test_none_condition_does_not_limit_feed_reads(monkeypatch, async_mode, operation):
+def test_undeclared_condition_is_rejected_even_when_none(monkeypatch, async_mode, operation):
     feed = scripted_feed(operation, async_mode, monkeypatch)
     args = ["SELECT * FROM c"] if operation == "query_items" else []
-    assert feed.collect(getattr(feed.proxy, operation)(*args, if_match=None))
-    assert all("if-match" not in request.headers for request, _, _ in feed.calls)
+    with pytest.raises(TypeError, match="if_match"):
+        getattr(feed.proxy, operation)(*args, if_match=None)
+    assert not feed.calls
 
 
 @pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
@@ -1187,8 +1048,8 @@ def test_reading_from_a_closed_query_client_does_not_dispatch(query):
 @pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
 @pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("options,expected", [
-    ({"request_options": {"timeout": 3}}, 3),
-    ({"timeout": None, "request_options": {"timeout": 3}}, 10),
+    ({"timeout": 3}, 3),
+    ({"timeout": None}, 10),
     ({"timeout": 0.5}, 1),
     ({"timeout": 0}, 1),
 ])
@@ -1231,87 +1092,32 @@ def test_fetch_spans_follow_consumption_and_do_not_leak_into_the_caller(monkeypa
 
 
 @pytest.mark.parametrize("sampled", [False, True], ids=["sampled-out", "recorded"])
-def test_sampling_does_not_change_hooks_or_delivery_on_empty_pages(query, recording, sampled):
+def test_sampling_does_not_change_delivery_on_empty_pages(query, recording, sampled):
     from opentelemetry.sdk.trace.sampling import ALWAYS_OFF, ALWAYS_ON
 
     _, provider, exporter = recording
     provider.sampler = ALWAYS_ON if sampled else ALWAYS_OFF
-    hooks = []
-
-    def hook(headers, _body):
-        hooks.append((pages.continuation_token, headers.get("x-ms-continuation")))
-
-    pages = query.proxy.query_items("SELECT * FROM c", response_hook=hook, tracing_options={"enabled": True}).by_page()
+    pager = query.proxy.query_items("SELECT * FROM c", tracing_options={"enabled": True})
+    pages = pager.by_page()
     exporter.clear()
     assert query.next_page(pages) == query.pages[0]
+    assert pages.continuation_token == pager.get_response_headers()["x-ms-continuation"] == "c1.1"
     assert query.next_page(pages) == query.pages[2]
-    assert pages.continuation_token == "c1.3"
+    assert pages.continuation_token == pager.get_response_headers()["x-ms-continuation"] == "c1.3"
+    assert float(pager.get_response_headers()["x-ms-request-charge"]) == 4
     with pytest.raises(StopAsyncIteration if query.async_mode else StopIteration):
         query.next_page(pages)
     with pytest.raises(StopAsyncIteration if query.async_mode else StopIteration):
         query.next_page(pages)
-    assert hooks == [(None, "c1.1"), ("c1.1", "c1.2"), ("c1.1", "c1.3")]
     assert len(query.calls) == 4
     spans = exporter.get_finished_spans()
     assert [s.name for s in spans] == ["ContainerProxy.query_items.fetch"] * (4 if sampled else 0)
 
 
-@pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
-def test_nested_query_hook_restores_outer_span_and_bookmark(query, recording):
-    trace, _, exporter = recording
-    bookmarks = []
-
-    def hook(_headers, _body):
-        outer = trace.get_current_span()
-        assert outer.is_recording()
-        nested = query.proxy.query_items("SELECT VALUE c.id FROM c", tracing_options={"enabled": True}).by_page("c1.2")
-        bookmarks.append(pages.continuation_token)
-        assert query.next_page(nested) == query.pages[2]
-        assert nested.continuation_token == "c1.3"
-        assert trace.get_current_span() is outer
-        assert pages.continuation_token is None
-
-    pages = query.proxy.query_items("SELECT * FROM c", tracing_options={"enabled": True}, response_hook=hook).by_page()
-    exporter.clear()
-    with trace.get_tracer("test").start_as_current_span("consumer") as consumer:
-        assert query.next_page(pages) == query.pages[0]
-        assert trace.get_current_span() is consumer
-    assert bookmarks == [None] and pages.continuation_token == "c1.1"
-    assert query.calls[0][1] is not query.calls[1][1]
-    outer = [s for s in exporter.get_finished_spans() if s.name == "ContainerProxy.query_items.fetch" and s.parent == consumer.context]
-    assert len(outer) == 1
-
-
-@pytest.mark.parametrize("detail", ["missing", "disabled", "present", "logger-failure"])
-def test_diagnostics_logging_preserves_query_rows_and_bookmarks(query, recording, detail):
-    import logging
-
-    _, _, exporter = recording
-    logger = MagicMock(spec=logging.Logger)
-    logger.isEnabledFor.return_value = True
-    if detail == "logger-failure":
-        logger.log.side_effect = ValueError("unavailable logger")
-    query.diagnostics = None if detail == "missing" else "service diagnostics"
-    hooks = []
-    pager = query.proxy.query_items(
-        "SELECT * FROM c", tracing_options={"enabled": True}, logger=logger, logging_enable=detail != "disabled",
-        response_hook=lambda headers, _: hooks.append(headers["x-ms-continuation"]),
-    )
-    pages = pager.by_page()
-    exporter.clear()
-    assert query.next_page(pages) == query.pages[0]
-    assert pages.continuation_token == "c1.1"
-    assert query.next_page(pages) == query.pages[2]
-    assert hooks == ["c1.1", "c1.2", pages.continuation_token] == ["c1.1", "c1.2", "c1.3"]
-    assert logger.log.call_count == (0 if detail in ("missing", "disabled") else 3)
-    assert [s.name for s in exporter.get_finished_spans()] == ["ContainerProxy.query_items.fetch"] * 3
-
-
-@pytest.mark.parametrize("failure", ["service", "transport", "bad-envelope", "hook"])
+@pytest.mark.parametrize("failure", ["service", "transport", "bad-envelope"])
 def test_failed_fetch_ends_its_span_without_changing_the_last_bookmark(query, recording, failure):
     trace, _, exporter = recording
-    hook = MagicMock()
-    pages = query.proxy.query_items("SELECT * FROM c", response_hook=hook, tracing_options={"enabled": True}).by_page()
+    pages = query.proxy.query_items("SELECT * FROM c", tracing_options={"enabled": True}).by_page()
     assert query.next_page(pages) == query.pages[0]
     exporter.clear()
     if failure == "service":
@@ -1320,9 +1126,6 @@ def test_failed_fetch_ends_its_span_without_changing_the_last_bookmark(query, re
     elif failure == "transport":
         query.failure = ConnectionError("unavailable")
         expected = ServiceResponseError
-    elif failure == "hook":
-        hook.side_effect = ValueError("hook failed")
-        expected = ValueError
     else:
         fetch = query.compiled_module.fetch_page_with_cursor_async if query.async_mode else query.compiled_module.fetch_page_with_cursor
         fetch.side_effect = lambda *a, **kw: ("invalid",)
@@ -1337,42 +1140,7 @@ def test_failed_fetch_ends_its_span_without_changing_the_last_bookmark(query, re
         assert raised.value.continuation_token == "c1.1"
     if failure == "transport":
         assert raised.value.__cause__ is query.failure
-    elif failure == "hook":
-        assert raised.value is hook.side_effect
     assert pages.continuation_token == "c1.1"
     spans = [s for s in exporter.get_finished_spans() if s.name == "ContainerProxy.query_items.fetch"]
     assert len(spans) == 1 and spans[0].parent == consumer.context
     assert spans[0].status.status_code == trace.StatusCode.ERROR
-
-
-@pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
-@pytest.mark.parametrize("async_mode", [False, True], ids=["sync", "async"])
-def test_diagnostic_handler_gets_success_and_failure_without_changing_delivery(monkeypatch, async_mode, operation):
-    import logging
-
-    feed = scripted_feed(operation, async_mode, monkeypatch)
-    feed.diagnostics = "gateway diagnostics"
-    records = []
-
-    class RaisingHandler(logging.Handler):
-        def emit(self, record):
-            records.append((record.operation_type, record.status_code, record.diagnostics))
-            raise RuntimeError("customer handler failed")
-
-    logger = logging.Logger("test.cosmos.page", level=logging.DEBUG)
-    logger.addHandler(RaisingHandler())
-    hooks = []
-    args = ["SELECT * FROM c"] if operation == "query_items" else []
-    pages = getattr(feed.proxy, operation)(
-        *args, logger=logger, logging_enable=True, response_hook=lambda _h, rows: hooks.append(rows),
-    ).by_page()
-    assert not records
-    assert feed.next_page(pages) == feed.pages[0]
-    feed.status = 503
-    with pytest.raises(CosmosHttpResponseError) as error:
-        feed.next_page(pages)
-    assert error.value.status_code == 503
-    if operation == "query_items":
-        assert pages.continuation_token == error.value.continuation_token == "c1.1"
-    assert records == [(operation, 200, feed.diagnostics), (operation, 503, feed.diagnostics)]
-    assert len(hooks) == 1

@@ -21,7 +21,7 @@ class TestBackwardsCompatibility(SyncCreationCase):
 
     def test_etag_match_condition_is_rejected_before_sending(self):
         container_id = str(uuid.uuid4())
-        with pytest.raises(TypeError, match=r"create_container_if_not_exists\(\) does not support If-Match conditions"):
+        with pytest.raises(TypeError, match="unexpected keyword arguments: 'etag', 'match_condition'"):
             self.databaseForTest.create_container_if_not_exists(
                 container_id,
                 PartitionKey(path="/pk"),

@@ -51,7 +51,7 @@ async def test_resource_lifecycle(asynchronous):
             client = stack.enter_context(CosmosClient(*args))
 
         name = unique_database_id("resources")
-        db = await _result(client.create_database(name))
+        db, created = await _result(client.create_database(name, return_properties=True))
 
         async def cleanup(database_id):
             try:
@@ -60,6 +60,8 @@ async def test_resource_lifecycle(asynchronous):
                 pass
 
         stack.push_async_callback(cleanup, name)
+        assert created.diagnostics.operation_name == "create_database"
+        assert created.diagnostics.status_code == 201
         sql = "SELECT * FROM r WHERE r.id = @id"
 
         def by_id(value):
@@ -89,6 +91,7 @@ async def test_resource_lifecycle(asynchronous):
             "orders", pk, indexing_policy=indexing, offer_throughput=400,
         ))
         properties = await _result(orders.read())
+        assert properties.diagnostics.operation_name == "read_container"
         assert properties["partitionKey"]["paths"] == ["/pk"] and "defaultTtl" not in properties
         assert properties["partitionKey"]["kind"] == "Hash"
         policy = properties["indexingPolicy"]
@@ -100,7 +103,9 @@ async def test_resource_lifecycle(asynchronous):
         existing = await _result(db.create_container_if_not_exists("orders", pk, default_ttl=90))
         unchanged = await _result(existing.read())
         assert unchanged["_rid"] == properties["_rid"] and "defaultTtl" not in unchanged
-        assert (await _result(orders.get_throughput())).offer_throughput == 400
+        throughput = await _result(orders.get_throughput())
+        assert throughput.offer_throughput == 400
+        assert throughput.diagnostics.operation_name == "get_throughput"
         assert (await _result(orders.replace_throughput(500))).offer_throughput == 500
         assert (await _result(orders.get_throughput())).offer_throughput == 500
         await _result(db.replace_container(orders, pk, default_ttl=100))
@@ -111,7 +116,10 @@ async def test_resource_lifecycle(asynchronous):
         assert sorted(await _ids(db.list_containers(max_item_count=1))) == ["orders", "other"]
         assert await _ids(db.query_containers(sql, parameters=by_id("orders"))) == ["orders"]
         await _check_query_resume(db.query_containers("SELECT * FROM r", max_item_count=1), ["orders", "other"])
-        assert await _result(db.delete_container(orders)) is None
+        deleted = await _result(db.delete_container(orders))
+        assert deleted == {}
+        assert deleted.get_response_headers()["x-ms-activity-id"]
+        assert deleted.diagnostics.activity_id == deleted.get_response_headers()["x-ms-activity-id"]
         with pytest.raises(CosmosResourceNotFoundError):
             await _result(orders.read())
         with pytest.raises(CosmosResourceNotFoundError):

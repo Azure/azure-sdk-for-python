@@ -70,20 +70,18 @@ async def test_failed_delete_database_keeps_database_and_later_delete_succeeds(
             return real_delete(*args, **kwargs)
 
         monkeypatch.setattr(_rust, operation, observed_delete)
-        hooks = []
         timeout = 3
         error_type = exceptions.CosmosHttpResponseError if status == 401 else exceptions.CosmosClientTimeoutError
         _rust._debug_set_fault_injection_rule_enabled(handle, rule_id, True)
         try:
             started = time.monotonic()
             with pytest.raises(error_type) as caught:
-                await invoke(client.delete_database, database_id, timeout=timeout, response_hook=hooks.append)
+                await invoke(client.delete_database, database_id, timeout=timeout)
             elapsed = time.monotonic() - started
             hits = fault_rule_hit_count(client, rule_id)
             record_property("delete_fault_hits", hits)
             record_property("delete_elapsed_seconds", elapsed)
             assert calls == [operation], "delete_database must not be called again after it fails"
-            assert hooks == []
             if status == 401:
                 assert caught.value.status_code == 401
                 assert caught.value.headers["x-ms-activity-id"] == activity_id
@@ -98,10 +96,10 @@ async def test_failed_delete_database_keeps_database_and_later_delete_succeeds(
         preserved = await invoke(database.read)
         assert preserved["id"] == database_id
         assert preserved["_rid"] == original["_rid"], "The original database must still exist"
-        assert await invoke(client.delete_database, database_id, response_hook=hooks.append) is None
+        deleted = await invoke(client.delete_database, database_id)
+        assert deleted == {}
         assert calls == [operation, operation]
-        assert len(hooks) == 1
-        assert hooks[0]["x-ms-activity-id"]
+        assert deleted.get_response_headers()["x-ms-activity-id"]
         with pytest.raises(exceptions.CosmosResourceNotFoundError) as missing:
             await invoke(database.read)
         assert missing.value.status_code == 404

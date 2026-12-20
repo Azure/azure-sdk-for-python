@@ -1,7 +1,7 @@
 //! Runs before Cargo compiles this crate. It does two jobs:
 //!
-//! 1. Records the Python and Rust driver commits. For a source archive,
-//!    `build_commit.rs` uses the Python revision saved in `PYTHON_COMMIT`.
+//! 1. Records the Python commit and Rust driver release. For a source archive,
+//!    `build_labels.rs` uses the Python revision saved in `PYTHON_COMMIT`.
 //! 2. When the package builder copies the QueryPlanInterop library files into the
 //!    package, checks that each file was built for the same CPU as this build.
 //!    QueryPlanInterop is the compiled library the driver uses to plan queries.
@@ -16,7 +16,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-mod build_commit;
+mod build_labels;
 mod query_plan_binary;
 
 /// Folder that holds the QueryPlanInterop files to copy into the package.
@@ -25,8 +25,8 @@ const SOURCE_DIRECTORY_ENV: &str = "AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR";
 const STAGED_FILES_ENV: &str = "AZURE_COSMOS_QUERYPLANINTEROP_STAGED_FILES";
 /// Sets the azure-sdk-for-python commit label.
 const PYTHON_COMMIT_ENV: &str = "AZURE_COSMOS_BUILD_PYTHON_COMMIT";
-/// Sets the azure_data_cosmos_driver commit label.
-const DRIVER_COMMIT_ENV: &str = "AZURE_COSMOS_BUILD_DRIVER_COMMIT";
+/// Carries the azure_data_cosmos_driver release label into the compiled code.
+const DRIVER_VERSION_ENV: &str = "AZURE_COSMOS_BUILD_DRIVER_VERSION";
 /// Azure Pipelines sets this to the commit being built.
 const BUILD_SOURCE_VERSION_ENV: &str = "BUILD_SOURCEVERSION";
 
@@ -50,22 +50,18 @@ fn find_cargo_lock() -> Option<PathBuf> {
 }
 
 fn main() {
-    embed_commit_labels();
+    embed_build_labels();
     check_staged_query_plan_files();
 }
 
-/// Records both commits. The archive's `PYTHON_COMMIT` takes precedence over
+/// Records both labels. The archive's `PYTHON_COMMIT` takes precedence over
 /// environment variables. Neither label includes uncommitted changes.
-fn embed_commit_labels() {
+fn embed_build_labels() {
     let cargo_lock = find_cargo_lock();
     if let Some(path) = &cargo_lock {
         println!("cargo:rerun-if-changed={}", path.display());
     }
-    for variable in [
-        PYTHON_COMMIT_ENV,
-        DRIVER_COMMIT_ENV,
-        BUILD_SOURCE_VERSION_ENV,
-    ] {
+    for variable in [PYTHON_COMMIT_ENV, BUILD_SOURCE_VERSION_ENV] {
         println!("cargo:rerun-if-env-changed={variable}");
     }
     // The source archive keeps PYTHON_COMMIT next to this crate's folder.
@@ -76,19 +72,18 @@ fn embed_commit_labels() {
         .parent()
         .unwrap_or(&manifest_directory)
         .join("PYTHON_COMMIT");
-    let python_commit = build_commit::python_commit(
-        build_commit::archived_commit(&archived_path).as_deref(),
+    let python_commit = build_labels::python_commit(
+        build_labels::archived_commit(&archived_path).as_deref(),
         env::var(PYTHON_COMMIT_ENV).ok().as_deref(),
         env::var(BUILD_SOURCE_VERSION_ENV).ok().as_deref(),
     );
-    let driver_commit = build_commit::driver_commit(
-        env::var(DRIVER_COMMIT_ENV).ok().as_deref(),
+    let driver_version = build_labels::driver_version(
         cargo_lock
             .and_then(|path| fs::read_to_string(path).ok())
             .as_deref(),
     );
     println!("cargo:rustc-env={PYTHON_COMMIT_ENV}={python_commit}");
-    println!("cargo:rustc-env={DRIVER_COMMIT_ENV}={driver_commit}");
+    println!("cargo:rustc-env={DRIVER_VERSION_ENV}={driver_version}");
 }
 
 /// Checks the CPU of every QueryPlanInterop file the package builder copied.

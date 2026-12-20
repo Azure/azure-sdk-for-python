@@ -37,7 +37,7 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
         for token in (str(uuid.uuid4()), None):
             with self.subTest(session_token=token):
                 with pytest.raises(
-                    TypeError, match="do not support 'session_token'"
+                    TypeError, match="unexpected keyword arguments: 'session_token'"
                 ):
                     self.client.list_databases(session_token=token)
         database_ids = {db["id"] async for db in self.client.list_databases()}

@@ -51,7 +51,6 @@ async def test_container_delete_fault_async(
             )
         for rule in rules:
             assert await fault_rule_hit_count_async(client, rule["id"]) == 0
-        hooks = []
         error, returned = None, None
         before = _binding_operation_count()
         for rule in rules:
@@ -61,7 +60,6 @@ async def test_container_delete_fault_async(
             returned = await database.delete_container(
                 container_id,
                 timeout=30 if fault == "throttle" else OPERATION_TIMEOUT,
-                response_hook=lambda headers, body: hooks.append((dict(headers), body)),
             )
         except (
             exceptions.CosmosHttpResponseError,
@@ -102,7 +100,6 @@ async def test_container_delete_fault_async(
             hit_limit=hit_limit,
             error=error,
             returned=returned,
-            hooks=hooks,
             elapsed=elapsed,
             hits=hits,
         )

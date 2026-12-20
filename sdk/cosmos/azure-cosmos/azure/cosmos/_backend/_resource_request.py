@@ -8,7 +8,6 @@ from collections.abc import Mapping
 from contextlib import asynccontextmanager, contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
-import inspect
 import json
 from threading import TIMEOUT_MAX
 import time
@@ -17,10 +16,10 @@ from typing import ClassVar, Optional
 from .._base import build_options, _validate_resource
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
+from .._diagnostic_logging import record_excluded_locations, record_timeout
 from ..exceptions import CosmosClientTimeoutError
 from ._item_request import _hedging, check_timeout
-from ._item_logging import ItemDiagnosticsLog
-from .item_client import _remaining, _Response
+from .item_client import OperationContext, _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
 
 
@@ -35,23 +34,6 @@ class PreparedResource:
     settings: RequestSettings
 
 
-def validate_hook(hook):
-    if hook is not None and (not callable(hook) or any(
-        inspect.iscoroutinefunction(f) or inspect.isasyncgenfunction(f)
-        for f in (hook, getattr(hook, "__call__", None))
-    )):
-        raise TypeError("response_hook must be a synchronous callable.")
-
-
-def notify(hook, *args):
-    if hook is not None:
-        result = hook(*args)
-        if inspect.iscoroutine(result):
-            result.close()
-        if inspect.isawaitable(result) or inspect.isasyncgen(result):
-            raise TypeError("response_hook must be synchronous.")
-
-
 def budget(connection, kwargs, options=None):
     if options is None:
         options = kwargs.get("request_options", kwargs.get("feed_options")) or {}
@@ -59,6 +41,7 @@ def budget(connection, kwargs, options=None):
     if timeout is None:
         timeout = connection.item_client._default_timeout  # pylint: disable=protected-access
     check_timeout(timeout)
+    record_timeout(timeout)
     deadline = kwargs.get("_resource_deadline")
     if deadline is None and timeout is not None:
         started_at = kwargs.get("_resource_started_at")
@@ -77,7 +60,7 @@ def nested_options(connection, kwargs):
     """
     timeout, deadline = budget(connection, kwargs)
     opts = kwargs.get("request_options", kwargs.get("feed_options")) or {}
-    nested = {"timeout": timeout, "_resource_deadline": deadline, "_resource_quiet": True}
+    nested = {"timeout": timeout, "_resource_deadline": deadline}
     for public, internal in (("initial_headers", "initialHeaders"), ("excluded_locations", "excludedLocations"),
                              ("priority", "priorityLevel"), ("throughput_bucket", "throughputBucket")):
         value = kwargs.get(public, opts.get(internal))
@@ -244,11 +227,9 @@ def _settings(op, options, headers, default_headers, timeout, hedging):
 
 
 def prepare(connection, op, link, body, options, kwargs):
-    validate_hook(kwargs.get("response_hook"))
     timeout, deadline = budget(connection, kwargs, options)
     unknown = kwargs.keys() - {
-        "timeout", "response_hook", "logger", "logging_enable", "tracing_attributes", "tracing_options",
-        "_resource_deadline", "_resource_started_at", "_resource_quiet", "_resource_log",
+        "timeout", "tracing_attributes", "tracing_options", "_resource_deadline", "_resource_started_at",
         _Constants.OperationStartTime, "timeout_scope",
     }
     if unknown:
@@ -259,6 +240,8 @@ def prepare(connection, op, link, body, options, kwargs):
     hedging = _hedging(options.pop("availabilityStrategy", None))
     headers = _request_headers(options)
     settings = _settings(op, options, headers, connection.default_headers, timeout, hedging)
+    if settings.excluded_locations is not None:
+        record_excluded_locations(settings.excluded_locations)
     if body is not None and op in ("create_database", "create_container", "replace_container"):
         _validate_resource(body)
     if op in ("read_database", "delete_database", "create_container", "list_containers", "query_containers"):
@@ -274,68 +257,40 @@ def prepare(connection, op, link, body, options, kwargs):
     payload = (body if isinstance(body, bytes) else
                json.dumps(body, separators=(",", ":"), allow_nan=False).encode() if body is not None else b"")
     prepared = PreparedResource(op, link, item_id, payload, headers, settings)
-    return prepared, deadline, ResourceDiagnosticsLog(connection, kwargs, op)
+    return prepared, deadline, ResourceContext(connection, op)
 
 
-class ResourceDiagnosticsLog(ItemDiagnosticsLog):
-    def __init__(self, connection, kwargs, operation):
-        super().__init__(connection.item_client._log_options, kwargs, operation)
+class ResourceContext(OperationContext):
+    """Keep each database or container response's headers as the client's last response headers."""
+
+    def __init__(self, connection, operation):
+        super().__init__(operation)
         self.connection = connection
-        self.quiet = kwargs.get("_resource_quiet")
-        self.logical_log = kwargs.get("_resource_log")
 
-    def log(self, response):
+    def record(self, response):
         self.connection.last_response_headers = response.headers.copy()
-        if not self.quiet:
-            if self.logical_log is None:
-                super().log(response)
-            else:
-                self.logical_log.capture(response)
 
 
-class ResourceLog:
-    """Log only the final response when one call makes several requests."""
-
-    def __init__(self, connection, kwargs, operation):
-        self.diagnostics_log = ItemDiagnosticsLog(connection.item_client._log_options, kwargs, operation)
-        self.response = None
-
-    def capture(self, response):
-        self.response = response
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        if self.response is not None:
-            self.diagnostics_log.log(self.response)
-
-
-def finish(raw, prepared, deadline, diagnostics_log, hook):
+def finish(raw, prepared, deadline, context):
     response = _Response(raw)
-    diagnostics_log.log(response)
+    context.record(response)
     headers = response.headers
     conditional = response.status_code == 304 and prepared.op in ("read_container", "read_database")
     if not 200 <= response.status_code < 300 and not conditional:
         raise response.error()
     _remaining(deadline)
-    data = CosmosDict(json.loads(response.body()) if response.body() else {}, response_headers=headers)
-    if hook is not None:
-        if prepared.op == "delete_database":
-            notify(hook, headers.copy())
-        else:
-            notify(hook, headers.copy(), None if conditional or prepared.op.startswith("delete_") else deepcopy(data))
-    return data
+    return CosmosDict(json.loads(response.body()) if response.body() else {}, response_headers=headers)
 
 
 def request(connection, op, link, body, options, kwargs):
-    prepared, deadline, diagnostics_log = prepare(connection, op, link, body, options, kwargs)
-    raw = connection.item_client._send_raw(connection, prepared, deadline, diagnostics_log)  # pylint: disable=protected-access
-    return finish(raw, prepared, deadline, diagnostics_log, kwargs.get("response_hook"))
+    prepared, deadline, context = prepare(connection, op, link, body, options, kwargs)
+    raw = connection.item_client._send_raw(connection, prepared, deadline, context)  # pylint: disable=protected-access
+    return finish(raw, prepared, deadline, context)
 
 
 async def request_async(connection, op, link, body, options, kwargs):
-    prepared, deadline, diagnostics_log = prepare(connection, op, link, body, options, kwargs)
+    prepared, deadline, context = prepare(connection, op, link, body, options, kwargs)
+    # Let the binding report completed offer pages when the shared deadline expires.
     raw = await connection.item_client._send_raw_async(  # pylint: disable=protected-access
-        connection, prepared, deadline, diagnostics_log, enforce_timeout=True)
-    return finish(raw, prepared, deadline, diagnostics_log, kwargs.get("response_hook"))
+        connection, prepared, deadline, context, enforce_timeout=prepared.op != "get_throughput")
+    return finish(raw, prepared, deadline, context)

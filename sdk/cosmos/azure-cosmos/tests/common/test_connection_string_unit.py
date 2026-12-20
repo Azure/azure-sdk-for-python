@@ -30,7 +30,6 @@ Cosmos DB account.
 import inspect
 from pathlib import Path
 import runpy
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -41,6 +40,12 @@ from azure.cosmos._connection_string import parse_connection_string
 
 ENDPOINT = "https://example.documents.azure.com"
 CONNECTION_STRING = f"AccountEndpoint={ENDPOINT};AccountKey=test-key=="
+
+
+def _assert_constructor(client_type, constructor, **expected):
+    parameters = inspect.signature(client_type.from_connection_string).parameters
+    defaults = {k: p.default for k, p in parameters.items() if p.kind == p.KEYWORD_ONLY}
+    constructor.assert_called_once_with(**{**defaults, **expected})
 
 
 @pytest.fixture(params=[CosmosClient, AsyncCosmosClient], ids=["sync", "aio"])
@@ -70,7 +75,7 @@ def test_factory_passes_address_key_and_options_to_constructor(client_type, suff
 
     assert isinstance(client, client_type)
     assert not inspect.isawaitable(client)
-    constructor.assert_called_once_with(
+    _assert_constructor(client_type, constructor,
         url=ENDPOINT,
         credential="test-key==",
         read_consistency_strategy=strategy,
@@ -82,7 +87,7 @@ def test_factory_passes_no_strategy_when_none_given(client_type):
     """Without an explicit strategy, no strategy is passed and the default is used."""
     with patch.object(client_type, "__init__", return_value=None) as constructor:
         client_type.from_connection_string(CONNECTION_STRING)
-    constructor.assert_called_once_with(
+    _assert_constructor(client_type, constructor,
         url=ENDPOINT, credential="test-key==", read_consistency_strategy=None
     )
 
@@ -193,7 +198,7 @@ def test_repeated_setting_uses_last_value_and_unknown_settings_are_ignored(clien
     )
     with patch.object(client_type, "__init__", return_value=None) as constructor:
         client_type.from_connection_string(connection_string)
-    constructor.assert_called_once_with(
+    _assert_constructor(client_type, constructor,
         url=ENDPOINT, credential="test-key==", read_consistency_strategy=None
     )
 
@@ -239,7 +244,7 @@ def test_both_clients_use_the_same_parser(client_type):
     fails with the other.
     """
     assert (
-        client_type.from_connection_string.__func__.__globals__[
+        inspect.unwrap(client_type.from_connection_string.__func__).__globals__[
             "parse_connection_string"
         ]
         is parse_connection_string
@@ -281,14 +286,11 @@ def test_credential_passed_by_position_is_refused(client_type):
 
 def test_factory_signature_has_no_credential(client_type):
     """The factory's signature has no ``credential`` parameter.
-
-    ``read_consistency_strategy`` can only be given by name. The other keywords are typed
-    as ``Any``, because the factory passes them to the constructor unchanged.
     """
     parameters = inspect.signature(client_type.from_connection_string).parameters
     assert "credential" not in parameters
     assert parameters["read_consistency_strategy"].kind == inspect.Parameter.KEYWORD_ONLY
-    assert parameters["kwargs"].annotation is Any
+    assert all(p.kind != inspect.Parameter.VAR_KEYWORD for p in parameters.values())
 
 
 def test_subclass_factory_returns_subclass(client_type):
@@ -300,7 +302,7 @@ def test_subclass_factory_returns_subclass(client_type):
     with patch.object(CustomClient, "__init__", return_value=None) as constructor:
         client = CustomClient.from_connection_string(CONNECTION_STRING)
     assert isinstance(client, CustomClient)
-    constructor.assert_called_once_with(
+    _assert_constructor(client_type, constructor,
         url=ENDPOINT, credential="test-key==", read_consistency_strategy=None
     )
 

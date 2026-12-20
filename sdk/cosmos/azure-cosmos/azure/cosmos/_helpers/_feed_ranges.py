@@ -18,16 +18,16 @@ from typing import Any, ClassVar
 from azure.core.utils import CaseInsensitiveDict
 
 from .._backend._item_request import binding_partition_key, normalize_key_component
-from .._backend._item_logging import ItemDiagnosticsLog
 from .._backend._resource_request import budget
-from .._backend.item_client import _remaining, _Response
+from .._backend.item_client import OperationContext, _remaining, _Response
 from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
-from .._cosmos_responses import CosmosItemPaged
+from .._cosmos_responses import CosmosDict, CosmosItemPaged
+from .._diagnostic_logging import PageLogging
 from ..partition_key import NonePartitionKeyValue, _Empty, _Undefined
 
 READ_FEED_RANGES = "read_feed_ranges"
 FROM_PARTITION_KEY = "feed_range_from_partition_key"
-_READ_KEYWORDS = frozenset({"timeout", "logger", "logging_enable", "tracing_options", "tracing_attributes"})
+_READ_KEYWORDS = frozenset({"timeout", "tracing_options", "tracing_attributes"})
 _RANGE_KEYS = frozenset({"min", "max", "isMinInclusive", "isMaxInclusive"})
 
 
@@ -172,26 +172,22 @@ def read_request(connection, container_link: str, force_refresh: bool, kwargs: d
     prepared = PreparedFeedRange(
         READ_FEED_RANGES, container_link.strip("/"), BindingPartitionKey("cross_partition"), body
     )
-    return prepared, deadline, diagnostics_log(connection, kwargs, prepared)
+    return prepared, deadline, OperationContext(prepared.op)
 
 
-def diagnostics_log(connection, kwargs: Mapping[str, Any], prepared: PreparedFeedRange) -> ItemDiagnosticsLog:
-    return ItemDiagnosticsLog(connection.item_client._log_options, kwargs, prepared.op)  # pylint: disable=protected-access
-
-
-def finish(raw, prepared: PreparedFeedRange, deadline, log: ItemDiagnosticsLog, connection=None):
+def finish(raw, prepared: PreparedFeedRange, deadline, context: OperationContext, connection=None):
     """Check the response and read its result.
 
     :param tuple raw: The driver's response.
     :param PreparedFeedRange prepared: The request that was sent.
     :param float deadline: When the call's time limit runs out, or None.
-    :param ItemDiagnosticsLog log: Diagnostic logging for this call.
+    :param OperationContext context: The operation this response belongs to.
     :param object connection: Set to keep the response headers as the client's last response headers.
     :return: The response, and the parsed result.
     :rtype: tuple
     """
     response = _Response(raw)
-    log.log(response)
+    context.record(response)
     if connection is not None:
         connection.last_response_headers = response.headers.copy()
     if not 200 <= response.status_code < 300:
@@ -209,6 +205,7 @@ class FeedRangesResult:
         self.ranges: Any = None
         self.headers = CaseInsensitiveDict()
         self._lock = threading.Lock()
+        self.logging = PageLogging()
 
     @contextmanager
     def fetch(self, continuation_token: Any):
@@ -217,7 +214,8 @@ class FeedRangesResult:
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("read_feed_ranges does not support fetching from one result in parallel.")
         try:
-            yield
+            with self.logging.fetch():
+                yield
         # A StopIteration here would silently end the caller's loop with no ranges.
         except (StopIteration, StopAsyncIteration) as error:
             raise RuntimeError("read_feed_ranges ended without returning any ranges.") from error
@@ -241,11 +239,11 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
         with result.fetch(continuation_token):
             if result.ranges is not None:
                 return deepcopy(result.ranges)
-            prepared, deadline, log = read_request(
+            prepared, deadline, context = read_request(
                 connection, container.container_link, force_refresh, kwargs)
             raw = connection.item_client._send_raw(  # pylint: disable=protected-access
-                connection, prepared, deadline, log)
-            return result.keep(*finish(raw, prepared, deadline, log))
+                connection, prepared, deadline, context)
+            return result.keep(*finish(raw, prepared, deadline, context))
 
     def extract_data(ranges):
         return None, iter(ranges)
@@ -253,9 +251,10 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
     return CosmosItemPaged(get_next, extract_data, response_headers=result.headers)
 
 
-def feed_range_from_partition_key(container, partition_key: Any) -> dict[str, Any]:
+def feed_range_from_partition_key(container, partition_key: Any) -> CosmosDict:
     connection = container.client_connection
     prepared = prepare_from_partition_key(container.container_link, partition_key)
-    log = diagnostics_log(connection, {}, prepared)
-    raw = connection.item_client._send_raw(connection, prepared, None, log)  # pylint: disable=protected-access
-    return finish(raw, prepared, None, log, connection)[1]
+    context = OperationContext(prepared.op)
+    raw = connection.item_client._send_raw(connection, prepared, None, context)  # pylint: disable=protected-access
+    response, result = finish(raw, prepared, None, context, connection)
+    return CosmosDict(result, response_headers=response.headers)

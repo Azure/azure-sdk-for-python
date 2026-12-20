@@ -119,7 +119,6 @@ def _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject):
         database = client.get_database_client(database_id)
         expected = database.read(timeout=OPERATION_TIMEOUT)
         assert fault_rule_hit_count(client, rule_id) == 0
-        hooks = []
         before = _binding_operation_count()
         error, returned = None, None
         set_rule_enabled(client, rule_id, True)
@@ -128,9 +127,6 @@ def _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject):
             try:
                 returned = database.read(
                     timeout=OPERATION_TIMEOUT,
-                    response_hook=lambda headers, body: hooks.append(
-                        (dict(headers), body)
-                    ),
                 )
             except exceptions.CosmosHttpResponseError as caught:
                 error = caught
@@ -153,20 +149,17 @@ def _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject):
         assert_route(before, after)
         if inject and hit_limit is None:
             assert_throttle_failure(error, elapsed, hits, retry_limit)
-            assert returned is None and not hooks
+            assert returned is None
         else:
             assert error is None, "The database read did not recover"
             assert hits == (hit_limit if inject else 0)
             assert returned == expected
-            assert len(hooks) == 1 and hooks[0][1] == expected
         channels = {
             "error" if error is not None else "response": dict(
                 error.headers if error is not None else returned.get_response_headers()
             ),
             "last_response": dict(client.client_connection.last_response_headers),
         }
-        if hooks:
-            channels["response_hook"] = hooks[0][0]
         assert database.read(timeout=OPERATION_TIMEOUT) == expected
         assert fault_rule_hit_count(client, rule_id) == hits
         return channels

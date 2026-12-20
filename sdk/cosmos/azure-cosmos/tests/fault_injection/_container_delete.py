@@ -71,7 +71,7 @@ def assert_stored_target(database_id, container_id, properties, proof, *, exists
 
 
 def assert_deletion_outcome(
-    *, fault, inject, retry_limit, hit_limit, error, returned, hooks, elapsed, hits
+    *, fault, inject, retry_limit, hit_limit, error, returned, elapsed, hits
 ):
     if inject and fault != "throttle":
         assert isinstance(error, exceptions.CosmosClientTimeoutError)
@@ -90,11 +90,7 @@ def assert_deletion_outcome(
         assert math.isfinite(elapsed) and 0 <= elapsed < (
             30 if fault == "throttle" else MAX_OPERATION_ELAPSED
         )
-        assert returned is None
-        assert len(hooks) == 1
-        headers, body = hooks[0]
-        assert headers["x-ms-activity-id"]
-        assert body is None
+        assert returned == {}
+        assert returned.get_response_headers()["x-ms-activity-id"]
         return
     assert returned is None
-    assert not hooks

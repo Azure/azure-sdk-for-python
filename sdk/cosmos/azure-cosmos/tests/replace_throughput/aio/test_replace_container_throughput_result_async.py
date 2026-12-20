@@ -32,7 +32,7 @@ def database_id():
 async def test_replace_container_throughput_returns_and_persists_fields_async(database_id, autoscale, warm):
     """Manual 500 or autoscale 6000 (0 increment) is returned and stored exactly.
 
-    request_options is left unchanged, and the hook runs once with the result's headers without its edits leaking.
+    The headers dictionary is left unchanged, and the result carries the response headers.
     """
     container_id = "throughput_" + uuid.uuid4().hex
     with _sync_key_client() as admin:
@@ -42,7 +42,6 @@ async def test_replace_container_throughput_returns_and_persists_fields_async(da
         )
     options = {"initialHeaders": {"x-ms-client-request-id": "container-replacement-check"}}
     original = deepcopy(options)
-    callbacks = []
     throughput = (
         ThroughputProperties(auto_scale_max_throughput=6000, auto_scale_increment_percent=0)
         if autoscale else ThroughputProperties(offer_throughput=500)
@@ -53,12 +52,6 @@ async def test_replace_container_throughput_returns_and_persists_fields_async(da
         "auto_scale_increment_percent": 0 if autoscale else None,
     }
 
-    def hook(headers, offer):
-        callbacks.append(dict(headers))
-        headers.clear()
-        offer["content"].clear()
-        offer.clear()
-
     try:
         async with AsyncCosmosClient(
             os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
@@ -67,11 +60,14 @@ async def test_replace_container_throughput_returns_and_persists_fields_async(da
             if warm:
                 await container.read(timeout=30)
             result = await run_operation_async(client, lambda: container.replace_throughput(
-                throughput, request_options=options, response_hook=hook, timeout=30,
+                throughput, initial_headers=options["initialHeaders"], timeout=30,
             ))
 
             assert options == original
-            assert callbacks == [dict(result.get_response_headers())]
+            headers = result.get_response_headers()
+            assert headers["x-ms-activity-id"]
+            # The service does not send a request charge for this response.
+            assert headers["etag"]
             assert result.properties["content"]
             assert {
                 "offer_throughput": result.offer_throughput,

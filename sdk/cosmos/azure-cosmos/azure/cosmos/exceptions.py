@@ -28,9 +28,10 @@ from azure.core.exceptions import (
     ResourceNotFoundError
 )
 from . import http_constants
+from .diagnostics import _DiagnosticsMixin
 from .http_constants import StatusCodes as _StatusCode, SubStatusCodes as _SubStatusCodes
 
-class CosmosHttpResponseError(HttpResponseError):
+class CosmosHttpResponseError(HttpResponseError, _DiagnosticsMixin):
     """An HTTP request to the Azure Cosmos database service has failed."""
 
     def __init__(self, status_code=None, message=None, response=None, **kwargs):
@@ -82,7 +83,7 @@ class CosmosAccessConditionFailedError(CosmosHttpResponseError):
     """An HTTP error response with status code 412."""
 
 
-class CosmosBatchOperationError(HttpResponseError):
+class CosmosBatchOperationError(HttpResponseError, _DiagnosticsMixin):
     """A transactional batch request to the Azure Cosmos database service has failed.
 
     :ivar int error_index: Index of operation within the batch that caused the error.
@@ -131,7 +132,7 @@ class CosmosBatchOperationError(HttpResponseError):
         self.status_code = status
 
 
-class CosmosClientTimeoutError(AzureError):
+class CosmosClientTimeoutError(AzureError, _DiagnosticsMixin):
     """An operation failed to complete within the specified timeout."""
 
     def __init__(self, message=None, **kwargs):
