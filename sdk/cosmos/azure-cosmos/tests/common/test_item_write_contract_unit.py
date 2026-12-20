@@ -214,15 +214,26 @@ def test_patch_error_mapping_keeps_driver_generated_id(writes, native, public):
 
 
 @pytest.mark.asyncio
-async def test_cancelled_async_patch_preserves_supplied_id(monkeypatch):
+@pytest.mark.parametrize("options", [
+    {},
+    {"patch_strategy": "Auto"},
+    {"patch_strategy": "ClientSide"},
+    {"patch_strategy": "ServerSide"},
+    {"filter_predicate": "FROM c WHERE c.status = 'open'"},
+])
+async def test_cancelled_patch_does_not_report_tracking_id(monkeypatch, options):
+    # A cancelled call has no result showing whether the tracking ID was used,
+    # so the error must not suggest that a retry with it is safe.
+    increment = [{"op": "incr", "path": "/quantity", "value": 1}]
     writes = _Writes(True, monkeypatch)
     tracking_id = "32eb37f6-8a4d-4142-a410-d8fdc061154b"
     writes.raise_on_send = asyncio.CancelledError()
     with pytest.raises(asyncio.CancelledError) as raised:
         await AsyncContainerProxy.patch_item(
-            writes.proxy, "item1", "pk1", _PATCH, patch_strategy="ClientSide", patch_tracking_id=tracking_id
+            writes.proxy, "item1", "pk1", increment, patch_tracking_id=tracking_id, **options
         )
-    assert raised.value.patch_tracking_id == tracking_id
+    assert len(writes.sent) == 1
+    assert not hasattr(raised.value, "patch_tracking_id")
 
 
 def test_patch_gets_the_time_left_after_setup(writes):
@@ -1117,7 +1128,7 @@ def test_container_lookup_for_a_missing_key_uses_the_delete_time_limit_and_regio
     lookup = _container_properties(writes, system_key=False)
     kwargs = {} if excluded is None else {"excluded_locations": excluded}
     writes.call("delete_all_items_by_partition_key", NonePartitionKeyValue, timeout=5, **kwargs)
-    expected = {"_resource_deadline": writes.now + 5}
+    expected = {"_resource_deadline": writes.now + 5, "timeout": 5}
     if excluded is not None:
         expected["excluded_locations"] = excluded
     lookup.assert_called_once_with(**expected)

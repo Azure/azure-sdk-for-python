@@ -20,7 +20,7 @@ from .._backend._resource_request import (
     nested_options, prepare, request, request_async, resource_options,
 )
 from .._cosmos_responses import CosmosDict
-from .._diagnostic_logging import operation_logging
+from .._diagnostic_logging import detached_operation, operation_logging
 from ..diagnostics import CosmosDiagnostics
 from ..exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
 from ..http_constants import SubStatusCodes
@@ -42,7 +42,7 @@ class _OfferMetrics:
 
     def record(self, response):
         self.headers = response.headers.copy()
-        self.add_charge(self.headers.get(_CHARGE))
+        self.add_charge(response.request_charge)
         self.status = response.status_code
         self.sub_status = response.sub_status
         if response.request_count is not None:
@@ -74,7 +74,6 @@ class _OfferMetrics:
 
     def apply(self, headers):
         if not self._charge_complete:
-            # A later response's own charge is not a total for the operation.
             headers.pop(_CHARGE, None)
         elif self.charge is not None:
             headers[_CHARGE] = str(self.charge)
@@ -83,6 +82,17 @@ class _OfferMetrics:
         headers = self.headers.copy()
         self.apply(headers)
         return headers
+
+
+def _target(settings: Union[int, ThroughputProperties], *, include_increment: bool) -> str:
+    if isinstance(settings, int):
+        return f"m{settings}"
+    if settings.offer_throughput is not None:
+        return f"m{settings.offer_throughput}"
+    target = f"a{settings.auto_scale_max_throughput}"
+    if include_increment and settings.auto_scale_increment_percent is not None:
+        target += f":{settings.auto_scale_increment_percent}"
+    return target
 
 
 class OfferOperation:
@@ -113,6 +123,8 @@ class OfferOperation:
         self.metrics = _OfferMetrics()
         self.nested["_resource_metrics"] = self.kwargs["_resource_metrics"] = self.metrics
         self.offer_link = None
+        self.target = None
+        self.resource_link = None
 
     @contextmanager
     def reporting(self):
@@ -138,25 +150,29 @@ class OfferOperation:
         return proxy._properties  # pylint: disable=protected-access
 
     def lookup(self, properties):
+        self.resource_link = properties["_self"]
         if self.container:
             self.options["containerRID"] = properties["_rid"]
         query = {"query": "SELECT * FROM root r WHERE r.resource=@link",
                  "parameters": [{"name": "@link", "value": properties["_self"]}]}
         return self.client_connection, "get_throughput", self.link, query, self.options, self.kwargs
 
-    def token_prefix(self) -> str:
+    def token_prefix(self, target: str) -> str:
         endpoint = self.client_connection.url_connection.rstrip("/").lower()
-        scope = hashlib.sha256(f"{endpoint}\0{self.link}".encode()).hexdigest()
-        return f"tp1.{scope}."
+        scope = hashlib.sha256(f"{endpoint}\0{self.link}\0{target}".encode()).hexdigest()
+        return f"tp2.{scope}."
 
     def continuation_token(self) -> str:
-        return self.token_prefix() + self.offer_link
+        return f"{self.token_prefix(self.target)}{self.target}.{self.offer_link}"
 
     def validate_scope(self, token: str) -> None:
-        if not isinstance(token, str) or not re.fullmatch(r"tp1\.[0-9a-f]{64}\.offers/[\w+=-]+/?", token, re.ASCII):
+        pattern = r"tp2\.[0-9a-f]{64}\.(m\d+|a\d+(?::\d+)?)\.offers/[\w+=-]+/?"
+        match = re.fullmatch(pattern, token, re.ASCII) if isinstance(token, str) else None
+        if not match:
             raise ValueError("Invalid throughput continuation token.")
-        if not token.startswith(self.token_prefix()):
+        if not token.startswith(self.token_prefix(match.group(1))):
             raise ValueError("The throughput continuation token does not match this account or resource.")
+        self.target = match.group(1)
 
     def resume(self, properties, response) -> None:
         offers = self.offers(response)
@@ -168,6 +184,7 @@ class OfferOperation:
     def replacement(self, offer):
         updated = deepcopy(offer)
         _replace_throughput(self.throughput, updated)
+        self.target = _target(self.throughput, include_increment=True)
         self.offer_link = updated["_self"]
         return self.client_connection, "replace_throughput", self.link, updated, self.options, self.kwargs
 
@@ -178,7 +195,6 @@ class OfferOperation:
             try:
                 yield self.client_connection, "read_offer", self.offer_link, None, self.options, kwargs
             except (ServiceRequestError, ServiceResponseError) as error:
-                # Preserve cumulative diagnostics on the error before logging this read alone.
                 attributes = BaseException.__dict__["__dict__"].__get__(error)
                 attributes.setdefault("diagnostics", self.metrics.polling_diagnostics(error))
                 raise
@@ -202,6 +218,15 @@ class OfferOperation:
                 raise ValueError("The completed throughput response did not contain offer settings.")
             result = _deserialize_throughput([CosmosDict(offer, response_headers=headers)])
             result.is_replace_pending = headers.get("x-ms-offer-replace-pending", "").lower() == "true"
+            if self.replace and not result.is_replace_pending and (
+                offer.get("_self", self.offer_link) != self.offer_link
+                or offer.get("resource", self.resource_link) != self.resource_link
+                or _target(result, include_increment=":" in self.target) != self.target
+            ):
+                error = AzureError("The current offer does not match the requested throughput change.")
+                error.headers = headers
+                error.diagnostics = self.metrics.polling_diagnostics()
+                raise error
         if self.replace:
             result._diagnostics = self.metrics.polling_diagnostics()  # pylint: disable=protected-access
         return result
@@ -366,8 +391,10 @@ class AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
         self._metrics = client.metrics
         self._task = None
         if not polling_method.finished():
-            self._task = asyncio.create_task(super().wait())
-            self._task.add_done_callback(lambda task: None if task.cancelled() else task.exception())
+            # Polling accumulates its own metrics and must not inherit the submission report.
+            with detached_operation():
+                self._task = asyncio.create_task(super().wait())
+                self._task.add_done_callback(lambda task: None if task.cancelled() else task.exception())
 
     def done(self) -> bool:
         """Check whether polling has finished.

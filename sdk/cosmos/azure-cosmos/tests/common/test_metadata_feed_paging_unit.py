@@ -172,23 +172,34 @@ def test_listing_between_pages_keeps_outer_continuation_token(metadata_case):
     assert _next(case, pages) == [{"id": "c2"}]
 
 
-def test_page_failure_keeps_continuation_token_and_stops_pager(metadata_case):
+@pytest.mark.parametrize("skip_empty", [False, True])
+def test_page_failure_keeps_continuation_token_and_stops_pager(metadata_case, skip_empty):
     """If the second page fails, the error reaches the caller and the continuation
     token stays at the last delivered page. The pager then refuses further use
     without sending another request.
     """
     case = metadata_case
-    case.responses["next"] = _page([], status=503)
-    pages = case.listing().by_page()
+    if skip_empty:
+        case.responses["next"] = _page([], "after-empty")
+    case.responses["after-empty" if skip_empty else "next"] = _page([], status=503)
+    pager = case.listing()
+    pages = pager.by_page()
     assert _next(case, pages) == [{"id": "c1"}]
+    headers = dict(pager.get_response_headers())
+    delivered = pager.diagnostics
+    assert delivered.activity_id == headers["x-ms-activity-id"] == "c1"
     with pytest.raises(CosmosHttpResponseError) as raised:
         _next(case, pages)
     assert raised.value.status_code == 503
+    assert raised.value.diagnostics.status_code == 503
     assert pages.continuation_token == "next"
-    assert len(case.requests) == 2
+    assert pager.get_response_headers() == headers
+    assert pager.diagnostics is delivered
+    expected_requests = 3 if skip_empty else 2
+    assert len(case.requests) == expected_requests
     with pytest.raises(RuntimeError, match="page iterator failed; start a new iterator to resume"):
         _next(case, pages)
-    assert len(case.requests) == 2
+    assert len(case.requests) == expected_requests
 
 
 def test_pager_resumed_from_saved_token_does_not_change_other_pagers(metadata_case):

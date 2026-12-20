@@ -408,6 +408,19 @@ mod tests {
                     .unwrap()
                     .extract::<String>()
                     .unwrap(),
+                "3"
+            );
+            let diagnostics = response.get_item(4).unwrap();
+            assert_eq!(
+                diagnostics.get_item(0).unwrap().extract::<usize>().unwrap(),
+                3
+            );
+            assert_eq!(
+                diagnostics
+                    .get_item(4)
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "6"
             );
         });
@@ -439,7 +452,15 @@ mod tests {
                         .unwrap(),
                     "page-2"
                 );
-                assert!(!headers.contains("x-ms-request-charge").unwrap());
+                assert_eq!(
+                    headers
+                        .get_item("x-ms-request-charge")
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap(),
+                    "2"
+                );
+                assert!(response.get_item(4).unwrap().get_item(4).unwrap().is_none());
             });
         }
     }
@@ -613,6 +634,19 @@ mod tests {
         Python::with_gil(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 403);
+            let diagnostics = response.get_item(4).unwrap();
+            assert_eq!(
+                diagnostics.get_item(0).unwrap().extract::<usize>().unwrap(),
+                2
+            );
+            assert_eq!(
+                diagnostics
+                    .get_item(4)
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "3"
+            );
             assert_eq!(
                 response
                     .get_item(2)
@@ -621,7 +655,7 @@ mod tests {
                     .unwrap()
                     .extract::<String>()
                     .unwrap(),
-                "3"
+                "2"
             );
             assert_eq!(
                 response

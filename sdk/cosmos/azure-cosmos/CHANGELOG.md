@@ -30,6 +30,8 @@
 * Removed `enable_diagnostics_logging` and `logging_enable`. Configure `azure.cosmos.diagnostics` or pass
   `logger` on the client. Failures log at `WARNING`. Cancellations and successes after a retry, throttling,
   or a region switch log at `INFO`. Unlike legacy Python v4, v5 Python doesn't log each HTTP request and response at `INFO`.
+* Removed `read_all_items()` from the sync and async clients. To read every item in a container, use `container.query_items("SELECT * FROM c")`.
+* Removed `enable_cross_partition_query` from `query_items()`. Queries can now span partitions by default. To restrict a query to one logical partition, pass its partition key value, for example `container.query_items("SELECT * FROM c", partition_key="customer-1")`.
 * `query_items_change_feed` now returns change records in `LatestVersion` mode. Replace `item["id"]` with `change["current"]["id"]`.
 * A new change feed covers at most 100 physical partitions by default. Set `max_fan_out` to allow a wider feed. This limit does not apply when resuming from a continuation token.
 * Legacy Python v4 change-feed tokens cannot resume a v5 Python feed. Choose a new starting point when migrating. For `LatestVersion`, `"Beginning"` can replay changes, while `"Now"` can skip changes since your last poll.
@@ -40,6 +42,8 @@
 * An increment or array append with `patch_item()` can now read and replace the item instead of sending a patch
   directly to the service. This can cost more request units and add `_azsdkPatchTracking` to the stored item.
   Use `patch_strategy="ServerSide"` to send the patch directly to the service without adding this field.
+  Cancelling an async `patch_item()` call does not confirm whether the change was saved. Do not rely on
+  a supplied tracking ID to prevent a duplicate change if the patch ran server-side.
 * `create_item`, `upsert_item`, and `replace_item` now return an empty `CosmosDict` by default. Response headers are still available through `get_response_headers()`. To return the saved item, pass `no_response=False` on the call or `no_response_on_write=False` when creating the client. `patch_item` still returns the updated item by default.
 
 ### 4.17.2 (Unreleased)

@@ -741,19 +741,10 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
         }) => {
             if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
             {
-                if !charge_complete {
-                    raw_http_error
-                        .get_item(2)?
-                        .call_method1("pop", ("x-ms-request-charge", py.None()))?;
-                } else if let Some(diagnostics) = cosmos_error.diagnostics() {
-                    let charge = diagnostics.total_request_charge();
-                    if f64::from(charge) > 0.0 {
-                        raw_http_error
-                            .get_item(2)?
-                            .set_item("x-ms-request-charge", charge.to_string())?;
-                    }
-                }
-                Ok(raw_http_error)
+                let charge = cosmos_error
+                    .diagnostics()
+                    .and_then(|d| charge_complete.then(|| d.total_request_charge().to_string()));
+                with_offer_charge(py, raw_http_error, charge)
             } else {
                 let error =
                     if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
@@ -938,19 +929,11 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
         .collect();
     let total = DiagnosticsContext::aggregate_sub_operations(&sources)
         .ok_or_else(|| PyRuntimeError::new_err("Missing offer query diagnostics"))?;
-    if last.headers().request_charge.is_some() {
-        if responses
-            .iter()
-            .all(|r| r.headers().request_charge.is_some())
-        {
-            response_headers.set_item(
-                "x-ms-request-charge",
-                total.total_request_charge().to_string(),
-            )?;
-        } else {
-            response_headers.del_item("x-ms-request-charge")?;
-        }
-    }
+    let charge = responses
+        .iter()
+        .chain(std::iter::once(&last))
+        .all(|r| r.headers().request_charge.is_some())
+        .then(|| total.total_request_charge().to_string());
     let diagnostics = record_response_diagnostics(py, Arc::new(total));
     for response in responses.into_iter().chain(std::iter::once(last)) {
         let bytes = named_feed_response_body_to_vec(response.into_body(), b"Offers")?;
@@ -962,14 +945,41 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
     let bytes = serde_json::to_vec(&body).map_err(|error| {
         PyValueError::new_err(format!("Invalid get_throughput result: {error}"))
     })?;
-    backend_response_tuple(
+    let response = backend_response_tuple(
         py,
         status_code,
         sub_status,
         response_headers,
         &bytes,
         Some(diagnostics),
-    )
+    )?;
+    with_offer_charge(py, response, charge)
+}
+
+// Keep the final page's headers separate from the total, which is unknown if any page omitted it.
+fn with_offer_charge<'py>(
+    py: Python<'py>,
+    response: Bound<'py, PyTuple>,
+    charge: Option<String>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let details = response.get_item(4)?;
+    let diagnostics = (
+        details.get_item(0)?,
+        details.get_item(1)?,
+        details.get_item(2)?,
+        py.None(),
+        charge,
+    );
+    Ok(PyTuple::new_bound(
+        py,
+        [
+            response.get_item(0)?.into_py(py),
+            response.get_item(1)?.into_py(py),
+            response.get_item(2)?.into_py(py),
+            response.get_item(3)?.into_py(py),
+            diagnostics.into_py(py),
+        ],
+    ))
 }
 
 /// Build the response tuple for a successful feed page. A list of items is
