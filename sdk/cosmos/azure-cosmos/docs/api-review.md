@@ -2340,8 +2340,11 @@ Partial coverage is accepted; no overlap raises `ValueError`.
 |---|---|
 | Two simple tokens for the same partition, such as `0:9` and `0:10` | Keeps the greater progress value, `0:10`. |
 | A simple token and a vector token for the same partition | Keeps the vector token, which can also record progress by region. |
+| Two vector tokens with different versions | By default, uses the global progress from the higher version, even when its progress number is smaller. |
+| Two compatible vector tokens for the same partition, one with greater global progress and the other with greater regional progress | Preserves both. For example, `0:1#60#3=50` and `0:1#55#3=54` produce `0:1#60#3=54`. |
 | An older token for a whole range and newer tokens for smaller ranges inside it | Keeps the whole-range token if the smaller ranges leave a gap, regardless of input order. |
 | A malformed token, such as `0:bad` | Raises `ValueError` if the range overlaps the target. Otherwise, ignores the token. |
+| A feed range whose bounds contain an odd number of hexadecimal digits or invalid hexadecimal characters | Raises `ValueError`. Pass the feed ranges returned by the client unchanged. |
 | Two vector tokens for the same partition with the same version but different region IDs | Raises `ValueError` because the tokens are incompatible. |
 
 <a id="containerproxyfeed_range_from_partition_key"></a>

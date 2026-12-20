@@ -2822,29 +2822,34 @@ pub(super) mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn change_feed_honors_client_and_per_call_excluded_regions() {
-        #[derive(Debug, Default)]
-        struct ChangeFeedHosts(std::sync::Mutex<Vec<String>>);
-        impl RequestObserver for ChangeFeedHosts {
-            fn on_request(&self, request: &Request) {
-                if request
-                    .url()
-                    .path()
-                    .trim_end_matches('/')
-                    .ends_with("/docs")
-                    && request
-                        .headers()
-                        .get_optional_str(&HeaderName::from_static("a-im"))
-                        .is_some()
-                {
-                    self.0
-                        .lock()
-                        .unwrap()
-                        .push(request.url().host_str().unwrap().to_owned());
-                }
+    #[derive(Debug, Default)]
+    struct ChangeFeedHosts(std::sync::Mutex<Vec<String>>);
+
+    impl RequestObserver for ChangeFeedHosts {
+        fn on_request(&self, request: &Request) {
+            if request
+                .url()
+                .path()
+                .trim_end_matches('/')
+                .ends_with("/docs")
+                && request
+                    .headers()
+                    .get_optional_str(&HeaderName::from_static("a-im"))
+                    .is_some()
+            {
+                self.0
+                    .lock()
+                    .unwrap()
+                    .push(request.url().host_str().unwrap().to_owned());
             }
         }
+    }
+
+    async fn regional_change_feed(
+        excluded: &[&str],
+        rules: Vec<Arc<FaultInjectionRule>>,
+    ) -> (Arc<CosmosDriver>, Arc<ChangeFeedHosts>) {
+        use azure_data_cosmos_driver::in_memory_emulator::ReplicationConfig;
 
         pyo3::prepare_freethreaded_python();
         let west = Url::parse("https://westus.emulator.local").unwrap();
@@ -2856,7 +2861,8 @@ pub(super) mod tests {
                     VirtualRegion::new("West US", west.clone()),
                     VirtualRegion::new("East US", east),
                 ])
-                .unwrap(),
+                .unwrap()
+                .with_replication_config(ReplicationConfig::immediate()),
             )
             .with_request_observer(hosts.clone()),
         );
@@ -2878,15 +2884,26 @@ pub(super) mod tests {
                     "ZW11bGF0b3Ita2V5",
                 ))
                 .with_preferred_regions(vec![Region::WEST_US, Region::EAST_US])
+                .with_partition_failover_options(
+                    crate::runtime::partition_failover_options().unwrap(),
+                )
+                .with_fault_injection_rules(rules)
+                .unwrap()
                 .with_operation_options(
                     azure_data_cosmos_driver::options::OperationOptionsBuilder::new()
-                        .with_excluded_regions(["West US".to_owned()].into_iter().collect())
+                        .with_excluded_regions(excluded.iter().map(|r| r.to_string()).collect())
                         .build(),
                 )
                 .build(),
             )
             .await
             .unwrap();
+        (driver, hosts)
+    }
+
+    #[tokio::test]
+    async fn change_feed_honors_client_and_per_call_excluded_regions() {
+        let (driver, hosts) = regional_change_feed(&["West US"], vec![]).await;
         for (excluded, expected) in [
             (None, "eastus.emulator.local"),
             (Some("East US"), "westus.emulator.local"),
@@ -2909,6 +2926,70 @@ pub(super) mod tests {
             assert!(!requests.is_empty());
             assert!(requests.iter().all(|host| host == expected), "{requests:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn change_feed_resumes_in_another_region_after_connection_failure() {
+        use azure_data_cosmos_driver::fault_injection::{
+            FaultInjectionErrorType, FaultOperationType,
+        };
+
+        let outage = Arc::new(
+            FaultInjectionRuleBuilder::new(
+                "west-change-feed-down",
+                FaultInjectionResultBuilder::new()
+                    .with_error(FaultInjectionErrorType::ConnectionError)
+                    .build(),
+            )
+            .with_condition(
+                FaultInjectionConditionBuilder::new()
+                    .with_operation_type(FaultOperationType::ChangeFeedItem)
+                    .with_region(Region::WEST_US)
+                    .build(),
+            )
+            .build(),
+        );
+        outage.disable();
+        let (driver, hosts) = regional_change_feed(&[], vec![outage.clone()]).await;
+        let container = driver
+            .resolve_container("db", "c", Default::default())
+            .await
+            .unwrap();
+        let request = change_request("LatestVersion", "Beginning");
+        let mut checkpoint = None;
+        for (id, expected_host) in [
+            ("before", "westus.emulator.local"),
+            ("after", "eastus.emulator.local"),
+        ] {
+            driver
+                .execute_operation(
+                    CosmosOperation::create_item(ItemReference::from_name(
+                        &container,
+                        PartitionKey::from("key"),
+                        id,
+                    ))
+                    .with_body(
+                        serde_json::to_vec(&serde_json::json!({"id": id, "pk": "key"})).unwrap(),
+                    ),
+                    Default::default(),
+                )
+                .await
+                .unwrap();
+            if checkpoint.is_some() {
+                outage.enable();
+            }
+            let (page, next) = fetch_change_page(&driver, &request, checkpoint)
+                .await
+                .unwrap();
+            let rows = query_rows(page.unwrap().unwrap());
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["current"]["id"], id);
+            let requests = std::mem::take(&mut *hosts.0.lock().unwrap());
+            assert_eq!(requests, [expected_host]);
+            assert!(next.as_ref().is_some_and(|token| !token.is_empty()));
+            checkpoint = next;
+        }
+        assert!(outage.hit_count() > 0);
     }
 
     #[tokio::test]

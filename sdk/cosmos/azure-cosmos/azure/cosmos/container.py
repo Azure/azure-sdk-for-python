@@ -1784,7 +1784,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         query. All feed ranges and tokens must come from this container; the method can't check this.
 
         Both simple tokens, such as ``0:54``, and vector tokens, such as ``0:1#54``, are supported. For the same
-        partition, the token with more progress wins, and a vector token wins over a simple token.
+        partition, a vector token takes precedence over a simple token. When combining vector tokens, the
+        result can include global progress from one token and regional progress from another.
 
         :param feed_ranges_to_session_tokens: Pairs of a feed range and the session token saved for it. Get the
             feed ranges from ``feed_range_from_partition_key`` or ``read_feed_ranges`` and pass them unchanged.

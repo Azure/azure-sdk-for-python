@@ -13,15 +13,14 @@ import warnings
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_request import item_settings, normalize_key_component
+from .._backend._item_request import binding_partition_key, item_settings, normalize_key_component
 from .._backend._request_validation import max_fan_out
 from .._backend.item_client import _remaining
-from .._backend.partition_key_input import BindingPartitionKey
+from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from .._backend.request_settings import QuerySettings
 from .._cosmos_responses import CosmosItemPaged
 from .._diagnostic_logging import PageLogging
 from .._response_decoding import decode_response_body
-from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from . import _caller_stacklevel
 from ._feed_options import take_options, validate_feed_options
 from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
@@ -72,20 +71,12 @@ def _key_components(key):
     :return: Its components in order.
     :rtype: list
     """
-    if key is NullPartitionKeyValue:
-        key = None
-    if key is NonePartitionKeyValue:
-        key = _Undefined()
-    components = list(key) if isinstance(key, (list, tuple)) else [key]
-    if any(not (value is None or isinstance(value, (str, int, float, bool, _Empty, _Undefined)))
-           for value in components):
-        raise TypeError("partition_key components must be JSON scalar values.")
+    components = key if isinstance(key, (list, tuple)) else [key]
     if not 1 <= len(components) <= 3 or any(
         isinstance(value, float) and not math.isfinite(value) for value in components
     ):
         raise ValueError("partition_key must contain one to three JSON scalar components.")
-    return [{} if isinstance(value, _Undefined) else None if isinstance(value, _Empty) else value
-            for value in components]
+    return [{} if value is UNDEFINED_PARTITION_KEY else value for value in map(normalize_key_component, components)]
 
 
 def _settings(values):
@@ -171,7 +162,7 @@ def _resume(token, requested, explicit_mode):
         if "partition_key" in scope:
             if not isinstance(scope["partition_key"], list):
                 raise ValueError(invalid)
-            values["partition_key"] = [_Undefined() if part == {} else part for part in scope["partition_key"]]
+            values["partition_key"] = scope["partition_key"]
         if "feed_range" in scope:
             if not isinstance(scope["feed_range"], list):
                 raise ValueError(invalid)
@@ -281,7 +272,7 @@ class ChangeFeedPageState(FeedPageState):
         self.prepared = replace(
             config.prepared, body_bytes=json.dumps(body, separators=(",", ":")).encode(),
             partition_key=BindingPartitionKey("cross_partition") if key is None
-            else BindingPartitionKey("components", tuple(map(normalize_key_component, key))),
+            else binding_partition_key(key),
         )
         self.prefix = None
         # A timestamp's first empty response can just establish the starting position.

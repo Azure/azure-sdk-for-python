@@ -23,7 +23,7 @@ from azure.cosmos._diagnostic_logging import DiagnosticLogging
 from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
-from azure.cosmos.partition_key import NonePartitionKeyValue
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Undefined
 
 CHANGE = {"current": {"id": "a", "pk": "p1"}, "metadata": {"lsn": 42, "crts": 1700000000}}
 LOWER_HALF = {"Range": {"min": "", "max": "7F", "isMinInclusive": True, "isMaxInclusive": False}}
@@ -256,6 +256,7 @@ def test_scoped_checkpoint_restores_key_and_mode(feed, source):
 @pytest.mark.parametrize("original,conflict", [
     ({"partition_key": "a"}, {"partition_key": "b"}),
     ({"partition_key": False}, {"partition_key": 0}),
+    ({"partition_key": ["a", NonePartitionKeyValue]}, {"partition_key": ["a", None]}),
     ({"partition_key": None}, {"feed_range": LOWER_HALF}),
     ({"feed_range": LOWER_HALF}, {"feed_range": {"Range": {"min": "7F", "max": "FF"}}}),
     ({}, {"partition_key": None}),
@@ -654,6 +655,10 @@ def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode
 @pytest.mark.parametrize("key,values", [
     (None, (None,)), (False, (False,)), (0, (0,)), ("", ("",)),
     (["a", 0, None], ("a", 0, None)), (NonePartitionKeyValue, (Ellipsis,)),
+    (["a", NonePartitionKeyValue], ("a", Ellipsis)),
+    (["a", _Undefined()], ("a", Ellipsis)),
+    (["a", NullPartitionKeyValue], ("a", None)),
+    ((NonePartitionKeyValue, "a", NullPartitionKeyValue), (Ellipsis, "a", None)),
 ])
 def test_partition_key_resumes_in_both_modes(feed, mode, key, values):
     iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(mode=mode, partition_key=key))

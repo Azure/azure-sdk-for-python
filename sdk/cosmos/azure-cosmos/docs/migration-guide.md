@@ -216,6 +216,15 @@ record progress by region), you can now pass both formats together to
 `get_latest_session_token()`. For the same partition, the vector token
 takes precedence.
 
+After a partition split, a newer token version can have a smaller progress
+number. By default, `get_latest_session_token()` uses the higher version
+when comparing vector tokens. If your app sets
+`AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE=false`, it continues to
+compare global progress numbers instead.
+
+Pass feed ranges returned by the client unchanged. v5 rejects malformed
+hexadecimal bounds that v4 could accept.
+
 ## 3. Update item reads and writes
 
 Supply a nonempty string `id` when creating an item. Remove

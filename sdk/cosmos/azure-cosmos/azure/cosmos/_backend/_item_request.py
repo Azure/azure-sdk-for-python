@@ -35,8 +35,10 @@ class PreparedRead:
 
 
 def normalize_key_component(value):
-    if isinstance(value, dict) and not value:
+    if value is NonePartitionKeyValue or isinstance(value, _Undefined) or (isinstance(value, Mapping) and not value):
         return UNDEFINED_PARTITION_KEY
+    if value is NullPartitionKeyValue or isinstance(value, _Empty):
+        return None
     if isinstance(value, str):
         text = str.__str__(value)
         if text.isascii():
@@ -52,17 +54,12 @@ def normalize_key_component(value):
 
 
 def binding_partition_key(value):
-    if isinstance(value, _Undefined):
-        return BindingPartitionKey("components", (UNDEFINED_PARTITION_KEY,))
     if isinstance(value, _Empty):
         return BindingPartitionKey("empty_sentinel")
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         if not value:
             return BindingPartitionKey("empty_sequence")
-        return BindingPartitionKey("components", tuple(
-            None if isinstance(component, (_Undefined, _Empty)) else normalize_key_component(component)
-            for component in value
-        ))
+        return BindingPartitionKey("components", tuple(map(normalize_key_component, value)))
     return BindingPartitionKey("components", (normalize_key_component(value),))
 
 

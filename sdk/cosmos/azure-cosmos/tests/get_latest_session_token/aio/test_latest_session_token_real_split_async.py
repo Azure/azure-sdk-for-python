@@ -94,6 +94,7 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
             iter_list = [item async for item in await pages.__anext__()]
             assert len(iter_list) == 1
             continuation = pages.continuation_token
+            assert continuation
 
         with split_stage("read_items_before"):
             items_to_read = []

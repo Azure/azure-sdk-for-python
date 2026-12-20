@@ -7,7 +7,7 @@ A feed range is a dictionary such as ``{"Range": {"min": "", "max": "FF", "isMin
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
@@ -17,14 +17,14 @@ from typing import Any, ClassVar
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_request import binding_partition_key, normalize_key_component
+from .._backend._item_request import binding_partition_key
 from .._backend._resource_request import budget
 from .._backend.item_client import OperationContext, _remaining, _Response
-from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
+from .._backend.partition_key_input import BindingPartitionKey
 from .._cosmos_responses import CosmosDict, CosmosItemPaged
 from .._diagnostic_logging import PageLogging
 from .._routing.routing_range import canonical_epk
-from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
+from ..partition_key import NonePartitionKeyValue
 
 READ_FEED_RANGES = "read_feed_ranges"
 FROM_PARTITION_KEY = "feed_range_from_partition_key"
@@ -101,18 +101,7 @@ def _feed_range_key(value: Any) -> BindingPartitionKey:
     """
     if value is NonePartitionKeyValue:
         return BindingPartitionKey("empty_sentinel")
-    if isinstance(value, Mapping):
-        value = (value,)
-    elif not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not value:
-        return binding_partition_key(value)
-    return BindingPartitionKey("components", tuple(
-        UNDEFINED_PARTITION_KEY
-        if (component is NonePartitionKeyValue or isinstance(component, _Undefined)
-            or (isinstance(component, Mapping) and not component))
-        else None if component is NullPartitionKeyValue or isinstance(component, _Empty)
-        else normalize_key_component(component)
-        for component in value
-    ))
+    return binding_partition_key(value)
 
 
 def validate_subset_ranges(parent_feed_range: Any, child_feed_range: Any) -> None:

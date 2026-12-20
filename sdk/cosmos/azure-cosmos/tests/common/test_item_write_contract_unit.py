@@ -976,7 +976,7 @@ class _Real(float):
     (_Empty(), "empty_sentinel", ()),
     ([], "empty_sequence", ()),
     (("tenant", 7), "components", ("tenant", 7)),
-    (["tenant", _Undefined()], "components", ("tenant", None)),
+    (["tenant", _Undefined()], "components", ("tenant", Ellipsis)),
     (_Text("tenant"), "components", ("tenant",)),
     (_Number(7), "components", (7,)),
     (_Real(1.25), "components", (1.25,)),
@@ -1015,6 +1015,11 @@ def test_invalid_partition_keys_are_rejected_before_sending(writes, value):
 @pytest.mark.parametrize("partition_key,expected", [
     ("pk1", BindingPartitionKey("components", ("pk1",))),
     (["a", 1], BindingPartitionKey("components", ("a", 1))),
+    (["a", NonePartitionKeyValue], BindingPartitionKey("components", ("a", Ellipsis))),
+    (["a", _Undefined()], BindingPartitionKey("components", ("a", Ellipsis))),
+    (["a", NullPartitionKeyValue], BindingPartitionKey("components", ("a", None))),
+    (["a", None], BindingPartitionKey("components", ("a", None))),
+    ((NonePartitionKeyValue, "a", NullPartitionKeyValue), BindingPartitionKey("components", (Ellipsis, "a", None))),
     (None, BindingPartitionKey("components", (None,))),
 ])
 def test_delete_all_sends_only_the_partition_key(writes, partition_key, expected):
