@@ -70,22 +70,19 @@ class TestCrossPartitionQuery(unittest.TestCase):
         except exceptions.CosmosHttpResponseError:
             pass
 
-    def test_read_all_items_pages_across_partitions(self):
-        self.assertEqual(list(self.created_container.read_all_items()), [])
+    def test_select_all_pages_across_partitions(self):
+        self.assertEqual(list(self.created_container.query_items("SELECT * FROM c")), [])
         ids = [str(n) for n in range(76)]
         for item_id in ids:
             self.created_container.create_item({"id": item_id, "pk": item_id})
 
-        result = self.created_container.read_all_items(max_item_count=7)
+        result = self.created_container.query_items("SELECT * FROM c", max_item_count=7)
         pages = result.by_page()
         observed = []
         for page in pages:
             observed.append([row["id"] for row in page])
-            self.assertNotIn("x-ms-continuation", result.get_response_headers())
         self.assertCountEqual([row for page in observed for row in page], ids)
         self.assertGreater(len(observed), 1)
-        with self.assertRaisesRegex(ValueError, "cannot be resumed"):
-            _ = pages.continuation_token
 
     def test_ordered_pages_resume_on_a_new_pager(self):
         container = self.created_container
@@ -103,11 +100,11 @@ class TestCrossPartitionQuery(unittest.TestCase):
         container = self.created_container
         for i in range(6):
             container.create_item({"id": str(i), "pk": "a" if i < 3 else "b", "n": i})
-        ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC", enable_cross_partition_query=True)
+        ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC")
         assert [row["n"] for row in ordered] == [5, 4, 3, 2, 1, 0]
-        assert list(container.query_items("SELECT VALUE COUNT(1) FROM c", enable_cross_partition_query=True)) == [6]
+        assert list(container.query_items("SELECT VALUE COUNT(1) FROM c")) == [6]
         window = container.query_items(
-            "SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2", enable_cross_partition_query=True)
+            "SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2")
         assert [row["n"] for row in window] == [1, 2]
 
     def test_first_and_last_slashes_trimmed_for_query_string(self):
@@ -278,10 +275,10 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
     def test_non_value_aggregate_queries(self):
         self.assertEqual(list(self.created_container.query_items(
-            query='SELECT COUNT(1) FROM c', enable_cross_partition_query=True)), [{'$1': 0}])
+            query='SELECT COUNT(1) FROM c')), [{'$1': 0}])
         queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
         for query in queries:
-            query_iterable = self.created_container.query_items(query=query, enable_cross_partition_query=True)
+            query_iterable = self.created_container.query_items(query=query)
             try:
                 list(query_iterable)
                 self.fail()
@@ -290,12 +287,12 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
     def test_query_with_non_overlapping_pk_ranges(self):
         query_iterable = self.created_container.query_items("select * from c where c.pk='1' or c.pk='2'",
-                                                            enable_cross_partition_query=True)
+                                                            )
         self.assertListEqual(list(query_iterable), [])
 
     @pytest.mark.skip(reason="accepted-change: an unordered DISTINCT query without a limit is not checked for every distinct value.")
     def test_distinct_on_different_types_and_field_orders(self):
-        check_mixed_distinct(self, self.created_container, enable_cross_partition_query=True)
+        check_mixed_distinct(self, self.created_container)
 
     def test_paging_with_continuation_token(self):
         document_definition = {'pk': 'pk', 'id': '1'}
@@ -328,7 +325,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         query = 'SELECT * from c'
         query_iterable = self.created_container.query_items(
             query=query,
-            enable_cross_partition_query=True,
             max_item_count=1,
         )
         pager = query_iterable.by_page()
@@ -349,7 +345,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         query = "Select value max(c.version) FROM c where c.isComplete = true and c.lookupVersion = @lookupVersion"
         query_results = self.created_container.query_items(query, parameters=[
             {"name": "@lookupVersion", "value": "console_csat"}  # cspell:disable-line
-        ], enable_cross_partition_query=True)
+        ])
 
         self.assertListEqual(list(query_results), [None])
 
@@ -389,7 +385,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         for item in items:
             created_collection.create_item(body=item)
 
-        pager = created_collection.query_items("select * from c", enable_cross_partition_query=True)
+        pager = created_collection.query_items("select * from c")
         item_list = [item for item in pager]
         assert len(item_list) == 6
         assert float(pager.get_response_headers()["x-ms-request-charge"]) > 0
@@ -426,7 +422,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
         page_count = 0
         query_iterable = created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True,
             max_item_count=max_items_per_page,
         )
         item_pages = query_iterable.by_page()
@@ -492,7 +487,6 @@ class TestCrossPartitionQuery(unittest.TestCase):
 
         query_iterable = created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True,
             max_item_count=max_items_per_page,
         )
         item_pages = query_iterable.by_page()
@@ -520,7 +514,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}
-            values.append(self.created_container.create_item(body=document_definition)['pk'])
+            values.append(self.created_container.create_item(body=document_definition, no_response=False)['pk'])
 
         self._validate_distinct_offset_limit(
             created_collection=self.created_container,
@@ -556,14 +550,12 @@ class TestCrossPartitionQuery(unittest.TestCase):
     def _validate_distinct_offset_limit(self, created_collection, query, results):
         query_iterable = created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True
         )
         self.assertListEqual(list(map(lambda doc: doc["value"], list(query_iterable))), results)
 
     def _validate_offset_limit(self, created_collection, query, results):
         query_iterable = created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True
         )
         self.assertListEqual(list(map(lambda doc: doc['pk'], list(query_iterable))), results)
 

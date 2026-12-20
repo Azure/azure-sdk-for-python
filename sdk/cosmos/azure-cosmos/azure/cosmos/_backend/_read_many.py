@@ -1,10 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Prepare a multi-item read and match returned documents to the requested pairs."""
+"""Prepare a multi-item read and collect its driver pages."""
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from copy import deepcopy
 from dataclasses import dataclass, replace
 import json
 import math
@@ -13,12 +12,12 @@ from typing import ClassVar
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._base import ParsePaths, _validate_resource
+from .._base import _validate_resource
 from .._cosmos_responses import CosmosList
 from .._diagnostic_logging import record_no_requests
-from ..exceptions import CosmosHttpResponseError
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from ._item_request import item_settings, normalize_key_component
+from .errors import raise_if_fan_out_exceeded
 from .partition_key_input import BindingPartitionKey
 from .read_consistency import validate_read_consistency_strategy
 from .request_settings import RequestSettings, reject_unsupported_header, reject_trigger_option
@@ -30,10 +29,19 @@ _REQUEST_OPTIONS = {
 }
 _KEYWORDS = {
     "timeout", "read_consistency_strategy", "session_token", "initial_headers", "excluded_locations",
-    "priority", "throughput_bucket", "availability_strategy", "max_item_count",
+    "priority", "throughput_bucket", "availability_strategy", "max_item_count", "max_fan_out",
     "max_integrated_cache_staleness_in_ms", "utf8_decoding_mode", "_item_operation_deadline",
     "request_options", "feed_options", "options", "tracing_options", "tracing_attributes",
 }
+
+
+def _max_fan_out(operation, limit):
+    if limit is not None:
+        if type(limit) is not int:  # pylint: disable=unidiomatic-typecheck
+            raise TypeError(f"{operation} max_fan_out must be an integer or None.")
+        if not 0 <= limit < 2**32:
+            raise ValueError(f"{operation} max_fan_out must be between 0 and 4294967295.")
+    return limit or None
 
 
 def _validate_options(kwargs):  # pylint: disable=docstring-missing-param
@@ -80,6 +88,7 @@ class PreparedReadMany:
     read_many_items: tuple[ReadManyItem, ...]
     headers: dict[str, str]
     settings: RequestSettings
+    max_fan_out: int | None = None
 
 
 def _component(value):
@@ -122,33 +131,18 @@ def _selection(items):
         _validate_resource({"id": name})
         parts = tuple(_component(part) for part in key) if _sequence(key) else (_component(key),)
         if not parts:
-            raise ValueError("read_items requires a full partition key, not an empty component list.")
+            raise ValueError("read_items requires a nonempty partition key or hierarchical partition key prefix.")
         selection.append(ReadManyItem(name, BindingPartitionKey("components", parts)))
     return tuple(selection)
 
 
-def _identity(name, components):
-    # Python considers True == 1, but Cosmos distinguishes booleans from numbers.
-    return name, tuple(
-        (float, float(part)) if type(part) in (float, int) else (type(part), part) for part in components
-    )
-
-
-def _document_key(row, path):
-    value = row
-    for part in path:
-        if not isinstance(value, dict) or part not in value:
-            return Ellipsis
-        value = value[part]
-    return Ellipsis if isinstance(value, dict) else _component(value)
-
-
 class ReadManyRequest:  # pylint: disable=docstring-missing-param
-    """Keep ordered positions and accumulate successful pages for one read_items call."""
+    """Accumulate the driver's rows and request charges for one read_items call."""
 
     def __init__(self, container, items, kwargs, default_timeout, client_headers=None):
         started = time.monotonic()
         _validate_options(kwargs)
+        limit = _max_fan_out("read_items", kwargs.pop("max_fan_out", None))
         selection = _selection(items)
         self.connection = container.client_connection
         options = dict(kwargs.pop("request_options", kwargs.pop("feed_options", None)) or {})
@@ -180,15 +174,14 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         if inherited is not None:
             self.deadline = inherited if self.deadline is None else min(inherited, self.deadline)
         settings = replace(settings, query=replace(settings.query, max_item_count=count))
-        self.prepared = PreparedReadMany(container.container_link, selection, headers, settings)
-        self.identities = [_identity(item.item_id, item.partition_key.values) for item in selection]
-        self.requested = set(self.identities)
-        self.documents = {}
+        self.prepared = PreparedReadMany(container.container_link, selection, headers, settings, limit)
+        self.documents = []
         self.charge = None
 
-    def consume(self, response, paths):
+    def consume(self, response):
         self.connection.last_response_headers = response.headers.copy()
         if not 200 <= response.status_code < 300:
+            raise_if_fan_out_exceeded("read_items", response)
             raise response.error()
         envelope = json.loads(response.body())
         rows = envelope.get("Documents") if isinstance(envelope, dict) else None
@@ -198,22 +191,13 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
             self.charge = (self.charge or 0) + float(response.headers["x-ms-request-charge"])
             if not math.isfinite(self.charge):
                 raise ValueError("The service returned a non-finite request charge.")
-        tokens = [ParsePaths([path]) for path in paths]
-        for row in rows:
-            identity = _identity(row.get("id"), (_document_key(row, path) for path in tokens))
-            if identity not in self.requested:
-                raise CosmosHttpResponseError(
-                    message="read_items received an item outside the requested ID/partition keys.")
-            self.documents.setdefault(identity, row)
+        self.documents.extend(rows)
 
     def finish(self, remaining):
         headers = CaseInsensitiveDict()
         if self.charge is not None:
             headers["x-ms-request-charge"] = str(self.charge)
-        result = CosmosList(
-            [deepcopy(self.documents[key]) for key in self.identities if key in self.documents],
-            response_headers=headers,
-        )
+        result = CosmosList(self.documents, response_headers=headers)
         self.connection.last_response_headers = headers.copy()
         remaining(self.deadline)
         if not self.prepared.read_many_items:

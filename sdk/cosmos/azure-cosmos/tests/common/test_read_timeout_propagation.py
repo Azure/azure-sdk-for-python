@@ -87,7 +87,6 @@ class TestReadTimeoutPropagation(unittest.TestCase):
             with pytest.raises(TypeError, match="read_timeout"):
                 list(container.query_items(
                     query="SELECT * FROM c",
-                    enable_cross_partition_query=True,
                     read_timeout=18.0,
                 ))
         finally:

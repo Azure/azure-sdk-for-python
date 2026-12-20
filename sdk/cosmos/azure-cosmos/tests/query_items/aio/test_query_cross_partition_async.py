@@ -452,7 +452,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         values = []
         for i in range(10):
             document_definition = {'pk': i, 'id': 'myId' + str(uuid.uuid4()), 'value': i // 3}
-            current_document = await self.created_container.create_item(body=document_definition)
+            current_document = await self.created_container.create_item(body=document_definition, no_response=False)
             values.append(current_document['pk'])
 
         await DistinctConfig._validate_distinct_offset_limit(
@@ -511,11 +511,11 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             j = i
             while j > i - 5:
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4()), distinct_field: j}
-                documents.append(await created_collection.create_item(body=document_definition))
+                documents.append(await created_collection.create_item(body=document_definition, no_response=False))
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4()), distinct_field: j}
-                documents.append(await created_collection.create_item(body=document_definition))
+                documents.append(await created_collection.create_item(body=document_definition, no_response=False))
                 document_definition = {pk_field: i, 'id': str(uuid.uuid4())}
-                documents.append(await created_collection.create_item(body=document_definition))
+                documents.append(await created_collection.create_item(body=document_definition, no_response=False))
                 j -= 1
 
         padded_docs = DistinctConfig._pad_with_none(documents, distinct_field)

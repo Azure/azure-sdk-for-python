@@ -83,7 +83,7 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
         with split_stage("change_feed_before"):
             query_iterable = created_collection.query_items_change_feed(start_time="Beginning")
             pages = query_iterable.by_page()
-            iter_list = [item async for page in pages async for item in page]
+            iter_list = [item async for item in await pages.__anext__()]
             assert len(iter_list) == 0
             continuation = pages.continuation_token
             assert continuation
@@ -91,7 +91,7 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
             await created_collection.create_item(body=document_definition)
             query_iterable = created_collection.query_items_change_feed(continuation=continuation)
             pages = query_iterable.by_page()
-            iter_list = [item async for page in pages async for item in page]
+            iter_list = [item async for item in await pages.__anext__()]
             assert len(iter_list) == 1
             continuation = pages.continuation_token
 
@@ -132,8 +132,8 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
             pages = created_collection.query_items_change_feed(
                 continuation=continuation, session_token=phys_previous_session_token).by_page()
             async for page in pages:
-                async for _ in page:
-                    pass
+                if not [item async for item in page]:
+                    break
             continuation = pages.continuation_token
             assert continuation
 
@@ -175,14 +175,13 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
 
         assert_no_stage_failures(failures)
 
-    @pytest.mark.skip(reason="driver-gap: a resumed poll can stop before checking all split children.")
     @pytest.mark.timeout(1500)
     async def test_change_feed_resumes_after_split_async(self):
         setup = await self.key_database.create_container("resume", PartitionKey(path="/pk"), offer_throughput=400)
         container = self.database.get_container_client(setup.id)
         await container.create_item({"id": "doc1", "pk": "pk1"})
         pages = container.query_items_change_feed(start_time="Beginning").by_page()
-        assert [item["id"] async for page in pages async for item in page] == ["doc1"]
+        assert [item["current"]["id"] async for item in await pages.__anext__()] == ["doc1"]
         bookmark = pages.continuation_token
         assert bookmark
 
@@ -192,5 +191,10 @@ class TestLatestSessionTokenRealSplitAsync(unittest.IsolatedAsyncioTestCase):
         await wait_for_feed_range_split_async(setup, parent, deadline)
         for i in (2, 3, 4):
             await container.create_item({"id": f"doc{i}", "pk": f"pk{i}"})
-        resumed = container.query_items_change_feed(continuation=bookmark)
-        assert [item["id"] async for item in resumed] == ["doc2", "doc3", "doc4"]
+        resumed = container.query_items_change_feed(continuation=bookmark).by_page()
+        ids = []
+        for _ in range(10):
+            ids.extend([item["current"]["id"] async for item in await resumed.__anext__()])
+            if len(ids) >= 3:
+                break
+        assert sorted(ids) == ["doc2", "doc3", "doc4"]

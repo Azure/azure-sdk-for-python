@@ -32,7 +32,6 @@ _CURRENT: ContextVar[Optional[_Summary]] = ContextVar("cosmos_operation_summary"
 # Tasks scheduled by a notification inherit its origin, unlike unrelated tasks on the same thread.
 _NOTIFYING: ContextVar[tuple[object, ...]] = ContextVar("cosmos_notification_origins", default=())
 _Result = TypeVar("_Result")
-_THROUGHPUT_OPERATIONS = ("get_throughput", "replace_throughput")
 
 
 class _Routing(NamedTuple):
@@ -45,7 +44,7 @@ class _Routing(NamedTuple):
 
 
 class _Facts(NamedTuple):
-    charge: float
+    charge: Optional[float]
     regions: list[str]
     retained: int
     throttled: bool
@@ -63,7 +62,7 @@ class _Attempt(NamedTuple):
     sub_status: Optional[int]
     start_offset_ms: int
     duration_ms: Optional[int]
-    charge: float
+    charge: Optional[float]
     transport: str
     activity_id: Optional[str]
     request_sent: str
@@ -93,12 +92,13 @@ class _Snapshot(Protocol):
     def regions_truncated(self) -> bool: ...
 
     def facts(self) -> tuple[
-        float, list[str], int, bool, bool, Optional[int], Optional[int], Optional[float],
+        Optional[float], list[str], int, bool, bool, Optional[int], Optional[int], Optional[float],
         tuple[bool, Optional[int], bool, Optional[str], int, int],
     ]: ...
 
     def attempts(self) -> list[tuple[
-        Optional[str], str, int, Optional[int], int, Optional[int], float, str, Optional[str], str, Optional[bool],
+        Optional[str], str, int, Optional[int], int, Optional[int], Optional[float], str, Optional[str], str,
+        Optional[bool],
         tuple[Optional[float], Optional[int], int],
     ]]: ...
 
@@ -396,7 +396,7 @@ class _Report:
             "error_type": summary.error_type,
             "configuration": summary.configuration,
             "overrides": summary.overrides,
-            "request_charge": summary.request_charge(facts),
+            "request_charge": details.request_charge,
             "throttled": summary.throttled or (None if incomplete else False),
             "failed_over": summary.failed_over or (None if incomplete else False),
             "retried": summary.retried or (False if routing and not incomplete else None),
@@ -525,18 +525,24 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         except _logging_errors():
             self.missing = True
 
-    def request_charge(self, facts: Optional[_Facts]) -> Optional[float]:
+    def _request_charge(self) -> Optional[float]:
         charge = _number(self.charge)
-        # Driver facts sum known charges even when an offer page omitted its charge.
-        if self.operation in _THROUGHPUT_OPERATIONS or charge is not None or facts is None or self.missing:
+        # For throughput operations, the diagnostics total adds up only the charges it knows,
+        # so it can't be used as the total when a response had no charge.
+        if self.operation in ("get_throughput", "begin_replace_throughput", "read_offer"):
             return charge
-        return _number(facts.charge)
+        if charge is not None or self.snapshot is None or self.missing:
+            return charge
+        try:
+            return _number(_Facts(*self.snapshot.facts()).charge)
+        except _logging_errors():
+            self.missing = True
+            return None
 
     def failure_fields(self, details: CosmosDiagnostics) -> dict[str, Any]:
-        facts = None
         fields: dict[str, Any] = {
             "sub_status": details.sub_status_code, "requests": details.request_count,
-            "cpu_overloaded": self.host.cpu_overloaded,
+            "ru": details.request_charge, "cpu_overloaded": self.host.cpu_overloaded,
         }
         if self.snapshot is not None:
             try:
@@ -546,7 +552,6 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             except _logging_errors():
                 # Keep the response fields even if the driver summary is unavailable.
                 fields["evidence_incomplete"] = True
-        fields["ru"] = self.request_charge(facts)
         if self.retried:
             fields["retried"] = True
         if self.throttled or details.status_code == 429:
@@ -595,7 +600,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             self.operation, round((finished - self.start) * 1000, 2),
             getattr(cosmos_error, "status_code", None) if error is not None else self.status,
             getattr(cosmos_error, "sub_status", None) if error is not None else self.sub_status,
-            self.activity_id, self.requests,
+            self.activity_id, self.requests, self._request_charge(),
         )
         if isinstance(result, _DiagnosticsMixin):
             result._diagnostics = details  # pylint: disable=protected-access
@@ -640,6 +645,15 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         return result
 
 
+@contextmanager
+def detached_operation() -> Iterator[None]:
+    token = _CURRENT.set(None)
+    try:
+        yield
+    finally:
+        _CURRENT.reset(token)
+
+
 def capture_log_diagnostics() -> bool:
     return _CURRENT.get() is not None
 
@@ -663,9 +677,11 @@ def record_no_requests() -> None:
 
 
 def record_transport_failure(
-    count: Optional[int], snapshot: Optional[_LogDiagnostics] = None, charge: Optional[float] = None,
+    count: Optional[int], snapshot: Optional[_LogDiagnostics] = None,
+    offer_metrics: Optional[tuple[Optional[str], int]] = None,
 ) -> None:
     # A previous successful metadata read does not describe the failed request.
+    charge = offer_metrics[0] if offer_metrics is not None else None
     record_response(None, None, {"x-ms-request-charge": charge}, count, snapshot, False)
 
 

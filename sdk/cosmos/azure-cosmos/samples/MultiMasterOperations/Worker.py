@@ -34,7 +34,7 @@ class Worker(object):
     def read_all_async(self, expected_number_of_documents):
         while True:
             total_item_read = 0
-            query_iterable = self.document_collection.read_all_items()
+            query_iterable = self.document_collection.query_items("SELECT * FROM c")
             it = iter(query_iterable)
 
             doc = next(it, None)
@@ -55,7 +55,7 @@ class Worker(object):
 
 
     def delete_all_async(self):
-        query_iterable = self.document_collection.read_all_items()
+        query_iterable = self.document_collection.query_items("SELECT * FROM c")
         it = iter(query_iterable)
 
         doc = next(it, None)

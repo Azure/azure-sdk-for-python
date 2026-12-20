@@ -186,6 +186,7 @@ dependencies = [
  "async-trait",
  "azure_core",
  "azure_data_cosmos_driver",
+ "base64",
  "parking_lot",
  "pyo3",
  "pyo3-async-runtimes",

@@ -13,8 +13,6 @@ multi-partition (30,000 RU/s) container, seeds three documents, and always delet
 The real-split test runs under its split marker.
 """
 
-import asyncio
-import time
 import unittest
 import uuid
 from typing import List, Mapping, Set
@@ -157,7 +155,6 @@ TEST_CONTAINERS_IDS = [SINGLE_PARTITION_CONTAINER_ID, MULTI_PARTITION_CONTAINER_
 TEST_OFFER_THROUGHPUTS = [400, 30000]
 PARTITION_KEY = "pk"
 SPLIT_TIMEOUT = 60 * 10
-SLEEP_TIME = 30
 
 
 async def add_all_pk_values_to_set_async(items: List[Mapping[str, str]], pk_value_set: Set[str]) -> None:
@@ -169,23 +166,11 @@ async def add_all_pk_values_to_set_async(items: List[Mapping[str, str]], pk_valu
 
 
 async def trigger_split_async(container, throughput):
-    print("Triggering a split in session token helpers")
-    await container.replace_throughput(throughput)
-    print(f"changed offer to {throughput}")
-    print("--------------------------------")
-    print("Waiting for split to complete")
-    start_time = time.time()
-
-    while True:
-        offer = await container.get_throughput()
-        if offer.properties['content'].get('isOfferReplacePending', False):
-            if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
-            print("Waiting for split to complete")
-            await asyncio.sleep(SLEEP_TIME)
-        else:
-            break
-    print("Split in session token helpers has completed")
+    poller = await container.begin_replace_throughput(throughput)
+    await poller.wait(timeout=SPLIT_TIMEOUT)
+    if not poller.done():
+        raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+    await poller.result()
 
 
 @pytest_asyncio.fixture(scope="class", loop_scope="class")

@@ -187,7 +187,6 @@ def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient-1.0.0
         items = list(container.query_items(
             query="SELECT * FROM c WHERE c.id = @id",
             parameters=[{"name": "@id", "value": "sample_item_1"}],
-            enable_cross_partition_query=True
         ))
         print(f'Query executed with user agent: {custom_suffix}')
         print(f'Found {len(items)} item(s)')

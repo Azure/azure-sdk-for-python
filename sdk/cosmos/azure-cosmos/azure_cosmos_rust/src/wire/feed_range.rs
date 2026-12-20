@@ -274,34 +274,16 @@ async fn compute_feed_range_for_partition_key(
         return Ok(payload);
     }
     let partition_key = partition_key_input.partition_key;
-    let pk_len = partition_key.len();
-    let path_len = definition.paths().len();
-    check_component_count(definition, pk_len)?;
+    check_component_count(definition, partition_key.len())?;
 
-    let epk = FeedRange::for_partition(partition_key, definition)
-        .min_inclusive()
-        .to_hex();
-
-    let (max, is_max_inclusive) =
-        if definition.kind() == PartitionKeyKind::MultiHash && pk_len < path_len {
-            // A MultiHash key with fewer parts than the container's paths is a
-            // prefix key. Its max is min + "FF", except when min is "" or "FF",
-            // where max equals min. Every prefix range excludes its max.
-            if epk.is_empty() {
-                (String::new(), false)
-            } else if epk == "FF" {
-                ("FF".to_string(), false)
-            } else {
-                (format!("{epk}FF"), false)
-            }
-        } else {
-            (epk.clone(), true)
-        };
-
+    let range = FeedRange::for_partition(partition_key, definition);
     Ok(FeedRangeFromPartitionKeyPayload {
-        min: epk,
-        max,
-        is_max_inclusive,
+        min: range.min_inclusive().to_hex(),
+        max: range.max_exclusive().to_hex(),
+        // Python's explicit empty list represents an empty interval, not a point.
+        is_max_inclusive: partition_key_input.source
+            != FeedRangePartitionKeySource::ExplicitEmptySequence
+            && range.min_inclusive() == range.max_exclusive(),
     })
 }
 

@@ -33,7 +33,7 @@ def check_aad_reads(container, *, key="aad-readiness", query=False, change_feed=
     if query:
         list(container.query_items("SELECT TOP 1 VALUE c.id FROM c", partition_key=key))
     if read_feed:
-        next(iter(container.read_all_items(max_item_count=1)), None)
+        next(iter(container.query_items("SELECT * FROM c", max_item_count=1)), None)
     if change_feed:
         next(container.query_items_change_feed(partition_key=key, start_time="Beginning", max_item_count=1).by_page(), None)
 

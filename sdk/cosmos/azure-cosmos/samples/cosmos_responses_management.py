@@ -89,7 +89,8 @@ def replace_throughput_db(client, id):
     try:
         database = client.create_database(id=id+"1", offer_throughput=400)
         replace_throughput_value = 500
-        properties = database.replace_throughput(replace_throughput_value)
+        poller = database.begin_replace_throughput(replace_throughput_value)
+        properties = poller.result()
         print('Database throughput changed to {0} RU/s'.format(properties.offer_throughput))
         print(properties.get_response_headers())
     except exceptions.CosmosResourceNotFoundError:
@@ -148,7 +149,8 @@ def replace_throughput_container(db, id):
     try:
         container = db.create_container(id=id,  partition_key=PartitionKey(path="/company"), offer_throughput=400)
         replace_throughput_value = 500
-        properties = container.replace_throughput(replace_throughput_value)
+        poller = container.begin_replace_throughput(replace_throughput_value)
+        properties = poller.result()
         print('Container throughput changed to {0} RU/s'.format(properties.offer_throughput))
         print(properties.get_response_headers())
     except exceptions.CosmosResourceNotFoundError:

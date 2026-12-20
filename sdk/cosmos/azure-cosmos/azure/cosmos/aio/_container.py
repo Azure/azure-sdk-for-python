@@ -25,6 +25,7 @@ import asyncio  # pylint: disable=do-not-import-asyncio
 from datetime import datetime
 from typing import (Any, Mapping, Optional, Sequence, Union, Tuple, cast, overload,
                     TYPE_CHECKING)
+from uuid import UUID
 from typing_extensions import Literal
 
 from azure.core import MatchConditions
@@ -34,7 +35,8 @@ from azure.core.tracing.decorator_async import distributed_trace_async  # type: 
 from .._helpers._arguments import call_options, UNSET, Unset
 from .._helpers._resource_conditions import resource_arguments, reject_item_conditions, IF_NONE_MATCH
 from .._backend._resource_request import budget, locked_async, resource_options, request_async as resource_request
-from .._helpers._resource_throughput import throughput_operation_async as throughput_operation
+from .._backend.item_client import _remaining
+from .._helpers._resource_throughput import AsyncThroughputPoller, throughput_operation_async as throughput_operation
 from ._helpers._feed_paging import feed_pager
 from ._helpers._change_feed import change_feed_pager
 from .._helpers._feed_ranges import is_feed_range_subset
@@ -44,7 +46,6 @@ from .._base import _build_properties_cache
 
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
 from .._global_secondary_index import _normalize_gsi_container_properties
-from .._constants import _Constants as Constants
 from .._session_token_helpers import get_latest_session_token
 from ..exceptions import CosmosHttpResponseError
 from ..offer import ThroughputProperties
@@ -108,20 +109,6 @@ class ContainerProxy:
         def __getattr__(self, name):
             raise missing_attribute(self, name, REMOVED_ASYNC_CONTAINER_ATTRIBUTES)
 
-    async def _get_properties_with_options(self, options: Optional[dict[str, Any]] = None) -> dict[str, Any]:
-        kwargs = {}
-        if options:
-            if "excludedLocations" in options:
-                kwargs['excluded_locations'] = options['excludedLocations']
-            if Constants.OperationStartTime in options:
-                kwargs[Constants.OperationStartTime] = options[Constants.OperationStartTime]
-            if Constants.Kwargs.TIMEOUT in options:
-                kwargs[Constants.Kwargs.TIMEOUT] = options[Constants.Kwargs.TIMEOUT]
-            if Constants.Kwargs.READ_TIMEOUT in options:
-                kwargs[Constants.Kwargs.READ_TIMEOUT] = options[Constants.Kwargs.READ_TIMEOUT]
-
-        return await self._get_properties(**kwargs)
-
     async def _get_properties(self, **kwargs: Any) -> dict[str, Any]:
         if self.container_link not in self.client_connection._container_properties_cache:
             lock = self.client_connection.item_client.metadata_lock(self.container_link, self.container_cache_lock)
@@ -130,17 +117,14 @@ class ContainerProxy:
                     await self._read(**kwargs)
         return self.client_connection._container_properties_cache[self.container_link]
 
-    def _get_document_link(self, item_or_link: Union[str, Mapping[str, Any]]) -> str:
-        if isinstance(item_or_link, str):
-            return "{}/docs/{}".format(self.container_link, item_or_link)
-        return item_or_link["_self"]
-
     async def _set_partition_key(
         self,
-        partition_key: PartitionKeyType
+        partition_key: PartitionKeyType,
+        *,
+        deadline: Optional[float] = None,
     ) -> PartitionKeyType:
         if partition_key == NonePartitionKeyValue:
-            properties = await self._get_properties()
+            properties = await self._get_properties(_resource_deadline=deadline)
             return _return_undefined_or_empty_partition_key(properties["partitionKey"].get("systemKey", False))
         if partition_key == NullPartitionKeyValue:
             return None
@@ -226,6 +210,7 @@ class ContainerProxy:
                                                                _build_properties_cache(container, self.container_link))
         await self.client_connection.item_client.refresh_recreated_container_async(
             self.container_link, container.get("_rid"), refresh_options)
+        _remaining(deadline)
         return container
 
     @validate_operation_keywords(RESULT_HEADERS)
@@ -235,7 +220,6 @@ class ContainerProxy:
         body: Mapping[str, Any],
         *,
         indexing_directive: Optional[int] = None,
-        enable_automatic_id_generation: bool = False,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
         priority: Optional[Literal["High", "Low"]] = None,
@@ -257,8 +241,7 @@ class ContainerProxy:
         Only ``body`` may be positional. The caller's body is not modified.
         ``populate_query_metrics`` is rejected even when supplied as ``None``.
         ``etag`` and ``match_condition`` are rejected unless they are ``None``,
-        which counts as not set. Automatically generated IDs are available
-        in the returned item when a response body is requested.
+        which counts as not set. The body must contain a non-empty string ``id``.
 
         Options that belong to other operations, such as ``filter_predicate`` or
         ``max_item_count``, raise ``TypeError`` before any request is sent. This
@@ -268,7 +251,6 @@ class ContainerProxy:
         :keyword indexing_directive: Enumerates the possible values to indicate whether the document should
             be omitted from indexing. Possible values include: 0 for Default, 1 for Exclude, or 2 for Include.
         :paramtype indexing_directive: Union[int, ~azure.cosmos.documents.IndexingDirective]
-        :keyword bool enable_automatic_id_generation: Enable automatic id generation if no id present.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -278,9 +260,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :raises TypeError: A retired keyword, invalid body type, or non-string ID was supplied,
@@ -300,7 +281,7 @@ class ContainerProxy:
         return await self.client_connection.item_client.write_async(
             self, "create_item",
             body=body, indexing_directive=indexing_directive,
-            enable_automatic_id_generation=enable_automatic_id_generation, session_token=session_token,
+            session_token=session_token,
             initial_headers=initial_headers, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
@@ -387,85 +368,13 @@ class ContainerProxy:
             read_consistency_strategy=read_consistency_strategy, **kwargs,
         )
 
-    @validate_operation_keywords(PAGER_HEADERS)
-    @distributed_trace
-    def read_all_items(
-        self,
-        *,
-        max_item_count: Optional[int] = None,
-        session_token: Optional[str] = None,
-        initial_headers: Optional[dict[str, str]] = None,
-        max_integrated_cache_staleness_in_ms: Optional[int] = None,
-        priority: Optional[Literal["High", "Low"]] = None,
-        throughput_bucket: Optional[int] = None,
-        read_consistency_strategy: Optional[str] = None,
-        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> CosmosAsyncItemPaged:
-        """List all the items in the container.
-
-        Metadata and pages are fetched lazily. All arguments are keyword-only.
-        The iterator keeps its place across partitions. Continue using
-        the same iterator: continuation tokens and resuming a new iterator are
-        not supported. A new enumeration starts from the beginning. To save
-        progress and resume later, use ``query_items`` to select all items instead.
-        Unsupported settings raise ``TypeError``. Query metrics are
-        not accepted, including an explicit ``populate_query_metrics=None``.
-
-        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :keyword float timeout: Time limit in seconds for each page fetch, including the container
-            lookup, query planning and any empty pages the SDK reads first. Must be finite and at least
-            one second. Time your code spends between pages does not count.
-        :keyword int max_item_count: Requested page size, not a total result limit.
-            Use a positive integer, -1 for a service-selected size, or None for the default.
-        :keyword str session_token: Token for use with Session consistency.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
-            milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
-            responses are guaranteed to be no staler than this value.
-        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
-            request. Once the user has reached their provisioned throughput, low priority requests are throttled
-            before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
-        :raises TypeError: ``availability_strategy`` was passed, even as ``None`` or ``False``.
-            This option is not supported here.
-        :returns: An AsyncItemPaged of items (dicts).
-        :rtype: CosmosAsyncItemPaged
-        """
-        kwargs = call_options(
-            utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
-            tracing_options=tracing_options, tracing_attributes=tracing_attributes,
-        )
-        if read_consistency_strategy is not None:
-            kwargs["read_consistency_strategy"] = read_consistency_strategy
-        if session_token is not None:
-            kwargs['session_token'] = session_token
-        if initial_headers is not None:
-            kwargs['initial_headers'] = initial_headers
-        if priority is not None:
-            kwargs['priority'] = priority
-        if throughput_bucket is not None:
-            kwargs["throughput_bucket"] = throughput_bucket
-
-        if max_item_count is not None:
-            kwargs["max_item_count"] = max_item_count
-        if max_integrated_cache_staleness_in_ms is not None:
-            kwargs["max_integrated_cache_staleness_in_ms"] = max_integrated_cache_staleness_in_ms
-        return feed_pager(self, kwargs, "read_all_items")
-
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
     async def read_items(
             self,
             items: Sequence[Tuple[str, PartitionKeyType]],
             *,
+            max_fan_out: Optional[int] = None,
             read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -483,10 +392,19 @@ class ContainerProxy:
         """Reads multiple items from the container.
 
         Reads the items with the given ID and partition key pairs.
+        For a hierarchical partition key, supply the complete key or a nonempty prefix.
+        A prefix contains the first one or more values in the order defined by the container.
+        For example, if the key is ``/customerId`` followed by ``/region``, ``("42", ["A"])``
+        returns every order with ID ``42`` for customer A across regions. ``("42", ["A", "East"])``
+        selects only the East order. If several selections match the same item, it appears only once.
+
         Request count and RU cost depend on partition placement and grouping.
 
-        :param items: A list of tuples, where each tuple contains an item's ID and partition key.
+        :param items: A sequence of pairs, each containing an item ID and a partition key or prefix.
         :type items: Sequence[Tuple[str, PartitionKeyType]]
+        :keyword int max_fan_out: The largest number of physical partitions this read may touch. It does not
+            control how many requests run at once. None or 0 uses the default limit of 100. A read that
+            touches more partitions than the limit fails before any item is read.
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
@@ -511,10 +429,8 @@ class ContainerProxy:
             Outstanding async work is cancelled and drained on failure or cancellation.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The read-many operation failed.
         :returns: A CosmosList containing the retrieved items. Items that were not found are omitted from the list.
-            The items that are returned preserve their relative order from the input ``items`` sequence. Because
-            missing items are omitted, the result may contain fewer entries than were requested, so callers should
-            not index the result positionally against the input; match on ID and partition key.
-            Repeated pairs produce one result per occurrence. Empty input performs no network calls.
+            Result order is not guaranteed.
+            Match results by ID and partition key, not by position. Empty input performs no network calls.
         :rtype: ~azure.cosmos.CosmosList
         """
         kwargs = call_options(
@@ -524,7 +440,8 @@ class ContainerProxy:
         if client is None:
             raise RuntimeError("read_items requires a container client created from a CosmosClient.")
         return await client.read_many_async(
-            self, items, session_token=session_token, initial_headers=initial_headers, priority=priority,
+            self, items, max_fan_out=max_fan_out, session_token=session_token,
+            initial_headers=initial_headers, priority=priority,
             throughput_bucket=throughput_bucket, availability_strategy=availability_strategy,
             excluded_locations=excluded_locations, max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
             read_consistency_strategy=read_consistency_strategy, **kwargs,
@@ -536,8 +453,10 @@ class ContainerProxy:
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
-            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
+            max_fan_out: Optional[int] = None,
+            max_buffered_query_window: Optional[int] = None,
+            query_plan_mode: Optional[Literal["LocalPreferred", "GatewayOnly"]] = None,
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
@@ -571,7 +490,16 @@ class ContainerProxy:
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
-        :keyword bool enable_cross_partition_query: Allows execution across partitions.
+        :keyword int max_fan_out: Maximum number of physical partitions a query may read when it starts.
+            The default is 100. Passing ``None`` or ``0`` uses the default. This does not limit how many
+            requests run at once.
+        :keyword int max_buffered_query_window: For cross-partition queries that hold results in memory,
+            such as vector and hybrid searches, the maximum number of rows to skip plus rows to return.
+            For cross-partition ``GROUP BY``, this limits the number of groups instead. The default is
+            1,000. ``None`` uses the default; ``0`` sets the limit to zero. This does not set the page size.
+        :keyword str query_plan_mode: For cross-partition queries, ``LocalPreferred`` (the default) tries
+            to prepare the query locally and asks the gateway if needed. ``GatewayOnly`` always requests
+            the query plan from the gateway.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -641,9 +569,11 @@ class ContainerProxy:
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
-            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
             feed_range: dict[str, Any],
+            max_fan_out: Optional[int] = None,
+            max_buffered_query_window: Optional[int] = None,
+            query_plan_mode: Optional[Literal["LocalPreferred", "GatewayOnly"]] = None,
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
@@ -676,7 +606,16 @@ class ContainerProxy:
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
-        :keyword bool enable_cross_partition_query: Allows execution across partitions.
+        :keyword int max_fan_out: Maximum number of physical partitions a query may read when it starts.
+            The default is 100. Passing ``None`` or ``0`` uses the default. This does not limit how many
+            requests run at once.
+        :keyword int max_buffered_query_window: For cross-partition queries that hold results in memory,
+            such as vector and hybrid searches, the maximum number of rows to skip plus rows to return.
+            For cross-partition ``GROUP BY``, this limits the number of groups instead. The default is
+            1,000. ``None`` uses the default; ``0`` sets the limit to zero. This does not set the page size.
+        :keyword str query_plan_mode: For cross-partition queries, ``LocalPreferred`` (the default) tries
+            to prepare the query locally and asks the gateway if needed. ``GatewayOnly`` always requests
+            the query plan from the gateway.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword list[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -743,8 +682,10 @@ class ContainerProxy:
             query: str,
             *,
             continuation_token_limit: Optional[int] = None,
-            enable_cross_partition_query: Optional[bool] = None,
             enable_scan_in_query: Optional[bool] = None,
+            max_fan_out: Optional[int] = None,
+            max_buffered_query_window: Optional[int] = None,
+            query_plan_mode: Optional[Literal["LocalPreferred", "GatewayOnly"]] = None,
             full_text_score_scope: Optional[Literal["Local", "Global"]] = None,
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
@@ -777,7 +718,16 @@ class ContainerProxy:
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
-        :keyword bool enable_cross_partition_query: Allows execution across partitions.
+        :keyword int max_fan_out: Maximum number of physical partitions a query may read when it starts.
+            The default is 100. Passing ``None`` or ``0`` uses the default. This does not limit how many
+            requests run at once.
+        :keyword int max_buffered_query_window: For cross-partition queries that hold results in memory,
+            such as vector and hybrid searches, the maximum number of rows to skip plus rows to return.
+            For cross-partition ``GROUP BY``, this limits the number of groups instead. The default is
+            1,000. ``None`` uses the default; ``0`` sets the limit to zero. This does not set the page size.
+        :keyword str query_plan_mode: For cross-partition queries, ``LocalPreferred`` (the default) tries
+            to prepare the query locally and asks the gateway if needed. ``GatewayOnly`` always requests
+            the query plan from the gateway.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -843,9 +793,11 @@ class ContainerProxy:
         self,
         query: str,
         *,
-        enable_cross_partition_query: Optional[bool] = None,
         continuation_token_limit: Optional[int] = None,
         enable_scan_in_query: Optional[bool] = None,
+        max_fan_out: Optional[int] = None,
+        max_buffered_query_window: Optional[int] = None,
+        query_plan_mode: Optional[Literal["LocalPreferred", "GatewayOnly"]] = None,
         full_text_score_scope: Optional[Literal['Local', 'Global']] = None,
         initial_headers: Optional[dict[str, str]] = None,
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
@@ -893,9 +845,16 @@ class ContainerProxy:
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
-        :keyword bool enable_cross_partition_query: Allows execution across partitions.
-            If omitted or None, queries without a partition key or feed range enable this automatically.
-            Explicit False is preserved. True does not override the supplied partition scope.
+        :keyword int max_fan_out: Maximum number of physical partitions a query may read when it starts.
+            The default is 100. Passing ``None`` or ``0`` uses the default. This does not limit how many
+            requests run at once.
+        :keyword int max_buffered_query_window: For cross-partition queries that hold results in memory,
+            such as vector and hybrid searches, the maximum number of rows to skip plus rows to return.
+            For cross-partition ``GROUP BY``, this limits the number of groups instead. The default is
+            1,000. ``None`` uses the default; ``0`` sets the limit to zero. This does not set the page size.
+        :keyword str query_plan_mode: For cross-partition queries, ``LocalPreferred`` (the default) tries
+            to prepare the query locally and asks the gateway if needed. ``GatewayOnly`` always requests
+            the query plan from the gateway.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -957,7 +916,8 @@ class ContainerProxy:
                 :caption: Parameterized query to get all products that have been discontinued:
         """
         kwargs = call_options(
-            query=query, enable_cross_partition_query=enable_cross_partition_query,
+            max_fan_out=max_fan_out, max_buffered_query_window=max_buffered_query_window,
+            query_plan_mode=query_plan_mode, query=query,
             continuation_token_limit=continuation_token_limit, enable_scan_in_query=enable_scan_in_query,
             full_text_score_scope=full_text_score_scope, initial_headers=initial_headers,
             max_integrated_cache_staleness_in_ms=max_integrated_cache_staleness_in_ms,
@@ -969,13 +929,14 @@ class ContainerProxy:
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
             tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )
-        return feed_pager(self, kwargs, "query_items")
+        return feed_pager(self, kwargs)
 
     @overload
     def query_items_change_feed(
             self,
             *,
             partition_key: PartitionKeyType,
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
@@ -998,6 +959,12 @@ class ContainerProxy:
         :keyword partition_key: Read the changes for this partition key only. Pass None for items whose
             partition key is null, or NonePartitionKeyValue for items that have no partition key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -1008,12 +975,13 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1023,6 +991,7 @@ class ContainerProxy:
             self,
             *,
             feed_range: dict[str, Any],
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
@@ -1044,6 +1013,12 @@ class ContainerProxy:
 
         :keyword dict[str, Any] feed_range: Read the changes for this feed range only. Use a feed range returned by
             read_feed_ranges or feed_range_from_partition_key.
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -1054,12 +1029,13 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1069,6 +1045,7 @@ class ContainerProxy:
             self,
             *,
             continuation: str,
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             read_consistency_strategy: Optional[str] = None,
@@ -1085,8 +1062,12 @@ class ContainerProxy:
     ) -> CosmosAsyncItemPaged:
         """Resume reading changes from a continuation token.
 
-        :keyword str continuation: A token returned by this method for the same container. The token sets the
-            mode, start and scope, so those keywords are not needed.
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
@@ -1095,7 +1076,8 @@ class ContainerProxy:
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1104,6 +1086,7 @@ class ContainerProxy:
     def query_items_change_feed(
             self,
             *,
+            max_fan_out: Optional[int] = None,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal["Now", "Beginning"]]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
@@ -1123,6 +1106,12 @@ class ContainerProxy:
     ) -> CosmosAsyncItemPaged:
         """Read the changes for the whole container.
 
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -1133,12 +1122,13 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         ...
@@ -1152,6 +1142,7 @@ class ContainerProxy:
             self,
             *,
             read_consistency_strategy: Optional[str] = None,
+            max_fan_out: Optional[int] = None,
             partition_key: Union[PartitionKeyType, Unset] = UNSET,
             max_item_count: Optional[int] = None,
             start_time: Optional[Union[datetime, Literal['Now', 'Beginning']]] = None,
@@ -1175,23 +1166,20 @@ class ContainerProxy:
         Changes are in order within a logical partition, but not across the whole container.
         Arguments are checked when you call this method; requests are sent only when you read pages.
 
-        When the feed has caught up, ``by_page()`` returns an empty page with a new continuation token
-        and then stops. To check for new changes later, start a new pager from that token. Save a token
-        only after you finish processing its page. If reading a page fails with an error that can be
+        Save a token only after you finish processing its page. If reading a page fails with an error that can be
         retried, keep using the same iterator. Otherwise, start a new one from the last token you saved.
 
-        The scope must be inside one physical partition. For example, reading a whole container that has
-        more than one physical partition raises ValueError when pages are read. To read such a container,
-        read each range returned by read_feed_ranges. Only tokens returned by this method can be used to
-        resume; other tokens, such as those from version 4 of this SDK, raise ValueError.
-
-        :keyword str continuation: A token returned by this method for the same container. The token sets the
-            mode, start and scope, so those keywords are not needed.
         :keyword dict[str, Any] feed_range: Read the changes for this feed range only. Use a feed range returned by
             read_feed_ranges or feed_range_from_partition_key.
         :keyword partition_key: Read the changes for this partition key only. Pass None for items whose
             partition key is null, or NonePartitionKeyValue for items that have no partition key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
+        :keyword str continuation: A token saved after processing a page from this container. The token restores
+            the original mode and partition key or feed range. Passing a different mode, partition key or feed
+            range raises ``ValueError``.
+        :keyword int max_fan_out: Maximum number of physical partitions a new feed can cover. ``None`` and ``0``
+            use the default of 100. This does not limit concurrent requests. Resuming from a continuation
+            token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
@@ -1202,18 +1190,19 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword mode: "LatestVersion" (the default) returns the latest version of each changed item.
             "AllVersionsAndDeletes" returns every change, including deletes, and a new feed in this mode must
-            start at "Now". When you resume from a continuation token, the token sets the mode.
+            start at "Now".
         :paramtype mode: Literal["LatestVersion", "AllVersionsAndDeletes"]
         :keyword Sequence[str] excluded_locations: Regions to skip, such as 'West US' or 'East US'. They replace
             the client's excluded locations for this call. If every preferred region is excluded, the primary
             region is used.
         :keyword float timeout: Time limit in seconds for reading one page.
         :raises TypeError: max_integrated_cache_staleness_in_ms or availability_strategy is passed, even as None.
-        :returns: An AsyncItemPaged of items (dicts), or change records for AllVersionsAndDeletes.
+        :returns: An asynchronous iterator of change records. In ``LatestVersion`` mode, ``change["current"]``
+            contains the item. Direct iteration skips empty pages. ``by_page()`` returns them and continues polling.
         :rtype: CosmosAsyncItemPaged
         """
         kwargs = call_options(
-            read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count,
+            read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count, max_fan_out=max_fan_out,
             start_time=start_time, priority=priority, mode=mode, feed_range=feed_range, continuation=continuation,
             partition_key_range_id=partition_key_range_id, is_start_from_beginning=is_start_from_beginning,
             session_token=session_token, utf8_decoding_mode=utf8_decoding_mode,
@@ -1263,9 +1252,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1381,9 +1369,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1422,6 +1409,8 @@ class ContainerProxy:
         patch_operations: list[dict[str, Any]],
         *,
         filter_predicate: Optional[str] = None,
+        patch_strategy: Optional[Literal["Auto", "ServerSide", "ClientSide"]] = None,
+        patch_tracking_id: Optional[Union[str, UUID]] = None,
         session_token: Optional[str] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1453,7 +1442,39 @@ class ContainerProxy:
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :param patch_operations: The list of patch operations to apply to the item.
         :type patch_operations: list[dict[str, Any]]
-        :keyword str filter_predicate: conditional filter to apply to Patch operations.
+        :keyword str filter_predicate: A SQL condition, for example ``"from c where c.status = 'active'"``.
+            The patch is applied only if the item matches it. Otherwise the call fails with status 412.
+        :keyword str patch_strategy: Where the operations are applied: ``"Auto"``, ``"ServerSide"``, or
+            ``"ClientSide"``.
+            ``"ServerSide"`` sends all operations to the service in one request. The service accepts at most
+            10 operations. If the service may have applied the change but the reply was lost, the SDK resends
+            the patch only if every operation is safe to repeat.
+            ``"ClientSide"`` reads the item, applies the operations in the SDK, and saves the item only if it
+            has not changed since it was read. If it has changed, the SDK reads it again and retries. This costs
+            at least one read and one replace, and it cannot be combined with ``filter_predicate``.
+            If other writes keep changing the item before the conditional replace succeeds, the SDK stops
+            retrying and raises ``CosmosAccessConditionFailedError`` (HTTP 412).
+            ``"Auto"`` uses ``"ServerSide"`` when every operation is safe to repeat and there are at most 10 of
+            them, and ``"ClientSide"`` otherwise. ``set`` (except appending to an array with ``/-``) and
+            ``replace`` are safe to repeat. ``add``, ``remove``, ``incr``, and ``move`` are not, because applying
+            them twice gives a different result. Even if every operation is ``set`` or ``replace``, the SDK
+            does not consider the patch safe to repeat if one operation targets a parent path such as ``/a``
+            and another targets a child such as ``/a/b``. With ``filter_predicate``, ``"Auto"`` fails if it would need
+            ``"ClientSide"``.
+            If omitted, ``"ServerSide"`` is used when ``filter_predicate`` is set, and ``"Auto"`` otherwise.
+        :keyword patch_tracking_id: An ID that stops the same change from being applied twice. It is used
+            only when the patch runs client-side, and has no effect when the patch is sent to the service.
+            The SDK stores the ID in the item's ``_azsdkPatchTracking`` field and skips the change if the ID
+            is already there. The field stays in the item and is returned when you read it. When a client-side
+            patch contains operations that are not safe to repeat, the SDK creates an ID if you do not pass one.
+            If a call fails and you do not know whether the change was saved, retry with the same ID. You can
+            read it from the error's ``patch_tracking_id`` attribute. Use a new ID for every new change:
+            reusing an ID for a different change makes the SDK skip that change without raising an error.
+            The item keeps an ID for at least 5 minutes, unless more than 1,024 tracked changes are saved to it
+            in that time.
+            If you cancel the call, ``asyncio.CancelledError`` does not include ``patch_tracking_id``,
+            even if you supplied one. The change may already have been saved. Check the item before retrying.
+        :paramtype patch_tracking_id: str or ~uuid.UUID
         :keyword str session_token: Token for use with Session consistency.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1461,9 +1482,8 @@ class ContainerProxy:
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword bool no_response: Indicates whether service should be instructed to skip
-            sending response payloads. When not specified explicitly here, the default value will be determined from
-            client-level options.
+        :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
+            If neither the call nor the client specifies a value, this operation returns the updated item.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
@@ -1473,9 +1493,12 @@ class ContainerProxy:
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
         :raises TypeError: ``retry_write`` (even ``None``), or ``availability_strategy`` (even ``None``
-            or ``False``) was passed.
-        :returns: A CosmosDict containing the returned item, or an empty CosmosDict
-            when write-response content is suppressed.
+            or ``False``) was passed, or ``patch_tracking_id`` is not a string or UUID.
+        :raises ValueError: ``patch_strategy`` or ``patch_tracking_id`` has an invalid value, or
+            ``"ClientSide"`` is combined with ``filter_predicate``.
+        :returns: A CosmosDict containing the returned item, or an empty CosmosDict when write-response
+            content is suppressed. Its ``patch_tracking_id`` property holds the ID used for the change, or
+            ``None`` if the patch was sent to the service.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
@@ -1486,6 +1509,7 @@ class ContainerProxy:
         return await self.client_connection.item_client.write_async(
             self, "patch_item",
             item=item, partition_key=partition_key, patch_operations=patch_operations,
+            patch_strategy=patch_strategy, patch_tracking_id=patch_tracking_id,
             filter_predicate=filter_predicate, session_token=session_token, etag=etag,
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
@@ -1566,21 +1590,24 @@ class ContainerProxy:
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> ThroughputProperties:
-        """Get the ThroughputProperties object for this container.
+    ) -> Optional[ThroughputProperties]:
+        """Read the throughput dedicated to this container.
 
-        This reads dedicated container throughput, not shared database throughput.
-        Missing dedicated throughput raises CosmosResourceNotFoundError. If the
-        container was deleted and created again with the same name, the SDK reads
-        the container once more to get its new identity and repeats the offer lookup.
-        Unsupported options raise before any request is sent. The result carries
-        the headers of the final offer response.
+        This method does not return shared database throughput. To read shared
+        throughput, call ``database.get_throughput()``. If the container was deleted
+        and recreated under the same name, the client can refresh its identity once
+        and repeat the lookup.
 
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
-            or the throughput properties could not be retrieved.
-        :raises TypeError: An unsupported option was supplied, or an options dictionary is invalid.
-        :returns: ThroughputProperties for the container.
-        :rtype: ~azure.cosmos.offer.ThroughputProperties
+        :keyword float timeout: Time limit in seconds for the entire lookup, including the
+            container read if needed. ``None`` uses the client default. The value must be
+            at least 1 and less than 2**64.
+        :returns: The configured manual or autoscale throughput, or ``None`` if the
+            container exists but has no dedicated container throughput.
+        :rtype: Optional[~azure.cosmos.ThroughputProperties]
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The container does not exist.
+        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be retrieved.
+        :raises TypeError: An unsupported option was supplied or an options dictionary is invalid.
+        :raises ValueError: The timeout is invalid.
         """
         kwargs = resource_arguments("get_throughput",
             content_type=content_type,
@@ -1590,41 +1617,43 @@ class ContainerProxy:
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    async def replace_throughput(
+    async def begin_replace_throughput(
         self,
-        throughput: Union[int, ThroughputProperties],
+        throughput: Optional[Union[int, ThroughputProperties]] = None,
         *,
+        continuation_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
         content_type: Optional[str] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> ThroughputProperties:
-        """Replace the container's throughput.
+    ) -> AsyncThroughputPoller:
+        """Start a change to dedicated container throughput or resume tracking an earlier change.
 
-        This changes dedicated container throughput, not shared database capacity.
-        Missing dedicated throughput raises CosmosResourceNotFoundError. A stale
-        container identity can be refreshed once during offer lookup, before the
-        write. Write failures are not replayed. Unsupported inputs fail before
-        any request is sent.
+        Keep the client open while the poller checks progress every five seconds.
+        Use ``await poller.result()`` to get the confirmed throughput. Each call to
+        ``wait(timeout=...)`` or ``result(timeout=...)`` has its own time limit.
 
-        :param throughput: The throughput to be set.
-        :type throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: No throughput properties exist for the container
-            or the throughput properties could not be updated.
-        :raises TypeError: A request option is unsupported, such as `priority` or `throughput_bucket`,
-            or an options dictionary is invalid.
-        :raises ValueError: Manual and autoscale settings were combined or do not match the existing throughput mode,
-            or neither a manual value nor a maximum autoscale throughput was set.
-        :returns: ThroughputProperties for the container, updated with new throughput.
-        :rtype: ~azure.cosmos.offer.ThroughputProperties
+        :param throughput: An integer for manual RU/s or throughput settings for the current mode.
+            Omit this argument when resuming a change.
+        :type throughput: Optional[Union[int, ~azure.cosmos.ThroughputProperties]]
+        :keyword str continuation_token: The value returned by ``poller.continuation_token()``.
+            Use it instead of ``throughput`` to resume polling without submitting another change.
+        :keyword float timeout: Time limit in seconds for submission. Each later status read
+            gets a fresh time limit. ``None`` uses the client default.
+        :returns: A poller that tracks the change without resubmitting it.
+        :rtype: ~azure.cosmos.aio.AsyncThroughputPoller
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The container does not exist
+            or has no dedicated container throughput to replace.
+        :raises ValueError: The token or throughput settings are invalid, or both were supplied.
+        :raises TypeError: The throughput type or a request option is unsupported.
         """
-        kwargs = resource_arguments("replace_throughput",
-            content_type=content_type,
-            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        kwargs = resource_arguments("begin_replace_throughput", content_type=content_type,
+                                    initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout)
+        return await throughput_operation(
+            self, throughput, kwargs, replace=True, continuation_token=continuation_token,
         )
-        return await throughput_operation(self, throughput, kwargs, replace=True)
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace_async
@@ -1681,6 +1710,7 @@ class ContainerProxy:
         batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
         partition_key: PartitionKeyType,
         *,
+        no_response: Optional[bool] = None,
         session_token: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
@@ -1695,9 +1725,16 @@ class ContainerProxy:
         """ Executes the transactional batch for the specified partition key.
 
         :param batch_operations: The batch of operations to be executed.
+            Only ``upsert``, ``replace`` and ``delete`` accept ``if_match_etag``. No entry accepts
+            ``if_none_match_etag``. Use ``create`` to write an item only if it doesn't already exist.
         :type batch_operations: list[Tuple[Any]]
         :param partition_key: Partition key shared by all operations in the batch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
+        :keyword bool no_response: Set to ``True`` to skip write bodies or ``False`` to return them.
+            If neither the call nor the client specifies a value, write bodies are skipped. Each operation's
+            status is always returned. The setting covers the whole batch, including reads: unless
+            ``no_response=False`` is set, a successful read may return no item. Pass ``no_response=False``
+            when you need the item from a read; this also returns write bodies.
         :keyword str session_token: Token for use with Session consistency.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
@@ -1709,6 +1746,8 @@ class ContainerProxy:
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :raises TypeError: A create, upsert or replace body is not a mapping, or ``retry_write``
             (even ``None``) or ``availability_strategy`` (even ``None`` or ``False``) was passed.
+        :raises ValueError: An entry has an unknown operation name or the wrong number of arguments, or it is a
+            patch, which batches do not support in this preview.
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
@@ -1726,7 +1765,7 @@ class ContainerProxy:
             kwargs["throughput_bucket"] = throughput_bucket
         return await self.client_connection.item_client.write_async(
             self, "execute_item_batch", batch_operations=batch_operations,
-            partition_key=partition_key, **kwargs,
+            partition_key=partition_key, no_response=no_response, **kwargs,
         )
 
     @validate_operation_keywords(PAGER_HEADERS)
@@ -1814,8 +1853,9 @@ class ContainerProxy:
           are present. It therefore should only be treated as an opaque value.
 
         """
-        partition_key_value = await self._set_partition_key(partition_key)
-        return await feed_ranges.feed_range_from_partition_key(self, partition_key_value)
+        _, deadline = budget(self.client_connection, {})
+        partition_key_value = await self._set_partition_key(partition_key, deadline=deadline)
+        return await feed_ranges.feed_range_from_partition_key(self, partition_key_value, deadline)
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async

@@ -109,11 +109,11 @@ async def test_multi_write_regional_failure(monkeypatch, asynchronous, operation
 
         monkeypatch.setattr(_rust, name, record_async if asynchronous else record)
         if operation == "CreateItem":
-            result = await call(container.create_item, item)
+            result = await call(container.create_item, item, no_response=False)
         elif operation == "UpsertItem":
-            result = await call(container.upsert_item, item)
+            result = await call(container.upsert_item, item, no_response=False)
         elif operation == "ReplaceItem":
-            result = await call(container.replace_item, key, item)
+            result = await call(container.replace_item, key, item, no_response=False)
         else:
             result = await call(container.patch_item, key, key, [{"op": "replace", "path": "/value", "value": "updated"}])
         assert _rust._debug_fault_injection_rule_hit_count(handle, "primary-failure") > 0

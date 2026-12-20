@@ -236,6 +236,9 @@ async def manage_provisioned_throughput(db, id):
 
         # now use its _self to query for throughput offers
         offer = await container.get_throughput()
+        if offer is None:
+            print(f"Container '{container.id}' has no dedicated throughput.")
+            return
 
         print('Container \'{0}\' has throughput \'{1}\' RU/s'.format(container.id, offer.offer_throughput))
 
@@ -248,7 +251,8 @@ async def manage_provisioned_throughput(db, id):
     # The Provisioned Throughput of a container controls the throughput allocated to the Container
 
     # The following code shows how you can change Container's throughput
-    offer = await container.replace_throughput(offer.offer_throughput + 100)
+    poller = await container.begin_replace_throughput(offer.offer_throughput + 100)
+    offer = await poller.result()
     print(
         'Replaced Offer. Provisioned Throughput is now \'{0}\''.format(offer.offer_throughput))
 

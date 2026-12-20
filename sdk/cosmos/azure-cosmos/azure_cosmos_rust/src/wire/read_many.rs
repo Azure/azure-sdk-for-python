@@ -49,6 +49,7 @@ enum Request {
         String,
         String,
         Vec<(PartitionKey, String)>,
+        Option<u32>,
         RequestHeadersAndOptions,
     ),
     Next(Progress),
@@ -96,6 +97,7 @@ impl Request {
             database,
             container,
             items,
+            prepared.getattr("max_fan_out")?.extract()?,
             extract_settings(prepared)?,
         ))
     }
@@ -107,17 +109,49 @@ impl Request {
     ) -> PyResult<Page> {
         let mut progress = match self {
             Self::Next(progress) => progress,
-            Self::First(database, container_name, items, settings) => {
-                let resolution = build_operation_options(
-                    None,
-                    settings.excluded_regions_value.clone(),
-                    driver_time_limit(deadline, settings.configured_driver_timeout_policy.clone()),
-                    None,
-                    None,
-                    settings.utf8_decoding_mode,
-                    None,
-                    Default::default(),
-                );
+            Self::First(database, container_name, items, max_fan_out, settings) => {
+                let resolution = || {
+                    build_operation_options(
+                        None,
+                        settings.excluded_regions_value.clone(),
+                        driver_time_limit(
+                            deadline,
+                            settings.configured_driver_timeout_policy.clone(),
+                        ),
+                        None,
+                        None,
+                        settings.utf8_decoding_mode,
+                        None,
+                        Default::default(),
+                    )
+                };
+                let mut container = match driver
+                    .resolve_container(&database, &container_name, resolution())
+                    .await
+                {
+                    Ok(container) => container,
+                    Err(error) => return Ok(Page::LookupFailed(error)),
+                };
+                // Shorter keys can be hierarchical prefixes. Let the driver plan them.
+                let longest_key = items.iter().map(|(key, _)| key.len()).max().unwrap_or(0);
+                if longest_key > container.partition_key_definition().paths().len() {
+                    // A recreated container can have a different number of key paths.
+                    check_before_send(deadline)?;
+                    match driver
+                        .refresh_container_if_recreated(&container, resolution())
+                        .await
+                    {
+                        Ok(Some(replacement)) => container = replacement,
+                        Ok(None) => {}
+                        Err(error) => return Ok(Page::LookupFailed(error)),
+                    }
+                    if longest_key > container.partition_key_definition().paths().len() {
+                        return Err(PyValueError::new_err(
+                            "read_items partition key has more components than the container defines",
+                        ));
+                    }
+                }
+                remember_used_container(driver, &database, &container_name, &container);
                 let options = build_operation_options(
                     None,
                     settings.excluded_regions_value,
@@ -128,32 +162,22 @@ impl Request {
                     settings.read_consistency_strategy,
                     settings.custom_headers,
                 );
-                let container = match driver
-                    .resolve_container(&database, &container_name, resolution)
-                    .await
-                {
-                    Ok(container) => container,
-                    Err(error) => return Ok(Page::LookupFailed(error)),
-                };
-                remember_used_container(driver, &database, &container_name, &container);
-                let width = container.partition_key_definition().paths().len();
-                if width == 0 || items.iter().any(|(key, _)| key.len() != width) {
-                    return Err(PyValueError::new_err(
-                        "read_items requires every component of the container's partition key",
-                    ));
-                }
                 let operation = with_request_ids(
                     CosmosOperation::read_many(container.clone(), ItemScope::Items(items)),
                     settings.activity_header,
                     settings.session_header,
                 );
                 check_before_send(deadline)?;
+                let mut plan_options = PlanOptions::default();
+                if let Some(limit) = max_fan_out {
+                    plan_options = plan_options.with_max_fan_out(limit);
+                }
                 let plan = match driver
                     .plan_operation(
                         operation,
                         &page_options(&options, deadline),
                         None,
-                        &PlanOptions::default().with_max_fan_out(u32::MAX),
+                        &plan_options,
                     )
                     .await
                 {
@@ -205,20 +229,11 @@ type PageResult = PyResult<(Page, Arc<CosmosDriver>, PyObject)>;
 fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
     let (page, driver, prepared) = result?;
     let values = match page {
-        Page::Done => [py.None(), py.None(), py.None()],
+        Page::Done => [py.None(), py.None()],
         Page::LookupFailed(error) => return Err(metadata_error(py, error)),
-        Page::Failed(error) => [
-            py.None(),
-            py.None(),
-            read_many_page(py, Err(error))?.into_py(py),
-        ],
+        Page::Failed(error) => [py.None(), read_many_page(py, Err(error))?.into_py(py)],
         Page::More(page) => {
             let (progress, page) = *page;
-            let paths = progress
-                .container
-                .partition_key_definition()
-                .paths()
-                .to_vec();
             let cursor = Py::new(
                 py,
                 ReadItemsCursor {
@@ -229,7 +244,6 @@ fn finish(py: Python<'_>, result: PageResult) -> PyResult<Bound<'_, PyTuple>> {
             )?;
             [
                 cursor.into_py(py),
-                paths.into_py(py),
                 read_many_page(py, Ok(page))?.into_py(py),
             ]
         }
@@ -391,6 +405,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn read_many_limits_physical_partitions_before_sending_data_requests() {
+        use azure_data_cosmos_driver::error::status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED;
+        let (driver, observed, emulator) = seeded_driver(Vec::new()).await;
+        for width in [100, 101] {
+            let name = format!("ranges{width}");
+            emulator.store().create_container_with_config(
+                "db",
+                &name,
+                PartitionKeyDefinition::from("/pk"),
+                ContainerConfig::new()
+                    .with_partition_count(width)
+                    .build()
+                    .unwrap(),
+            );
+            for (limit, rejected) in [
+                (Some(width - 1), true),
+                (None, width > 100),
+                (Some(width), false),
+            ] {
+                let items = (0..4096)
+                    .map(|i| (PartitionKey::from(format!("key{i}")), "id".into()))
+                    .collect();
+                let request = Request::First(
+                    "db".into(),
+                    name.clone(),
+                    items,
+                    limit,
+                    RequestHeadersAndOptions::for_tests(),
+                );
+                observed.0.lock().unwrap().clear();
+                let page = request.page(&driver, None).await.unwrap();
+                if rejected {
+                    let Page::Failed(error) = page else {
+                        panic!("expected planner rejection")
+                    };
+                    assert_eq!(error.status(), CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED);
+                    assert!(observed.0.lock().unwrap().is_empty());
+                } else {
+                    assert!(matches!(page, Page::More(_) | Page::Done));
+                    assert!(!observed.0.lock().unwrap().is_empty());
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn read_many_steps_use_remaining_time_without_changing_cursor_options() {
         use std::time::Duration;
         tokio::time::pause();
@@ -432,6 +492,7 @@ mod tests {
                 "db".into(),
                 "c".into(),
                 vec![(PartitionKey::from("P"), "a".into())],
+                None,
                 RequestHeadersAndOptions::for_tests(),
             )
         };
@@ -461,12 +522,28 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "After a container is recreated, the read can succeed but return the old partition-key path. Re-enable when the path matches the container that served the read."]
-    async fn recovered_page_uses_the_partition_key_paths_that_produced_its_rows() {
+    async fn recovered_page_returns_items_from_the_recreated_container() {
+        assert_recreated_read(
+            PartitionKeyDefinition::from("/new_key"),
+            PartitionKey::from("P"),
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    async fn read_many_refreshes_a_recreated_container_before_rejecting_a_longer_key() {
+        use azure_data_cosmos_driver::models::{PartitionKeyKind, PartitionKeyVersion};
+
+        let definition = PartitionKeyDefinition::new(vec!["/new_key".into(), "/region".into()])
+            .with_kind(PartitionKeyKind::MultiHash)
+            .with_version(PartitionKeyVersion::V2);
+        let key = PartitionKey::try_from(vec!["P".into(), "West".into()]).unwrap();
+        assert_recreated_read(definition, key).await;
+    }
+
+    async fn assert_recreated_read(definition: PartitionKeyDefinition, key: PartitionKey) {
         let (reader, _, emulator) = seeded_driver(Vec::new()).await;
-        emulator
-            .store()
-            .create_container("db", "c", PartitionKeyDefinition::from("/new_key"));
+        emulator.store().create_container("db", "c", definition);
         let writer = emulator
             .runtime_builder()
             .build()
@@ -479,11 +556,11 @@ mod tests {
             .resolve_container("db", "c", Default::default())
             .await
             .unwrap();
-        let item = ItemReference::from_name(&current, PartitionKey::from("P"), "new");
+        let item = ItemReference::from_name(&current, key.clone(), "new");
         writer
             .execute_singleton_operation(
                 CosmosOperation::create_item(item)
-                    .with_body(br#"{"id":"new","new_key":"P"}"#.to_vec()),
+                    .with_body(br#"{"id":"new","new_key":"P","region":"West"}"#.to_vec()),
                 Default::default(),
             )
             .await
@@ -492,10 +569,8 @@ mod tests {
         let request = Request::First(
             "db".into(),
             "c".into(),
-            vec![
-                (PartitionKey::from("P"), "new".into()),
-                (PartitionKey::from("P"), "absent".into()),
-            ],
+            vec![(key.clone(), "new".into()), (key, "absent".into())],
+            None,
             RequestHeadersAndOptions::for_tests(),
         );
         let page = match request.page(&reader, None).await.unwrap() {
@@ -505,17 +580,18 @@ mod tests {
         };
         Python::with_gil(|py| {
             let tuple = finish(py, Ok((Page::More(page), reader, py.None()))).unwrap();
-            let paths: Vec<String> = tuple.get_item(1).unwrap().extract().unwrap();
             let body: Vec<u8> = tuple
-                .get_item(2)
+                .get_item(1)
                 .unwrap()
                 .get_item(3)
                 .unwrap()
                 .extract()
                 .unwrap();
             let envelope: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            assert_eq!(envelope["Documents"][0]["new_key"], "P");
-            assert_eq!(paths, ["/new_key"]);
+            let rows = envelope["Documents"].as_array().unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0]["id"], "new");
+            assert_eq!(rows[0]["new_key"], "P");
         });
     }
 
@@ -545,6 +621,7 @@ mod tests {
                 ids.into_iter()
                     .map(|id| (PartitionKey::from("P"), id.into()))
                     .collect(),
+                None,
                 settings,
             );
             let mut rows = vec![];
@@ -584,6 +661,7 @@ mod tests {
                 PartitionKey::try_from(vec!["1".into(), "2".into()]).unwrap(),
                 "a".into(),
             )],
+            None,
             RequestHeadersAndOptions::for_tests(),
         );
         assert!(wrong_width
@@ -592,7 +670,7 @@ mod tests {
             .err()
             .unwrap()
             .to_string()
-            .contains("every component"));
+            .contains("more components"));
     }
 
     #[tokio::test]
@@ -631,6 +709,7 @@ mod tests {
                     .iter()
                     .map(|id| (PartitionKey::from("P"), id.to_string()))
                     .collect(),
+                None,
                 settings,
             );
             let mut rows = vec![];

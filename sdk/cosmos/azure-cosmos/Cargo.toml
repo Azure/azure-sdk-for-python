@@ -59,6 +59,7 @@ azure_data_cosmos_driver = "=1.1.1"
 # List only crates the binding declares. Cargo ignores entries no member
 # inherits. The binding adds the features it needs.
 async-trait         = "0.1"
+base64              = "0.22"
 parking_lot         = "0.12"
 pyo3                = "0.22"
 pyo3-async-runtimes = "0.22"

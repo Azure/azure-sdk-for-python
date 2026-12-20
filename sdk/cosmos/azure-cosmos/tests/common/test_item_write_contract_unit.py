@@ -12,7 +12,6 @@ from collections import UserDict
 from collections.abc import Mapping
 from concurrent.futures import Future
 import json
-import time
 from types import MappingProxyType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -20,8 +19,8 @@ from azure.core import MatchConditions
 from azure.core.exceptions import ServiceResponseError
 import pytest
 
-from azure.cosmos._backend import _write_request, item_client as item_client_module
-from azure.cosmos._backend.item_client import ItemOperationClient, _finish
+from azure.cosmos._backend import _item_request, _write_request, item_client as item_client_module
+from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -47,6 +46,7 @@ class _Writes:
         self.asynchronous = asynchronous
         self.now = 1000.0
         self.setup_delay = 0
+        self.response_delay = 0
         self.sent = []
         self.acquired = 0
         self.raise_on_send = None
@@ -55,10 +55,11 @@ class _Writes:
         clock = SimpleNamespace(monotonic=lambda: self.now)
         monkeypatch.setattr(item_client_module, "time", clock)
         monkeypatch.setattr(_write_request, "time", clock)
+        monkeypatch.setattr(_item_request, "time", clock)
         self.client = ItemOperationClient({})
         self.connection = SimpleNamespace(
             default_headers={}, UseMultipleWriteLocations=False,
-            connection_policy=SimpleNamespace(ResponsePayloadOnWriteDisabled=False),
+            connection_policy=SimpleNamespace(ResponsePayloadOnWriteDisabled=None),
             _container_properties_cache={CONTAINER_LINK: {"_rid": "rid1", "partitionKey": {
                 "paths": ["/pk"], "kind": "Hash", "version": 2}}},
             _enable_compact_utf8_item_writes=False, _routing_map_provider=None, item_client=self.client,
@@ -67,7 +68,7 @@ class _Writes:
         self.fake_module = fake_module = SimpleNamespace(
             _DriverResponseError=_ResponseError, _DriverTransportError=ConnectionError,
         )
-        for op in ("create_item", "upsert_item", "replace_item", "patch_item", "delete_item",
+        for op in ("read_item", "create_item", "upsert_item", "replace_item", "patch_item", "delete_item",
                    "delete_all_items_by_partition_key"):
             setattr(fake_module, op, self._send)
             setattr(fake_module, op + "_async", self._send_async)
@@ -85,6 +86,7 @@ class _Writes:
 
     def _send(self, _handle, prepared, **options):
         self.sent.append((prepared, options))
+        self.now += self.response_delay
         if self.raise_on_send is not None:
             raise self.raise_on_send
         if self.reply is not None:
@@ -171,6 +173,63 @@ def test_patch_time_limit_covers_setup(writes, setup_delay):
     assert writes.sent == []
 
 
+@pytest.mark.parametrize("kwargs,error", [
+    ({"patch_strategy": "unknown"}, ValueError),
+    ({"patch_strategy": False}, TypeError),
+    ({"patch_strategy": "ClientSide", "filter_predicate": "FROM c"}, ValueError),
+])
+def test_invalid_patch_strategy_sends_nothing(writes, kwargs, error):
+    with pytest.raises(error, match="patch_strategy"):
+        writes.call("patch_item", "item1", "pk1", _PATCH, **kwargs)
+    assert writes.nothing_sent
+
+
+def test_patch_rejects_nested_filter_before_dispatch(writes):
+    with pytest.raises(TypeError, match="request_options"):
+        writes.call("patch_item", "item1", "pk1", _PATCH, patch_strategy="ClientSide",
+                    request_options={"filterPredicate": "FROM c"})
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("value,error", [("not-a-uuid", ValueError), (12, TypeError)])
+def test_invalid_patch_tracking_id_sends_nothing(writes, value, error):
+    with pytest.raises(error, match="patch_tracking_id"):
+        writes.call("patch_item", "item1", "pk1", _PATCH, patch_tracking_id=value)
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("native,public", [(TimeoutError, CosmosClientTimeoutError), (ConnectionError, ServiceResponseError)])
+def test_patch_error_mapping_keeps_driver_generated_id(writes, native, public):
+    writes.raise_on_send = native("response lost")
+    writes.raise_on_send.patch_tracking_id = "32eb37f6-8a4d-4142-a410-d8fdc061154b"
+    with pytest.raises(public) as raised:
+        writes.call("patch_item", "item1", "pk1", _PATCH, timeout=1)
+    assert raised.value.patch_tracking_id == writes.raise_on_send.patch_tracking_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("options", [
+    {},
+    {"patch_strategy": "Auto"},
+    {"patch_strategy": "ClientSide"},
+    {"patch_strategy": "ServerSide"},
+    {"filter_predicate": "FROM c WHERE c.status = 'open'"},
+])
+async def test_cancelled_patch_does_not_report_tracking_id(monkeypatch, options):
+    # A cancelled call has no result showing whether the tracking ID was used,
+    # so the error must not suggest that a retry with it is safe.
+    increment = [{"op": "incr", "path": "/quantity", "value": 1}]
+    writes = _Writes(True, monkeypatch)
+    tracking_id = "32eb37f6-8a4d-4142-a410-d8fdc061154b"
+    writes.raise_on_send = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError) as raised:
+        await AsyncContainerProxy.patch_item(
+            writes.proxy, "item1", "pk1", increment, patch_tracking_id=tracking_id, **options
+        )
+    assert len(writes.sent) == 1
+    assert not hasattr(raised.value, "patch_tracking_id")
+
+
 def test_patch_gets_the_time_left_after_setup(writes):
     writes.setup_delay = 0.75
     writes.call("patch_item", "item1", "pk1", [{"op": "set", "path": "/n", "value": 2}], timeout=1)
@@ -235,16 +294,11 @@ def test_create_does_not_change_the_callers_body_or_options(writes):
     assert options == {"initialHeaders": {"x-customer": "kept"}}
 
 
-def test_automatic_id_is_sent_in_the_body_and_as_the_item_id(writes):
-    writes.connection._container_properties_cache[CONTAINER_LINK]["partitionKey"]["paths"] = ["/id"]
-    body = {"pk": "pk1", "nested": {"value": 1}}
-    result = writes.call("create_item", body, enable_automatic_id_generation=True)
-    assert body == {"pk": "pk1", "nested": {"value": 1}}
-    generated = result["id"]
-    assert isinstance(generated, str) and generated
-    [(prepared, _)] = writes.sent
-    assert json.loads(prepared.body_bytes)["id"] == generated
-    assert prepared.item_id == generated
+@pytest.mark.parametrize("value", [True, False, None])
+def test_create_rejects_removed_id_option_before_sending(writes, value):
+    with pytest.raises(TypeError, match="enable_automatic_id_generation; supply a non-empty 'id'"):
+        writes.call("create_item", _item(), enable_automatic_id_generation=value)
+    assert writes.nothing_sent
 
 
 @pytest.mark.parametrize("body,error", [
@@ -334,7 +388,7 @@ def test_unsupported_options_are_rejected_before_sending(writes, operation, kwar
     )
     if not (operation == "patch_item" and set(kwargs) & {"filter_predicate", "patch_operations"})
     and not (operation == "patch_item" and kwargs.get("request_options", {}).get("filterPredicate"))
-    and not (operation == "create_item" and set(kwargs) & {"enable_automatic_id_generation", "indexing_directive"})
+    and not (operation == "create_item" and "indexing_directive" in kwargs)
     and not (operation == "create_item" and "indexingDirective" in kwargs.get("request_options", {}))
     and not (operation != "delete_item" and ("no_response" in kwargs or "responsePayloadOnWriteDisabled"
                                               in kwargs.get("request_options", {})))
@@ -548,6 +602,7 @@ def test_priority_and_bucket_headers_replace_client_defaults(writes, operation):
 @pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item", "patch_item"])
 @pytest.mark.parametrize("kwargs,expected", [
     ({}, True),
+    ({"no_response": None}, True),
     ({"no_response": False}, False),
 ])
 def test_call_no_response_setting_wins_over_client_default(writes, operation, kwargs, expected):
@@ -598,16 +653,23 @@ def test_failed_send_is_not_retried(writes, operation, failure, error_type):
     assert len(writes.sent) == 1
 
 
-@pytest.mark.parametrize("operation", ["create_item", "replace_item", "patch_item"])
-def test_reading_the_reply_counts_against_the_time_limit(writes, operation, monkeypatch):
+@pytest.mark.parametrize("operation", _ALL_WRITES)
+def test_acknowledged_write_returns_result_after_the_time_limit(writes, operation):
+    writes.response_delay = 2
+    deleted = operation == "delete_item"
+    writes.reply = (204 if deleted else 200, 0, HEADERS, b"" if deleted else b'{"id":"item1"}', None)
+    result = writes.call(operation, *_args(operation), timeout=1)
+    assert result == ({} if deleted else {"id": "item1"})
+    assert len(writes.sent) == 1
+    assert writes.connection.last_response_headers == HEADERS
+    assert result.get_response_headers() == HEADERS
 
-    def slow_loads(text):
-        writes.now += 2
-        return json.loads(text)
 
-    monkeypatch.setattr(item_client_module, "json", SimpleNamespace(loads=slow_loads))
+def test_read_reply_after_the_time_limit_raises_timeout(writes):
+    writes.response_delay = 2
+    writes.reply = (200, 0, HEADERS, b'{"id":"item1"}', None)
     with pytest.raises(CosmosClientTimeoutError):
-        writes.call(operation, *_args(operation), timeout=1)
+        writes.call("read_item", "item1", "pk1", timeout=1)
     assert len(writes.sent) == 1
 
 
@@ -943,20 +1005,6 @@ def test_invalid_partition_keys_are_rejected_before_sending(writes, value):
     with pytest.raises((TypeError, ValueError)):
         writes.call("delete_item", "item1", value)
     assert writes.nothing_sent
-
-@pytest.mark.parametrize("operation,status,body,expected", [
-    ("delete_item", 204, b"", {}),
-    ("upsert_item", 200, b'{"id":"order"}', {"id": "order"}),
-])
-def test_acknowledged_write_returns_result_with_headers(operation, status, body, expected):
-    context = Mock(operation=operation)
-    connection = SimpleNamespace()
-    result = _finish((status, 0, {"etag": "saved"}, body, None), connection, time.monotonic() - 1, context)
-    assert result == expected
-    assert result.get_response_headers()["etag"] == "saved"
-    assert connection.last_response_headers["etag"] == "saved"
-    context.record.assert_called_once()
-
 
 @pytest.mark.parametrize("partition_key,expected", [
     ("pk1", BindingPartitionKey("components", ("pk1",))),

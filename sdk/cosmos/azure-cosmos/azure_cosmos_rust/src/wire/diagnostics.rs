@@ -28,7 +28,7 @@ pub(super) fn capture_enabled() -> bool {
 // Python selects records using the indices in the summary before requesting
 // any individual attempt. Never expose the driver's raw diagnostics or URLs.
 type LogFacts = (
-    f64,
+    Option<f64>,
     Vec<String>,
     usize,
     bool,
@@ -45,7 +45,7 @@ type LogAttempt = (
     Option<u16>,
     u64,
     Option<u64>,
-    f64,
+    Option<f64>,
     &'static str,
     Option<String>,
     &'static str,
@@ -131,36 +131,27 @@ fn host_metrics(summary: &str) -> Option<HostMetrics> {
 #[pyclass(name = "_LogDiagnostics")]
 pub(super) struct LogDiagnostics {
     driver_wall_ms: Option<f64>,
-    first: Option<Arc<DiagnosticsContext>>,
-    // Only get_throughput joins multiple driver responses in the binding.
-    pages: Vec<Arc<DiagnosticsContext>>,
+    context: Option<Arc<DiagnosticsContext>>,
+    pub(super) charge: Option<f64>,
 }
 
 impl LogDiagnostics {
-    pub(super) fn new(first: Arc<DiagnosticsContext>) -> Self {
+    pub(super) fn new(context: Arc<DiagnosticsContext>) -> Self {
+        // Without a response header the driver's zero may just be its initial value.
+        let total = f64::from(context.total_request_charge());
         Self {
+            charge: (total > 0.0).then_some(total),
             driver_wall_ms: DRIVER_WALL_MS.try_with(|v| *v).unwrap_or(None),
-            first: Some(first),
-            pages: Vec::new(),
+            context: Some(context),
         }
     }
 
-    pub(super) fn append(&mut self, page: Self) {
-        self.pages.extend(page.first);
-        self.pages.extend(page.pages);
-    }
-
-    fn contexts(&self) -> impl Iterator<Item = &Arc<DiagnosticsContext>> {
-        self.first.iter().chain(&self.pages)
-    }
-
     fn origin(&self) -> Option<std::time::Instant> {
-        self.contexts().find_map(|context| {
-            context
-                .requests()
-                .first()
-                .map(|attempt| attempt.started_at())
-        })
+        self.context
+            .as_ref()?
+            .requests()
+            .first()
+            .map(|attempt| attempt.started_at())
     }
 }
 
@@ -171,6 +162,7 @@ const MAX_REGIONS: usize = 16;
 #[derive(Clone, Default)]
 pub(super) struct DiagnosticSnapshot {
     origin: Option<std::time::Instant>,
+    has_sources: bool,
     facts: LogFacts,
     // Share immutable rows across merges without keeping the driver's context alive.
     rows: Vec<(usize, Arc<LogAttempt>)>,
@@ -184,7 +176,14 @@ impl DiagnosticSnapshot {
             &mut self.facts;
         let base = *count;
         self.origin = self.origin.or_else(|| source.origin());
-        *charge += next.0;
+        *charge = if self.has_sources {
+            charge
+                .zip(next.0)
+                .map(|(previous, current)| previous + current)
+        } else {
+            next.0
+        };
+        self.has_sources = true;
         for region in next.1 {
             if !regions.contains(&region) {
                 if regions.len() == MAX_REGIONS {
@@ -259,9 +258,9 @@ impl LogDiagnostics {
         previous: Option<PyRef<'_, DiagnosticSnapshot>>,
     ) -> PyResult<(Self, DiagnosticSnapshot, bool, bool, bool)> {
         let latest = Self {
+            charge: self.charge.take(),
             driver_wall_ms: self.driver_wall_ms.take(),
-            first: self.first.take(),
-            pages: std::mem::take(&mut self.pages),
+            context: self.context.take(),
         };
         // Python keeps the previous evidence if conversion of a later response fails.
         let mut snapshot = previous.as_deref().cloned().unwrap_or_default();
@@ -271,7 +270,7 @@ impl LogDiagnostics {
     }
 
     fn last_reply(&self, status: u16) -> Option<(Option<String>, Option<bool>)> {
-        let context = self.pages.last().or(self.first.as_ref())?;
+        let context = self.context.as_ref()?;
         let requests = context.requests();
         let request = requests.last()?;
         if u16::from(request.status().status_code()) != status {
@@ -284,21 +283,20 @@ impl LogDiagnostics {
     }
 
     pub(super) fn host_metrics(&self) -> Option<HostMetrics> {
-        let context = self.pages.last().or(self.first.as_ref())?;
+        let context = self.context.as_ref()?;
         #[cfg(feature = "test-probes")]
         DIAGNOSTICS_JSON_COUNT.fetch_add(1, Ordering::Relaxed);
         host_metrics(context.to_json_string(Some(DiagnosticsVerbosity::Summary)))
     }
 
     pub(super) fn facts(&self) -> LogFacts {
-        let mut charge = 0.0;
         let mut regions = Vec::new();
         let mut retained = 0;
         let (mut throttle, mut failover) = (None, None);
         let (mut throttled, mut failed_over) = (false, false);
         let (mut retried, mut retry, mut hedged) = (false, None, false);
         let (mut response_region, mut dispatches, mut replies) = (None, 0, 0);
-        for context in self.contexts() {
+        if let Some(context) = &self.context {
             dispatches += context.total_requested_regions();
             replies += context.total_responded_regions();
             hedged |= context.hedging_started();
@@ -308,7 +306,6 @@ impl LogDiagnostics {
                 .map(|region| region.as_str())
                 .filter(|name| safe_region(name))
                 .map(str::to_owned);
-            charge += f64::from(context.total_request_charge());
             for region in context.regions_contacted() {
                 let name = region.as_str();
                 // One extra name lets Python detect truncation without copying the full list.
@@ -340,7 +337,7 @@ impl LogDiagnostics {
             }
         }
         (
-            charge,
+            self.charge,
             regions,
             retained,
             throttled || throttle.is_some(),
@@ -366,17 +363,18 @@ impl LogDiagnostics {
         self.row(index, first.origin())
     }
 
-    fn row(&self, mut index: usize, origin: Option<std::time::Instant>) -> PyResult<LogAttempt> {
+    fn row(&self, index: usize, origin: Option<std::time::Instant>) -> PyResult<LogAttempt> {
         let origin = origin
             .ok_or_else(|| pyo3::exceptions::PyIndexError::new_err("No first retained attempt"))?;
-        for context in self.contexts() {
-            if index >= context.retained_request_count() {
-                index -= context.retained_request_count();
-                continue;
-            }
+        if let Some(context) = self
+            .context
+            .as_ref()
+            .filter(|c| index < c.retained_request_count())
+        {
             let requests = context.requests();
             let request = &requests[index];
             let status = request.status();
+            let charge = f64::from(request.request_charge());
             return Ok((
                 request
                     .region()
@@ -391,7 +389,8 @@ impl LogDiagnostics {
                     .saturating_duration_since(origin)
                     .as_millis() as u64,
                 request.completed_at().map(|_| request.duration_ms()),
-                f64::from(request.request_charge()),
+                (charge > 0.0 || (context.request_count() == 1 && self.charge == Some(0.0)))
+                    .then_some(charge),
                 request.transport_kind().as_str(),
                 request
                     .activity_id()

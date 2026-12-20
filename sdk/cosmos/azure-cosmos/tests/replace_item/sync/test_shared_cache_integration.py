@@ -49,7 +49,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
         crud_id = f"crud-{uuid.uuid4()}"
 
         # Create
-        item = self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"})
+        item = self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"}, no_response=False)
         self.assertEqual(item["id"], crud_id)
 
         # Read
@@ -58,20 +58,19 @@ class TestSharedCacheIntegration(unittest.TestCase):
 
         # Replace
         read["data"] = "updated"
-        replaced = self.container.replace_item(crud_id, read)
+        replaced = self.container.replace_item(crud_id, read, no_response=False)
         self.assertEqual(replaced["data"], "updated")
 
         # Query
         results = list(self.container.query_items(
             f"SELECT * FROM c WHERE c.id = '{crud_id}'",
-            enable_cross_partition_query=True
         ))
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["data"], "updated")
 
         # Upsert
         read["data"] = "upserted"
-        upserted = self.container.upsert_item(read)
+        upserted = self.container.upsert_item(read, no_response=False)
         self.assertEqual(upserted["data"], "upserted")
 
         # Delete

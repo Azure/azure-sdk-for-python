@@ -1,14 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Read a container's change feed one page at a time.
-
-A continuation token that starts with ``cf1.`` holds the container, the feed
-settings and the position in the feed. Pass it back to resume the feed.
-"""
+"""Read a container's change feed one page at a time."""
 from __future__ import annotations
 
 import base64
-import binascii
 from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -19,6 +14,7 @@ import warnings
 from azure.core.utils import CaseInsensitiveDict
 
 from .._backend._item_request import item_settings, normalize_key_component
+from .._backend._read_many import _max_fan_out
 from .._backend.item_client import _remaining
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings
@@ -32,7 +28,7 @@ from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
 from ._feed_request import _COMMON_KEYWORDS, PreparedFeed, _feed_range, _page_size, _reject_options
 
 OPERATION = "query_items_change_feed"
-_TOKEN_PREFIX = "cf1."
+_CHANGE_FIELDS = frozenset({"current", "previous", "metadata"})
 _SETTINGS = ("mode", "start_time", "partition_key", "feed_range", "partition_key_range_id", "is_start_from_beginning")
 _OPTIONS = {
     "sessionToken", "initialHeaders", "priorityLevel", "throughputBucket", "excludedLocations", "timeout",
@@ -68,7 +64,7 @@ def _reject_unsupported(kwargs, supplied):
 
 
 def _key_components(key):
-    """Check a partition key and return it as a list that can be saved in a token.
+    """Check a partition key and return it as a list.
 
     An empty dict in the list stands for a missing value.
 
@@ -105,7 +101,7 @@ def _settings(values):
     4. AllVersionsAndDeletes starts from "Now" and does not use ``partition_key_range_id``.
 
     :param dict values: The caller's feed settings.
-    :return: Settings that can be saved in the continuation token.
+    :return: Settings for the change feed.
     :rtype: dict
     """
     mode = values.get("mode")
@@ -154,24 +150,53 @@ def _settings(values):
     return result
 
 
-def _decode_token(text):
+def _scope_prefix(feed):
+    scope = {name: value for name, value in feed.items() if name != "start" and value is not None}
+    encoded = json.dumps(scope, separators=(",", ":"), allow_nan=False).encode()
+    return "cf2." + base64.urlsafe_b64encode(encoded).decode("ascii") + "."
+
+
+def _resume(token, requested, explicit_mode):
+    if not isinstance(token, str):
+        raise TypeError("change-feed continuation must be a string or None.")
+    invalid = "Invalid change-feed continuation. Use a token returned by the change feed."
+    if not token.startswith("cf2."):
+        raise ValueError(invalid)
+    encoded, _, position = token[4:].partition(".")
     try:
-        decoded = base64.b64decode(text + "=" * (-len(text) % 4), altchars=b"-_", validate=True)
-        if base64.urlsafe_b64encode(decoded).rstrip(b"=") != text.encode("ascii"):
-            raise ValueError("Invalid change-feed continuation.")
-        value = json.loads(decoded)
-    except (ValueError, UnicodeError, binascii.Error) as error:
-        raise ValueError("Invalid change-feed continuation.") from error
-    if not isinstance(value, dict):
-        raise ValueError("Invalid change-feed continuation.")
-    return value
+        scope = json.loads(base64.b64decode(encoded, altchars=b"-_", validate=True))
+        if not isinstance(scope, dict) or not position.startswith(("c1.", "c2.")):
+            raise ValueError(invalid)
+        values = {"mode": scope["mode"]}
+        if "partition_key" in scope:
+            if not isinstance(scope["partition_key"], list):
+                raise ValueError(invalid)
+            values["partition_key"] = [_Undefined() if part == {} else part for part in scope["partition_key"]]
+        if "feed_range" in scope:
+            if not isinstance(scope["feed_range"], list):
+                raise ValueError(invalid)
+            low, high = scope["feed_range"]
+            values["feed_range"] = {"Range": {"min": low, "max": high}}
+        saved = _settings(values)
+        if "range_id" in scope:
+            if not saved["feed_range"] or not isinstance(scope["range_id"], str) or not scope["range_id"]:
+                raise ValueError(invalid)
+            saved["range_id"] = scope["range_id"]
+        if _scope_prefix(saved) != "cf2." + encoded + ".":
+            raise ValueError(invalid)
+    except (KeyError, TypeError, ValueError, RecursionError) as error:
+        raise ValueError(invalid) from error
+    if explicit_mode and requested["mode"] != saved["mode"]:
+        raise ValueError("Change-feed continuation does not match the requested mode.")
+    for name in ("partition_key", "feed_range", "range_id"):
+        # JSON booleans and numbers are distinct partition keys, unlike False and 0 in Python.
+        if requested.get(name) is not None and json.dumps(requested[name]) != json.dumps(saved.get(name)):
+            raise ValueError("Change-feed continuation does not match the requested scope.")
+    return saved, position
 
 
 class ChangeFeedConfig:
     """Check the arguments of one ``query_items_change_feed`` call.
-
-    Every argument and any continuation token is checked when the call is made,
-    so a wrong argument fails before any request is sent.
 
     :param ~azure.cosmos.ContainerProxy proxy: The container to read.
     :param dict kwargs: The options passed to the public method.
@@ -182,7 +207,6 @@ class ChangeFeedConfig:
     def __init__(self, proxy, kwargs):
         supplied = list(validate_feed_options(OPERATION, kwargs))
         _reject_unsupported(kwargs, supplied)
-        self.container_link = proxy.container_link
         self.connection = proxy.client_connection
         self.logging = PageLogging()
         self.client = getattr(self.connection, "item_client", None)
@@ -196,9 +220,9 @@ class ChangeFeedConfig:
             if "partition_key" in kwargs:
                 raise TypeError(f"{OPERATION} partition key supplied more than once; use partition_key once.")
             kwargs["partition_key"] = options.pop("partitionKey")
-        self.requested = {key: deepcopy(kwargs.pop(key)) for key in _SETTINGS if key in kwargs}
+        requested = {key: kwargs.pop(key) for key in _SETTINGS if key in kwargs}
         for key, replacement in (("partition_key_range_id", "feed_range"), ("is_start_from_beginning", "start_time")):
-            if key in self.requested:
+            if key in requested:
                 warnings.warn(f"'{key}' is deprecated; use '{replacement}'.", DeprecationWarning,
                               stacklevel=_caller_stacklevel())
         self.tracing = {
@@ -211,7 +235,11 @@ class ChangeFeedConfig:
             return nested if explicit is None else explicit
 
         self.token = take("continuation", "continuation")
+        self.requested = _settings(requested)
+        self.explicit_mode = requested.get("mode") is not None
+        self.initial = self.resolve(self.token)
         count = take("max_item_count", "maxItemCount")
+        fan_out = _max_fan_out(OPERATION, kwargs.pop("max_fan_out", None))
         # A timeout keyword wins even when it is None, and None means the client's default.
         timeout = options.pop("timeout", None)
         timeout = kwargs.pop("timeout") if "timeout" in kwargs else timeout
@@ -227,63 +255,16 @@ class ChangeFeedConfig:
         count = _page_size(OPERATION, count, headers.pop("x-ms-max-item-count", None))
         self.timeout = settings.timeout_seconds
         self.prepared = PreparedFeed(
-            OPERATION, self.container_link, b"", BindingPartitionKey("cross_partition"), None, headers,
+            OPERATION, proxy.container_link, b"", BindingPartitionKey("cross_partition"),
+            None, headers,
             replace(settings, query=QuerySettings(max_item_count=count)),
+            max_fan_out=fan_out,
         )
-        self.resolve(self.token)
 
     def resolve(self, token):
-        """Return the feed settings and the position to resume from.
-
-        Without a token, the call's keywords define the feed. A token returned by
-        this method for the same container restores its saved settings, and any
-        keywords passed with it are ignored. Any other token raises ValueError.
-
-        :param str token: A saved continuation token, or None for a new feed.
-        :return: The feed settings and saved position, if any.
-        :rtype: tuple
-        """
         if token is None:
-            return _settings(self.requested), None
-        if not isinstance(token, str):
-            raise TypeError("change-feed continuation must be a string or None.")
-        if not token:
-            raise ValueError("change-feed continuation must be a nonempty string or None.")
-        if token.startswith(("c1.", "c2.")):
-            raise ValueError("This continuation token cannot be used directly. "
-                             "Use a token returned by query_items_change_feed.")
-        if not token.startswith(_TOKEN_PREFIX):
-            raise ValueError("This continuation token is not supported. "
-                             "Use a token returned by query_items_change_feed.")
-        saved = _decode_token(token[len(_TOKEN_PREFIX):])
-        if saved.get("container") != self.container_link:
-            raise ValueError("This continuation token cannot be used here. "
-                             "Use a token returned by query_items_change_feed for this container.")
-        settings, position = saved.get("settings"), saved.get("token")
-        if not isinstance(settings, dict) or not isinstance(position, str) or not position.startswith(("c1.", "c2.")):
-            raise ValueError("Invalid change-feed continuation.")
-        if settings.keys() - {"mode", "start", "partition_key", "feed_range", "range_id"}:
-            raise ValueError("Invalid change-feed continuation settings.")
-        values = {"mode": settings.get("mode"), "start_time": settings.get("start")}
-        if values["start_time"] not in ("Now", "Beginning"):
-            try:
-                values["start_time"] = datetime.fromisoformat(values["start_time"])
-            except (TypeError, ValueError) as error:
-                raise ValueError("Invalid change-feed continuation start.") from error
-        key = settings.get("partition_key")
-        if key is not None:
-            if not isinstance(key, list):
-                raise ValueError("Invalid change-feed continuation partition key.")
-            values["partition_key"] = [_Undefined() if isinstance(value, dict) and not value else value
-                                       for value in key]
-        interval = settings.get("feed_range")
-        if interval is not None:
-            if not isinstance(interval, list) or len(interval) != 2:
-                raise ValueError("Invalid change-feed continuation range.")
-            values["feed_range"] = {"Range": {"min": interval[0], "max": interval[1]}}
-        if "range_id" in settings:
-            values["partition_key_range_id"] = settings["range_id"]
-        return _settings(values), position
+            return self.requested, None
+        return _resume(token, self.requested, self.explicit_mode)
 
 
 class ChangeFeedPageState(FeedPageState):
@@ -295,41 +276,52 @@ class ChangeFeedPageState(FeedPageState):
     """
 
     def __init__(self, config, headers, token):
-        super().__init__(config, headers, None)
-        self.settings, self.position = config.resolve(token)
-        self.token = self.delivered = token
-        body = {key: value for key, value in self.settings.items() if key != "partition_key"}
-        key = self.settings["partition_key"]
+        super().__init__(config, headers, token)
+        self.feed, self.token = config.initial if token == config.token else config.resolve(token)
+        body = dict(self.feed)
+        key = body.pop("partition_key")
+        if body["feed_range"] is not None:
+            body.pop("range_id", None)
         self.prepared = replace(
-            config.prepared,
-            body_bytes=json.dumps(body, separators=(",", ":")).encode("utf-8"),
+            config.prepared, body_bytes=json.dumps(body, separators=(",", ":")).encode(),
             partition_key=BindingPartitionKey("cross_partition") if key is None
             else BindingPartitionKey("components", tuple(map(normalize_key_component, key))),
         )
-        # A new feed that starts at a given time can return an empty first page;
-        # the SDK reads once more before returning the page.
-        self.poll_again = self.position is None and self.settings["start"] not in ("Now", "Beginning")
+        self.prefix = None
+        # A timestamp's first empty response can just establish the starting position.
+        self.empty_ranges = None if self.token is None and self.feed["start"] not in ("Now", "Beginning") else []
+
+    def page_request(self):
+        return self.prepared, self.token
+
+    def caught_up(self):
+        if self.done:
+            return True
+        if self.empty_ranges is None:
+            self.empty_ranges = []
+            return False
+        scope, covered = self.cursor.change_feed_ranges()
+        if covered is None:
+            raise RuntimeError("Cannot determine which range the empty change-feed page covered.")
+        low, high = covered
+        remaining = []
+        for start, end in self.empty_ranges:
+            if end < low or start > high:
+                remaining.append((start, end))
+            else:
+                low, high = min(low, start), max(high, end)
+        remaining.append((low, high))
+        self.empty_ranges = remaining
+        return low <= scope[0] and high >= scope[1]
 
     def failed_message(self):
         return ("Change feed pager failed. Start a new change feed. If you saved a continuation token after "
                 "processing a page, resume from that token. Otherwise, choose a starting point. "
                 "Starting from 'Now' reads only future changes.")
 
-    def page_request(self):
-        return self.prepared, self.position
-
     def accepts(self, status_code):
         # 304 means there are no new changes.
         return status_code == 304 or super().accepts(status_code)
-
-    @property
-    def continuation_token(self):
-        return self.delivered
-
-    def _encode(self, position):
-        payload = {"container": self.config.container_link, "settings": self.settings, "token": position}
-        encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        return _TOKEN_PREFIX + base64.urlsafe_b64encode(encoded).decode("ascii").rstrip("=")
 
     def consume(self, response, deadline):
         headers = response.headers
@@ -342,36 +334,34 @@ class ChangeFeedPageState(FeedPageState):
             rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise ValueError("The change feed response did not contain a valid list of items.")
-        if self.settings["mode"] == "LatestVersion":
-            if any(not isinstance(row.get("current"), dict) for row in rows):
+        for index, row in enumerate(rows):
+            # A plain document can itself have a field named "current" or "metadata".
+            if not row or not row.keys() <= _CHANGE_FIELDS:
+                rows[index] = {"current": row}
+            elif self.feed["mode"] == "LatestVersion" and not isinstance(row.get("current"), dict):
                 raise ValueError("The change feed response did not contain a valid latest version of an item.")
-            rows = [row["current"] for row in rows]
+        if self.prefix is None:
+            scope = self.feed
+            if "range_id" in scope and scope["feed_range"] is None:
+                bounds, _ = self.cursor.change_feed_ranges()
+                scope = dict(scope, feed_range=list(bounds))
+            self.prefix = _scope_prefix(scope)
+        headers["x-ms-continuation"] = self.prefix + position
         _remaining(deadline)
         self.capture(headers, body)
-        self.position = position
-        self.token = self._encode(position)
-        if self.poll_again:
-            self.poll_again = False
-            if not rows:
-                return None
-        final = self.page.headers
-        # An ETag describes one response, so keep it only if the last response had one.
-        if "etag" not in headers:
-            final.pop("etag", None)
-        final["x-ms-continuation"] = self.token
         self.headers.clear()
-        self.headers.update(final)
-        self.config.connection.last_response_headers = deepcopy(final)
-        self.delivered = self.token
-        # An empty page means the feed has caught up, so this iterator ends after it.
-        self.done = not rows or not self.cursor.has_more
+        self.headers.update(self.page.headers)
+        self.token = position
+        self.delivered = headers["x-ms-continuation"]
+        if rows:
+            self.empty_ranges = []
+        self.done = not self.cursor.has_more
         if self.done:
             self.cursor = None
         return rows
 
 
 class ChangeFeedPageIterator(FeedPageIterator):
-    # Unlike other feeds, an empty change-feed page is returned before the iterator stops.
     def __init__(self, config, headers, continuation_token=None):  # pylint: disable=super-init-not-called
         token = config.token if continuation_token is None else continuation_token
         self.state = ChangeFeedPageState(config, headers, token)
@@ -381,11 +371,31 @@ class ChangeFeedPageIterator(FeedPageIterator):
         if state.done:
             raise StopIteration
         with state.fetching() as deadline:
-            while True:
-                rows = _FETCH[OPERATION](state, deadline, **state.config.tracing)
-                if rows is not None:
-                    break
+            rows = _FETCH[OPERATION](state, deadline, **state.config.tracing)
         return iter(rows)
+
+    next = __next__
+
+
+class _ChangeFeedItems(CosmosItemPaged):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._items = None
+
+    @staticmethod
+    def _read_items(pages):
+        for page in pages:
+            empty = True
+            for row in page:
+                empty = False
+                yield row
+            if empty and pages.state.caught_up():
+                return
+
+    def __next__(self):
+        if self._items is None:
+            self._items = self._read_items(self.by_page())
+        return next(self._items)
 
     next = __next__
 
@@ -393,4 +403,4 @@ class ChangeFeedPageIterator(FeedPageIterator):
 def change_feed_pager(proxy, kwargs):
     config = ChangeFeedConfig(proxy, kwargs)
     headers = CaseInsensitiveDict()
-    return CosmosItemPaged(config, headers, page_iterator_class=ChangeFeedPageIterator, response_headers=headers)
+    return _ChangeFeedItems(config, headers, page_iterator_class=ChangeFeedPageIterator, response_headers=headers)

@@ -18,11 +18,11 @@ from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponse
 from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Undefined
 
 
-def page(rows, charge=None, paths=("/pk",), cursor=None, status=200, headers=None):
+def page(rows, charge=None, cursor=None, status=200, headers=None):
     headers = {"activity": "page", **(headers or {})}
     if charge is not None:
         headers["X-MS-REQUEST-CHARGE"] = str(charge)
-    return cursor, paths, (status, 0, headers, json.dumps({"Documents": rows}).encode(), None)
+    return cursor, (status, 0, headers, json.dumps({"Documents": rows}).encode(), None)
 
 
 def reader(asynchronous, **options):
@@ -56,8 +56,8 @@ def fixture_read(read_with_proxy):
     return call, send
 
 
-def test_order_duplicates_missing_and_empty_pages(read):
-    """Results follow the requested order, repeat duplicates, and skip missing items across pages."""
+def test_rows_and_charges_are_collected_across_pages(read):
+    """Rows from every page are kept in page order, an empty page adds no rows, and the charges are added up."""
     call, send = read
     first, second = object(), object()
     pairs = [("same", "a"), ("other", "a"), ("same", "b"), ("same", "a"), ("missing", "b")]
@@ -66,8 +66,8 @@ def test_order_duplicates_missing_and_empty_pages(read):
         page([{"id": "other", "pk": "a"}, {"id": "same", "pk": "a", "nested": [2]}], 3),
     ]
     result = call(pairs)
-    assert [(row["id"], row["pk"]) for row in result] == pairs[:-1]
-    assert result[0]["nested"] == [2] and result[0]["nested"] is not result[3]["nested"]
+    assert [(row["id"], row["pk"]) for row in result] == [("same", "b"), ("other", "a"), ("same", "a")]
+    assert result[-1]["nested"] == [2]
     assert result.get_response_headers() == {"x-ms-request-charge": "5.5"}
     assert [entry.kwargs["cursor"] for entry in send.call_args_list] == [None, first, second]
 
@@ -150,6 +150,31 @@ def test_query_and_read_items_share_session_on_classic_gateway(asynchronous):
     assert observed["query"] == [("p", None), ("pk", None), ("p", "0:-1#8"), ("pk", "1:-1#8")]
 
 
+@pytest.mark.parametrize("kwargs,expected", [({}, None), ({"max_fan_out": None}, None),
+                                            ({"max_fan_out": 0}, None), ({"max_fan_out": 101}, 101)])
+def test_fan_out_only_sets_the_read_many_plan_limit(read, kwargs, expected):
+    call, send = read
+    send.return_value = page([])
+    call([("item", "pk")], **kwargs)
+    assert send.call_args.args[1].max_fan_out == expected
+
+
+@pytest.mark.parametrize("limit,error", [(False, TypeError), (1.5, TypeError), (-1, ValueError), (2**32, ValueError)])
+def test_invalid_fan_out_fails_before_sending(read, limit, error):
+    call, send = read
+    with pytest.raises(error, match="max_fan_out"):
+        call([("item", "pk")], max_fan_out=limit)
+    send.assert_not_called()
+
+
+def test_fan_out_rejection_keeps_service_error_and_suggests_max_fan_out(read):
+    call, send = read
+    send.return_value = None, (400, 20118, {"x-ms-substatus": "20118"}, b"plan too wide", None)
+    with pytest.raises(CosmosHttpResponseError, match=r"plan too wide.*read_items\(max_fan_out") as raised:
+        call([("item", "pk")])
+    assert (raised.value.status_code, raised.value.sub_status) == (400, 20118)
+
+
 def test_large_selection_is_planned_by_the_driver(read):
     """A large list is passed on in one call, in the requested order."""
     call, send = read
@@ -185,20 +210,19 @@ def test_typed_hierarchical_key_and_input_snapshot(read):
     def respond(handle, prepared, **kwargs):
         key[0] = "changed"
         assert prepared.read_many_items[2].partition_key.values == ("a", Ellipsis)
-        return page(list(reversed(docs)), paths=("/tenant/id", '/"user/id"'))
+        return page(list(reversed(docs)))
 
     send.side_effect = respond
     result = call(pairs)
-    assert result == docs
-    assert result[0]["user/id"] is True and type(result[1]["user/id"]) is int
+    assert result == docs[::-1]
+    assert result[-1]["user/id"] is True and type(result[-2]["user/id"]) is int
 
 
-def test_wrong_partition_rejected(read):
-    """An item from a partition that was not requested raises an error."""
+def test_recovered_row_does_not_require_the_old_partition_key_path(read):
     call, send = read
-    send.return_value = page([{"id": "x", "pk": "wrong"}])
-    with pytest.raises(CosmosHttpResponseError, match="outside the requested"):
-        call([("x", "p")])
+    rows = [{"id": "x", "new_key": "p"}]
+    send.return_value = page(rows)
+    assert call([("x", "p")]) == rows
 
 
 @pytest.mark.parametrize("items,kwargs,error", [
@@ -366,34 +390,17 @@ def test_scalar_subclasses_match_their_stored_values(read):
     call, send = read
     rows = [{"id": "a", "pk": value} for value in (1, "north", 1.5)]
     send.return_value = page(rows[::-1])
-    assert call([("a", Store.NORTH), ("a", Region("north")), ("a", Price(1.5))]) == rows
+    assert call([("a", Store.NORTH), ("a", Region("north")), ("a", Price(1.5))]) == rows[::-1]
     assert [item.partition_key.values for item in send.call_args.args[1].read_many_items] == [
         (1,), ("north",), (1.5,),
     ]
-
-
-@pytest.mark.parametrize("key,other", [(False, 0), (0, False)])
-def test_false_and_zero_are_different_keys(read, key, other):
-    """A document whose key is 0 does not match a request for False, and the other way round."""
-    call, send = read
-    send.return_value = page([{"id": "a", "pk": other}])
-    with pytest.raises(CosmosHttpResponseError, match="outside the requested"):
-        call([("a", key)])
-
-
-@pytest.mark.parametrize("path,doc", [("/a-b", {"a-b": "p"}), ("/naïve", {"naïve": "p"})])
-def test_partition_key_paths_with_special_characters(read, path, doc):
-    """Partition key paths with a dash or a non-ASCII letter still match the returned documents."""
-    call, send = read
-    send.return_value = page([{"id": "a", **doc}], paths=(path,))
-    assert call([("a", "p")]) == [{"id": "a", **doc}]
 
 
 def test_first_page_failure_raises_once(read):
     """A failure on the first page raises and is not retried by the SDK."""
     call, send = read
     body = json.dumps({"code": "Failed", "message": "Injected service failure"}).encode()
-    send.return_value = (None, ("/pk",), (503, 0, {}, body, None))
+    send.return_value = (None, (503, 0, {}, body, None))
     with pytest.raises(CosmosHttpResponseError) as caught:
         call([("a", "p")])
     assert caught.value.status_code == 503
@@ -418,7 +425,7 @@ def test_late_failure_preserves_headers_without_partial_results(read, status):
     headers = {"x-ms-request-charge": "12.34", "x-ms-activity-id": "failed-activity",
                "x-ms-session-token": "0:-1#9"}
     body = json.dumps({"code": "Failed", "message": "Injected service failure"}).encode()
-    send.side_effect = [page([{"id": "a", "pk": "p"}], cursor=object()), (None, ("/pk",), (status, 0, headers, body, None))]
+    send.side_effect = [page([{"id": "a", "pk": "p"}], cursor=object()), (None, (status, 0, headers, body, None))]
     with pytest.raises(CosmosHttpResponseError) as caught:
         call([("a", "p")])
     assert caught.value.status_code == status and "Injected service failure" in str(caught.value)

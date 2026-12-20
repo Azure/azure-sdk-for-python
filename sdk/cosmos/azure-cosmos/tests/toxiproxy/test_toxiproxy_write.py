@@ -118,7 +118,7 @@ async def test_lost_write_response(proxy_route, proxy_target, monkeypatch, opera
     }
     expected = dict(item, refund_attempts=1) if operation == "patch" else item.copy()
     # Run the write once without any fault, then put the item back in its starting state.
-    baseline_result = observer.create_item(item)
+    baseline_result = observer.create_item(item, no_response=False)
     if operation == "patch":
         baseline_result = observer.patch_item(target, partition_key=target, patch_operations=PATCH)
     assert_fields(baseline_result, expected)
@@ -159,13 +159,10 @@ async def test_lost_write_response(proxy_route, proxy_target, monkeypatch, opera
         await invoke(asynchronous, client.__aenter__ if asynchronous else client.__enter__)
         container = client.get_database_client(database_id).get_container_client(observer.id)
         await invoke(asynchronous, container.read, timeout=30)
-        await invoke(
-            asynchronous,
-            container.read_item,
-            warm["id"],
-            partition_key=target,
-            timeout=30,
-        )
+        # Read twice so the item read uses the same connection as later requests;
+        # the first read may still open a separate connection to load metadata.
+        for _ in range(2):
+            await invoke(asynchronous, container.read_item, warm["id"], partition_key=target, timeout=30)
         capture_attempts(monkeypatch, records, asynchronous, driver_handle(client))
         before_warm = proxy_route.sdk_observer.snapshot()
         source_before_warm = proxy_route.observer.snapshot()
@@ -191,7 +188,7 @@ async def test_lost_write_response(proxy_route, proxy_target, monkeypatch, opera
 
         async def write():
             if operation == "create":
-                return await invoke(asynchronous, container.create_item, item, timeout=READ_TIMEOUT)
+                return await invoke(asynchronous, container.create_item, item, timeout=READ_TIMEOUT, no_response=False)
             return await invoke(
                 asynchronous,
                 container.patch_item,

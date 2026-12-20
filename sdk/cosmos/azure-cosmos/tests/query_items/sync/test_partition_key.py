@@ -72,15 +72,15 @@ def _change_feed_and_assert(container: ContainerProxy, pk_field: PkField = 'pk',
     changes = list(changes_iterable)
     assert len(changes) > 0
     for change in changes:
-        _assert_pk(change, pk_field)
+        _assert_pk(change['current'], pk_field)
 
 
 def _replace_update_cycle(container: ContainerProxy, doc: ItemDict, pk_field: PkField = 'pk') -> None:
     doc['newField'] = 'newValue'
-    item = container.replace_item(item=doc['id'], body=doc)
+    item = container.replace_item(item=doc['id'], body=doc, no_response=False)
     assert item['newField'] == 'newValue'
     _assert_pk(item, pk_field)
-    item = container.upsert_item(body=doc)
+    item = container.upsert_item(body=doc, no_response=False)
     _assert_pk(item, pk_field)
 
 
@@ -104,7 +104,7 @@ def _batch_and_assert(container: ContainerProxy, pk_field: PkField = 'pk', pk_va
         batch_operations = [
             ("upsert", (({"id": str(uuid.uuid4())}),)),
         ]
-    items = container.execute_item_batch(batch_operations=batch_operations, partition_key=pk_value)
+    items = container.execute_item_batch(batch_operations=batch_operations, partition_key=pk_value, no_response=False)
     assert len(items) == 1
     _assert_pk(items[0]['resourceBody'], pk_field)
 
@@ -130,7 +130,7 @@ def setup():
 def _perform_operations_on_pk(created_container, pk_field, pk_value):
     # Create initial null PK doc
     document_definition = _new_null_pk_doc(pk_field)
-    item = created_container.create_item(body=document_definition)
+    item = created_container.create_item(body=document_definition, no_response=False)
     _assert_pk(item, pk_field)
     # Read & point reads
     _read_and_assert(created_container, document_definition['id'], pk_field, pk_value)
@@ -155,7 +155,7 @@ def _perform_operations_on_pk(created_container, pk_field, pk_value):
     assert feed_range is not None
     items_iter = created_container.query_items(query='SELECT * FROM c',
                                                feed_range=feed_range,
-                                               enable_cross_partition_query=True)
+                                               )
     items_list = list(items_iter)
     assert len(items_list) > 0
     for item in items_list:

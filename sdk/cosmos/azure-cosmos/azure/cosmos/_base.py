@@ -22,15 +22,12 @@
 """Base functions in the Azure Cosmos database service.
 """
 
-import base64
 import copy
 import time
 import json
 import re
-import binascii
 from typing import Any, Mapping, Optional, Sequence, Union, Tuple
 
-from urllib.parse import quote as urllib_quote
 from urllib.parse import urlsplit
 from azure.core import MatchConditions
 
@@ -112,214 +109,6 @@ def build_options(kwargs: dict[str, Any]) -> dict[str, Any]:
     if if_none_match:
         options['accessCondition'] = {'type': 'IfNoneMatch', 'condition': if_none_match}
     return options
-
-
-def GetResourceIdOrFullNameFromLink(resource_link: str) -> str:
-    """Gets resource id or full name from resource link.
-
-    :param str resource_link:
-    :return: The resource id or full name from the resource link.
-    :rtype: str
-    """
-    # For named based, the resource link is the full name
-    if IsNameBased(resource_link):
-        return TrimBeginningAndEndingSlashes(resource_link)
-
-    # Padding the resource link with leading and trailing slashes if not already
-    if resource_link[-1] != "/":
-        resource_link = resource_link + "/"
-
-    if resource_link[0] != "/":
-        resource_link = "/" + resource_link
-
-    # The path will be in the form of
-    # /[resourceType]/[resourceId]/ .... /[resourceType]/[resourceId]/ or
-    # /[resourceType]/[resourceId]/ .... /[resourceType]/
-    # The result of split will be in the form of
-    # ["", [resourceType], [resourceId] ... ,[resourceType], [resourceId], ""]
-    # In the first case, to extract the resourceId it will the element
-    # before last ( at length -2 ) and the the type will before it
-    # ( at length -3 )
-    # In the second case, to extract the resource type it will the element
-    # before last ( at length -2 )
-    path_parts = resource_link.split("/")
-    if len(path_parts) % 2 == 0:
-        # request in form
-        # /[resourceType]/[resourceId]/ .... /[resourceType]/[resourceId]/.
-        return str(path_parts[-2])
-    raise ValueError("Failed Parsing ResourceID from link: {0}".format(resource_link))
-
-
-def GetPathFromLink(resource_link: str, resource_type: str = "") -> str:
-    """Gets path from resource link with optional resource type
-
-    :param str resource_link:
-    :param str resource_type:
-    :return: Path from resource link with resource type appended (if provided).
-    :rtype: str
-    """
-    resource_link = TrimBeginningAndEndingSlashes(resource_link)
-
-    if IsNameBased(resource_link):
-        # Replace special characters in string using the %xx escape. For example,
-        # space(' ') would be replaced by %20 This function is intended for quoting
-        # the path section of the URL and excludes '/' to be quoted as that's the
-        # default safe char
-        resource_link = urllib_quote(resource_link)
-
-    # Padding leading and trailing slashes to the path returned both for name based and resource id based links
-    if resource_type:
-        return "/" + resource_link + "/" + resource_type + "/"
-    return "/" + resource_link + "/"
-
-
-def IsNameBased(link: Optional[str]) -> bool:
-    """Finds whether the link is name based or not
-
-    :param str link:
-
-    :return:
-        True if link is name-based; otherwise, False.
-    :rtype: boolean
-    """
-    if not link:
-        return False
-
-    # trimming the leading "/"
-    if link.startswith("/") and len(link) > 1:
-        link = link[1:]
-
-    # Splitting the link(separated by "/") into parts
-    parts = link.split("/")
-
-    # First part should be "dbs"
-    if not (parts and parts[0].lower() == "dbs"):
-        return False
-
-    # The second part is the database id(ResourceID or Name) and cannot be empty
-    if len(parts) < 2 or not parts[1]:
-        return False
-
-    # Either ResourceID or database name
-    databaseID = parts[1]
-
-    # Length of databaseID(in case of ResourceID) is always 8
-    if len(databaseID) != 8:
-        return True
-
-    return not IsValidBase64String(str(databaseID))
-
-
-def IndexOfNth(s: str, value: str, n: int) -> int:
-    """Gets the index of Nth occurrence of a given character in a string.
-
-    :param str s: Input string
-    :param str value: Input char to be searched.
-    :param int n: Nth occurrence of char to be searched.
-    :return: Index of the Nth occurrence in the string.
-    :rtype: int
-    """
-    remaining = n
-    for i, elt in enumerate(s):
-        if elt == value:
-            remaining -= 1
-            if remaining == 0:
-                return i
-    return -1
-
-
-def IsValidBase64String(string_to_validate: str) -> bool:
-    """Verifies if a string is a valid Base64 encoded string, after
-    replacing '-' with '/'
-
-    :param string string_to_validate: String to validate.
-    :return: Whether given string is a valid base64 string or not.
-    :rtype: str
-    """
-    # '-' is not supported char for decoding in Python(same as C# and Java) which has
-    # similar logic while parsing ResourceID generated by backend
-    try:
-        buffer = base64.standard_b64decode(string_to_validate.replace("-", "/"))
-        if len(buffer) != 4:
-            return False
-    except Exception as e:  # pylint: disable=broad-except
-        if isinstance(e, binascii.Error):
-            return False
-        raise e
-    return True
-
-
-def TrimBeginningAndEndingSlashes(path: str) -> str:
-    """Trims beginning and ending slashes
-
-    :param str path:
-
-    :return:
-        Path with beginning and ending slashes trimmed.
-    :rtype: str
-    """
-    if path.startswith("/"):
-        # Returns substring starting from index 1 to end of the string
-        path = path[1:]
-
-    if path.endswith("/"):
-        # Returns substring starting from beginning to last but one char in the string
-        path = path[:-1]
-
-    return path
-
-
-# Parses the paths into a list of token each representing a property
-def ParsePaths(paths: list[str]) -> list[str]:
-    segmentSeparator = "/"
-    tokens = []
-    for path in paths:
-        currentIndex = 0
-
-        while currentIndex < len(path):
-            if path[currentIndex] != segmentSeparator:
-                raise ValueError(f"Invalid path character at index {currentIndex}")
-
-            currentIndex += 1
-            if currentIndex == len(path):
-                break
-
-            # " and ' are treated specially in the sense that they can have the / (segment separator)
-            # between them which is considered part of the token
-            if path[currentIndex] == '"' or path[currentIndex] == "'":
-                quote = path[currentIndex]
-                newIndex = currentIndex + 1
-
-                while True:
-                    newIndex = path.find(quote, newIndex)
-                    if newIndex == -1:
-                        raise ValueError(f"Invalid path character at index {currentIndex}")
-
-                    # check if the quote itself is escaped by a preceding \ in which case it's part of the token
-                    if path[newIndex - 1] != "\\":
-                        break
-                    newIndex += 1
-
-                # This will extract the token excluding the quote chars
-                token = path[currentIndex + 1: newIndex]
-                tokens.append(token)
-                currentIndex = newIndex + 1
-            else:
-                newIndex = path.find(segmentSeparator, currentIndex)
-                token = None
-                if newIndex == -1:
-                    # This will extract the token from currentIndex to end of the string
-                    token = path[currentIndex:]
-                    currentIndex = len(path)
-                else:
-                    # This will extract the token from currentIndex to the char before the segmentSeparator
-                    token = path[currentIndex:newIndex]
-                    currentIndex = newIndex
-
-                token = token.strip()
-                tokens.append(token)
-
-    return tokens
 
 
 def create_scope_from_url(url: str) -> str:
@@ -458,11 +247,10 @@ def _format_batch_operations(
     """Turn the caller's batch operations into the list the service expects.
 
     Each entry contains an operation name, its arguments and optional settings. Create,
-    upsert, read and delete take one argument; replace and patch take two.
+    upsert, read and delete take one argument; replace takes two.
     Each entry reads its own copy of the options, so entries can share a dictionary.
-    Only upsert, replace, patch and delete entries accept ``if_match_etag``; the
-    service backend ignores other conditions inside a batch, so they are rejected.
-    Only patch operations accept ``filter_predicate``.
+    Only upsert, replace and delete entries accept ``if_match_etag``.
+    No entry accepts ``if_none_match_etag``.
 
     :param operations: The batch operations.
     :type operations: Sequence[tuple]
@@ -500,11 +288,8 @@ def _format_batch_operations(
             operation = {"operationType": name.capitalize(), "id": args[0]}
         elif name == "replace" and len(args) == 2:
             operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
-        elif name == "patch" and len(args) == 2:
-            operation = {"operationType": "Patch", "id": args[0], "resourceBody": {"operations": args[1]}}
-            filter_predicate = kwargs.pop("filter_predicate", None)
-            if filter_predicate is not None:
-                operation["resourceBody"]["condition"] = filter_predicate
+        elif name == "patch":
+            raise ValueError(f"Patch at batch index {index} is not supported in the vNext preview.")
         else:
             raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 
@@ -513,17 +298,19 @@ def _format_batch_operations(
                 raise TypeError(f"{name} body at batch index {index} must be a mapping.")
             operation["resourceBody"] = dict(operation["resourceBody"])
 
-        # The service backend ignores these conditions inside a batch, so an entry
-        # the app meant to protect would run unchecked.
         if "if_none_match_etag" in kwargs:
-            raise TypeError(
-                f"if_none_match_etag is not supported at batch index {index}: the service does not check it "
-                "inside a batch. Remove it."
-            )
+            if_none_match_etag = kwargs["if_none_match_etag"]
+            if name == "upsert" and isinstance(if_none_match_etag, str) and if_none_match_etag == "*":
+                raise TypeError(
+                    f'if_none_match_etag="*" is not supported on upsert at batch index {index}. '
+                    "To write only if the item doesn't exist, use create. "
+                    "If it already exists, the batch fails with a conflict (409)."
+                )
+            raise TypeError(f"if_none_match_etag is not supported on {name} at batch index {index}.")
         if name in ("create", "read") and "if_match_etag" in kwargs:
             raise TypeError(
-                f"if_match_etag is not supported on {name} at batch index {index}: the service does not check it "
-                "there. Use it only on upsert, replace, patch or delete entries."
+                f"if_match_etag is not supported on {name} at batch index {index}. "
+                "Use it only on upsert, replace or delete entries."
             )
         has_if_match_etag = "if_match_etag" in kwargs
         if_match_etag = kwargs.pop("if_match_etag", None)

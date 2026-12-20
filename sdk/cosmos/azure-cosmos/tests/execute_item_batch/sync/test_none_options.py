@@ -30,7 +30,7 @@ class TestNoneOptions(unittest.TestCase):
     def _create_sample_item(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
         self.container.create_item(item, indexing_directive=None,
-                                   enable_automatic_id_generation=False, session_token=None, initial_headers=None,
+                                   session_token=None, initial_headers=None,
                                    priority=None, no_response=None, throughput_bucket=None)
         return item
 
@@ -46,4 +46,5 @@ class TestNoneOptions(unittest.TestCase):
         batch_result = self.container.execute_item_batch(ops, partition_key=pk_value,
                                                           session_token=None, priority=None,
                                                           throughput_bucket=None)
-        assert [response["resourceBody"]["id"] for response in batch_result] == [id1, id2]
+        assert [response["statusCode"] for response in batch_result] == [201, 201]
+        assert all(not response.get("resourceBody") for response in batch_result)

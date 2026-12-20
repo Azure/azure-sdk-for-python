@@ -3,7 +3,6 @@
 """Offline tests for query_items_change_feed, with scripted pages and no account."""
 
 import asyncio
-import base64
 from copy import deepcopy
 import importlib.util
 from concurrent.futures import Future
@@ -26,7 +25,7 @@ from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.partition_key import NonePartitionKeyValue
 
-CHANGE = {"id": "a", "pk": "p1"}
+CHANGE = {"current": {"id": "a", "pk": "p1"}, "metadata": {"lsn": 42, "crts": 1700000000}}
 LOWER_HALF = {"Range": {"min": "", "max": "7F", "isMinInclusive": True, "isMaxInclusive": False}}
 
 
@@ -42,7 +41,7 @@ def feed(request):
     pager starts at the page its token names.
     """
     async_mode = request.param
-    context = SimpleNamespace(calls=[], async_mode=async_mode, pages=[(200, [{"current": CHANGE}]), (304, [])],
+    context = SimpleNamespace(calls=[], async_mode=async_mode, pages=[(200, [CHANGE]), (304, [])],
                               resume_from_token=False, prefix="c1.", etag_name=None, etag_pages=None)
 
     def page(handle, prepared, cursor, **options):
@@ -50,6 +49,10 @@ def feed(request):
         if context.resume_from_token and cursor.index == 0 and prepared.settings.query.continuation:
             cursor.index = int(prepared.settings.query.continuation.split(".")[1])
         status, rows = context.pages[cursor.index]
+        scope = ("", "40") if _body(prepared).get("range_id") else ("", "FF")
+        cursor.change_feed_ranges = lambda: (scope, scope)
+        if hasattr(context, "ranges"):
+            cursor.change_feed_ranges = lambda: (context.scope, context.ranges[cursor.index - 1])
         cursor.index += 1
         cursor.has_more = cursor.index < len(context.pages)
         headers = {"x-ms-continuation": f"{context.prefix}{cursor.index}", "x-ms-request-charge": "1"}
@@ -137,10 +140,6 @@ def _body(prepared):
     return json.loads(prepared.body_bytes)
 
 
-def _saved(token):
-    return json.loads(base64.urlsafe_b64decode(token[len("cf1."):] + "=" * (-len(token) % 4)))
-
-
 def test_pages_are_read_only_when_iterated(feed):
     pager = feed.proxy.query_items_change_feed(start_time="Beginning")
     assert feed.calls == []
@@ -152,93 +151,190 @@ def test_pages_are_read_only_when_iterated(feed):
     assert _body(prepared) == {"mode": "LatestVersion", "start": "Beginning", "feed_range": None}
 
 
-def test_no_new_changes_returns_an_empty_page_then_stops(feed):
+def test_each_poll_returns_one_page_and_keeps_the_same_cursor(feed):
+    feed.pages = [(304, []), (200, [CHANGE]), (304, []), (304, []), (304, [])]
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed())
+    assert read() == []
+    assert iterator.continuation_token.endswith(".c1.1")
+    assert len(feed.calls) == 1
+    assert read() == [CHANGE]
+    assert iterator.continuation_token.endswith(".c1.2")
+    assert read() == []
+    assert read() == []
+    assert iterator.continuation_token.endswith(".c1.4")
+    feed.driver._ItemFeedCursor.assert_called_once()
+    assert len(feed.calls) == 4
+
+
+def _collect(feed, pager):
+    async def collect():
+        return [row async for row in pager]
+    return asyncio.run(collect()) if feed.async_mode else list(pager)
+
+
+def test_direct_iteration_stops_after_a_complete_empty_round(feed):
+    feed.pages = [(200, [CHANGE]), (304, []), (200, [CHANGE])]
+    pager = feed.proxy.query_items_change_feed()
+
+    assert _collect(feed, pager) == [CHANGE]
+    assert len(feed.calls) == 2
+    assert pager.get_response_headers()["x-ms-continuation"].endswith(".c1.2")
+
+
+def test_direct_iteration_covers_split_ranges_since_last_change(feed):
+    feed.scope = ("10", "70")
+    feed.ranges = [("", "40"), ("40", "80"), ("", "20"), ("40", "80"), ("40", "80"), ("20", "40")]
+    feed.pages = [(304, []), (200, [CHANGE]), (304, []), (304, []), (304, []), (304, []), (200, [CHANGE])]
+    pager = feed.proxy.query_items_change_feed(feed_range={"Range": {"min": "10", "max": "70"}})
+    assert _collect(feed, pager) == [CHANGE]
+    assert len(feed.calls) == 6
+
+
+@pytest.mark.parametrize("start,expected", [
+    ("Now", []), ("Beginning", []), (datetime(2024, 1, 2, tzinfo=timezone.utc), [CHANGE]),
+])
+def test_only_a_fresh_timestamp_read_retries_the_first_empty_poll(feed, start, expected):
+    feed.pages = [(304, []), (200, [CHANGE]), (304, []), (200, [CHANGE])]
+    assert _collect(feed, feed.proxy.query_items_change_feed(start_time=start)) == expected
+    assert len(feed.calls) == (3 if expected else 1)
+
+
+@pytest.mark.parametrize("limit, expected", [(None, None), (0, None), (250, 250)])
+def test_change_feed_fan_out_is_a_driver_option_not_a_checkpoint_setting(feed, limit, expected):
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(max_fan_out=limit))
+    assert read() == [CHANGE]
+    assert feed.calls[0][0].max_fan_out == expected
+    assert iterator.continuation_token.endswith(".c1.1")
+
+
+@pytest.mark.parametrize("limit, error", [(True, TypeError), (-1, ValueError), (2**32, ValueError)])
+def test_invalid_change_feed_fan_out_is_rejected_before_reading(feed, limit, error):
+    with pytest.raises(error, match="max_fan_out"):
+        feed.proxy.query_items_change_feed(max_fan_out=limit)
+    assert not feed.calls
+
+
+def test_range_id_checkpoint_resumes_with_explicit_bounds_after_split(feed):
+    with pytest.warns(DeprecationWarning):
+        iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(partition_key_range_id="0"))
+    assert read() == [CHANGE]
+    feed.pages = [(304, []), (200, [CHANGE]), (304, []), (304, [])]
+    pager = feed.proxy.query_items_change_feed(continuation=iterator.continuation_token,
+                                               feed_range={"Range": {"min": "", "max": "40"}})
+    assert feed.read_pages(pager) == [[], [CHANGE], [], []]
+    assert _body(feed.calls[1][0])["feed_range"] == ["", "40"]
+    assert "range_id" not in _body(feed.calls[1][0])
+
+
+def test_no_new_changes_returns_an_empty_page_with_checkpoint(feed):
     feed.pages = [(304, [])]
     pager = feed.proxy.query_items_change_feed()
     assert feed.read_pages(pager) == [[]]
     token = pager.get_response_headers()["x-ms-continuation"]
-    assert token.startswith("cf1.")
+    assert token.endswith(".c1.1")
     assert len(feed.calls) == 1
 
 
-def test_corrupt_continuation_fails_before_reading_another_page(feed):
-    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(start_time="Beginning"))
+@pytest.mark.parametrize("source", ["keyword", "by_page"])
+def test_scoped_checkpoint_restores_key_and_mode(feed, source):
+    first = feed.proxy.query_items_change_feed(partition_key="a", mode="AllVersionsAndDeletes")
+    iterator, read = feed.page_iterator(first)
     read()
     token = iterator.continuation_token
-    for damaged in (token + "!!!!", token[:6] + "!!!!" + token[6:], token + "="):
-        with pytest.raises(ValueError, match="Invalid change-feed continuation"):
-            feed.proxy.query_items_change_feed(continuation=damaged)
+    feed.calls.clear()
+    kwargs = {"continuation": token} if source == "keyword" else {}
+    pager = feed.proxy.query_items_change_feed(**kwargs)
+    iterator, read = feed.page_iterator(pager, token if source == "by_page" else None)
+    assert iterator.continuation_token == token
+    assert read() == [CHANGE]
+    prepared = feed.calls[0][0]
+    assert prepared.settings.query.continuation == "c1.1"
+    assert prepared.partition_key == RequestPartitionKey("components", ("a",))
+    assert _body(prepared)["mode"] == "AllVersionsAndDeletes"
+
+
+@pytest.mark.parametrize("original,conflict", [
+    ({"partition_key": "a"}, {"partition_key": "b"}),
+    ({"partition_key": False}, {"partition_key": 0}),
+    ({"partition_key": None}, {"feed_range": LOWER_HALF}),
+    ({"feed_range": LOWER_HALF}, {"feed_range": {"Range": {"min": "7F", "max": "FF"}}}),
+    ({}, {"partition_key": None}),
+    ({"mode": "AllVersionsAndDeletes"}, {"mode": "LatestVersion"}),
+])
+def test_resume_rejects_conflicting_scope_before_dispatch(feed, original, conflict):
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(**original))
+    read()
+    token = iterator.continuation_token
+    with pytest.raises(ValueError, match="scope|mode"):
+        feed.proxy.query_items_change_feed(continuation=token, **conflict)
+    with pytest.raises(ValueError, match="scope|mode"):
+        feed.proxy.query_items_change_feed(**conflict).by_page(token)
     assert len(feed.calls) == 1
 
 
-def test_continuation_token_resumes_with_its_saved_settings(feed):
+def test_continuation_token_uses_explicit_resume_settings(feed):
     pager = feed.proxy.query_items_change_feed(partition_key="p1", start_time="Beginning")
     iterator, read = feed.page_iterator(pager)
     assert read() == [CHANGE]
     token = iterator.continuation_token
-    assert _saved(token) == {
-        "container": "dbs/db/colls/orders",
-        "settings": {"mode": "LatestVersion", "start": "Beginning", "partition_key": ["p1"], "feed_range": None},
-        "token": "c1.1",
-    }
-
-    # Keywords passed with a token are ignored; the token's settings are used.
+    assert token.endswith(".c1.1")
     feed.calls.clear()
     feed.pages = [(304, [])]
-    resumed = feed.proxy.query_items_change_feed(continuation=token, start_time="Now")
+    resumed = feed.proxy.query_items_change_feed(continuation=token, partition_key="p1")
     feed.read_pages(resumed)
     prepared, _ = feed.calls[0]
     assert prepared.settings.query.continuation == "c1.1"
     assert prepared.partition_key == RequestPartitionKey("components", ("p1",))
-    assert _body(prepared)["start"] == "Beginning"
+    assert _body(prepared)["start"] == "Now"
 
 
-@pytest.mark.parametrize("token,message", [
-    ("c1.abc", "cannot be used directly"),
-    ("other", "is not supported"),
-    ("", "nonempty string"),
-    ("cf1.!!!", "Invalid change-feed continuation"),
+@pytest.mark.parametrize("token,error", [
+    ("", ValueError), (42, TypeError), ("c2.raw", ValueError), ("cf2.!.c1.1", ValueError),
+    ("cf2.e30=.c1.1", ValueError),
 ])
-def test_invalid_continuation_tokens_fail_before_any_request(feed, token, message):
-    with pytest.raises(ValueError, match=message):
+def test_invalid_continuation_tokens_fail_before_any_request(feed, token, error):
+    with pytest.raises(error, match="continuation"):
         feed.proxy.query_items_change_feed(continuation=token)
+    with pytest.raises(error, match="continuation"):
+        feed.proxy.query_items_change_feed().by_page(continuation_token=token)
     assert feed.calls == []
 
 
-def test_token_from_another_container_is_rejected(feed):
-    pager = feed.proxy.query_items_change_feed()
-    iterator, read = feed.page_iterator(pager)
-    read()
-    other = (AsyncContainerProxy if feed.async_mode else ContainerProxy)(feed.connection, "dbs/db", "other")
-    with pytest.raises(ValueError, match="for this container"):
-        other.query_items_change_feed(continuation=iterator.continuation_token)
+def test_resume_does_not_ignore_invalid_settings(feed):
+    with pytest.raises(ValueError, match="mode"):
+        feed.proxy.query_items_change_feed(continuation="c2.1", mode="invalid")
+    assert not feed.calls
 
 
-def test_start_time_reads_again_when_the_first_page_is_empty(feed):
-    feed.pages = [(200, []), (200, [{"current": CHANGE}]), (304, [])]
+def test_start_time_returns_empty_first_page_without_an_extra_request(feed):
+    feed.pages = [(200, []), (200, [CHANGE]), (304, [])]
     start = datetime(2024, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
     pager = feed.proxy.query_items_change_feed(start_time=start)
     _, read = feed.page_iterator(pager)
+    assert read() == []
+    assert len(feed.calls) == 1
     assert read() == [CHANGE]
     assert len(feed.calls) == 2
     assert _body(feed.calls[0][0])["start"] == "2024-01-02T03:04:05+00:00"
 
 
-def test_page_read_again_does_not_keep_the_etag_of_the_skipped_empty_page(feed):
-    feed.pages = [(200, []), (200, [{"current": CHANGE}]), (304, [])]
+def test_next_page_does_not_keep_the_etag_of_the_empty_page(feed):
+    feed.pages = [(200, []), (200, [CHANGE]), (304, [])]
     feed.etag_name, feed.etag_pages = "etag", {1}
     pager = feed.proxy.query_items_change_feed(start_time=datetime(2024, 1, 2, tzinfo=timezone.utc))
     iterator, read = feed.page_iterator(pager)
+    assert read() == []
+    assert pager.get_response_headers()["etag"] == '"service-1"'
     assert read() == [CHANGE]
     assert len(feed.calls) == 2
     headers = {key.lower(): value for key, value in pager.get_response_headers().items()}
     assert "etag" not in headers
     assert headers["x-ms-continuation"] == iterator.continuation_token
-    assert float(headers["x-ms-request-charge"]) == 2
+    assert float(headers["x-ms-request-charge"]) == 1
 
 
 def test_all_versions_and_deletes_returns_change_records(feed):
-    record = {"current": CHANGE, "metadata": {"operationType": "create"}}
+    record = {"current": CHANGE["current"], "metadata": {"operationType": "create"}}
     feed.pages = [(200, [record]), (304, [])]
     pager = feed.proxy.query_items_change_feed(mode="AllVersionsAndDeletes")
     assert feed.read_pages(pager) == [[record], []]
@@ -309,7 +405,7 @@ def test_time_limit_applies_to_each_page(feed, monkeypatch):
     clock.monotonic = lambda: clock.now
     monkeypatch.setattr(_feed_paging, "time", clock)
     monkeypatch.setattr(item_client_module, "time", clock)
-    feed.pages = [(200, [{"current": CHANGE}]), (200, [{"current": CHANGE}]), (304, [])]
+    feed.pages = [(200, [CHANGE]), (200, [CHANGE]), (304, [])]
     pager = feed.proxy.query_items_change_feed(timeout=5)
     iterator, read = feed.page_iterator(pager)
     for _ in feed.pages:
@@ -318,8 +414,16 @@ def test_time_limit_applies_to_each_page(feed, monkeypatch):
     assert [prepared.settings.timeout_seconds for prepared, _ in feed.calls] == [5, 5, 5]
 
 
+@pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
+def test_plain_documents_keep_their_own_change_fields(feed, mode):
+    documents = [{"id": "a"}, {"id": "b", "current": 2, "metadata": {"tag": "order"}, "previous": 1}]
+    feed.pages = [(200, documents), (304, [])]
+    pager = feed.proxy.query_items_change_feed(mode=mode)
+    assert feed.read_pages(pager) == [[{"current": doc} for doc in documents], []]
+
+
 def test_latest_version_page_without_current_item_fails(feed):
-    feed.pages = [(200, [{"id": "a"}])]
+    feed.pages = [(200, [{"metadata": {"lsn": 42}}])]
     with pytest.raises(ValueError, match="valid latest version"):
         feed.read_pages(feed.proxy.query_items_change_feed())
 
@@ -329,7 +433,7 @@ def test_page_headers_get_the_resumable_token(feed):
     iterator, read = feed.page_iterator(pager)
     assert read() == [CHANGE]
     headers = pager.get_response_headers()
-    assert headers["x-ms-continuation"].startswith("cf1.")
+    assert headers["x-ms-continuation"].endswith(".c1.1")
     assert headers["x-ms-continuation"] == iterator.continuation_token
     assert float(headers["x-ms-request-charge"]) == 1
     assert feed.connection.last_response_headers["x-ms-continuation"] == headers["x-ms-continuation"]
@@ -337,31 +441,23 @@ def test_page_headers_get_the_resumable_token(feed):
 
 @pytest.mark.parametrize("kwargs,saved", [
     ({"feed_range": LOWER_HALF}, {"partition_key": None, "feed_range": ["", "7F"]}),
+    ({"feed_range": {"Range": {"min": "af", "max": "B0"}}}, {"partition_key": None, "feed_range": ["AF", "B0"]}),
     ({"partition_key": ["tenant", 1]}, {"partition_key": ["tenant", 1], "feed_range": None}),
 ])
-def test_feed_range_and_hierarchical_key_are_saved_in_the_token(feed, kwargs, saved):
+def test_feed_range_and_hierarchical_key_are_supplied_on_resume(feed, kwargs, saved):
     pager = feed.proxy.query_items_change_feed(start_time="Beginning", **kwargs)
     iterator, read = feed.page_iterator(pager)
     read()
-    assert _saved(iterator.continuation_token)["settings"] == {"mode": "LatestVersion", "start": "Beginning", **saved}
+    assert iterator.continuation_token.endswith(".c1.1")
 
     feed.calls.clear()
     feed.pages = [(304, [])]
-    feed.read_pages(feed.proxy.query_items_change_feed(continuation=iterator.continuation_token))
+    feed.read_pages(feed.proxy.query_items_change_feed(continuation=iterator.continuation_token, **kwargs))
     prepared, _ = feed.calls[0]
     assert _body(prepared)["feed_range"] == saved["feed_range"]
     expected_key = saved["partition_key"]
     assert prepared.partition_key == (RequestPartitionKey("cross_partition") if expected_key is None
                                       else RequestPartitionKey("components", tuple(expected_key)))
-
-
-def test_token_from_an_earlier_sdk_version_is_rejected(feed):
-    earlier = base64.b64encode(json.dumps({
-        "v": "v2", "rid": "abc", "Continuation": [{"token": "1", "range": {"min": "", "max": "FF"}}],
-    }).encode()).decode()
-    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
-        feed.proxy.query_items_change_feed(continuation=earlier)
-    assert feed.calls == []
 
 
 @pytest.mark.parametrize("feed_range,error,message", [
@@ -381,12 +477,11 @@ def test_custom_headers_are_sent_but_not_saved_in_the_token(feed):
     iterator, read = feed.page_iterator(pager)
     read()
     assert feed.calls[0][0].headers == {"x-client": "2", "x-custom": "1"}
-    checkpoint = json.dumps(_saved(iterator.continuation_token))
-    assert "x-client" not in checkpoint and "x-custom" not in checkpoint
+    assert iterator.continuation_token.endswith(".c1.1")
 
 
 def test_failed_page_keeps_the_last_token_and_the_pager_stops(feed):
-    feed.pages = [(200, [{"current": CHANGE}]), (503, []), (304, [])]
+    feed.pages = [(200, [CHANGE]), (503, []), (304, [])]
     pager = feed.proxy.query_items_change_feed(start_time="Beginning")
     iterator, read = feed.page_iterator(pager)
     read()
@@ -425,6 +520,7 @@ def test_async_cancellation_and_concurrent_use_keep_the_last_token(feed):
         feed.driver.fetch_page_with_cursor_async = AsyncMock(side_effect=blocked)
         pending = asyncio.create_task(pages.__anext__())
         await asyncio.wait_for(started.wait(), timeout=5)
+        assert pages.continuation_token == token
         with pytest.raises(RuntimeError, match="Concurrent"):
             await pages.__anext__()
         pending.cancel()
@@ -484,8 +580,10 @@ def test_change_feed_samples_resume_where_the_last_read_stopped(feed, scenario, 
 
     for index in range(1, len(requests)):
         assert requests[index]["continuation"] == pagers[index - 1].get_response_headers()["x-ms-continuation"]
+        assert requests[index].get("partition_key") == requests[0].get("partition_key")
+        assert requests[index].get("mode") == requests[0].get("mode")
     documents = [value for value in printed if isinstance(value, dict)]
-    assert documents == ([created, deleted] if all_versions else [{"id": "old"}, {"id": "created"}])
+    assert documents == ([created, deleted] if all_versions else [{"current": {"id": "old"}}, created])
     assert len(feed.calls) == len(rows)
     if all_versions:
         sample.clean_up.assert_called_once_with(feed.proxy)
@@ -508,8 +606,8 @@ _POINTS = {
 
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
 @pytest.mark.parametrize("point", sorted(_POINTS))
-@pytest.mark.parametrize("pass_range_again", [False, True])
-def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode, point, pass_range_again):
+@pytest.mark.parametrize("by_page", [False, True])
+def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode, point, by_page):
     reply = {"Range": {"min": point, "max": point, "isMinInclusive": True, "isMaxInclusive": True}}
     result = (200, 0, {}, json.dumps(reply).encode(), None)
     lookup = AsyncMock(return_value=result) if feed.async_mode else Mock(return_value=result)
@@ -520,38 +618,38 @@ def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode
     original = deepcopy(feed_range)
     iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(feed_range=feed_range, mode=mode))
     read()
-    again = {"feed_range": feed_range} if pass_range_again else {}
-    _read_one_page(feed, feed.proxy.query_items_change_feed(continuation=iterator.continuation_token, **again))
+    token = iterator.continuation_token
+    pager = feed.proxy.query_items_change_feed(mode=mode, feed_range=feed_range, continuation=None if by_page else token)
+    feed.page_iterator(pager, token if by_page else None)[1]()
+    assert feed.calls[-1][0].settings.query.continuation == "c1.1"
     assert [_body(prepared)["feed_range"] for prepared, _ in feed.calls] == [_POINTS[point]] * 2
     assert feed_range == original
     lookup.assert_called_once()
 
 
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
-@pytest.mark.parametrize("key,text", [
-    (None, "[null]"), (False, "[false]"), (0, "[0]"), ("", '[""]'),
-    (["a", 0, None], '["a", 0, null]'), (NonePartitionKeyValue, "[{}]"),
+@pytest.mark.parametrize("key,values", [
+    (None, (None,)), (False, (False,)), (0, (0,)), ("", ("",)),
+    (["a", 0, None], ("a", 0, None)), (NonePartitionKeyValue, (Ellipsis,)),
 ])
-def test_partition_key_resumes_in_both_modes_and_new_keywords_are_ignored(feed, mode, key, text):
+def test_partition_key_resumes_in_both_modes(feed, mode, key, values):
     iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(mode=mode, partition_key=key))
     read()
-    assert json.dumps(_saved(iterator.continuation_token)["settings"]["partition_key"]) == text
-    # Settings passed with a token are ignored, even ones that would be rejected on their own.
     _read_one_page(feed, feed.proxy.query_items_change_feed(
-        continuation=iterator.continuation_token, mode="invalid", start_time=42,
-        partition_key={"invalid": True}, feed_range={"invalid": True},
+        continuation=iterator.continuation_token, mode=mode, partition_key=key,
     ))
     first, resumed = (prepared for prepared, _ in feed.calls)
     assert _body(resumed) == {"mode": mode, "start": "Now", "feed_range": None}
     assert resumed.partition_key.kind == "components"
+    assert _key_text(resumed) == repr(values)
     assert _key_text(resumed) == _key_text(first)
 
 
-def test_partition_key_in_the_options_is_used_and_saved_in_the_token(feed):
+def test_partition_key_in_the_options_is_used_again_on_resume(feed):
     options = {"partition_key": ["customer-17", 0]}
     iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(**options))
     read()
-    _read_one_page(feed, feed.proxy.query_items_change_feed(continuation=iterator.continuation_token))
+    _read_one_page(feed, feed.proxy.query_items_change_feed(continuation=iterator.continuation_token, **options))
     assert [_key_text(prepared) for prepared, _ in feed.calls] == ["('customer-17', 0)"] * 2
     assert options == {"partition_key": ["customer-17", 0]}
 
@@ -569,7 +667,7 @@ def test_caught_up_page_keeps_only_its_own_etag_and_resumes_from_its_token(feed,
     feed.etag_name = etag_name
     assert read() == []
     caught_up = iterator.continuation_token
-    assert caught_up != first_token and caught_up.startswith("cf1.")
+    assert caught_up != first_token and caught_up.endswith(f".{prefix}2")
     with pytest.raises((StopIteration, StopAsyncIteration)):
         read()
     assert len(feed.calls) == 2
@@ -583,7 +681,7 @@ def test_caught_up_page_keeps_only_its_own_etag_and_resumes_from_its_token(feed,
 
     feed.pages.append((200, [{"current": {"id": "b"}}]))
     feed.resume_from_token = True
-    assert _read_one_page(feed, feed.proxy.query_items_change_feed(continuation=caught_up)) == [{"id": "b"}]
+    assert _read_one_page(feed, feed.proxy.query_items_change_feed(continuation=caught_up)) == [{"current": {"id": "b"}}]
     assert feed.calls[-1][0].settings.query.continuation == f"{prefix}2"
 
 
@@ -600,8 +698,6 @@ def test_caught_up_page_keeps_only_its_own_etag_and_resumes_from_its_token(feed,
     ({"request_options": {}, "feed_options": {"stream": True}}, TypeError),
     ({"request_options": None, "feed_options": {"populateQueryMetrics": False}}, TypeError),
     ({"partition_key": None, "feed_options": {"partitionKey": "A"}}, TypeError),
-    ({"continuation": "42"}, ValueError),
-    ({"continuation": "cf1.invalid"}, ValueError),
 ])
 @pytest.mark.filterwarnings("ignore::DeprecationWarning")
 def test_more_invalid_inputs_fail_before_any_request(feed, kwargs, error):
@@ -660,33 +756,6 @@ def test_condition_headers_are_rejected_from_every_source(feed, name, kind):
     assert feed.calls == []
 
 
-def _earlier_sdk_token(mode, key):
-    # A continuation token in the format written by earlier 4.x versions of the SDK.
-    return base64.b64encode(json.dumps({
-        "v": "v2", "containerRid": "rid", "mode": mode, "startFrom": {"Type": "Now"},
-        "continuation": {"v": "v2", "rid": "rid", "PK": key, "continuation": [{
-            "token": '"1"', "range": {"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False},
-        }]},
-    }).encode()).decode()
-
-
-@pytest.mark.parametrize("source", ["keyword", "by_page"])
-@pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
-@pytest.mark.parametrize("key", [None, False, 0, "", "earlier-etag"])
-def test_tokens_from_earlier_sdk_versions_are_rejected_from_every_source(feed, source, mode, key):
-    token = '"42"' if key == "earlier-etag" else _earlier_sdk_token(mode, key)
-    kwargs = {"continuation": token}
-    original = deepcopy(kwargs)
-    with pytest.raises(ValueError, match="Use a token returned by query_items_change_feed"):
-        if source == "by_page":
-            feed.proxy.query_items_change_feed(mode=mode, partition_key=key).by_page(continuation_token=token)
-        else:
-            feed.proxy.query_items_change_feed(mode=mode, partition_key=key, **kwargs)
-    assert kwargs == original
-    feed.connection.item_client._acquire.assert_not_called()
-    assert feed.calls == []
-
-
 def test_options_are_copied_when_the_pager_is_created(feed):
     options = {"max_item_count": 1, "initial_headers": {"x-test": "before"}}
     pager = feed.proxy.query_items_change_feed(**options)
@@ -694,4 +763,4 @@ def test_options_are_copied_when_the_pager_is_created(feed):
     options["initial_headers"]["x-test"] = "after"
     assert _read_one_page(feed, pager) == [CHANGE]
     assert feed.calls[0][0].headers["x-test"] == "before"
-    assert pager.get_response_headers()["x-ms-continuation"].startswith("cf1.")
+    assert pager.get_response_headers()["x-ms-continuation"].endswith(".c1.1")

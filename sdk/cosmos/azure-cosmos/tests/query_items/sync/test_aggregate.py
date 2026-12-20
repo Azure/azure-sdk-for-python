@@ -244,7 +244,7 @@ class TestAggregateQuery(unittest.TestCase):
     def _insert_doc(cls, collection, document_definitions):
         created_docs = []
         for d in document_definitions:
-            created_doc = collection.create_item(body=d)
+            created_doc = collection.create_item(body=d, no_response=False)
             created_docs.append(created_doc)
 
         return created_docs
@@ -253,7 +253,6 @@ class TestAggregateQuery(unittest.TestCase):
         # executes the query and validates the results against the expected results
         result_iterable = collection.query_items(
             query=query,
-            enable_cross_partition_query=True
         )
 
         def _verify_result():

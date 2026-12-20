@@ -63,16 +63,14 @@ async def read_items(container):
     print('\n1.3 - Reading all items in a container\n')
 
     # max_item_count sets the most items in each page; it does not limit the total.
-    # read_all_items cannot continue from a saved continuation token.
-    # To save your place and continue later, use query_items instead.
-    read_all_items_response = container.read_all_items(max_item_count=10)
+    items = container.query_items("SELECT * FROM c", max_item_count=10)
 
     # The asynchronous client returns an asynchronous iterator object for methods that
     # return several items, so attempting to cast this object into a list directly will
     # throw an error; instead, iterate over the items using an async for loop like shown
-    # here and in the query_items() method below. Calling read_all_items does not send a request;
+    # here and in the query_items() method below. Calling query_items does not send a request;
     # requests are sent while you loop over the results.
-    item_list = [item async for item in read_all_items_response]
+    item_list = [item async for item in items]
 
     print('Found {0} items'.format(item_list.__len__()))
 
@@ -81,14 +79,13 @@ async def read_items(container):
 
     # Alternatively, you can directly iterate over the asynchronous iterator without building a separate
     # list if you don't need the ordering or indexing capabilities
-    async for item in container.read_all_items(max_item_count=10):
+    async for item in container.query_items("SELECT * FROM c", max_item_count=10):
         print(item.get('id'))
 
 
 async def query_items(container, doc_id):
     print('\n1.4 Querying for an  Item by Id\n')
 
-    # The enable_cross_partition_query option is not used by the async client - this is the default behavior
     # In this case, we do have to await the asynchronous iterator object since logic
     # within the query_items() method makes network calls to verify the partition key
     # definition in the container
@@ -235,7 +232,7 @@ async def replace_item(container, doc_id):
 
     read_item = await container.read_item(item=doc_id, partition_key=doc_id)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = await container.replace_item(item=read_item, body=read_item)
+    response = await container.replace_item(item=read_item, body=read_item, no_response=False)
 
     print('Replaced Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -253,7 +250,7 @@ async def replace_item_using_etags(container, doc_id):
     response = await container.replace_item(
         read_item,
         read_item,
-        if_match=item_etag)
+        if_match=item_etag, no_response=False)
 
     print('Replaced Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -263,7 +260,7 @@ async def upsert_item(container, doc_id):
 
     read_item = await container.read_item(item=doc_id, partition_key=doc_id)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = await container.upsert_item(body=read_item)
+    response = await container.upsert_item(body=read_item, no_response=False)
 
     print('Upserted Item\'s Id is {0}, new subtotal={1}'.format(response['id'], response['subtotal']))
 
@@ -427,7 +424,7 @@ async def replace_mh_item(container, doc_id, pk):
 
     read_item = await container.read_item(item=doc_id, partition_key=pk)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = await container.replace_item(item=read_item, body=read_item)
+    response = await container.replace_item(item=read_item, body=read_item, no_response=False)
 
     print('Replaced Item\'s Account Number is {0}, Purchase Order Number is {1}, new subtotal={2}'.format(
         response['account_number'], response['purchase_order_number'], response['subtotal']))
@@ -438,7 +435,7 @@ async def upsert_mh_item(container, doc_id, pk):
 
     read_item = await container.read_item(item=doc_id, partition_key=pk)
     read_item['subtotal'] = read_item['subtotal'] + 1
-    response = await container.upsert_item(body=read_item)
+    response = await container.upsert_item(body=read_item, no_response=False)
 
     print('Replaced Item\'s Account Number is {0}, Purchase Order Number is {1}, new subtotal={2}'.format(
         response['account_number'], response['purchase_order_number'], response['subtotal']))

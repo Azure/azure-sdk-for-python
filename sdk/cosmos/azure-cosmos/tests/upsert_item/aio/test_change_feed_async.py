@@ -106,7 +106,7 @@ class TestChangeFeedAsync:
 
             # now query change feed based on start time
             change_feed_iter = [i async for i in created_collection.query_items_change_feed(start_time=start_time)]
-            change_feed_ids = {item['id'] for item in change_feed_iter}
+            change_feed_ids = {item['current']['id'] for item in change_feed_iter}
 
             # start_time is second-granular; boundary writes from the first batch can be included.
             assert second_batch_ids.issubset(change_feed_ids)
@@ -120,7 +120,7 @@ class TestChangeFeedAsync:
 
             # test a date that is not utc, will be converted to utc by sdk
             change_feed_iter = [i async for i in created_collection.query_items_change_feed(start_time=not_utc_time)]
-            change_feed_non_utc_ids = {item['id'] for item in change_feed_iter}
+            change_feed_non_utc_ids = {item['current']['id'] for item in change_feed_iter}
             assert change_feed_non_utc_ids == change_feed_ids
         finally:
             await setup["key_db"].delete_container(created_collection_ref.id)

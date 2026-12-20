@@ -3,7 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
-"""Async database ``replace_throughput`` reports the new shared throughput faithfully."""
+"""Async database ``begin_replace_throughput`` reports the new shared throughput faithfully."""
 from __future__ import annotations
 
 import os
@@ -31,7 +31,8 @@ async def test_replace_database_throughput_returns_new_value_and_headers_async(d
     """The returned offer reports 2000 RU/s with response headers, and clearing the headers copy leaves them intact."""
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
-        updated = await run_operation_async(client, lambda: database.replace_throughput(2000))
+        poller = await run_operation_async(client, lambda: database.begin_replace_throughput(2000))
+        updated = await poller.result()
 
         assert updated.offer_throughput == 2000
         assert updated.properties["content"]["offerThroughput"] == 2000

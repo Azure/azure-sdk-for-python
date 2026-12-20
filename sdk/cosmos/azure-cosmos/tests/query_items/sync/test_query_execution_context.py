@@ -86,7 +86,7 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
         self.assertGreaterEqual(len(feed_ranges), 1)
 
         # sanity check: read documents after creation
-        queried_docs = list(self.created_collection.read_all_items())
+        queried_docs = list(self.created_collection.query_items("SELECT * FROM c"))
         self.assertEqual(
             len(queried_docs),
             len(self.document_definitions),
@@ -103,7 +103,6 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
 
         res = self.created_collection.query_items(
             query=query,
-            enable_cross_partition_query=True,
             max_item_count=2
         )
         expected = {doc["id"] for doc in self.document_definitions} - {"5"}
@@ -126,7 +125,7 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
         # create a document using the document definition
         created_docs = []
         for d in document_definitions:
-            created_doc = cls.created_collection.create_item(body=d)
+            created_doc = cls.created_collection.create_item(body=d, no_response=False)
             created_docs.append(created_doc)
 
         return created_docs

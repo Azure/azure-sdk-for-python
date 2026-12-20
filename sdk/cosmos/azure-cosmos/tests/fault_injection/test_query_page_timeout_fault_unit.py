@@ -49,7 +49,7 @@ def test_query_page_requires_valid_remaining_budget(budget):
         assert_page_call([{"op": "query_items", "query_cursor": True, "timeout_seconds": budget}])
 
 
-@pytest.mark.parametrize("op,query_cursor", [("read_all_items", True), ("query_items", False)])
+@pytest.mark.parametrize("op,query_cursor", [("query_items_change_feed", True), ("query_items", False)])
 def test_query_page_requires_real_query_cursor(op, query_cursor):
     with pytest.raises(AssertionError, match="real query cursor"):
         assert_page_call([{"op": op, "query_cursor": query_cursor, "timeout_seconds": 0.99}])

@@ -23,7 +23,10 @@ class FailingExtension:
         self._DriverTransportError = type("_DriverTransportError", (Exception,), {})
 
     def _ItemFeedCursor(self):
-        return type("_Cursor", (), {"can_retry_setup": lambda _self: True})()
+        return type("_Cursor", (), {
+            "can_retry_setup": lambda _self: True,
+            "query_continuation": lambda _self: None,
+        })()
 
     def __getattr__(self, name):
         def send(*_args, **_kwargs):
@@ -51,7 +54,6 @@ PUBLIC_OPERATIONS = [
     ("database", "read", ()),
     ("client", "create_database", ("sales",)),
     ("client", "create_database_if_not_exists", ("sales",)),
-    ("container", "read_all_items", ()),
     ("container", "query_items", ("SELECT * FROM c",)),
     ("container", "query_items_change_feed", ()),
     ("client", "list_databases", ()),

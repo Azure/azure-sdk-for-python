@@ -4,10 +4,9 @@
 
 from __future__ import annotations
 import json
-import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from typing import Any, Optional
 
 from .._base import _validate_resource
 
@@ -82,36 +81,6 @@ def serialize_body_to_bytes(
     )
 
 
-def ensure_item_id(body: Dict[str, Any], *, generate: bool = True) -> Optional[str]:
-    """Return the item id, creating a random one if needed.
-
-    - If the item already has a non-empty id, return it and leave ``body`` unchanged.
-    - If the id is missing or empty and ``generate=True``, create a random
-      UUID, store it in ``body["id"]`` and return it.
-    - If the id is missing or empty and ``generate=False``, return ``None``
-      and leave ``body`` unchanged.
-
-    :param body: The item. It is changed only when a new id is created.
-        Copy it first if the caller's dict must stay unchanged.
-    :type body: Dict[str, Any]
-    :keyword generate: When ``True`` (the default), create an id if the item
-        has none. When ``False``, never change ``body``.
-    :type generate: bool
-    :returns: The item's id, or ``None`` if it has none and ``generate=False``.
-    :rtype: Optional[str]
-    """
-    existing = body.get("id")
-    if existing:
-        return existing
-
-    if not generate:
-        return None
-
-    new_id = str(uuid.uuid4())
-    body["id"] = new_id
-    return new_id
-
-
 def require_item_body(body: Any, operation: str) -> None:
     """Check that a write was given a body of a type it accepts.
 
@@ -147,33 +116,28 @@ class SerializedDocument:
     body_bytes: bytes
 
 
-def build_create_document(body: Any, *, generate_id: bool) -> dict[str, Any]:
-    """Resolve the ID in a shallow top-level copy without changing caller data.
+def build_create_document(body: Any) -> dict[str, Any]:
+    """Validate the caller's item ID without changing the document.
 
     :param Any body: Document mapping to validate and copy.
-    :keyword bool generate_id: Whether to generate a UUID for a missing or falsy ID.
     :return: A shallow document copy with a valid nonempty string ID.
     :rtype: dict[str, Any]
     """
     require_item_body(body, "create_item")
     prepared = dict(body)
-    _validate_resource(prepared)
-    item_id = ensure_item_id(prepared, generate=generate_id)
+    item_id = prepared.get("id")
+    if item_id is None or item_id == "":
+        raise ValueError("create_item requires a non-empty 'id' in the item body.")
     if not isinstance(item_id, str):
-        if prepared.get("id") is not None and not isinstance(prepared["id"], str):
-            raise TypeError("Item id must be a string.")
-        raise ValueError(
-            "Item body requires a non-empty 'id' or enable_automatic_id_generation=True."
-        )
-    if not item_id:
-        raise ValueError("Item id must not be empty.")
+        raise TypeError("Item id must be a string.")
+    _validate_resource(prepared)
     return prepared
 
 
 def serialize_document(
     body: Any, *, operation: str, compact_utf8: bool = False
 ) -> SerializedDocument:
-    """Encode a normalized document without generating an ID or changing input.
+    """Encode a normalized document without changing the caller's input.
 
     :param Any body: Document to encode, or a pre-encoded replacement body.
     :keyword str operation: One of create_item, upsert_item, or replace_item.

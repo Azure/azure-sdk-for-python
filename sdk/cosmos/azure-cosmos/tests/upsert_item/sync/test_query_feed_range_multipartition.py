@@ -106,7 +106,6 @@ class TestFeedRangeMultiPartition:
             count_iterable = created_container.query_items(
                 query="SELECT VALUE COUNT(1) FROM c",
                 partition_key=full_key,
-                enable_cross_partition_query=False,
                 populate_query_metrics=True,
             )
             count_pager = count_iterable.by_page()

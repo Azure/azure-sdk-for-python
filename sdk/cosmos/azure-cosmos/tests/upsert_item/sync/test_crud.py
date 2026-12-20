@@ -11,6 +11,7 @@ import pytest
 from common.partition_delete import assert_remaining_items
 import os
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from collections import UserDict
 import unittest
 import uuid
@@ -73,7 +74,7 @@ class TestCRUDOperations(unittest.TestCase):
             self.addCleanup(self._delete_if_present, order)
         # The executor waits for every write before re-raising the first failure.
         with ThreadPoolExecutor(max_workers=10) as pool:
-            results = list(pool.map(container.upsert_item, orders))
+            results = list(pool.map(partial(container.upsert_item, no_response=False), orders))
         self.assertEqual([result["id"] for result in results], [order["id"] for order in orders])
 
     @staticmethod
@@ -141,7 +142,7 @@ class TestCRUDOperations(unittest.TestCase):
                                'spam': 'eggs',
                                'pk': pk,
                                'key': 'value'}
-        created_document = created_collection.upsert_item(body=document_definition)
+        created_document = created_collection.upsert_item(body=document_definition, no_response=False)
         self.assertEqual(created_document['id'], document_definition['id'])
         with self.assertRaises(TypeError):
             document_definition['id'] = 7
@@ -156,7 +157,7 @@ class TestCRUDOperations(unittest.TestCase):
             {'id': 'doc', 'name': 'sample document', 'spam': 'eggs', 'pk': pk, 'key': 'value'})
         created_document['name'] = 'replaced document'
         created_document['spam'] = 'not eggs'
-        upserted_document = created_collection.upsert_item(body=created_document)
+        upserted_document = created_collection.upsert_item(body=created_document, no_response=False)
         self.assertEqual(upserted_document['name'],
                          created_document['name'],
                          'document name property should change')
@@ -175,7 +176,7 @@ class TestCRUDOperations(unittest.TestCase):
             {key: stored_document[key] for key in ('id', 'name', 'spam', 'pk', 'key')},
             {'id': 'doc', 'name': 'replaced document', 'spam': 'not eggs', 'pk': pk, 'key': 'value'})
         created_document['id'] = 'new id'
-        new_document = created_collection.upsert_item(body=created_document)
+        new_document = created_collection.upsert_item(body=created_document, no_response=False)
         created_document['spam'] = 'more eggs'
         created_collection.upsert_item(body=created_document)
         with self.assertRaises(exceptions.CosmosHttpResponseError):
@@ -216,7 +217,7 @@ class TestCRUDOperations(unittest.TestCase):
         # add items for partition key 2
 
         # Reuse an ID from partition key 1, so the delete must match on the partition key and not the ID.
-        pk2_item = created_collection.upsert_item(dict(id="item1", pk=partition_key2))
+        pk2_item = created_collection.upsert_item(dict(id="item1", pk=partition_key2), no_response=False)
 
         try:
             # delete all items for partition key 1
@@ -231,14 +232,14 @@ class TestCRUDOperations(unittest.TestCase):
                 pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
             raise
 
-        assert_remaining_items(created_collection.read_all_items, [pk2_item])
+        assert_remaining_items(lambda: created_collection.query_items("SELECT * FROM c"), [pk2_item])
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
         created_collection.delete_all_items_by_partition_key(None)
 
         # check that no changes were made by checking if the only item is still there
-        items = list(created_collection.read_all_items())
+        items = list(created_collection.query_items("SELECT * FROM c"))
 
         # items should only have 1 item, and it should equal pk2_item
         self.assertEqual([pk2_item], items)

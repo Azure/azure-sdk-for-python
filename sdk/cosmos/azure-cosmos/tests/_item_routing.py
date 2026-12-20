@@ -12,7 +12,7 @@ from azure.cosmos import _rust
 
 def needs_python_transport(*case):
     return pytest.param(*case, marks=pytest.mark.skip(
-        reason="Queries, read-all and the change feed do not accept a custom transport, so this test cannot make "
+        reason="Queries and the change feed do not accept a custom transport, so this test cannot make "
                "one region fail."
     ))
 

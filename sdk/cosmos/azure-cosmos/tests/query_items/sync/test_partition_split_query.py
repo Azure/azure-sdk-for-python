@@ -14,7 +14,6 @@ from config.clients import create_data_client
 from config.settings import TestSettings, unique_database_id
 
 SPLIT_TIMEOUT = 60*10  # timeout test at 10 minutes
-SLEEP_TIME = 30  # sleep for 30 seconds
 
 
 def run_queries(container, iterations):
@@ -22,7 +21,7 @@ def run_queries(container, iterations):
     for i in range(iterations):
         curr = str(random.randint(0, 10))
         query = 'SELECT * FROM c WHERE c.attr1=' + curr + ' order by c.attr1'
-        qlist = list(container.query_items(query=query, enable_cross_partition_query=True))
+        qlist = list(container.query_items(query=query))
         ret_list.append((curr, qlist))
     for ret in ret_list:
         curr = ret[0]
@@ -34,25 +33,11 @@ def run_queries(container, iterations):
 
 
 def trigger_split(container, throughput):
-    print("Triggering a split in session token helpers")
-    # Use a single control-plane attempt to avoid masking contention failures.
-    container.replace_throughput(throughput)
-    print(f"changed offer to {throughput}")
-    print("--------------------------------")
-    print("Waiting for split to complete")
-    start_time = time.time()
-
-    while True:
-        offer = container.get_throughput()
-        if offer.properties['content'].get('isOfferReplacePending', False):
-            if time.time() - start_time > SPLIT_TIMEOUT:  # timeout test at 10 minutes
-                raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
-            else:
-                print("Waiting for split to complete")
-                time.sleep(SLEEP_TIME)
-        else:
-            break
-    print("Split in session token helpers has completed")
+    poller = container.begin_replace_throughput(throughput)
+    poller.wait(timeout=SPLIT_TIMEOUT)
+    if not poller.done():
+        raise unittest.SkipTest("environment-gap: Partition split didn't complete in time")
+    poller.result()
 
 
 def get_test_item():
@@ -73,7 +58,7 @@ class TestPartitionSplitQuery(unittest.TestCase):
     container: ContainerProxy = None
     client: cosmos_client.CosmosClient = None
     # Key-auth client/database  -  control-plane (create/delete database and containers,
-    # replace_throughput, get_throughput)
+    # begin_replace_throughput, get_throughput)
     key_database: DatabaseProxy = None
     key_container: ContainerProxy = None
     key_client: cosmos_client.CosmosClient = None
@@ -112,28 +97,22 @@ class TestPartitionSplitQuery(unittest.TestCase):
 
         start_time = time.time()
         print("created items, changing offer to 11k and starting queries")
-        # Control-plane: replace_throughput via key-auth key_container
-        self.key_container.replace_throughput(11000)
+        # Control-plane: begin_replace_throughput via key-auth key_container
+        poller = self.key_container.begin_replace_throughput(11000)
         offer_time = time.time()
         print("changed offer to 11k")
         print("--------------------------------")
         print("now starting queries")
 
         run_queries(self.container, 100)  # initial check for queries before partition split
-        print("initial check succeeded, now reading offer until replacing is done")
-        # Control-plane: get_throughput via key-auth key_container
-        offer = self.key_container.get_throughput()
-        while True:
-            if time.time() - start_time > self.MAX_TIME:  # timeout test at 10 minutes
-                self.skipTest("environment-gap: Partition split didn't complete in time")
-            if offer.properties['content'].get('isOfferReplacePending', False):
-                time.sleep(30)  # wait for the offer to be replaced, check every 30 seconds
-                offer = self.key_container.get_throughput()
-            else:
-                print("offer replaced successfully, took around {} seconds".format(time.time() - offer_time))
-                run_queries(self.container, 100)  # check queries work post partition split
-                self.assertTrue(offer.offer_throughput > self.throughput)
-                return
+        remaining = max(0, self.MAX_TIME - (time.time() - start_time))
+        poller.wait(timeout=remaining)
+        if not poller.done():
+            self.skipTest("environment-gap: Partition split didn't complete in time")
+        offer = poller.result()
+        print("offer replaced successfully, took around {} seconds".format(time.time() - offer_time))
+        run_queries(self.container, 100)
+        self.assertTrue(offer.offer_throughput > self.throughput)
 
     def test_single_range_splits_into_two(self):
         container_id = 'single_partition_split_test_' + str(uuid.uuid4())

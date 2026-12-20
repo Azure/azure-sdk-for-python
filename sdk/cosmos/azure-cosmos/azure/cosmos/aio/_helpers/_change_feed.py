@@ -10,7 +10,6 @@ from ._feed_paging import _FETCH
 
 
 class AsyncChangeFeedPageIterator:
-    # An empty page is returned before the iterator stops.
     def __init__(self, config, headers, continuation_token=None):
         token = config.token if continuation_token is None else continuation_token
         self.state = ChangeFeedPageState(config, headers, token)
@@ -27,16 +26,34 @@ class AsyncChangeFeedPageIterator:
         if state.done:
             raise StopAsyncIteration
         with state.fetching() as deadline:
-            while True:
-                rows = await _FETCH[OPERATION](state, deadline, **state.config.tracing)
-                if rows is not None:
-                    break
+            rows = await _FETCH[OPERATION](state, deadline, **state.config.tracing)
         return AsyncList(rows)
+
+
+class _AsyncChangeFeedItems(CosmosAsyncItemPaged):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._items = None
+
+    @staticmethod
+    async def _read_items(pages):
+        async for page in pages:
+            empty = True
+            async for row in page:
+                empty = False
+                yield row
+            if empty and pages.state.caught_up():
+                return
+
+    async def __anext__(self):
+        if self._items is None:
+            self._items = self._read_items(self.by_page())
+        return await self._items.__anext__()
 
 
 def change_feed_pager(proxy, kwargs):
     config = ChangeFeedConfig(proxy, kwargs)
     headers = CaseInsensitiveDict()
-    return CosmosAsyncItemPaged(
+    return _AsyncChangeFeedItems(
         config, headers, page_iterator_class=AsyncChangeFeedPageIterator, response_headers=headers
     )

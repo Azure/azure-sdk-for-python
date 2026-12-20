@@ -33,7 +33,7 @@ class _PatchSetup(unittest.TestCase):
 class TestNoneOptions(_PatchSetup):
     def test_patch_item_none_options(self):
         orders = self.databaseForTest.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        item = orders.create_item({"id": "order_" + uuid.uuid4().hex, "pk": "customer"})
+        item = orders.create_item({"id": "order_" + uuid.uuid4().hex, "pk": "customer"}, no_response=False)
         for trigger in ("pre_trigger_include", "post_trigger_include"):
             with pytest.raises(TypeError, match="trigger"):
                 orders.patch_item(item["id"], item["pk"], [{"op": "add", "path": "/patched", "value": True}],

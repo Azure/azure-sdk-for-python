@@ -42,10 +42,10 @@ pub(crate) struct RequestHeadersAndOptions {
     pub(crate) activity_header: Option<String>,
     /// Session token to send with the request.
     pub(crate) session_header: Option<String>,
-    /// `no_response=True` gives Disabled; otherwise Enabled. Used only for
-    /// writes (create, upsert, replace, patch). It controls whether the write
-    /// response includes the item; it does not affect reads.
-    pub(crate) content_response_on_write: ContentResponseOnWrite,
+    /// `no_response=True` gives Disabled and `False` gives Enabled. `None`
+    /// leaves the driver's default: create, upsert and replace skip the item,
+    /// and patch returns it. Used only for writes; it does not affect reads.
+    pub(crate) content_response_on_write: Option<ContentResponseOnWrite>,
     /// Regions this request must not use.
     pub(crate) excluded_regions_value: Option<ExcludedRegions>,
     /// Time limit from the `timeout_seconds` setting. Time already spent in
@@ -79,7 +79,7 @@ impl RequestHeadersAndOptions {
         Self {
             activity_header: None,
             session_header: None,
-            content_response_on_write: ContentResponseOnWrite::Enabled,
+            content_response_on_write: None,
             excluded_regions_value: None,
             configured_driver_timeout_policy: None,
             remaining_binding_timeout: None,

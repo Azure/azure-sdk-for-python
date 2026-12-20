@@ -64,34 +64,3 @@ class TestsUtils(unittest.TestCase):
             _utils.add_args_to_kwargs(arg_names, args, kwargs)
         assert str(e.value) == (f"Positional argument is out of range. Expected {len(arg_names)} arguments, "
                          f"but got {len(args)} instead. Please review argument list in API documentation.")
-
-    def test_verify_exclusive_arguments(self):
-        exclusive_keys = ["key1", "key2", "key3", "key4"]
-
-        ## Test valid cases
-        kwargs = {}
-        assert _utils.verify_exclusive_arguments(exclusive_keys, **kwargs) is None
-
-        kwargs = {"key1": "test_value"}
-        assert _utils.verify_exclusive_arguments(exclusive_keys, **kwargs) is None
-
-        kwargs = {"key1": "test_value", "key9": "test_value"}
-        assert _utils.verify_exclusive_arguments(exclusive_keys, **kwargs) is None
-
-        # Even if some keys are in exclusive_keys list, if the values were 'None' we ignore them
-        kwargs = {"key1": "test_value", "key2": None, "key3": None}
-        assert _utils.verify_exclusive_arguments(exclusive_keys, **kwargs) is None
-
-        ## Test invalid cases
-        kwargs = {"key1": "test_value", "key2": "test_value"}
-        expected_error_message = "'key1' and 'key2' are exclusive parameters, please only set one of them."
-        with pytest.raises(ValueError) as e:
-            _utils.verify_exclusive_arguments(exclusive_keys, **kwargs)
-        assert str(e.value) == expected_error_message
-
-        kwargs = {"key1": "test_value", "key2": "test_value", "key3": "test_value"}
-        expected_error_message = "'key1', 'key2', and 'key3' are exclusive parameters, please only set one of them."
-        with pytest.raises(ValueError) as e:
-            _utils.verify_exclusive_arguments(exclusive_keys, **kwargs)
-        assert str(e.value) == expected_error_message
-

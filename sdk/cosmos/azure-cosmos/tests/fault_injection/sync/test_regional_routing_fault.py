@@ -55,7 +55,7 @@ def test_swr_mrr_succeeds(request, regional_target, monkeypatch, case):
         before = _binding_operation_count()
         error, created = None, None
         try:
-            created = container.create_item(item, timeout=TIMEOUT)
+            created = container.create_item(item, timeout=TIMEOUT, no_response=False)
         except (exceptions.CosmosHttpResponseError, ServiceResponseError) as caught:
             error = caught
         assert_route(before, _binding_operation_count())

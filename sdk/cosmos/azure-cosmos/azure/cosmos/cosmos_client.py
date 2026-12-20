@@ -146,7 +146,7 @@ def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # The semantic reranker uses its own HTTP pipeline and needs a connection retry policy.
     # It is built from defaults only and set on the copy, so the caller's policy is unchanged.
     policy.ConnectionRetryConfiguration = _default_connection_retry_policy(ConnectionRetryPolicy)
-    policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', False)
+    policy.ResponsePayloadOnWriteDisabled = kwargs.pop('no_response_on_write', policy.ResponsePayloadOnWriteDisabled)
     policy.RetryNonIdempotentWrites = kwargs.pop(Constants.Kwargs.RETRY_WRITE, False)
     return policy
 class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
@@ -185,14 +185,15 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword response_hook: Not supported. Passing it raises ``TypeError``, even with ``None``.
         Read response headers with ``get_response_headers()`` on each operation's result or pager.
     :keyword int retry_throttle_total: Maximum number of retries for a request throttled by the service
-        (HTTP 429). Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
+        (HTTP 429). Defaults to 9 retries. Use an integer from 0 to 2**32 - 1; 0 turns these retries off.
     :keyword object connection_retry_policy: Not supported. Passing it raises ``TypeError``, even with
         ``None``. The SDK retries failed connections itself.
     :keyword int retry_backoff_max: Not supported. Passing it raises ``TypeError``, even with ``None``.
         Use ``throttle_retry_wait_threshold_seconds``.
     :keyword float throttle_retry_wait_threshold_seconds: Threshold for the total time spent waiting
-        between retries after HTTP 429 responses, in seconds. The old name ``retry_throttle_backoff_max``
-        raises ``TypeError``.
+        between retries after HTTP 429 responses. Defaults to 30 seconds. This isn't a deadline:
+        the client can use remaining operation time for a final retry. The old name
+        ``retry_throttle_backoff_max`` raises ``TypeError``.
     :keyword int retry_fixed_interval: Not supported. Passing it raises ``TypeError``, even with
         ``None`` or zero. Fixed throttle retry intervals are not supported.
     :keyword int retry_read: Not supported. Passing it raises ``TypeError``, even with ``None``.
@@ -232,8 +233,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         operation returns or raises. Its execution time is excluded from ``duration_ms``.
         If you share the client across threads, the function can run on several threads at once.
     :kwtype diagnostics_handler: Callable[[~azure.cosmos.diagnostics.CosmosDiagnostics], None]
-    :keyword bool no_response_on_write: Indicates whether service should be instructed to skip sending 
-        response payloads on write operations for items.
+    :keyword bool no_response_on_write: Set to ``True`` to skip item bodies on writes or ``False`` to return them.
+        By default, create, upsert, and replace omit the body; patch returns the updated item.
+        This also controls transactional batch write bodies. A per-call ``no_response`` overrides this option.
     :keyword int throughput_bucket: The desired throughput bucket for the client.
     :keyword str user_agent_suffix: Application label added to the end of the SDK's User-Agent.
         Use up to 25 characters: ASCII letters, digits, ``-``, ``_``, ``.`` or ``~``.
@@ -250,13 +252,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword callable network_span_namer: Not supported. Passing it raises ``TypeError``, even with
         ``None``. The SDK cannot pass the HTTP request to this callback.
     :keyword Union[bool, dict[str, Any]] availability_strategy:
-        Enables an availability strategy by using cross-region request hedging.
-        Can be True (use default values: threshold_ms=500),
-        False (disable hedging), or a dict with key ``threshold_ms``.
-        If not set, ``read_item`` still hedges when the account has two or more regions it can read from:
-        it waits up to one second, then sends a copy of the slow read to another region. Set False to turn this
-        off. The environment variable ``AZURE_COSMOS_HEDGING_ENABLED`` takes priority over this setting for
-        ``read_item``.
+        By default, eligible reads can go to a second region if the first hasn't responded.
+        With ``None`` or no setting, the client waits one second or half the operation timeout,
+        whichever is shorter. Without a timeout, it waits one second. Pass ``True`` or ``{}``
+        for a 500 ms delay, a dict with ``threshold_ms`` for a custom delay, or ``False`` to
+        disable hedging. ``AZURE_COSMOS_HEDGING_ENABLED`` overrides the on/off setting.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword ~concurrent.futures.thread.ThreadPoolExecutor availability_strategy_executor:
         Not supported. Passing it raises ``TypeError``, even with ``None``.
@@ -294,7 +294,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         timeout: Optional[float] = None,
         retry_throttle_total: Optional[int] = None,
         throttle_retry_wait_threshold_seconds: Optional[int] = None,
-        no_response_on_write: bool = False,
+        no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
         diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,
@@ -378,7 +378,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         timeout: Optional[float] = None,
         retry_throttle_total: Optional[int] = None,
         throttle_retry_wait_threshold_seconds: Optional[int] = None,
-        no_response_on_write: bool = False,
+        no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
         diagnostics_handler: Optional[Callable[[CosmosDiagnostics], None]] = None,

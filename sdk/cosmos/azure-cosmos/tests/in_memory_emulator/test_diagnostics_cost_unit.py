@@ -21,6 +21,7 @@ from in_memory_emulator._emulator import ENDPOINT, KEY, create_runtime, requires
 def _basic(result):
     assert {field.name for field in fields(result.diagnostics)} == {
         "operation_name", "duration_ms", "status_code", "sub_status_code", "activity_id", "request_count",
+        "request_charge",
     }
 
 
@@ -74,10 +75,9 @@ async def test_ordinary_calls_defer_report_work(ordinary, aio, enabled):
         _basic(await _call(c.read_items([("1", "a"), ("3", "b")])))
         _basic(await _call(c.execute_item_batch([("read", ("1",)), ("read", ("2",))], partition_key="a")))
 
-        cross = {} if aio else {"enable_cross_partition_query": True}
         for pager, count in (
             (c.query_items("SELECT * FROM c", partition_key="a", max_item_count=1), 2),
-            (c.query_items("SELECT * FROM c", max_item_count=1, **cross), 3),
+            (c.query_items("SELECT * FROM c", max_item_count=1), 3),
             (c.query_items_change_feed(partition_key="a", start_time="Beginning"), 1),
         ):
             pages = pager.by_page()
@@ -134,7 +134,8 @@ def test_throughput_keeps_only_the_basic_summary(ordinary, aio, kind):
     _basic(case.call(owner.get_throughput()))
     case.reply({"Offers": [OFFER]})
     case.reply({**OFFER, "content": {"offerThroughput": 1200}})
-    _basic(case.call(owner.replace_throughput(1200)))
+    poller = case.call(owner.begin_replace_throughput(1200))
+    _basic(case.call(poller.result()))
     assert not case.replies
 
 

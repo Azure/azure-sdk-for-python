@@ -34,7 +34,7 @@ from ._helpers._resource_conditions import resource_arguments, IF_MATCH, IF_NONE
 from ._backend._resource_request import resource_options, request as resource_request, nested_options, prepare
 from ._helpers._resource_paging import resource_pager
 from ._helpers._resource_create import create_if_absent
-from ._helpers._resource_throughput import throughput_operation
+from ._helpers._resource_throughput import ThroughputPoller, throughput_operation
 from ._cosmos_client_connection import CosmosClientConnection
 from ._base import _set_throughput_options
 from .container import ContainerProxy
@@ -1459,23 +1459,22 @@ class DatabaseProxy(object):
             timeout: Optional[float] = None,
             tracing_options: Optional[Mapping[str, Any]] = None,
             tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> ThroughputProperties:
-        """Read the manual or autoscale throughput shared by this database.
+    ) -> Optional[ThroughputProperties]:
+        """Read the throughput shared by the containers in this database.
 
-        One timeout covers reading the database properties, if they are not already
-        cached, and reading all of the database's throughput records (offers).
+        A database without shared throughput can still have containers with their
+        own throughput. ``None`` does not mean zero capacity.
 
-        :keyword float timeout: Time limit in seconds for the whole operation, including
-            metadata and all offer pages. None inherits the client default.
-            Must be a finite number of seconds from 1 up to, but not including, 2**64.
-        :returns: The database's configured manual or autoscale throughput.
-        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError:
-            The database does not exist or has no shared throughput.
+        :keyword float timeout: Time limit in seconds for the entire lookup, including the
+            database read if needed. ``None`` uses the client default. The value must be
+            at least 1 and less than 2**64.
+        :returns: The configured manual or autoscale throughput, or ``None`` if the
+            database exists but has no shared database throughput.
+        :rtype: Optional[~azure.cosmos.ThroughputProperties]
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The database does not exist.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The throughput could not be retrieved.
-        :raises ValueError: The timeout is not valid.
-        :raises TypeError: An availability strategy is set, or an unsupported keyword
-            is passed.
-        :rtype: ~azure.cosmos.ThroughputProperties
+        :raises TypeError: An unsupported option was supplied or an options dictionary is invalid.
+        :raises ValueError: The timeout is invalid.
         """
         kwargs = resource_arguments("get_throughput",
             content_type=content_type,
@@ -1485,33 +1484,40 @@ class DatabaseProxy(object):
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace
-    def replace_throughput(
+    def begin_replace_throughput(
         self,
-        throughput: Union[int, ThroughputProperties],
+        throughput: Optional[Union[int, ThroughputProperties]] = None,
         *,
+        continuation_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
         content_type: Optional[str] = None,
         timeout: Optional[float] = None,
         tracing_options: Optional[Mapping[str, Any]] = None,
         tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> ThroughputProperties:
-        """Replace the manual or autoscale throughput shared by this database.
+    ) -> ThroughputPoller:
+        """Start a change to shared database throughput or resume tracking an earlier change.
 
-        One time limit covers the lookups and the replacement.
+        Keep the client open while the poller checks progress every five seconds.
+        Use ``poller.result()`` to get the confirmed throughput. Each call to
+        ``wait(timeout=...)`` or ``result(timeout=...)`` has its own time limit.
 
-        :param throughput: Manual RU/s as an integer, or manual/autoscale settings.
-        :type throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :returns: ThroughputProperties for the database, updated with new throughput.
-        :raises TypeError: An unsupported option, such as ``priority`` or ``throughput_bucket``, was passed.
-        :raises ValueError: Manual and autoscale settings were combined or do not match the existing throughput mode,
-            or neither a manual value nor a maximum autoscale throughput was set.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError:
-            If no throughput properties exists for the database or if the throughput properties could not be updated.
-        :rtype: ~azure.cosmos.ThroughputProperties
+        :param throughput: An integer for manual RU/s or throughput settings for the current mode.
+            Omit this argument when resuming a change.
+        :type throughput: Optional[Union[int, ~azure.cosmos.ThroughputProperties]]
+        :keyword str continuation_token: The value returned by ``poller.continuation_token()``.
+            Use it instead of ``throughput`` to resume polling without submitting another change.
+        :keyword float timeout: Time limit in seconds for submission. Each later status read
+            gets a fresh time limit. ``None`` uses the client default.
+        :returns: A poller that tracks the change without resubmitting it.
+        :rtype: ~azure.cosmos.ThroughputPoller
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The database does not exist
+            or has no shared database throughput to replace.
+        :raises ValueError: The token or throughput settings are invalid, or both were supplied.
+        :raises TypeError: The throughput type or a request option is unsupported.
         """
-        kwargs = resource_arguments("replace_throughput",
-            content_type=content_type,
-            initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout,
+        kwargs = resource_arguments("begin_replace_throughput", content_type=content_type,
+                                    initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout)
+        return throughput_operation(
+            self, throughput, kwargs, replace=True, continuation_token=continuation_token,
         )
-        return throughput_operation(self, throughput, kwargs, replace=True)

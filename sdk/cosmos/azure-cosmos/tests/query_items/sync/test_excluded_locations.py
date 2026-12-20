@@ -141,9 +141,9 @@ class TestExcludedLocations:
                 # API call: query_items
                 query = 'Select top 10 value count(c.id) from c'
                 if request_excluded_locations is None:
-                    all_items = list(container.query_items(query, enable_cross_partition_query=True))
+                    all_items = list(container.query_items(query))
                 else:
-                    all_items = list(container.query_items(query, enable_cross_partition_query=True, excluded_locations=request_excluded_locations))
+                    all_items = list(container.query_items(query, excluded_locations=request_excluded_locations))
 
                 assert len(all_items) == 1 and all_items[0] >= 1
                 assert_regions(attempts, expected_locations)

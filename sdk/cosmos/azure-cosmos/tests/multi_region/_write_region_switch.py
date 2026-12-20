@@ -49,7 +49,7 @@ async def exercise(monkeypatch, *, asynchronous):
             await call(wait, client, rule["id"].removesuffix("-topology"), switched)
             item = {"id": uuid.uuid4().hex, "pk": pk}
             records.clear()
-            created = await call(container.create_item, item)
+            created = await call(container.create_item, item, no_response=False)
             assert_destination(records, endpoint, 201)
             assert_fields(created, item)
     finally:

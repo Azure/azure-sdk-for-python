@@ -55,7 +55,8 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         expected_offer = await collection.get_throughput()
         collection_properties = await collection.read()
         self.__validate_offer_response_body(expected_offer, collection_properties.get('_self'), None)
-        replaced_offer = await collection.replace_throughput(expected_offer.offer_throughput + 100)
+        poller = await collection.begin_replace_throughput(expected_offer.offer_throughput + 100)
+        replaced_offer = await poller.result()
         collection_properties = await collection.read()
         self.__validate_offer_response_body(replaced_offer, collection_properties.get('_self'), None)
         assert (expected_offer.properties.get('content').get('offerThroughput') + 100 ==

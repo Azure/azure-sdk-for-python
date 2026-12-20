@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Check that read_all_items sends the throughput bucket with every page request."""
+"""Check that query_items sends the throughput bucket with every page request."""
 
 import uuid
 
@@ -17,11 +17,11 @@ from read_items.test_fault_recovery import (
 @pytest.mark.cosmosAADLong
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-async def test_read_all_throughput_bucket_on_every_fetch(
+async def test_query_throughput_bucket_on_every_fetch(
     owned_database, monkeypatch, asynchronous
 ):
     owned = owned_database.create_container(
-        "read-all-bucket-" + uuid.uuid4().hex, partition_key=PartitionKey(path="/pk")
+        "query-bucket-" + uuid.uuid4().hex, partition_key=PartitionKey(path="/pk")
     )
     client = None
     try:
@@ -46,13 +46,13 @@ async def test_read_all_throughput_bucket_on_every_fetch(
         calls = []
 
         def observed(handle, prepared, *args, **kwargs):
-            if prepared.op == "read_all_items":
+            if prepared.op == "query_items":
                 calls.append(prepared)
                 assert prepared.settings.throughput_bucket == 3
             return original(handle, prepared, *args, **kwargs)
 
         monkeypatch.setattr(_rust, name, observed)
-        pages = container.read_all_items(throughput_bucket=3, max_item_count=3)
+        pages = container.query_items("SELECT * FROM c", throughput_bucket=3, max_item_count=3)
         assert not calls
         rows = [row async for row in pages] if asynchronous else list(pages)
         assert len(rows) == 10 and {row["id"] for row in rows} == expected

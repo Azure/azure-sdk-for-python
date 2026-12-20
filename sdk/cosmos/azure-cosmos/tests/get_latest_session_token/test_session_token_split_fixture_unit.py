@@ -123,18 +123,9 @@ def test_throughput_helper_itself_cannot_bypass_opt_in(monkeypatch, asynchronous
 @pytest.mark.parametrize("timeout", [False, True])
 def test_split_control_uses_one_throughput_attempt_and_bounded_polling(monkeypatch, asynchronous, timeout):
     monkeypatch.setattr(support, "require_real_split", lambda: None)
-    times = iter([0, support.SPLIT_TIMEOUT + 1 if timeout else 1])
-    monkeypatch.setattr(support.time, "time", lambda: next(times))
-    monkeypatch.setattr(support.time, "sleep", Mock())
-    monkeypatch.setattr(support.asyncio, "sleep", AsyncMock())
-    offers = [
-        SimpleNamespace(properties={"content": {"isOfferReplacePending": True}}),
-        SimpleNamespace(properties={"content": {}}),
-    ]
     mock_type = AsyncMock if asynchronous else Mock
-    container = SimpleNamespace(
-        replace_throughput=mock_type(), get_throughput=mock_type(side_effect=offers),
-    )
+    poller = SimpleNamespace(wait=mock_type(), done=Mock(return_value=not timeout), result=mock_type())
+    container = SimpleNamespace(begin_replace_throughput=mock_type(return_value=poller))
 
     def trigger():
         if asynchronous:
@@ -146,8 +137,9 @@ def test_split_control_uses_one_throughput_attempt_and_bounded_polling(monkeypat
             trigger()
     else:
         trigger()
-    container.replace_throughput.assert_called_once_with(11000)
-    assert container.get_throughput.call_count == (1 if timeout else 2)
+    container.begin_replace_throughput.assert_called_once_with(11000)
+    poller.wait.assert_called_once_with(timeout=support.SPLIT_TIMEOUT)
+    assert poller.result.call_count == (0 if timeout else 1)
 
 
 @pytest.mark.parametrize("latest", ["7:1#55", "0:1#51,7:1#55", "7:1#56,1:1#42"])

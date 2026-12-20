@@ -15,7 +15,6 @@ from azure.cosmos.http_constants import HttpHeaders
 
 
 SPLIT_TIMEOUT = 60 * 10
-SLEEP_TIME = 30
 REAL_SPLIT_ENV = "COSMOS_SESSION_TOKEN_REAL_SPLIT"
 _CONTEXT_FIELDS = (
     "expected_count",
@@ -183,45 +182,17 @@ async def wait_for_feed_range_split_async(container, parent, deadline, poll_inte
 
 def trigger_split(container, throughput):
     require_real_split()
-    print("Triggering a split in session token helpers")
-    # Use a single control-plane attempt to avoid masking contention failures.
-    container.replace_throughput(throughput)
-    print(f"changed offer to {throughput}")
-    print("--------------------------------")
-    print("Waiting for split to complete")
-    start_time = time.time()
-
-    while True:
-        offer = container.get_throughput()
-        if offer.properties['content'].get('isOfferReplacePending', False):
-            if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: the partition split did not finish in time")
-            else:
-                print("Waiting for split to complete")
-                time.sleep(SLEEP_TIME)
-        else:
-            break
-    print("Split in session token helpers has completed")
+    poller = container.begin_replace_throughput(throughput)
+    poller.wait(timeout=SPLIT_TIMEOUT)
+    if not poller.done():
+        raise unittest.SkipTest("environment-gap: the partition split did not finish in time")
+    poller.result()
 
 
 async def trigger_split_async(container, throughput):
     require_real_split()
-    print("Triggering a split in session token helpers")
-    # Use a single control-plane attempt to avoid masking contention failures.
-    await container.replace_throughput(throughput)
-    print(f"changed offer to {throughput}")
-    print("--------------------------------")
-    print("Waiting for split to complete")
-    start_time = time.time()
-
-    while True:
-        offer = await container.get_throughput()
-        if offer.properties['content'].get('isOfferReplacePending', False):
-            if time.time() - start_time > SPLIT_TIMEOUT:
-                raise unittest.SkipTest("environment-gap: the partition split did not finish in time")
-            else:
-                print("Waiting for split to complete")
-                await asyncio.sleep(SLEEP_TIME)
-        else:
-            break
-    print("Split in session token helpers has completed")
+    poller = await container.begin_replace_throughput(throughput)
+    await poller.wait(timeout=SPLIT_TIMEOUT)
+    if not poller.done():
+        raise unittest.SkipTest("environment-gap: the partition split did not finish in time")
+    await poller.result()

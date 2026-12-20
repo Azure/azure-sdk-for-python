@@ -72,8 +72,6 @@ def test_distinct_report_starts_with_error_and_preserves_traceback(error, during
     assert "Original traceback:\nTraceback" in message
     assert caught.value.pytrace is False
     expected_options = {"query": QUERY}
-    if not asynchronous:
-        expected_options["enable_cross_partition_query"] = True
     assert calls == [expected_options]
 
 

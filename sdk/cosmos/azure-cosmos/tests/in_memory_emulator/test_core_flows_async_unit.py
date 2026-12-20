@@ -8,27 +8,32 @@ only the network is replaced by an in-process fake account.
 
 import asyncio
 import logging
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
 
 from azure.core import MatchConditions
-from azure.cosmos import PartitionKey
+from azure.cosmos import PartitionKey, _rust
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.exceptions import (
     CosmosAccessConditionFailedError,
     CosmosBatchOperationError,
+    CosmosHttpResponseError,
     CosmosResourceExistsError,
     CosmosResourceNotFoundError,
 )
-from in_memory_emulator._emulator import ENDPOINT, KEY, create_runtime, requires_emulator
+from in_memory_emulator._emulator import (
+    ENDPOINT, KEY, batch_response_modes, create_runtime, requires_emulator, write_response_modes,
+)
 
 pytestmark = [requires_emulator, pytest.mark.asyncio]
 
 
 @pytest_asyncio.fixture
-async def client():
-    async with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime()) as cosmos_client:
+async def client(request):
+    options = getattr(request, "param", {})
+    async with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(), **options) as cosmos_client:
         yield cosmos_client
 
 
@@ -106,20 +111,30 @@ async def test_container_lifecycle(client):
     assert await _ids(database.list_containers()) == ["c2"]
 
 
-async def test_item_crud(container):
-    created = await container.create_item({"id": "1", "pk": "a", "total": 10})
-    assert created["total"] == 10 and created["_etag"]
+@write_response_modes
+async def test_item_crud(container, call_options, body, patch_body):
+    created = await container.create_item({"id": "1", "pk": "a", "total": 10}, **call_options)
+    assert created.get_response_headers()["etag"]
+    assert created["total"] == 10 if body else created == {}
     with pytest.raises(CosmosResourceExistsError):
         await container.create_item({"id": "1", "pk": "a", "total": 99})
     assert (await container.read_item("1", partition_key="a"))["total"] == 10
 
-    assert (await container.replace_item("1", {"id": "1", "pk": "a", "total": 11}))["total"] == 11
-    assert (await container.upsert_item({"id": "1", "pk": "a", "total": 12}))["total"] == 12
-    assert (await container.upsert_item({"id": "2", "pk": "a", "total": 5}))["total"] == 5
+    replaced = await container.replace_item("1", {"id": "1", "pk": "a", "total": 11}, **call_options)
+    upserted = await container.upsert_item({"id": "1", "pk": "a", "total": 12}, **call_options)
+    inserted = await container.upsert_item({"id": "2", "pk": "a", "total": 5}, **call_options)
+    for result, total in ((replaced, 11), (upserted, 12), (inserted, 5)):
+        assert result.get_response_headers()["etag"]
+        assert result["total"] == total if body else result == {}
     patched = await container.patch_item(
-        "1", partition_key="a", patch_operations=[{"op": "incr", "path": "/total", "value": 3}]
+        "1", partition_key="a", patch_operations=[{"op": "incr", "path": "/total", "value": 3}], **call_options
     )
-    assert patched["total"] == 15
+    assert patched.get_response_headers()["etag"]
+    assert patched["total"] == 15 if patch_body else patched == {}
+    assert (await container.read_item("1", "a"))["total"] == 15
+    server_patch = await container.patch_item("1", "a", [{"op": "set", "path": "/total", "value": 20}],
+                                              patch_strategy="ServerSide", **call_options)
+    assert server_patch["total"] == 20 if patch_body else server_patch == {}
 
     await container.delete_item("1", partition_key="a")
     with pytest.raises(CosmosResourceNotFoundError):
@@ -136,7 +151,7 @@ async def test_same_id_in_different_partitions_are_separate_items(container):
 
 
 async def test_replace_with_stale_etag_fails(container):
-    etag = (await container.create_item({"id": "1", "pk": "a", "total": 1}))["_etag"]
+    etag = (await container.create_item({"id": "1", "pk": "a", "total": 1})).get_response_headers()["etag"]
     await container.replace_item("1", {"id": "1", "pk": "a", "total": 2})
     with pytest.raises(CosmosAccessConditionFailedError):
         await container.replace_item(
@@ -154,7 +169,57 @@ async def test_queries(container):
     assert await _ids(container.query_items("SELECT * FROM c")) == ["1", "2", "3"]
     totals = [t async for t in container.query_items("SELECT VALUE c.total FROM c", partition_key="a")]
     assert sorted(totals) == [10, 20]
-    assert await _ids(container.read_all_items()) == ["1", "2", "3"]
+
+
+async def test_server_side_patch_does_not_fall_back_to_client_side(container):
+    await container.create_item({"id": "1", "pk": "a", "total": 0})
+    operations = [{"op": "incr", "path": "/total", "value": 1}] * 11
+    with pytest.raises(CosmosHttpResponseError):
+        await container.patch_item("1", "a", operations, patch_strategy="ServerSide")
+    assert (await container.read_item("1", "a"))["total"] == 0
+    assert (await container.patch_item("1", "a", operations, patch_strategy="ClientSide"))["total"] == 11
+
+
+async def test_patch_tracking_id_on_response_and_error(container):
+    tracking_id = str(uuid4())
+    increment = [{"op": "incr", "path": "/total", "value": 1}]
+    await container.create_item({"id": "1", "pk": "a", "total": 10})
+    tracked = await container.patch_item("1", "a", increment, patch_tracking_id=tracking_id)
+    assert tracked.patch_tracking_id == tracking_id
+    assert "patch_tracking_id" not in tracked
+    assert tracking_id not in tracked.get_response_headers().values()
+    untracked = await container.patch_item("1", "a", increment, patch_tracking_id=tracking_id,
+                                           patch_strategy="ServerSide")
+    assert untracked.patch_tracking_id is None and untracked["total"] == 12
+    with pytest.raises(CosmosResourceNotFoundError) as failed:
+        await container.patch_item("missing", "a", increment, patch_tracking_id=tracking_id)
+    assert failed.value.patch_tracking_id == tracking_id
+
+
+@pytest.mark.parametrize("operations,options", [
+    ([{"op": "incr", "path": "/total", "value": 1}], {"filter_predicate": "FROM c WHERE c.status = 'open'"}),
+    ([{"op": "incr", "path": "/total", "value": 1}], {}),
+    ([{"op": "set", "path": "/total", "value": 2}], {"patch_strategy": "ClientSide"}),
+    ([{"op": "set", "path": f"/n{i}", "value": 2} for i in range(10)], {"patch_strategy": "Auto"}),
+    ([{"op": "set", "path": f"/n{i}", "value": 2} for i in range(11)], {}),
+    ([{"op": "set", "path": "/tags/-", "value": "new"}], {}),
+    ([{"op": "set", "path": "/nested", "value": {}}, {"op": "set", "path": "/nested/n", "value": 1}], {}),
+])
+async def test_cancelled_patch_does_not_report_tracking_id(container, monkeypatch, operations, options):
+    await container.create_item({"id": "1", "pk": "a", "status": "open", "total": 10, "tags": []})
+    patch = _rust.patch_item_async
+    committed = []
+
+    async def cancel_after_commit(*args, **kwargs):
+        response = await patch(*args, **kwargs)
+        committed.append(response)
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(_rust, "patch_item_async", cancel_after_commit)
+    with pytest.raises(asyncio.CancelledError) as raised:
+        await container.patch_item("1", "a", operations, patch_tracking_id=uuid4(), **options)
+    assert len(committed) == 1
+    assert not hasattr(raised.value, "patch_tracking_id")
 
 
 async def test_patch_operations(container):
@@ -190,6 +255,18 @@ async def test_patch_operations(container):
     assert matched["total"] == 30
 
 
+@batch_response_modes
+async def test_mixed_batch_content(container, call_options, write_body):
+    item = {"id": "1", "pk": "a", "total": 10}
+    results = await container.execute_item_batch(
+        [("create", (item,)), ("read", ("1",)), ("delete", ("1",))], "a", **call_options)
+    assert [row["statusCode"] for row in results] == [201, 200, 204]
+    assert results[0]["resourceBody"]["total"] == 10 if write_body else not results[0].get("resourceBody")
+    assert results[1]["resourceBody"]["total"] == 10
+    assert not results[2].get("resourceBody")
+    assert results.get_response_headers()["x-ms-request-charge"]
+
+
 async def test_transactional_batch(container):
     await container.create_item({"id": "1", "pk": "a", "total": 1})
     results = await container.execute_item_batch(
@@ -216,8 +293,9 @@ async def test_transactional_batch(container):
 
 async def test_read_items(container):
     await _seed(container)
-    found = await container.read_items([("1", "a"), ("3", "b"), ("missing", "a"), ("2", "b")])
-    assert sorted(d["id"] for d in found) == ["1", "3"]
+    await container.create_item({"id": "1", "pk": "b"})
+    found = await container.read_items([("1", "a"), ("1", "b"), ("missing", "a"), ("2", "b"), ("1", "a")])
+    assert sorted((d["id"], d["pk"]) for d in found) == [("1", "a"), ("1", "b")]
 
 
 async def test_query_pages_and_continuation(container):
@@ -254,19 +332,29 @@ async def test_replace_container(client):
 async def test_delete_all_items_by_partition_key(container):
     await _seed(container)
     await container.delete_all_items_by_partition_key("a")
-    assert await _ids(container.read_all_items()) == ["3"]
+    assert await _ids(container.query_items("SELECT * FROM c")) == ["3"]
+
+
+async def test_change_feed_reads_past_empty_ranges(container):
+    await container.create_item({"id": "42", "pk": "a"})
+    feed = container.query_items_change_feed(start_time="Beginning")
+    assert [row["current"]["id"] async for row in feed] == ["42"]
 
 
 async def test_change_feed_for_partition_key(container):
     await _seed(container)
     pages = container.query_items_change_feed(partition_key="a", start_time="Beginning").by_page()
-    assert sorted([d["id"] async for page in pages async for d in page]) == ["1", "2"]
+    changes = [change async for change in await pages.__anext__()]
+    assert sorted(change["current"]["id"] for change in changes) == ["1", "2"]
+    assert all("crts" in change["metadata"] for change in changes)
+    assert [d async for d in await pages.__anext__()] == []
     token = pages.continuation_token
 
     await container.create_item({"id": "4", "pk": "a"})
     await container.create_item({"id": "5", "pk": "b"})
+    assert [d["current"]["id"] async for d in await pages.__anext__()] == ["4"]
     newer = container.query_items_change_feed(partition_key="a", continuation=token)
-    assert await _ids(newer) == ["4"]
+    assert [change["current"]["id"] async for change in newer] == ["4"]
 
 
 async def test_feed_ranges(container):
@@ -286,3 +374,6 @@ async def test_hierarchical_partition_key(client):
     assert (await container.read_item("1", partition_key=["t1", "u1"]))["user"] == "u1"
     # A prefix of the key selects every item under that tenant.
     assert await _ids(container.query_items("SELECT * FROM c", partition_key=["t1"])) == ["1", "2"]
+    for key, expected in [(["t1"], ["1", "2"]), (["t1", "u1"], ["1"])]:
+        feed_range = await container.feed_range_from_partition_key(key)
+        assert await _ids(container.query_items("SELECT * FROM c", feed_range=feed_range)) == expected

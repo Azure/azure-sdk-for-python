@@ -12,7 +12,6 @@ Queries use the data client (Microsoft Entra ID in the cosmosAAD* runs).
 import os
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
@@ -35,13 +34,6 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
     created_large_container: ContainerProxy
 
     def setUp(self):
-        if self._testMethodName == "test_vector_search_environment_variables_async":
-            name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
-            previous = os.environ.get(name)
-            if previous is None:
-                self.addCleanup(os.environ.pop, name, None)
-            else:
-                self.addCleanup(os.environ.__setitem__, name, previous)
         self.sync_client = CosmosSyncClient(
             os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         )
@@ -64,7 +56,6 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
             self.profiles = self.profiles[:1]
         elif self._testMethodName in (
             "test_wrong_vector_search_queries_async",
-            "test_vector_search_environment_variables_async",
             "test_vector_query_large_data_async",
         ):
             self.profiles = (("created_large_container", "quantizedFlat", "cosine", 2),)
@@ -99,7 +90,7 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
-        with pytest.raises(ValueError, match="Executing a vector search query with more items than the max"):
+        with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
             [item async for item in self.created_large_container.query_items(query=query)]
 
         # try to send a vector search query specifying the ordering as ASC or DESC
@@ -116,38 +107,13 @@ class TestVectorSimilarityQueryAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_vector_search_default_window_async(self):
         items = vector_test_data.get_vector_items()
-        with pytest.MonkeyPatch.context() as env:
-            env.delenv("AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH", raising=False)
-            rows = self.created_flat_euclidean_container.query_items(
-                "SELECT TOP 1001 VALUE c.id FROM c ORDER BY VectorDistance(c.embedding, @embedding, true)",
-                parameters=[{"name": "@embedding", "value": items[0]["embedding"]}],
-            )
-            assert sorted([row async for row in rows]) == sorted(item["id"] for item in items)
-
-    async def test_vector_search_environment_variables_async(self):
-        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
-        query = "SELECT TOP 10 c.text, VectorDistance(c.embedding, [{}]) AS " \
-                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
-        name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
-        # The owned container is empty; invalid vector settings must not affect ordinary queries.
-        for value in ["", "abc", "1.5", "-1", str(2**64)]:
-            with patch.dict(os.environ, {name: value}):
-                ordinary = "SELECT TOP 10 * FROM c"
-                assert [item async for item in self.created_large_container.query_items(
-                    ordinary
-                )] == []
-                with pytest.raises(ValueError):
-                    [item async for item in self.created_large_container.query_items(query)]
-        os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
-        try:
-            [item async for item in self.created_large_container.query_items(query=query)]
-            pytest.fail("Config was not set correctly.")
-        except ValueError as e:
-            assert e.args[0] == ("Executing a vector search query with more items than the max is not allowed. "
-                                 "Please ensure you are using a limit smaller than the max, or change the max.")
-
-        os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "50000"
-        [item async for item in self.created_large_container.query_items(query=query)]
+        sql = "SELECT TOP 1001 VALUE c.id FROM c ORDER BY VectorDistance(c.embedding, @embedding, true)"
+        params = [{"name": "@embedding", "value": items[0]["embedding"]}]
+        with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+            [row async for row in self.created_flat_euclidean_container.query_items(sql, parameters=params)]
+        pager = self.created_flat_euclidean_container.query_items(sql, parameters=params, max_buffered_query_window=1001)
+        rows = [row async for row in pager]
+        assert sorted(rows) == sorted(item["id"] for item in items)
 
     @pytest.mark.skip(
         reason="driver-gap: the SDK rejects cross-partition DISTINCT combined with vector "

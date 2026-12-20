@@ -89,8 +89,8 @@ class TestResourceIds(unittest.TestCase):
         assert resource_id2 == created_collection2.id
 
         # verify that items are created with specified IDs
-        item1 = created_collection1.upsert_item({"id": resource_id1})
-        item2 = created_collection2.upsert_item({"id": resource_id2})
+        item1 = created_collection1.upsert_item({"id": resource_id1}, no_response=False)
+        item2 = created_collection2.upsert_item({"id": resource_id2}, no_response=False)
 
         assert resource_id1 == item1.get("id")
         assert resource_id2 == item2.get("id")

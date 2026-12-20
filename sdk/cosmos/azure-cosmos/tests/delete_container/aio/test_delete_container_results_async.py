@@ -100,7 +100,8 @@ async def test_delete_used_or_missing_container_async(
             if used:
                 # Write an item first, so the client already knows about this container before deleting it.
                 item = await database.get_container_client(name).create_item(
-                    {"id": "order-1", "value": 42}
+                    {"id": "order-1", "value": 42},
+                    no_response=False,
                 )
                 assert item["id"] == "order-1" and item["value"] == 42
             return await run_operation_async(

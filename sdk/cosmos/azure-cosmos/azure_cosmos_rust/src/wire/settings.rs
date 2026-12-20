@@ -140,8 +140,7 @@ header_group!(resource_headers, RESOURCE_FIELDS, {
 const QUERY_FEED_FIELDS: &[&str] = &[
     "max_buffered_query_window",
     "full_text_score_scope",
-    "hybrid_search_max_items",
-    "vector_search_max_items",
+    "query_plan_mode",
 ];
 
 /// Top-level setting names. `item`, `query` and `resource` hold the groups
@@ -167,7 +166,6 @@ const CORE_FIELDS: &[&str] = &[
 const READ_OPERATIONS: &[&str] = &[
     "read_item",
     "read_items",
-    "read_all_items",
     "query_items",
     "query_items_change_feed",
     "read_database",
@@ -177,6 +175,7 @@ const READ_OPERATIONS: &[&str] = &[
     "list_containers",
     "query_containers",
     "get_throughput",
+    "read_offer",
 ];
 
 /// The setting names this module reads, grouped by settings class.
@@ -289,11 +288,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
     Ok(RequestHeadersAndOptions {
         activity_header,
         session_header,
-        content_response_on_write: if no_response == Some(true) {
-            ContentResponseOnWrite::Disabled
-        } else {
-            ContentResponseOnWrite::Enabled
-        },
+        content_response_on_write: no_response.map(|skip| ContentResponseOnWrite::from(!skip)),
         excluded_regions_value: excluded.map(|regions| regions.into_iter().collect()),
         configured_driver_timeout_policy,
         remaining_binding_timeout: None,

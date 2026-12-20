@@ -153,7 +153,7 @@ async def exercise(monkeypatch, *, asynchronous, policy, operation, multi_write=
                     assert result["id"] == item_id
                 else:
                     new_id = simulated_item["id"] if simulated else uuid.uuid4().hex
-                    result = await call(container.create_item, {"id": new_id, "pk": key})
+                    result = await call(container.create_item, {"id": new_id, "pk": key}, no_response=False)
                     assert result["id"] == new_id
                 assert result["pk"] == key
                 assert records and records[-1]["driver_status_code"] in (200, 201)

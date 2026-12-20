@@ -55,7 +55,7 @@ class TestHeaders(unittest.TestCase):
         cls.key_client.close()
 
     def test_container_delete_item_throughput_bucket(self):
-        created_item = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
+        created_item = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}, no_response=False)
 
         with patch.object(_rust, "delete_item", wraps=_rust.delete_item) as operation:
             self.data_container.delete_item(

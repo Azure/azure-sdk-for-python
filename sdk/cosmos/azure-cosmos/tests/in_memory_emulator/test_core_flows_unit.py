@@ -6,16 +6,18 @@ The real ``CosmosClient`` runs end to end;
 only the network is replaced by an in-process fake account.
 """
 
+import base64
 import copy
 import json
 import logging
 import pickle
+from uuid import uuid4
 
 import pytest
 
 from azure.core import MatchConditions
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
-from azure.cosmos import CosmosClient, PartitionKey, _diagnostic_logging
+from azure.cosmos import CosmosClient, PartitionKey, _diagnostic_logging, _rust
 from azure.cosmos._backend import item_client
 from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.exceptions import (
@@ -26,15 +28,17 @@ from azure.cosmos.exceptions import (
     CosmosResourceExistsError,
     CosmosResourceNotFoundError,
 )
-from in_memory_emulator._emulator import ENDPOINT, KEY, create_runtime, requires_emulator
 from fault_injection._throttle_retry import throttle_rule
+from in_memory_emulator._emulator import (
+    ENDPOINT, KEY, batch_response_modes, create_runtime, requires_emulator, write_response_modes,
+)
 
 pytestmark = requires_emulator
 
 
 @pytest.fixture
-def client():
-    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime()) as cosmos_client:
+def client(request):
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(), **getattr(request, "param", {})) as cosmos_client:
         yield cosmos_client
 
 
@@ -113,6 +117,25 @@ def test_deadline_after_query_response_preserves_service_evidence(monkeypatch, c
     assert summary["final_response_received"] is True and summary["last_response_status"] == 200
     assert details.activity_id and summary["activity_id"] == details.activity_id
     assert ("evidence_incomplete" in summary) is not capture
+
+
+@pytest.mark.parametrize("charge, expected", [(None, None), ("0", 0.0), ("2.5", 2.5)])
+def test_native_diagnostics_preserve_charge_availability(monkeypatch, charge, expected):
+    monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
+    rule = throttle_rule("charge", "orders", True)
+    if charge is not None:
+        rule["response_headers"] = {"x-ms-request-charge": charge}
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(),
+                      _fault_injection_rules=[rule], retry_throttle_total=0) as client:
+        orders = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
+        with pytest.raises(CosmosHttpResponseError) as caught:
+            orders.read_item("1", "a")
+    assert caught.value.status_code == 429
+    details = caught.value.diagnostics
+    report = json.loads(str(details))
+    assert details.request_charge == report["summary"]["ru"] == expected
+    attempt, = report["attempts"]
+    assert attempt["ru"] == expected
 
 
 @pytest.mark.parametrize("elapsed", [0.1, 1.0])
@@ -339,20 +362,30 @@ def test_container_lifecycle(client):
     assert [c["id"] for c in database.list_containers()] == ["c2"]
 
 
-def test_item_crud(container):
-    created = container.create_item({"id": "1", "pk": "a", "total": 10})
-    assert created["total"] == 10 and created["_etag"]
+@write_response_modes
+def test_item_crud(container, call_options, body, patch_body):
+    created = container.create_item({"id": "1", "pk": "a", "total": 10}, **call_options)
+    assert created.get_response_headers()["etag"]
+    assert created["total"] == 10 if body else created == {}
     with pytest.raises(CosmosResourceExistsError):
         container.create_item({"id": "1", "pk": "a", "total": 99})
     assert container.read_item("1", partition_key="a")["total"] == 10
 
-    assert container.replace_item("1", {"id": "1", "pk": "a", "total": 11})["total"] == 11
-    assert container.upsert_item({"id": "1", "pk": "a", "total": 12})["total"] == 12
-    assert container.upsert_item({"id": "2", "pk": "a", "total": 5})["total"] == 5
+    replaced = container.replace_item("1", {"id": "1", "pk": "a", "total": 11}, **call_options)
+    upserted = container.upsert_item({"id": "1", "pk": "a", "total": 12}, **call_options)
+    inserted = container.upsert_item({"id": "2", "pk": "a", "total": 5}, **call_options)
+    for result, total in ((replaced, 11), (upserted, 12), (inserted, 5)):
+        assert result.get_response_headers()["etag"]
+        assert result["total"] == total if body else result == {}
     patched = container.patch_item(
-        "1", partition_key="a", patch_operations=[{"op": "incr", "path": "/total", "value": 3}]
+        "1", partition_key="a", patch_operations=[{"op": "incr", "path": "/total", "value": 3}], **call_options
     )
-    assert patched["total"] == 15
+    assert patched.get_response_headers()["etag"]
+    assert patched["total"] == 15 if patch_body else patched == {}
+    assert container.read_item("1", "a")["total"] == 15
+    server_patch = container.patch_item("1", "a", [{"op": "set", "path": "/total", "value": 20}],
+                                        patch_strategy="ServerSide", **call_options)
+    assert server_patch["total"] == 20 if patch_body else server_patch == {}
 
     container.delete_item("1", partition_key="a")
     with pytest.raises(CosmosResourceNotFoundError):
@@ -369,7 +402,7 @@ def test_same_id_in_different_partitions_are_separate_items(container):
 
 
 def test_replace_with_stale_etag_fails(container):
-    etag = container.create_item({"id": "1", "pk": "a", "total": 1})["_etag"]
+    etag = container.create_item({"id": "1", "pk": "a", "total": 1}).get_response_headers()["etag"]
     container.replace_item("1", {"id": "1", "pk": "a", "total": 2})
     with pytest.raises(CosmosAccessConditionFailedError):
         container.replace_item(
@@ -384,11 +417,55 @@ def test_queries(container):
         "SELECT * FROM c WHERE c.total > @min", parameters=[{"name": "@min", "value": 10}], partition_key="a"
     )
     assert [d["id"] for d in in_partition] == ["2"]
-    everything = container.query_items("SELECT * FROM c", enable_cross_partition_query=True)
+    everything = container.query_items("SELECT * FROM c")
     assert sorted(d["id"] for d in everything) == ["1", "2", "3"]
     totals = container.query_items("SELECT VALUE c.total FROM c", partition_key="a")
     assert sorted(totals) == [10, 20]
-    assert sorted(d["id"] for d in container.read_all_items()) == ["1", "2", "3"]
+
+
+@pytest.mark.parametrize("strategy,tracked", [("ServerSide", False), ("ClientSide", True), ("Auto", True)])
+def test_patch_strategy_controls_increment(container, strategy, tracked):
+    container.create_item({"id": "1", "pk": "a", "total": 0})
+    container.patch_item("1", "a", [{"op": "incr", "path": "/total", "value": 1}], patch_strategy=strategy)
+    stored = container.read_item("1", "a")
+    assert stored["total"] == 1
+    assert ("_azsdkPatchTracking" in stored) == tracked
+
+
+@pytest.mark.parametrize("caller_id", [False, True])
+def test_retry_increment_after_losing_committed_response(container, monkeypatch, caller_id):
+    container.create_item({"id": "1", "pk": "a", "total": 10})
+    increment = [{"op": "incr", "path": "/total", "value": 1}]
+    supplied = uuid4() if caller_id else None
+    patch = _rust.patch_item
+
+    def lose_acknowledgment(*args, **kwargs):
+        # Commit in the emulator, but deliver only a driver timeout and its tracking ID to the SDK.
+        *_, tracking_id = patch(*args, **kwargs)
+        error = TimeoutError("Patch acknowledgment lost")
+        error.patch_tracking_id = tracking_id
+        raise error
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(_rust, "patch_item", lose_acknowledgment)
+        with pytest.raises(CosmosClientTimeoutError) as lost:
+            container.patch_item("1", "a", increment, patch_tracking_id=supplied, timeout=10)
+    effective = lost.value.patch_tracking_id
+    assert effective and (not caller_id or effective == str(supplied))
+    assert container.read_item("1", "a")["total"] == 11
+    replay = container.patch_item("1", "a", increment, patch_tracking_id=effective, no_response=True)
+    assert replay == {} and replay.patch_tracking_id == effective
+    assert container.read_item("1", "a")["total"] == 11
+    assert container.patch_item("1", "a", increment, patch_tracking_id=uuid4())["total"] == 12
+
+
+def test_filtered_increment_defaults_to_service_but_respects_explicit_auto(container):
+    container.create_item({"id": "1", "pk": "a", "total": 0})
+    operations = [{"op": "incr", "path": "/total", "value": 1}]
+    predicate = "from c where c.total = 0"
+    with pytest.raises(CosmosHttpResponseError, match="server-side"):
+        container.patch_item("1", "a", operations, filter_predicate=predicate, patch_strategy="Auto")
+    assert container.patch_item("1", "a", operations, filter_predicate=predicate)["total"] == 1
 
 
 def test_patch_operations(container):
@@ -424,6 +501,18 @@ def test_patch_operations(container):
     assert matched["total"] == 30
 
 
+@batch_response_modes
+def test_mixed_batch_content(container, call_options, write_body):
+    item = {"id": "1", "pk": "a", "total": 10}
+    results = container.execute_item_batch(
+        [("create", (item,)), ("read", ("1",)), ("delete", ("1",))], "a", **call_options)
+    assert [row["statusCode"] for row in results] == [201, 200, 204]
+    assert results[0]["resourceBody"]["total"] == 10 if write_body else not results[0].get("resourceBody")
+    assert results[1]["resourceBody"]["total"] == 10
+    assert not results[2].get("resourceBody")
+    assert results.get_response_headers()["x-ms-request-charge"]
+
+
 def test_transactional_batch(container):
     container.create_item({"id": "1", "pk": "a", "total": 1})
     results = container.execute_item_batch(
@@ -450,8 +539,9 @@ def test_transactional_batch(container):
 
 def test_read_items(container):
     _seed(container)
-    found = container.read_items([("1", "a"), ("3", "b"), ("missing", "a"), ("2", "b")])
-    assert sorted(d["id"] for d in found) == ["1", "3"]
+    container.create_item({"id": "1", "pk": "b"})
+    found = container.read_items([("1", "a"), ("1", "b"), ("missing", "a"), ("2", "b"), ("1", "a")])
+    assert sorted((d["id"], d["pk"]) for d in found) == [("1", "a"), ("1", "b")]
 
 
 def test_query_pages_and_continuation(container):
@@ -470,12 +560,23 @@ def test_query_pages_and_continuation(container):
 def test_cross_partition_query_operators(container):
     for i in range(6):
         container.create_item({"id": str(i), "pk": "a" if i < 3 else "b", "n": i})
-    ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC", enable_cross_partition_query=True)
+    ordered = container.query_items("SELECT * FROM c ORDER BY c.n DESC")
     assert [d["n"] for d in ordered] == [5, 4, 3, 2, 1, 0]
-    count = container.query_items("SELECT VALUE COUNT(1) FROM c", enable_cross_partition_query=True)
+    count = container.query_items("SELECT VALUE COUNT(1) FROM c")
     assert list(count) == [6]
-    window = container.query_items("SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2", enable_cross_partition_query=True)
+    window = container.query_items("SELECT * FROM c ORDER BY c.n OFFSET 1 LIMIT 2")
     assert [d["n"] for d in window] == [1, 2]
+
+
+def test_buffered_query_window_counts_skipped_rows_and_is_per_call(container):
+    _seed(container)
+    sql = "SELECT DISTINCT VALUE c.id FROM c OFFSET 1 LIMIT 2"
+    with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+        list(container.query_items(sql, max_buffered_query_window=2))
+    assert len(list(container.query_items(sql, max_buffered_query_window=3))) == 2
+    with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+        list(container.query_items(sql, max_buffered_query_window=0))
+    assert len(list(container.query_items(sql))) == 2
 
 
 def test_replace_container(client):
@@ -489,19 +590,91 @@ def test_replace_container(client):
 def test_delete_all_items_by_partition_key(container):
     _seed(container)
     container.delete_all_items_by_partition_key("a")
-    assert [d["id"] for d in container.read_all_items()] == ["3"]
+    assert [d["id"] for d in container.query_items("SELECT * FROM c")] == ["3"]
+
+
+@pytest.mark.parametrize("by_page", [False, True])
+@pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
+@pytest.mark.parametrize("key", [None, False, 0, "", "earlier-etag", "python-wrapper"])
+def test_change_feed_rejects_non_driver_bookmarks(container, by_page, mode, key):
+    token = base64.b64encode(json.dumps({
+        "v": "v2", "containerRid": "rid", "mode": mode, "startFrom": {"Type": "Now"},
+        "continuation": {"v": "v2", "rid": "rid", "PK": key, "continuation": [{
+            "token": '"1"', "range": {"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False},
+        }]},
+    }).encode()).decode()
+    if key == "earlier-etag":
+        token = '"42"'
+    elif key == "python-wrapper":
+        token = "cf1." + token
+    with pytest.raises(ValueError, match="Use a token returned by the change feed"):
+        pager = container.query_items_change_feed(mode=mode, partition_key=key, continuation=None if by_page else token)
+        next(pager.by_page(token if by_page else None))
+
+
+@pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
+def test_change_feed_bookmark_stays_at_the_page_where_it_was_saved(container, mode):
+    def ids(page):
+        return [row["current"]["id"] for row in page]
+
+    scope = {"mode": mode, "partition_key": "a"}
+    feed = container.query_items_change_feed(**scope)
+    pages = feed.by_page()
+    assert not list(next(pages))
+    empty = pages.continuation_token
+    container.create_item({"id": "1", "pk": "a"})
+    assert ids(next(pages)) == ["1"]
+    first = pages.continuation_token
+    container.create_item({"id": "2", "pk": "a"})
+    assert ids(next(pages)) == ["2"]
+    second = pages.continuation_token
+    assert second == feed.get_response_headers()["x-ms-continuation"]
+    assert len({empty, first, second}) == 3
+    assert ids(next(container.query_items_change_feed(**scope, continuation=first).by_page())) == ["2"]
+    assert ids(next(container.query_items_change_feed(**scope).by_page(second))) == []
+    with pytest.raises(CosmosHttpResponseError):
+        next(container.query_items_change_feed(**scope, continuation=first + "!!!!").by_page())
+
+
+def test_change_feed_polls_across_partitions_after_empty_page(container):
+    ranges = list(container.read_feed_ranges())
+    assert len(ranges) > 1
+    with pytest.raises(CosmosHttpResponseError, match="max_fan_out") as error:
+        next(container.query_items_change_feed(max_fan_out=1).by_page())
+    assert error.value.status_code == 400
+    pages = container.query_items_change_feed(start_time="Beginning").by_page()
+    assert list(next(pages)) == []
+    container.create_item({"id": "42", "pk": "a"})
+    assert [item["current"]["id"] for _ in ranges for item in next(pages)] == ["42"]
+    assert [row["current"]["id"] for row in container.query_items_change_feed(start_time="Beginning")] == ["42"]
+
+
+def test_change_feed_bookmark_cannot_skip_changes_on_another_key(container):
+    for item_id in ["b1", "a1", "b2"]:
+        container.create_item({"id": item_id, "pk": item_id[0]})
+    pages = container.query_items_change_feed(start_time="Beginning", partition_key="a").by_page()
+    assert [row["current"]["id"] for row in next(pages)] == ["a1"]
+    token = pages.continuation_token
+    with pytest.raises(ValueError, match="scope"):
+        container.query_items_change_feed(continuation=token, partition_key="b")
+    container.create_item({"id": "a2", "pk": "a"})
+    assert [row["current"]["id"] for row in container.query_items_change_feed(continuation=token)] == ["a2"]
 
 
 def test_change_feed_for_partition_key(container):
     _seed(container)
     pages = container.query_items_change_feed(partition_key="a", start_time="Beginning").by_page()
-    assert sorted(d["id"] for page in pages for d in page) == ["1", "2"]
+    changes = list(next(pages))
+    assert sorted(change["current"]["id"] for change in changes) == ["1", "2"]
+    assert all("crts" in change["metadata"] for change in changes)
+    assert list(next(pages)) == []
     token = pages.continuation_token
 
     container.create_item({"id": "4", "pk": "a"})
     container.create_item({"id": "5", "pk": "b"})
+    assert [d["current"]["id"] for d in next(pages)] == ["4"]
     newer = container.query_items_change_feed(partition_key="a", continuation=token)
-    assert [d["id"] for d in newer] == ["4"]
+    assert [d["current"]["id"] for d in newer] == ["4"]
 
 
 def test_feed_ranges(container):
@@ -522,3 +695,7 @@ def test_hierarchical_partition_key(client):
     # A prefix of the key selects every item under that tenant.
     tenant = container.query_items("SELECT * FROM c", partition_key=["t1"])
     assert sorted(d["id"] for d in tenant) == ["1", "2"]
+    for key, expected in [(["t1"], ["1", "2"]), (["t1", "u1"], ["1"])]:
+        feed_range = container.feed_range_from_partition_key(key)
+        items = container.query_items("SELECT * FROM c", feed_range=feed_range)
+        assert sorted(item["id"] for item in items) == expected

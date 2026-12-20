@@ -148,6 +148,41 @@ def test_policy_and_call_regions_are_bounded_and_detached_from_inputs():
     assert report["request_overrides"] == {"excluded_locations": regions[:16], "excluded_locations_truncated": True}
 
 
+@pytest.mark.parametrize("aio", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("kind", ["database", "container"])
+def test_handler_receives_charge_when_get_throughput_returns_none(aio, kind):
+    case = ResourceCase(aio)
+    seen = []
+    case.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE if kind == "database" else CONTAINER, headers={"x-ms-request-charge": "2"})
+    case.reply({"Offers": []}, headers={"x-ms-request-charge": "4.5"})
+    if kind == "container":
+        case.reply(CONTAINER, headers={"x-ms-request-charge": "2"})
+    assert case.call(getattr(case, kind).get_throughput()) is None
+    details, = seen
+    assert details.request_charge == (8.5 if kind == "container" else 6.5)
+    assert details.request_charge == json.loads(str(details))["summary"]["ru"]
+
+
+@pytest.mark.parametrize("headers, expected", [({}, None), ({"x-ms-request-charge": "0"}, 0.0)])
+def test_request_charge_distinguishes_missing_from_zero(headers, expected):
+    case = ResourceCase(False)
+    case.reply(DATABASE, headers=headers)
+    assert case.database.read().diagnostics.request_charge == expected
+
+
+def test_throughput_does_not_use_partial_snapshot_charge():
+    seen = []
+    case = ResourceCase(False)
+    case.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE)
+    case.reply({"Offers": []}, headers={"x-ms-request-charge": "2.5"})
+    case.replies = [(*reply[:4], (1, None, _snapshot())) for reply in case.replies]
+    assert case.database.get_throughput() is None
+    details, = seen
+    assert details.request_charge is None
+
+
 def test_summary_without_snapshot_is_single_line_json():
     details = diagnostics.CosmosDiagnostics("read_item", float("nan"), None, None, "private-id", None)
     text = str(details)
@@ -184,7 +219,7 @@ def _snapshot(count=1, *, throttle=None, failover=None):
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("status", [200, 403])
 @pytest.mark.parametrize("lookup_charge", [6.0, None])
-def test_throughput_diagnostics_use_all_pages_without_changing_final_headers(
+def test_throughput_diagnostics_use_all_pages_and_keep_final_etag(
     caplog, asynchronous, status, lookup_charge,
 ):
     case = ResourceCase(asynchronous)
@@ -195,18 +230,22 @@ def test_throughput_diagnostics_use_all_pages_without_changing_final_headers(
     snapshot.facts.return_value = (6.0, *snapshot.facts.return_value[1:])
     headers = {"x-ms-request-charge": "3", "etag": "page-3"}
     body = {"Offers": [OFFER]} if status == 200 else {"message": "denied"}
-    raw = (status, 0, headers, json.dumps(body).encode(), (3, None, snapshot, None, lookup_charge))
+    charge = str(lookup_charge) if lookup_charge is not None else None
+    raw = (status, 0, headers, json.dumps(body).encode(), (3, None, snapshot, None, charge))
     case.backend._send_raw = Mock(return_value=raw)
     case.backend._send_raw_async = AsyncMock(return_value=raw)
     if status == 200:
         result = case.call(case.container.get_throughput())
-        assert result.get_response_headers() == headers
+        reported = result.get_response_headers()
         details = result.diagnostics
     else:
         with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
             case.call(case.container.get_throughput())
-        assert caught.value.headers == headers
+        reported = caught.value.headers
         details = caught.value.diagnostics
+    assert reported["etag"] == "page-3"
+    assert reported.get("x-ms-request-charge") == charge
+    assert headers["x-ms-request-charge"] == "3"
     assert json.loads(str(details))["summary"]["ru"] == lookup_charge
     record, = caplog.records
     if status == 200:
@@ -223,14 +262,15 @@ def test_throughput_combines_header_only_metadata_with_all_offer_pages(asynchron
     case = ResourceCase(asynchronous)
     case.reply(CONTAINER, headers={"x-ms-request-charge": "2"})
     case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "3"})
-    case.replies[-1] = (*case.replies[-1][:4], (3, None, _snapshot(3), None, 6.0))
+    case.replies[-1] = (*case.replies[-1][:4], (3, None, _snapshot(3), None, "6"))
     if replace:
         case.reply(OFFER, headers={"x-ms-request-charge": "4"})
-        result = case.call(case.container.replace_throughput(800))
+        poller = case.call(case.container.begin_replace_throughput(800))
+        result = case.call(poller.result())
     else:
         result = case.call(case.container.get_throughput())
     assert json.loads(str(result.diagnostics))["summary"]["ru"] == (12 if replace else 8)
-    assert result.get_response_headers()["x-ms-request-charge"] == ("4" if replace else "3")
+    assert result.get_response_headers()["x-ms-request-charge"] == ("12" if replace else "8")
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
@@ -239,7 +279,7 @@ def test_throughput_timeout_includes_completed_pages(asynchronous):
     case.connection._container_properties_cache[case.container.container_link] = CONTAINER
     binding, _ = case.backend._acquire.return_value
     error = TimeoutError("Offer read timed out")
-    error._cosmos_offer_charge = 2.0
+    error._cosmos_offer_metrics = ("2", 1)
     error._cosmos_request_count = 1
     lookup = binding.get_throughput_async if asynchronous else binding.get_throughput
     lookup.side_effect = error
@@ -476,12 +516,11 @@ def test_handler_control_flow_is_not_swallowed(signal):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_query_handler_skips_local_bad_request(monkeypatch, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
-    with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+    with pytest.raises(ValueError, match="partition_key"):
         ctx.proxy.query_items("SELECT * FROM c", partition_key=[])
-    assert caught.value.status_code == 400
     assert not ctx.calls and not seen
 
     ctx.status = 400
@@ -493,7 +532,7 @@ def test_query_handler_skips_local_bad_request(monkeypatch, asynchronous):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_query_handler_receives_timeout_before_first_request(monkeypatch, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
     ctx.init_delay = 2
@@ -1000,16 +1039,13 @@ def test_unconfigured_logger_does_not_write_to_stderr(capsys):
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_query_measurement_starts_on_fetch_and_groups_empty_pages(monkeypatch, caplog, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
     ctx.diagnostics = (1, "private-driver-text")
     monkeypatch.setattr(diagnostics, "monotonic", ctx.clock.monotonic)
     caplog.set_level(logging.INFO, logger="azure.cosmos")
-    if asynchronous:
-        pager = ctx.proxy.query_items("SELECT * FROM c", enable_cross_partition_query=True, max_item_count=5)
-    else:
-        pager = ctx.proxy.query_items("SELECT * FROM c", None, None, True, 5)
+    pager = ctx.proxy.query_items("SELECT * FROM c", max_item_count=5)
     pages = pager.by_page()
     ctx.clock.now += 10
     assert pager.diagnostics is None and not seen
@@ -1024,9 +1060,7 @@ def test_query_measurement_starts_on_fetch_and_groups_empty_pages(monkeypatch, c
     text = str(pager.diagnostics)
     report = json.loads(text)
     assert report["summary"]["operation_name"] == "query_items" and report["summary"]["duration_ms"] == 3000
-    assert report["request_overrides"] == {
-        "enable_cross_partition_query": True, "max_item_count": 5,
-    }
+    assert report["request_overrides"] == {"max_item_count": 5}
     assert report["summary"]["reason"] == "success" and report["timing"]["driver_wall_ms"] is None
     assert "private-" not in text
     last = pager.diagnostics
@@ -1040,7 +1074,7 @@ def test_query_measurement_starts_on_fetch_and_groups_empty_pages(monkeypatch, c
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 @pytest.mark.parametrize("has_rows", [False, True])
-@pytest.mark.parametrize("feed", ["query_items", "read_all_items", "list_databases"])
+@pytest.mark.parametrize("feed", ["query_items", "list_databases"])
 def test_terminal_empty_fetch_keeps_headers_and_diagnostics_together(monkeypatch, asynchronous, has_rows, feed):
     seen = []
     if feed == "list_databases":
@@ -1052,13 +1086,12 @@ def test_terminal_empty_fetch_keeps_headers_and_diagnostics_together(monkeypatch
         ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
         pager = ctx.client.list_databases()
     else:
-        ctx = scripted_feed(feed, asynchronous, monkeypatch)
+        ctx = scripted_feed(asynchronous, monkeypatch)
         ctx.pages = [[{"id": "a"}], []] if has_rows else [[]]
-        if feed == "query_items":
-            ctx.pages.append(None)
+        ctx.pages.append(None)
         next_page = ctx.next_page
         ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
-        pager = ctx.proxy.read_all_items() if feed == "read_all_items" else ctx.proxy.query_items("SELECT * FROM c")
+        pager = ctx.proxy.query_items("SELECT * FROM c")
     pages = pager.by_page()
     if has_rows:
         assert next_page(pages)
@@ -1078,7 +1111,7 @@ def test_terminal_empty_fetch_keeps_headers_and_diagnostics_together(monkeypatch
     ((0, None), False), ((1, None), True), ((0, None, None, True), True),
 ])
 def test_zero_charge_query_page_response_evidence(monkeypatch, asynchronous, driver_details, expected):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     ctx.pages = [[{"id": "a"}], [{"id": "b"}], None]
     pager = ctx.proxy.query_items("SELECT * FROM c")
     pages = pager.by_page()
@@ -1094,7 +1127,7 @@ def test_zero_charge_query_page_response_evidence(monkeypatch, asynchronous, dri
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_empty_second_iteration_does_not_reuse_first_iteration_diagnostics(monkeypatch, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
     pager = ctx.proxy.query_items("SELECT * FROM c")
@@ -1108,13 +1141,13 @@ def test_empty_second_iteration_does_not_reuse_first_iteration_diagnostics(monke
     with pytest.raises((StopIteration, StopAsyncIteration)):
         ctx.next_page(pager.by_page())
     assert len(seen) == 2 and pager.diagnostics is seen[1]
-    assert json.loads(str(pager.diagnostics))["summary"]["ru"] == 4
+    assert pager.diagnostics.request_charge == json.loads(str(pager.diagnostics))["summary"]["ru"] == 4
     assert float(pager.get_response_headers()["x-ms-request-charge"]) == 4
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])
 def test_failed_query_page_has_its_own_summary(monkeypatch, caplog, asynchronous):
-    ctx = scripted_feed("query_items", asynchronous, monkeypatch)
+    ctx = scripted_feed(asynchronous, monkeypatch)
     seen = []
     ctx.connection._diagnostic_logging = diagnostics.DiagnosticLogging(None, seen.append)
     caplog.set_level(logging.INFO, logger="azure.cosmos")
@@ -1241,7 +1274,8 @@ def test_warning_filter_keeps_earlier_attempts_when_later_response_fails(caplog)
     report = json.loads(str(caught.value.diagnostics))
     assert record.status_code == 503 and report["routing"]["throttled"]
     assert record.request_count == len(report["attempts"]) == 3
-    assert report["summary"]["ru"] == 5 and "evidence_incomplete" not in report["summary"]
+    assert caught.value.diagnostics.request_charge == report["summary"]["ru"] == 5
+    assert "evidence_incomplete" not in report["summary"]
 
 
 @pytest.mark.parametrize("failure", [RuntimeError, _rust._PanicException])
@@ -1351,7 +1385,8 @@ def test_disabled_logging_and_missing_driver_details_preserve_service_facts(time
     assert caught.value.diagnostics.request_count == 1
     report = json.loads(str(caught.value.diagnostics))
     assert report["timing"]["timeout_seconds"] == effective and report["routing"]["retried"] is None
-    assert report["summary"]["ru"] == 2.7 and report["timing"]["server_duration_ms"] == 1.25
+    assert caught.value.diagnostics.request_charge == report["summary"]["ru"] == 2.7
+    assert report["timing"]["server_duration_ms"] == 1.25
     assert report["summary"]["activity_id"] == _ACTIVITY
     assert report["summary"]["start_utc"].endswith("+00:00") and report["summary"]["operation_id"]
     snapshot.take.assert_called_once_with(None)

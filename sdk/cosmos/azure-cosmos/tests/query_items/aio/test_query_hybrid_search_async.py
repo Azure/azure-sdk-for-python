@@ -10,7 +10,6 @@ data once per class. Queries and awaited vector lookups run through the async da
 import os
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
@@ -55,15 +54,6 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
         cls.sync_client.delete_database(cls.database_id)
         print(f"\nDeleted owned async hybrid query database: {cls.database_id}")
 
-    def setUp(self):
-        if self._testMethodName == "test_hybrid_search_env_variables_async":
-            name = "AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"
-            previous = os.environ.get(name)
-            if previous is None:
-                self.addCleanup(os.environ.pop, name, None)
-            else:
-                self.addCleanup(os.environ.__setitem__, name, previous)
-
     async def asyncSetUp(self):
         self.client = create_data_client_async()
         self.addAsyncCleanup(self.client.close)
@@ -104,72 +94,21 @@ class TestFullTextHybridSearchQueryAsync(unittest.IsolatedAsyncioTestCase):
             assert ("One of the input values is invalid" in e.message or
                     "Specifying a sort order (ASC or DESC) in the ORDER BY RANK clause is not allowed." in e.message)
 
-    async def test_hybrid_search_env_variables_async(self):
-        os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "0"
-        try:
-            query = "SELECT TOP 1 c.index, c.title FROM c WHERE FullTextContains(c.title, 'John') OR " \
-                    "FullTextContains(c.text, 'John') ORDER BY RANK FullTextScore(c.title, 'John')"
-            results = self.test_container.query_items(query)
-            [item async for item in results]
-            pytest.fail("Config was not applied properly.")
-        except ValueError as e:
-            assert e.args[0] == ("Executing a hybrid search query with more items than the max is not allowed. "
-                                 "Please ensure you are using a limit smaller than the max, or change the max.")
-        finally:
-            os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1000"
-
     async def test_hybrid_search_default_limit_async(self):
-        # Default/overridden hybrid limits and real results; the environment test only sets max to zero.
         item = await self.test_container.read_item("50", "1")
-        item_vector = item["vector"]
-        missing_limit = (
-            "Executing a hybrid search query without TOP or LIMIT can consume many"
-            " RUs very fast and have long runtimes. Please ensure you are using one"
-            " of the two filters with your hybrid search query."
-        )
-        oversized_limit = (
-            "Executing a hybrid search query with more items than the max is not allowed. "
-            "Please ensure you are using a limit smaller than the max, or change the max."
-        )
-        with patch.dict(os.environ):
-            os.environ.pop("AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS", None)
-            os.environ.pop("AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH", None)
-            for ranking in (
-                "FullTextScore(c.text, 'United States')",
-                f"RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {item_vector}))",
-            ):
-                for top, window, expected_count, expected_error in (
-                    ("TOP 1001 ", "", None, oversized_limit),
-                    ("", "", None, missing_limit),
-                    ("", " OFFSET 500 LIMIT 600", 0, None),
-                    ("TOP 5 ", "", 5, None),
-                    (
-                        "TOP 1000 ",
-                        "",
-                        len(hybrid_search_data.get_hybrid_search_items()["items"]),
-                        None,
-                    ),
-                ):
-                    with self.subTest(ranking=ranking, top=top, window=window):
-                        query = f"SELECT {top}c.index, c.title FROM c ORDER BY RANK {ranking}{window}"
-                        results = self.test_container.query_items(query)
-                        if expected_error is not None:
-                            with pytest.raises(ValueError) as error:
-                                [row async for row in results]
-                            assert error.value.args == (expected_error,)
-                        else:
-                            assert len([row async for row in results]) == expected_count
-
-            os.environ["AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS"] = "1200"
-            os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
-            query = (
-                "SELECT TOP 1001 c.index, c.title FROM c "
-                "ORDER BY RANK FullTextScore(c.text, 'United States')"
-            )
-            results = [row async for row in self.test_container.query_items(query)]
-            assert len(results) == len(
-                hybrid_search_data.get_hybrid_search_items()["items"]
-            )
+        for ranking in (
+            "FullTextScore(c.text, 'United States')",
+            f"RRF(FullTextScore(c.text, 'United States'), VectorDistance(c.vector, {item['vector']}))",
+        ):
+            sql = f"SELECT c.index FROM c ORDER BY RANK {ranking} OFFSET 500 LIMIT 600"
+            with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+                [row async for row in self.test_container.query_items(sql)]
+            assert [row async for row in self.test_container.query_items(sql, max_buffered_query_window=1100)] == []
+            sql = f"SELECT TOP 5 c.index FROM c ORDER BY RANK {ranking}"
+            assert len([row async for row in self.test_container.query_items(sql)]) == 5
+            sql = f"SELECT c.index FROM c ORDER BY RANK {ranking}"
+            with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+                [row async for row in self.test_container.query_items(sql, max_buffered_query_window=1100)]
 
     async def test_hybrid_search_queries_async(self):
         expected_rrf_indices = {2, 22, 24, 49, 51, 54, 57, 61, 75, 76, 77, 80, 85}

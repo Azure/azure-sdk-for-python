@@ -1,8 +1,7 @@
 // Copyright (c) Microsoft Corporation. All rights reserved.
 // Licensed under the MIT License.
 
-//! Paged reads that keep their plan between pages: item queries,
-//! `read_all_items` and the change feed.
+//! Paged reads that keep their plan between pages: item queries and the change feed.
 //!
 //! The Python part of the SDK creates one feed cursor for each page iterator
 //! and passes it with every page request. On the first page this module finds
@@ -12,6 +11,7 @@
 //! customer app can save it and later start a new cursor from that point.
 
 use std::{
+    collections::HashMap,
     future::Future,
     num::NonZeroU32,
     sync::{
@@ -25,14 +25,14 @@ use azure_data_cosmos_driver::{
     error::{status_codes, CosmosError},
     models::{
         ChangeFeedStartFrom, ContainerReference, ContinuationToken, CosmosOperation,
-        CosmosResponse, FeedRange, MaxItemCountHint, PartitionKey, ResponseBody,
+        CosmosResponse, FeedRange, MaxItemCountHint, PartitionKey,
     },
-    options::{FullTextScoreScope, OperationOptions, PlanOptions},
+    options::{FullTextScoreScope, PlanOptions, QueryPlanMode},
 };
 use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
-    types::{PyDict, PyInt, PyTuple},
+    types::{PyDict, PyTuple},
 };
 use serde::Deserialize;
 use tokio::sync::Mutex;
@@ -58,8 +58,7 @@ struct FeedProgress {
     container: ContainerReference,
     driver: Weak<CosmosDriver>,
     container_link: String,
-    /// The continuation token returned with the last page. The next page must
-    /// pass the same token.
+    /// The change-feed bookmark or the service token for a single-key query.
     continuation: Option<String>,
     /// The read the plan was built for. Every later page must describe the
     /// same read.
@@ -68,13 +67,63 @@ struct FeedProgress {
     /// continuation token comes from the service backend's response header,
     /// not from the plan.
     service_continuation: bool,
+    change_ranges: Option<ChangeRanges>,
+}
+
+type Bounds = (String, String);
+
+struct ChangeRanges {
+    scope: Bounds,
+    physical: HashMap<String, Bounds>,
+    page: Option<Bounds>,
+}
+
+impl ChangeRanges {
+    async fn record(
+        &mut self,
+        driver: &CosmosDriver,
+        container: &ContainerReference,
+        response: &CosmosResponse,
+    ) -> Result<(), CosmosError> {
+        self.page = None;
+        if self.scope.0 == self.scope.1 {
+            self.page = Some(self.scope.clone());
+            return Ok(());
+        }
+        let id = response.headers().partition_key_range_id.as_ref();
+        // A split introduces new IDs. Resolve their bounds from the driver's
+        // routing map rather than assuming the number of ranges stayed fixed.
+        if self.physical.is_empty() || id.is_some_and(|id| !self.physical.contains_key(id)) {
+            if let Some(ranges) = driver
+                .resolve_all_partition_key_ranges(container, false)
+                .await?
+            {
+                self.physical = ranges
+                    .into_iter()
+                    .map(|range| {
+                        (
+                            range.id,
+                            (range.min_inclusive.to_hex(), range.max_exclusive.to_hex()),
+                        )
+                    })
+                    .collect();
+            }
+        }
+        self.page = match id {
+            Some(id) => self.physical.get(id).cloned(),
+            None => self
+                .physical
+                .values()
+                .find(|(low, high)| low <= &self.scope.0 && high >= &self.scope.1)
+                .cloned(),
+        };
+        Ok(())
+    }
 }
 
 /// The kind of paged read, with the inputs that define it.
 #[derive(Clone, PartialEq)]
 enum FeedRequest {
-    /// `read_all_items`: every item in the container.
-    ReadAll,
     /// `query_items_change_feed`.
     ChangeFeed(ChangeFeedRequest),
     /// `query_items`.
@@ -88,198 +137,12 @@ struct QueryRequest {
     body: Vec<u8>,
     partition_key: Option<PartitionKey>,
     feed_range: Option<(String, String)>,
-    allow_cross_partition: bool,
+    query_plan_mode: Option<QueryPlanMode>,
+    max_fan_out: Option<u32>,
     continuation_limit_kb: Option<i64>,
     max_buffered_query_window: Option<u64>,
     full_text_score_scope: FullTextScoreScope,
     max_item_count: Option<MaxItemCountHint>,
-    hybrid_search_max_items: Option<String>,
-    vector_search_max_items: Option<String>,
-}
-
-/// The parts of the service backend's query plan that this module checks
-/// before it accepts a query.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct QueryAdmissionPlan {
-    hybrid_search_query_info: Option<HybridLimitWindow>,
-    query_info: Option<QueryAggregateInfo>,
-    #[serde(default)]
-    query_ranges: Vec<QueryPlanRange>,
-}
-
-/// One key range from the query plan. The query reads only items whose
-/// partition key falls in one of these ranges.
-#[derive(Deserialize)]
-struct QueryPlanRange {
-    // Plans from the service backend use hex strings; plans built by the SDK
-    // can use other JSON values.
-    min: serde_json::Value,
-    max: serde_json::Value,
-}
-
-/// Builds the SDK's usual error for a query that needs to read more than one
-/// partition key while cross-partition queries are turned off.
-fn cross_partition_disabled_error() -> PyErr {
-    Python::with_gil(|py| {
-        match py
-            .import_bound("azure.cosmos.exceptions")
-            .and_then(|module| module.getattr("_cross_partition_disabled_error"))
-            .and_then(|factory| factory.call0())
-        {
-            Ok(error) => PyErr::from_value_bound(error),
-            Err(error) => error,
-        }
-    })
-}
-
-/// Facts about the query's shape, taken from the query plan.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct QueryAggregateInfo {
-    #[serde(default, deserialize_with = "query_plan_bool")]
-    has_non_streaming_order_by: bool,
-    #[serde(default, deserialize_with = "query_plan_bool")]
-    has_select_value: bool,
-    #[serde(default)]
-    aggregates: Vec<String>,
-    #[serde(default)]
-    group_by_expressions: Vec<String>,
-}
-
-/// Reads a query-plan flag that can be written as `true`/`false` or `1`/`0`.
-fn query_plan_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    // Plans from the service backend use booleans; plans built by the SDK use 0/1.
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Value {
-        Bool(bool),
-        Integer(i64),
-    }
-    Ok(match Value::deserialize(deserializer)? {
-        Value::Bool(value) => value,
-        Value::Integer(value) => value != 0,
-    })
-}
-
-impl QueryAdmissionPlan {
-    /// For a vector search query that must sort all results on the client,
-    /// returns the most items the SDK may hold in memory. `maximum` is the
-    /// customer's setting as text. Returns `None` for other queries.
-    fn vector_buffer_limit(&self, maximum: Option<&str>) -> PyResult<Option<u64>> {
-        let Some(maximum) = maximum.filter(|_| {
-            self.query_info
-                .as_ref()
-                .is_some_and(|info| info.has_non_streaming_order_by)
-        }) else {
-            return Ok(None);
-        };
-        Python::with_gil(|py| {
-            py.get_type_bound::<PyInt>()
-                .call1((maximum,))?
-                .extract::<u64>()
-                .map(Some)
-                .map_err(|_| {
-                    PyValueError::new_err(
-                        "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH must be a nonnegative u64",
-                    )
-                })
-        })
-    }
-
-    /// True for a `SELECT VALUE AVG(...)` query with no `GROUP BY`.
-    fn is_value_average(&self) -> bool {
-        self.query_info.as_ref().is_some_and(|info| {
-            info.has_select_value
-                && matches!(info.aggregates.as_slice(), [aggregate] if aggregate == "Average" || aggregate == "Avg")
-                && info.group_by_expressions.is_empty()
-        })
-    }
-
-    /// When cross-partition queries are turned off, a query may still run if
-    /// its filter selects one full partition key. In that case the plan has a
-    /// single range whose start and end are the same.
-    fn targets_one_partition_key(&self) -> bool {
-        matches!(self.query_ranges.as_slice(), [range] if range.min == range.max)
-    }
-}
-
-/// The `OFFSET` (skip) and `TOP`/`LIMIT` (take) of a hybrid search query,
-/// taken from the query plan.
-#[derive(Deserialize)]
-struct HybridLimitWindow {
-    skip: Option<u64>,
-    take: Option<u64>,
-}
-
-impl HybridLimitWindow {
-    /// Checks the query against the customer's maximum (`maximum`, as text)
-    /// and returns how many items the SDK may hold in memory: skip plus take.
-    /// A query without `TOP` or `LIMIT`, or with a take above the maximum, is
-    /// rejected.
-    fn admitted_window(&self, maximum: &str) -> PyResult<u64> {
-        let take = self.take.filter(|take| *take != 0).ok_or_else(|| {
-            PyValueError::new_err(
-                "Executing a hybrid search query without TOP or LIMIT can consume many \
-                 RUs very fast and have long runtimes. Please ensure you are using one \
-                 of the two filters with your hybrid search query.",
-            )
-        })?;
-        Python::with_gil(|py| {
-            let maximum = py.get_type_bound::<PyInt>().call1((maximum,))?;
-            if maximum.lt(take)? {
-                return Err(PyValueError::new_err(
-                    "Executing a hybrid search query with more items than the max is not allowed. \
-                     Please ensure you are using a limit smaller than the max, or change the max.",
-                ));
-            }
-            Ok(())
-        })?;
-        self.skip
-            .unwrap_or(0)
-            .checked_add(take)
-            .ok_or_else(|| PyValueError::new_err("Hybrid search OFFSET plus take exceeds u64."))
-    }
-}
-
-/// Parses the query plan returned by the service backend.
-fn decode_query_admission_plan(body: &[u8]) -> Result<QueryAdmissionPlan, CosmosError> {
-    serde_json::from_slice::<QueryAdmissionPlan>(body).map_err(|error| {
-        CosmosError::builder()
-            .with_status(status_codes::SERIALIZATION_RESPONSE_BODY_INVALID)
-            .with_message("Invalid query plan while checking query admission")
-            .with_source(error)
-            .build()
-    })
-}
-
-/// Asks the service backend for the plan of `operation`'s query.
-async fn query_admission_plan(
-    driver: &CosmosDriver,
-    container: ContainerReference,
-    operation: &CosmosOperation,
-    options: &OperationOptions,
-) -> Result<QueryAdmissionPlan, CosmosError> {
-    // List the query features this SDK supports. The SDK reads the hybrid
-    // search limits and key ranges from this plan, because the plan built for
-    // running the query does not expose them.
-    let plan_operation = CosmosOperation::query_plan(
-        container,
-        std::borrow::Cow::Borrowed(
-            "Aggregate,DCount,Distinct,GroupBy,HybridSearch,MultipleAggregates,MultipleOrderBy,NonStreamingOrderBy,NonValueAggregate,OffsetAndLimit,OrderBy,Top,WeightedRankFusion",
-        ),
-    )
-    .with_body(operation.body().unwrap_or_default().to_vec());
-    let response = driver
-        .execute_operation(plan_operation, options.clone())
-        .await?;
-    match response.as_ref().map(CosmosResponse::body) {
-        Some(ResponseBody::Bytes(body)) => decode_query_admission_plan(body),
-        _ => Err(CosmosError::builder()
-            .with_status(status_codes::SERIALIZATION_RESPONSE_BODY_INVALID)
-            .with_message("Missing query plan body while checking query admission")
-            .build()),
-    }
 }
 
 /// Converts the customer's `max_item_count`. `-1` lets the service backend
@@ -298,21 +161,6 @@ fn query_page_size(value: Option<i64>) -> PyResult<Option<MaxItemCountHint>> {
                 )
             }),
     }
-}
-
-/// Turns a planning error into the vector search limit error when the query
-/// needed more memory than the customer's limit (`maximum`) allows. Other
-/// errors are returned unchanged.
-fn query_planning_error(error: CosmosError, maximum: Option<u64>) -> PyResult<CosmosError> {
-    if maximum.is_some()
-        && error.status() == status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW
-    {
-        return Err(PyValueError::new_err(
-            "Executing a vector search query with more items than the max is not allowed. \
-             Please ensure you are using a limit smaller than the max, or change the max.",
-        ));
-    }
-    Ok(error)
 }
 
 /// Builds a feed range from its hex start and end. A bad value becomes
@@ -340,29 +188,6 @@ fn scope_feed_range(
             "partition_key and feed_range are exclusive",
         )),
     }
-}
-
-/// Finds how many of the container's current partitions overlap `scope`.
-/// `Ok(None)` means the partition list was not available.
-async fn count_overlapping_ranges(
-    driver: &CosmosDriver,
-    container: &ContainerReference,
-    scope: &FeedRange,
-) -> Result<Option<usize>, CosmosError> {
-    driver
-        .resolve_all_partition_key_ranges(container, false)
-        .await
-        .map(|ranges| {
-            ranges.map(|ranges| {
-                ranges
-                    .iter()
-                    .filter(|range| {
-                        range.max_exclusive > *scope.min_inclusive()
-                            && range.min_inclusive < *scope.max_exclusive()
-                    })
-                    .count()
-            })
-        })
 }
 
 /// True for a continuation token made by this SDK's plans.
@@ -405,13 +230,6 @@ impl QueryRequest {
         }
         Ok(operation)
     }
-
-    /// True when the query must be checked against the cross-partition rule:
-    /// cross-partition queries are turned off and the call gave no
-    /// `partition_key` or `feed_range` to limit the scope.
-    fn needs_cross_partition_admission(&self) -> bool {
-        !self.allow_cross_partition && self.partition_key.is_none() && self.feed_range.is_none()
-    }
 }
 
 /// The inputs of a change-feed call. The Python part of the SDK sends them as
@@ -425,6 +243,8 @@ struct ChangeFeedRequest {
     partition_key: Option<PartitionKey>,
     feed_range: Option<(String, String)>,
     range_id: Option<String>,
+    #[serde(skip)]
+    max_fan_out: Option<u32>,
 }
 
 impl ChangeFeedRequest {
@@ -473,40 +293,6 @@ impl ChangeFeedRequest {
         ))
     }
 
-    /// Finds how many partitions this change feed covers. The outer `Err` is a
-    /// Python error; the inner `Err` is an error from the service.
-    async fn scope_width(
-        &self,
-        driver: &CosmosDriver,
-        container: &ContainerReference,
-    ) -> PyResult<Result<Option<usize>, CosmosError>> {
-        if let Some(key) = &self.partition_key {
-            return Ok(driver
-                .resolve_partition_key_ranges_for_key(container, key, false)
-                .await
-                .map(|ranges| ranges.map(|ranges| ranges.len())));
-        }
-        let scope = match &self.feed_range {
-            Some((min, max)) => feed_range_from_bounds(min, max)?,
-            None => FeedRange::full(),
-        };
-        Ok(count_overlapping_ranges(driver, container, &scope).await)
-    }
-
-    /// Accepts a change feed that covers exactly one partition.
-    fn validate_width(width: Option<usize>) -> PyResult<()> {
-        match width {
-            Some(1) => Ok(()),
-            None | Some(0) => Err(PyRuntimeError::new_err(
-                "Could not work out which partitions the change feed covers",
-            )),
-            Some(_) => Err(PyValueError::new_err(
-                "The change feed can't yet read more than one partition at a time. \
-                 Use a partition key, or a feed range from read_feed_ranges.",
-            )),
-        }
-    }
-
     /// Builds the change-feed operation for `container`.
     fn operation(&self, container: ContainerReference) -> PyResult<CosmosOperation> {
         let range = scope_feed_range(&self.partition_key, &self.feed_range, &container)?;
@@ -547,11 +333,34 @@ struct CursorState {
     progress: Option<FeedProgress>,
     /// Whether another page may follow the last completed page.
     has_more: bool,
-    /// Whether this read cannot return continuation tokens.
     continuation_unsupported: bool,
     /// `has_more` and `continuation_unsupported` as bits, so the cursor's
     /// properties can be read without waiting for a running fetch.
     published_status: Arc<AtomicU8>,
+}
+
+impl CursorState {
+    fn query_continuation(&mut self) -> PyResult<Option<String>> {
+        let Some(progress) = &self.progress else {
+            return Ok(None);
+        };
+        match progress.plan.to_continuation_token() {
+            Ok(_) if progress.service_continuation => Ok(progress.continuation.clone()),
+            Ok(token) => Ok(Some(token.as_str().to_owned())),
+            Err(error)
+                if error.status()
+                    == status_codes::CLIENT_BUFFERED_QUERY_CONTINUATION_UNSUPPORTED =>
+            {
+                self.continuation_unsupported = true;
+                self.published_status
+                    .fetch_or(CONTINUATION_UNSUPPORTED_BIT, Ordering::Release);
+                Err(PyValueError::new_err(
+                    "This query cannot be resumed from a continuation token; continue using this iterator.",
+                ))
+            }
+            Err(error) => Err(PyValueError::new_err(error.to_string())),
+        }
+    }
 }
 
 /// The feed cursor kept by a page iterator in the Python part of the SDK.
@@ -578,6 +387,25 @@ impl ItemFeedCursor {
     #[new]
     fn new() -> Self {
         Self::default()
+    }
+
+    fn change_feed_ranges(&self) -> PyResult<(Bounds, Option<Bounds>)> {
+        let state = self.state.try_lock().map_err(|_| {
+            PyRuntimeError::new_err("Cannot read change-feed ranges during a page fetch")
+        })?;
+        let ranges = state
+            .progress
+            .as_ref()
+            .and_then(|p| p.change_ranges.as_ref())
+            .ok_or_else(|| PyRuntimeError::new_err("No completed change-feed page"))?;
+        Ok((ranges.scope.clone(), ranges.page.clone()))
+    }
+
+    fn query_continuation(&self) -> PyResult<Option<String>> {
+        self.state
+            .try_lock()
+            .map_err(|_| PyRuntimeError::new_err("Cannot save a continuation during a page fetch"))?
+            .query_continuation()
     }
 
     #[getter]
@@ -607,29 +435,6 @@ impl ItemFeedCursor {
 /// more pages) and the continuation token to return.
 type PageResult = (Result<Option<CosmosResponse>, CosmosError>, Option<String>);
 
-/// Test builds only. Fetches the next `read_all_items` page with a plan from
-/// the service backend.
-#[cfg(test)]
-async fn fetch_next_read_all_page(
-    driver: Arc<CosmosDriver>,
-    state: Arc<Mutex<CursorState>>,
-    container_link: String,
-    continuation: Option<String>,
-    modifiers: RequestHeadersAndOptions,
-) -> PyResult<PageResult> {
-    fetch_next_page(
-        driver,
-        state,
-        container_link,
-        continuation,
-        modifiers,
-        FeedRequest::ReadAll,
-        PlanOptions::default()
-            .with_query_plan_mode(azure_data_cosmos_driver::options::QueryPlanMode::GatewayOnly),
-    )
-    .await
-}
-
 /// Fetches the next page for a cursor. The steps are:
 ///
 /// 1. Reject a change-feed token not made by this SDK.
@@ -637,8 +442,7 @@ async fn fetch_next_read_all_page(
 /// 3. On the first page, find the container and build the plan. On later
 ///    pages, check that the call matches the kept plan.
 /// 4. Run the next part of the plan.
-/// 5. Work out the continuation token and whether more pages follow, and save
-///    them in the cursor.
+/// 5. Keep the plan for the next fetch. Only change feeds need a token to advance.
 ///
 /// Python errors (bad input, failed cursor) are returned as `Err`. Errors from
 /// the service are returned inside the `PageResult`.
@@ -691,7 +495,8 @@ async fn fetch_next_page(
     let container = if let Some(progress) = &progress {
         if !progress.driver.ptr_eq(&Arc::downgrade(&driver))
             || progress.container_link != container_link
-            || progress.continuation != continuation
+            || (matches!(progress.request, FeedRequest::ChangeFeed(_))
+                && progress.continuation != continuation)
         {
             return Err(PyValueError::new_err(
                 "Feed cursor does not match the client, container, query, scope, or continuation",
@@ -714,7 +519,14 @@ async fn fetch_next_page(
         }
     };
     if let FeedRequest::ChangeFeed(request) = &mut request {
-        if let Err(error) = request.resolve_range_id(&driver, &container).await? {
+        if let Some(FeedRequest::ChangeFeed(previous)) = progress.as_ref().map(|p| &p.request) {
+            if request.range_id.is_some()
+                && request.range_id == previous.range_id
+                && request.feed_range.is_none()
+            {
+                request.feed_range.clone_from(&previous.feed_range);
+            }
+        } else if let Err(error) = request.resolve_range_id(&driver, &container).await? {
             return Ok((Err(error), None));
         }
     }
@@ -726,13 +538,6 @@ async fn fetch_next_page(
         }
         progress
     } else {
-        if let FeedRequest::ChangeFeed(request) = &request {
-            let width = match request.scope_width(&driver, &container).await? {
-                Ok(width) => width,
-                Err(error) => return Ok((Err(error), None)),
-            };
-            ChangeFeedRequest::validate_width(width)?;
-        }
         let mut operation = match &request {
             FeedRequest::ChangeFeed(request) => request.operation(container.clone())?,
             FeedRequest::Query(request) => {
@@ -741,10 +546,6 @@ async fn fetch_next_page(
                 }
                 request.operation(container.clone())?
             }
-            FeedRequest::ReadAll => CosmosOperation::read_many(
-                container.clone(),
-                azure_data_cosmos_driver::read_many::ItemScope::FeedRanges(vec![FeedRange::full()]),
-            ),
         };
         operation = with_request_ids(
             operation,
@@ -753,55 +554,37 @@ async fn fetch_next_page(
         );
         let service_continuation =
             matches!(request, FeedRequest::Query(_)) && operation.is_trivial();
-        let mut buffer_window = match &request {
-            FeedRequest::Query(query) => query.max_buffered_query_window,
-            _ => None,
-        };
-        let mut hybrid_limit_applied = false;
-        let mut range_average = false;
-        if let FeedRequest::Query(query) = &request {
-            if !operation.is_trivial()
-                && (query.hybrid_search_max_items.is_some()
-                    || query.vector_search_max_items.is_some()
-                    || query.feed_range.is_some()
-                    || query.needs_cross_partition_admission())
-            {
-                let admission =
-                    match query_admission_plan(&driver, container.clone(), &operation, &options)
-                        .await
-                    {
-                        Ok(plan) => plan,
-                        Err(error) => return Ok((Err(error), None)),
-                    };
-                if query.needs_cross_partition_admission() && !admission.targets_one_partition_key()
-                {
-                    return Err(cross_partition_disabled_error());
-                }
-                range_average = query.feed_range.is_some() && admission.is_value_average();
-                buffer_window = admission
-                    .vector_buffer_limit(query.vector_search_max_items.as_deref())?
-                    .or(buffer_window);
-                if let (Some(window), Some(limit)) = (
-                    admission.hybrid_search_query_info,
-                    query.hybrid_search_max_items.as_deref(),
-                ) {
-                    buffer_window = Some(window.admitted_window(limit)?);
-                    hybrid_limit_applied = true;
-                }
-            }
-        }
-        let plan_options = match buffer_window {
-            Some(window) => plan_options.with_max_buffered_query_window(window),
-            None => plan_options,
-        };
         let plan_options = match &request {
-            // A query or read-all can span every partition in the container.
-            FeedRequest::ReadAll => plan_options.with_max_fan_out(u32::MAX),
-            FeedRequest::Query(query) => plan_options
-                .with_max_fan_out(u32::MAX)
-                .with_full_text_score_scope(query.full_text_score_scope),
-            // The change feed was checked above to cover one partition.
-            FeedRequest::ChangeFeed(_) => plan_options,
+            FeedRequest::Query(query) => {
+                let mut options =
+                    plan_options.with_full_text_score_scope(query.full_text_score_scope);
+                if let Some(limit) = query.max_fan_out {
+                    options = options.with_max_fan_out(limit);
+                }
+                if let Some(mode) = query.query_plan_mode {
+                    options = options.with_query_plan_mode(mode);
+                }
+                if let Some(window) = query.max_buffered_query_window {
+                    options = options.with_max_buffered_query_window(window);
+                }
+                options
+            }
+            FeedRequest::ChangeFeed(feed) => match feed.max_fan_out {
+                Some(limit) => plan_options.with_max_fan_out(limit),
+                None => plan_options,
+            },
+        };
+        let change_ranges = if matches!(request, FeedRequest::ChangeFeed(_)) {
+            operation.target().map(|scope| ChangeRanges {
+                scope: (
+                    scope.min_inclusive().to_hex(),
+                    scope.max_exclusive().to_hex(),
+                ),
+                physical: HashMap::new(),
+                page: None,
+            })
+        } else {
+            None
         };
         let token = continuation.map(ContinuationToken::from_string);
         let plan = match driver
@@ -809,39 +592,21 @@ async fn fetch_next_page(
             .await
         {
             Ok(plan) => plan,
-            Err(error) => {
-                if range_average && error.status() == status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE
-                {
-                    if let FeedRequest::Query(query) = &request {
-                        if let Some((min, max)) = &query.feed_range {
-                            let scope = feed_range_from_bounds(min, max)?;
-                            let width =
-                                match count_overlapping_ranges(&driver, &container, &scope).await {
-                                    Ok(Some(width)) => width,
-                                    Ok(None) => {
-                                        return Err(PyRuntimeError::new_err(
-                                            "Could not resolve the query scope",
-                                        ))
-                                    }
-                                    Err(error) => return Ok((Err(error), None)),
-                                };
-                            if width > 1 {
-                                return Err(PyValueError::new_err(
-                                    "Unsupported query shape for range-scoped pagination: \
-                                     SELECT VALUE AVG(...) cannot be merged client-side when the query \
-                                     scope spans multiple physical partitions.",
-                                ));
-                            }
-                        }
-                    }
-                }
-                let vector_maximum = if hybrid_limit_applied {
-                    None
-                } else {
-                    buffer_window
-                };
-                return Ok((Err(query_planning_error(error, vector_maximum)?), None));
+            Err(error)
+                if change_ranges.is_some()
+                    && token.is_some()
+                    && [
+                        status_codes::CLIENT_CONTINUATION_TOKEN_SHAPE_MISMATCH,
+                        status_codes::CLIENT_CONTINUATION_TOKEN_UNEXPECTED_NESTED_SHAPE,
+                        status_codes::CLIENT_CONTINUATION_TOKEN_INVALID_EPK_RANGE,
+                    ]
+                    .contains(&error.status()) =>
+            {
+                return Err(PyValueError::new_err(
+                    "Invalid change-feed continuation for this scope.",
+                ));
             }
+            Err(error) => return Ok((Err(error), None)),
         };
         FeedProgress {
             plan,
@@ -851,15 +616,13 @@ async fn fetch_next_page(
             continuation: None,
             request,
             service_continuation,
+            change_ranges,
         }
     };
     // Until a page starts running, a later fetch can repeat setup. Running a
     // page can move the plan forward even if it fails or is cancelled, so that
     // plan is never put back for another fetch.
     state.started = true;
-    if matches!(progress.request, FeedRequest::ReadAll) {
-        state.continuation_unsupported = true;
-    }
     let response = match driver
         .execute_plan(
             &mut progress.plan,
@@ -871,39 +634,24 @@ async fn fetch_next_page(
         Ok(response) => response,
         Err(error) => return Ok((Err(error), None)),
     };
-    // After a partition split the same scope may now cover more than one
-    // partition. Don't return a continuation token or an empty page for only
-    // part of it.
-    if let FeedRequest::ChangeFeed(request) = &progress.request {
-        let width = match request.scope_width(&driver, &progress.container).await? {
-            Ok(width) => width,
-            Err(error) => return Ok((Err(error), None)),
-        };
-        ChangeFeedRequest::validate_width(width)?;
-    }
-    let token = if response.is_some() && !state.continuation_unsupported {
-        match progress.plan.to_continuation_token() {
-            Ok(_) if progress.service_continuation => response
-                .as_ref()
-                .and_then(|page| page.headers().continuation.clone()),
-            Ok(token) => Some(token.as_str().to_owned()),
-            Err(error)
-                if matches!(progress.request, FeedRequest::Query(_))
-                    && error.status()
-                        == status_codes::CLIENT_BUFFERED_QUERY_CONTINUATION_UNSUPPORTED =>
-            {
-                state.continuation_unsupported = true;
-                // Ranked queries can buffer results even with a complete partition key.
-                progress.service_continuation = false;
-                None
-            }
-            Err(error) => return Ok((Err(error), None)),
+    if let (Some(ranges), Some(page)) = (&mut progress.change_ranges, &response) {
+        if let Err(error) = ranges.record(&driver, &progress.container, page).await {
+            return Ok((Err(error), None));
         }
-    } else {
-        None
+    }
+    let token = match (&progress.request, &response) {
+        (FeedRequest::ChangeFeed(_), Some(_)) => match progress.plan.to_continuation_token() {
+            Ok(token) => Some(token.as_str().to_owned()),
+            Err(error) => return Ok((Err(error), None)),
+        },
+        (FeedRequest::Query(_), Some(page)) if progress.service_continuation => {
+            page.headers().continuation.clone()
+        }
+        _ => None,
     };
     progress.continuation = token.clone();
-    state.has_more = response.is_some() && (!progress.service_continuation || token.is_some());
+    // Ranked queries can have more buffered rows even without a service token.
+    state.has_more = response.is_some();
     state.progress = if response.is_some() {
         Some(progress)
     } else {
@@ -938,14 +686,6 @@ fn extract_feed_request(
             ))
         }
     };
-    if op == "read_all_items" {
-        if key.is_some() {
-            return Err(PyValueError::new_err(
-                "read_all_items cursor requires whole-container scope",
-            ));
-        }
-        return Ok(FeedRequest::ReadAll);
-    }
     let body = super::request::extract_body_bytes(prepared)?;
     if op == "query_items" {
         let scope = prepared.getattr("query_scope")?;
@@ -969,22 +709,30 @@ fn extract_feed_request(
             }
         };
         return Ok(FeedRequest::Query(QueryRequest {
+            max_fan_out: prepared.getattr("max_fan_out")?.extract()?,
             body,
             partition_key: key,
             feed_range: scope.getattr("feed_range")?.extract()?,
-            allow_cross_partition: scope.getattr("allow_cross_partition")?.extract()?,
+            query_plan_mode: match query_settings
+                .getattr("query_plan_mode")?
+                .extract::<Option<String>>()?
+                .as_deref()
+            {
+                None => None,
+                Some("LocalPreferred") => Some(QueryPlanMode::LocalPreferred),
+                Some("GatewayOnly") => Some(QueryPlanMode::GatewayOnly),
+                _ => {
+                    return Err(PyValueError::new_err(
+                        "query_plan_mode must be LocalPreferred or GatewayOnly",
+                    ))
+                }
+            },
             continuation_limit_kb: query_settings.getattr("continuation_limit_kb")?.extract()?,
             max_buffered_query_window: query_settings
                 .getattr("max_buffered_query_window")?
                 .extract()?,
             full_text_score_scope,
             max_item_count: query_page_size(query_settings.getattr("max_item_count")?.extract()?)?,
-            hybrid_search_max_items: query_settings
-                .getattr("hybrid_search_max_items")?
-                .extract()?,
-            vector_search_max_items: query_settings
-                .getattr("vector_search_max_items")?
-                .extract()?,
         }));
     }
     if op == "query_items_change_feed" {
@@ -992,6 +740,7 @@ fn extract_feed_request(
             PyValueError::new_err(format!("Invalid change-feed request: {error}"))
         })?;
         request.partition_key = key;
+        request.max_fan_out = prepared.getattr("max_fan_out")?.extract()?;
         return Ok(FeedRequest::ChangeFeed(request));
     }
     Err(PyValueError::new_err("Unsupported item feed operation"))
@@ -1017,8 +766,7 @@ fn finish_page<'py>(
 }
 
 /// Reads the container link, request settings, continuation token and
-/// partition key scope from the prepared request, and rejects tokens the
-/// read cannot use.
+/// partition key scope from the prepared request.
 fn extract_cursor_inputs(
     prepared: &Bound<'_, PyAny>,
 ) -> PyResult<(
@@ -1049,11 +797,6 @@ fn extract_cursor_inputs(
                 );
             }
         }
-    }
-    if op == "read_all_items" && continuation.is_some() {
-        return Err(PyValueError::new_err(format!(
-            "{op} does not support continuation tokens; continue the live iterator",
-        )));
     }
     Ok((link, modifiers, continuation, scope))
 }
@@ -1144,43 +887,16 @@ pub(super) mod tests {
             ContainerConfig, InMemoryEmulatorHttpClient, RequestObserver, VirtualAccountConfig,
             VirtualRegion,
         },
-        models::{AccountReference, ItemReference, PartitionKey, PartitionKeyDefinition},
-        options::{DriverOptions, EndToEndOperationLatencyPolicy, QueryPlanMode, Region},
+        models::{
+            AccountReference, ItemReference, PartitionKey, PartitionKeyDefinition, ResponseBody,
+        },
+        options::{DriverOptions, EndToEndOperationLatencyPolicy, Region},
     };
     use std::{
         borrow::Cow,
         collections::{BTreeSet, HashMap},
         time::Duration,
     };
-
-    #[test]
-    fn cross_partition_disabled_error_preserves_python_contract() {
-        crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let error = cross_partition_disabled_error();
-            let error_type = py
-                .import_bound("azure.cosmos.exceptions")
-                .unwrap()
-                .getattr("CosmosHttpResponseError")
-                .unwrap();
-            let value = error.value_bound(py);
-            assert!(value.is_instance(&error_type).unwrap());
-            assert_eq!(
-                value
-                    .getattr("status_code")
-                    .unwrap()
-                    .extract::<u16>()
-                    .unwrap(),
-                400
-            );
-            assert!(value
-                .getattr("http_error_message")
-                .unwrap()
-                .extract::<String>()
-                .unwrap()
-                .starts_with("Cross partition query is required but disabled."));
-        });
-    }
 
     #[test]
     fn explicit_feed_bounds_preserve_valid_hex_and_reject_invalid_values() {
@@ -1237,7 +953,7 @@ pub(super) mod tests {
         partition_count: u32,
     ) -> (Arc<InMemoryEmulatorHttpClient>, Arc<CosmosDriver>) {
         pyo3::prepare_freethreaded_python();
-        let url = Url::parse("https://read-all.emulator.local").unwrap();
+        let url = Url::parse("https://item-feed.emulator.local").unwrap();
         let config =
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
@@ -1314,32 +1030,32 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn read_all_pages_return_response_tuple_without_continuation() {
+    async fn query_pages_do_not_generate_continuations_during_iteration() {
         let (_emulator, driver) = setup(7).await;
         let cursor = ItemFeedCursor::default();
-        let mut token = None;
         let mut fetches = 0;
         loop {
-            let result = fetch_next_read_all_page(
+            let result = fetch_next_query_page(
                 driver.clone(),
                 cursor.state.clone(),
                 "dbs/db/colls/c".into(),
-                token,
+                None,
                 two_item_page_settings(),
             )
             .await
             .unwrap();
             let exhausted = result.0.as_ref().unwrap().is_none();
-            token = result.1.clone();
-            assert!(token.is_none());
+            assert!(result.1.is_none());
             Python::with_gil(|py| {
                 let ordinary = finish_page(py, Ok(result)).unwrap();
                 assert_eq!(ordinary.len(), 5);
-                assert!(!ordinary
-                    .get_item(2)
+                let headers = ordinary.get_item(2).unwrap();
+                let header: Option<String> = headers
+                    .call_method1("get", ("x-ms-continuation",))
                     .unwrap()
-                    .contains("x-ms-continuation")
-                    .unwrap());
+                    .extract()
+                    .unwrap();
+                assert!(header.is_none());
             });
             fetches += 1;
             if exhausted {
@@ -1361,12 +1077,12 @@ pub(super) mod tests {
             let _setup_in_flight = cursor.state.lock().await;
             assert!(!cursor.can_retry_setup());
         }
-        let (rows, _) = fetch_read_all_ids(&driver, &cursor.state, None).await;
+        let (rows, _) = fetch_query_ids(&driver, &cursor.state, None).await;
         assert!(rows.is_some());
         assert!(!cursor.can_retry_setup());
         let _in_flight = cursor.state.lock().await;
         assert!(cursor.has_more());
-        assert!(!cursor.continuation_supported());
+        assert!(cursor.continuation_supported());
     }
 
     #[test]
@@ -1386,55 +1102,58 @@ pub(super) mod tests {
         assert!(second.can_retry_setup());
     }
 
-    /// Fetches the next `read_all_items` page of container `c` and returns the
-    /// item IDs (`None` when there are no more pages) and the token.
-    async fn fetch_read_all_ids(
+    async fn fetch_next_query_page(
+        driver: Arc<CosmosDriver>,
+        state: Arc<Mutex<CursorState>>,
+        container_link: String,
+        continuation: Option<String>,
+        modifiers: RequestHeadersAndOptions,
+    ) -> PyResult<PageResult> {
+        fetch_next_page(
+            driver,
+            state,
+            container_link,
+            continuation,
+            modifiers,
+            query_request("SELECT * FROM c"),
+            PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
+        )
+        .await
+    }
+
+    async fn fetch_query_ids(
         driver: &Arc<CosmosDriver>,
         state: &Arc<Mutex<CursorState>>,
         token: Option<String>,
     ) -> (Option<Vec<String>>, Option<String>) {
-        let (response, token) = fetch_next_read_all_page(
-            driver.clone(),
-            state.clone(),
-            "dbs/db/colls/c".into(),
+        let (rows, token) =
+            fetch_feed_rows(driver, state, &query_request("SELECT * FROM c"), token).await;
+        (
+            rows.map(|rows| {
+                rows.iter()
+                    .map(|row| row["id"].as_str().unwrap().to_owned())
+                    .collect()
+            }),
             token,
-            two_item_page_settings(),
         )
-        .await
-        .unwrap();
-        let rows = response.unwrap().map(|response| {
-            let documents = match response.body().clone() {
-                azure_data_cosmos_driver::models::ResponseBody::Bytes(bytes) => {
-                    let envelope: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-                    envelope["Documents"].as_array().unwrap().clone()
-                }
-                body => body.into_items::<serde_json::Value>().unwrap(),
-            };
-            documents
-                .iter()
-                .map(|row| row["id"].as_str().unwrap().to_owned())
-                .collect()
-        });
-        (rows, token)
     }
 
-    /// Reads every remaining `read_all_items` page and returns all item IDs.
-    async fn drain_read_all_ids(
+    /// Reads every remaining query page and returns all item IDs.
+    async fn drain_query_ids(
         driver: &Arc<CosmosDriver>,
         state: &Arc<Mutex<CursorState>>,
         mut token: Option<String>,
     ) -> Vec<String> {
         let mut rows = Vec::new();
         for _ in 0..100 {
-            let (page, next) = fetch_read_all_ids(driver, state, token).await;
-            assert!(next.is_none());
+            let (page, next) = fetch_query_ids(driver, state, token).await;
             token = next;
             match page {
                 Some(page) => rows.extend(page),
                 None => return rows,
             }
         }
-        panic!("read-all did not drain");
+        panic!("query did not drain");
     }
 
     /// A cross-partition query request for `sql` with default settings.
@@ -1443,166 +1162,13 @@ pub(super) mod tests {
             body: serde_json::to_vec(&serde_json::json!({"query": sql})).unwrap(),
             partition_key: None,
             feed_range: None,
-            allow_cross_partition: true,
+            query_plan_mode: None,
+            max_fan_out: None,
             continuation_limit_kb: None,
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: None,
-            hybrid_search_max_items: None,
-            vector_search_max_items: None,
         })
-    }
-
-    #[test]
-    fn disabled_cross_partition_admits_only_one_point_query_range() {
-        for body in [
-            br#"{"queryRanges":[{"min":"24AB","max":"24AB","isMinInclusive":true,"isMaxInclusive":true}]}"#.as_slice(),
-            br#"{"queryRanges":[{"min":["customer-501"],"max":["customer-501"]}]}"#,
-        ] {
-            assert!(decode_query_admission_plan(body).unwrap().targets_one_partition_key());
-        }
-        for body in [
-            br#"{"queryRanges":[{"min":"","max":"FF","isMinInclusive":true,"isMaxInclusive":false}]}"#.as_slice(),
-            br#"{"queryRanges":[{"min":"24AB","max":"24AB"},{"min":"5C01","max":"5C01"}]}"#,
-            br#"{"queryRanges":[]}"#,
-            br#"{}"#,
-        ] {
-            assert!(!decode_query_admission_plan(body).unwrap().targets_one_partition_key());
-        }
-    }
-
-    #[test]
-    fn range_average_uses_plan_shape_not_sql_text() {
-        let average = decode_query_admission_plan(
-            br#"{"queryInfo":{"hasSelectValue":true,"aggregates":["Average"],"groupByExpressions":[]}}"#,
-        ).unwrap();
-        assert!(average.is_value_average());
-        assert!(decode_query_admission_plan(
-            br#"{"queryInfo":{"hasSelectValue":1,"aggregates":["Average"],"groupByExpressions":[]}}"#,
-        ).unwrap().is_value_average());
-        assert!(decode_query_admission_plan(
-            br#"{"queryInfo":{"hasSelectValue":true,"aggregates":["Avg"]}}"#,
-        )
-        .unwrap()
-        .is_value_average());
-        for body in [
-            br#"{"queryInfo":{"hasSelectValue":true,"aggregates":["Count"]}}"#.as_slice(),
-            br#"{"queryInfo":{"hasSelectValue":false,"aggregates":["Average"]}}"#,
-            br#"{"queryInfo":{"hasSelectValue":0,"aggregates":["Average"]}}"#,
-            br#"{"queryInfo":{"hasSelectValue":true,"aggregates":["Average","Sum"]}}"#,
-            br#"{"queryInfo":{"hasSelectValue":true,"aggregates":["Average"],"groupByExpressions":["c.pk"]}}"#,
-            br#"{"queryInfo":{"hasSelectValue":true,"aggregates":[]}}"#,
-            br#"{}"#,
-        ] {
-            assert!(!decode_query_admission_plan(body).unwrap().is_value_average());
-        }
-    }
-
-    #[test]
-    fn hybrid_limit_checks_take_against_maximum_and_buffers_skip_plus_take() {
-        pyo3::prepare_freethreaded_python();
-        for body in [
-            br#"{"queryInfo":{"top":1}}"#.as_slice(),
-            br#"{"queryInfo":{"top":1,"hasNonStreamingOrderBy":true}}"#,
-            br#"{"hybridSearchQueryInfo":null}"#,
-        ] {
-            assert!(decode_query_admission_plan(body)
-                .unwrap()
-                .hybrid_search_query_info
-                .is_none());
-        }
-        let plan =
-            decode_query_admission_plan(br#"{"hybridSearchQueryInfo":{"skip":1000,"take":5}}"#)
-                .unwrap()
-                .hybrid_search_query_info
-                .unwrap();
-        for maximum in ["5", "  +5 ", "5_000", "1267650600228229401496703205376"] {
-            assert_eq!(plan.admitted_window(maximum).unwrap(), 1005);
-        }
-        for maximum in ["0", "4", "-1"] {
-            let error = plan.admitted_window(maximum).unwrap_err();
-            Python::with_gil(|py| {
-                assert!(error.is_instance_of::<PyValueError>(py));
-                assert_eq!(
-                    error
-                        .value_bound(py)
-                        .getattr("args")
-                        .unwrap()
-                        .get_item(0)
-                        .unwrap()
-                        .extract::<String>()
-                        .unwrap(),
-                    "Executing a hybrid search query with more items than the max is not allowed. \
-                     Please ensure you are using a limit smaller than the max, or change the max."
-                );
-            });
-        }
-        for maximum in ["", "invalid", "1.5"] {
-            let error = plan.admitted_window(maximum).unwrap_err();
-            Python::with_gil(|py| assert!(error.is_instance_of::<PyValueError>(py)));
-        }
-        for take in [None, Some(0)] {
-            let error = HybridLimitWindow { skip: None, take }
-                .admitted_window("10")
-                .unwrap_err();
-            assert!(error.to_string().contains("without TOP or LIMIT"));
-        }
-        assert!(HybridLimitWindow {
-            skip: Some(u64::MAX),
-            take: Some(1)
-        }
-        .admitted_window("1")
-        .unwrap_err()
-        .to_string()
-        .contains("exceeds u64"));
-        for body in [
-            b"not json".as_slice(),
-            br#"{"hybridSearchQueryInfo":{"take":"5"}}"#,
-        ] {
-            assert_eq!(
-                decode_query_admission_plan(body).err().unwrap().status(),
-                status_codes::SERIALIZATION_RESPONSE_BODY_INVALID,
-            );
-        }
-    }
-
-    #[test]
-    fn vector_buffer_limit_is_parsed_only_for_non_streaming_plans() {
-        pyo3::prepare_freethreaded_python();
-        for body in [
-            br#"{}"#.as_slice(),
-            br#"{"queryInfo":{"top":2}}"#,
-            br#"{"queryInfo":{"hasNonStreamingOrderBy":false}}"#,
-            br#"{"queryInfo":{"hasNonStreamingOrderBy":0}}"#,
-            br#"{"hybridSearchQueryInfo":{"skip":0,"take":2}}"#,
-        ] {
-            let plan = decode_query_admission_plan(body).unwrap();
-            for value in ["invalid", "-1", "18446744073709551616", "0", "1"] {
-                assert_eq!(plan.vector_buffer_limit(Some(value)).unwrap(), None);
-            }
-        }
-        for body in [
-            br#"{"queryInfo":{"hasNonStreamingOrderBy":true}}"#.as_slice(),
-            br#"{"queryInfo":{"hasNonStreamingOrderBy":1}}"#,
-        ] {
-            let plan = decode_query_admission_plan(body).unwrap();
-            assert_eq!(plan.vector_buffer_limit(None).unwrap(), None);
-            for (value, expected) in [
-                ("0", 0),
-                ("  +5 ", 5),
-                ("50_000", 50_000),
-                ("18446744073709551615", u64::MAX),
-            ] {
-                assert_eq!(
-                    plan.vector_buffer_limit(Some(value)).unwrap(),
-                    Some(expected)
-                );
-            }
-            for value in ["", "invalid", "1.5", "-1", "18446744073709551616"] {
-                let error = plan.vector_buffer_limit(Some(value)).unwrap_err();
-                Python::with_gil(|py| assert!(error.is_instance_of::<PyValueError>(py)));
-            }
-        }
     }
 
     #[test]
@@ -1629,11 +1195,10 @@ pub(super) mod tests {
         for change in [
             "body",
             "feed_range",
-            "allow_cross_partition",
+            "query_plan_mode",
             "partition_key",
             "full_text_score_scope",
             "max_item_count",
-            "hybrid_search_max_items",
         ] {
             let state = Arc::new(Mutex::new(CursorState::default()));
             let (page, token) = fetch_feed_rows(&driver, &state, &original, None).await;
@@ -1645,10 +1210,9 @@ pub(super) mod tests {
             match change {
                 "body" => query.body = br#"{"query":"SELECT c.id FROM c"}"#.to_vec(),
                 "feed_range" => query.feed_range = Some(("00".into(), "AA".into())),
-                "allow_cross_partition" => query.allow_cross_partition = false,
+                "query_plan_mode" => query.query_plan_mode = Some(QueryPlanMode::LocalPreferred),
                 "partition_key" => query.partition_key = Some(PartitionKey::from("key-5")),
                 "full_text_score_scope" => query.full_text_score_scope = FullTextScoreScope::Local,
-                "hybrid_search_max_items" => query.hybrid_search_max_items = Some("0".into()),
                 "max_item_count" => query.max_item_count = Some(MaxItemCountHint::ServerDecides),
                 _ => unreachable!(),
             }
@@ -1714,16 +1278,18 @@ pub(super) mod tests {
         )
         .await
         .unwrap();
-        let rows = response
-            .unwrap()
-            .map(|response| match response.body().clone() {
-                azure_data_cosmos_driver::models::ResponseBody::Bytes(bytes) => {
-                    let envelope: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-                    envelope["Documents"].as_array().unwrap().clone()
-                }
-                body => body.into_items::<serde_json::Value>().unwrap(),
-            });
+        let rows = response.unwrap().map(query_rows);
         (rows, token)
+    }
+
+    fn query_rows(response: CosmosResponse) -> Vec<serde_json::Value> {
+        match response.body().clone() {
+            azure_data_cosmos_driver::models::ResponseBody::Bytes(bytes) => {
+                let envelope: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                envelope["Documents"].as_array().unwrap().clone()
+            }
+            body => body.into_items::<serde_json::Value>().unwrap(),
+        }
     }
 
     /// Reads every remaining page of `request` on a new cursor and returns all
@@ -1819,14 +1385,13 @@ pub(super) mod tests {
             }
             let state = Arc::new(Mutex::new(CursorState::default()));
             let mut all = Vec::new();
-            let mut token = None;
             for _ in 0..100 {
-                let (page, next) = fetch_feed_rows(&driver, &state, &request, token).await;
-                token = next;
+                let (page, _) = fetch_feed_rows(&driver, &state, &request, None).await;
                 let Some(page) = page else { break };
                 all.extend(page);
+                let token = state.lock().await.query_continuation().unwrap();
                 assert_eq!(
-                    drain_feed_rows(&driver, &request, token.clone()).await,
+                    drain_feed_rows(&driver, &request, token).await,
                     expected[all.len()..],
                     "{sql}"
                 );
@@ -1876,13 +1441,12 @@ pub(super) mod tests {
             body: br#"{"query":"SELECT * FROM c ORDER BY c.id"}"#.to_vec(),
             partition_key: Some(PartitionKey::from("customer-501")),
             feed_range: None,
-            allow_cross_partition: true,
+            query_plan_mode: None,
+            max_fan_out: None,
             continuation_limit_kb: Some(1),
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: None,
-            hybrid_search_max_items: None,
-            vector_search_max_items: None,
         });
         let mut options = two_item_page_settings();
         options.custom_headers.insert(
@@ -1903,6 +1467,7 @@ pub(super) mod tests {
         .unwrap();
         let response = response.unwrap().unwrap();
         assert_eq!(token, response.headers().continuation);
+        assert_eq!(state.lock().await.query_continuation().unwrap(), token);
         let token = token.unwrap();
         assert!(!token.starts_with("c1.") && !token.starts_with("c2."));
         assert!(token.len() <= 1024);
@@ -1933,6 +1498,11 @@ pub(super) mod tests {
                 let (page, next) = fetch_feed_rows(&driver, &state, &request, token).await;
                 token = next;
                 let Some(page) = page else { break };
+                if all.is_empty() {
+                    let mut cursor = state.lock().await;
+                    assert!(!cursor.continuation_unsupported);
+                    assert!(cursor.query_continuation().is_err());
+                }
                 all.extend(page);
             }
             assert_eq!(all.len(), 12);
@@ -1982,13 +1552,12 @@ pub(super) mod tests {
             body: br#"{"query":"SELECT * FROM c"}"#.to_vec(),
             partition_key: Some(partition_key_from_json(r#"["tenant-1"]"#).unwrap()),
             feed_range: None,
-            allow_cross_partition: true,
+            query_plan_mode: None,
+            max_fan_out: None,
             continuation_limit_kb: None,
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: None,
-            hybrid_search_max_items: None,
-            vector_search_max_items: None,
         };
         let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
         assert_eq!(rows.len(), 9);
@@ -1998,7 +1567,6 @@ pub(super) mod tests {
             drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
         assert_eq!(limited_rows, rows);
         request.partition_key = Some(partition_key_from_json(r#"["tenant-1","key-5"]"#).unwrap());
-        request.allow_cross_partition = false;
         let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], "5");
@@ -2017,44 +1585,12 @@ pub(super) mod tests {
         assert!(request.partition_key_error(&container).is_none());
     }
     #[tokio::test]
-    async fn read_all_covers_three_partitions_without_continuation_tokens() {
-        let (_emulator, driver) = setup(23).await;
-        let state = Arc::new(Mutex::new(CursorState::default()));
-        let mut token = None;
-        let mut all = Vec::new();
-        let mut pages = 0;
-        let mut exhausted = false;
-        for _ in 0..100 {
-            let (page, next) = fetch_read_all_ids(&driver, &state, token).await;
-            token = next;
-            assert!(token.is_none());
-            if let Some(page) = page {
-                assert!(page.len() <= 2);
-                all.extend(page);
-                pages += 1;
-            } else {
-                exhausted = true;
-                break;
-            }
-        }
-        assert_eq!(all.len(), 23);
-        assert_eq!(
-            all.iter().cloned().collect::<BTreeSet<_>>(),
-            (0..23).map(|i| i.to_string()).collect()
-        );
-        assert!(exhausted);
-        assert!(pages > 3);
-        assert!(!state.lock().await.has_more);
-        assert!(state.lock().await.continuation_unsupported);
-    }
-
-    #[tokio::test]
     async fn customer_processing_time_does_not_expire_retained_plan() {
         let (_emulator, driver) = setup(12).await;
         let state = Arc::new(Mutex::new(CursorState::default()));
-        let (first, token) = fetch_read_all_ids(&driver, &state, None).await;
+        let (first, token) = fetch_query_ids(&driver, &state, None).await;
         tokio::time::sleep(Duration::from_millis(1100)).await;
-        let rest = drain_read_all_ids(&driver, &state, token).await;
+        let rest = drain_query_ids(&driver, &state, token).await;
         assert_eq!(first.unwrap().len() + rest.len(), 12);
     }
 
@@ -2063,7 +1599,7 @@ pub(super) mod tests {
         let (_emulator, driver) = setup(9).await;
         let state = Arc::new(Mutex::new(CursorState::default()));
         let guard = state.lock().await;
-        assert!(fetch_next_read_all_page(
+        assert!(fetch_next_query_page(
             driver.clone(),
             state.clone(),
             "dbs/db/colls/c".into(),
@@ -2073,10 +1609,10 @@ pub(super) mod tests {
         .await
         .is_err());
         drop(guard);
-        let (_first, token) = fetch_read_all_ids(&driver, &state, None).await;
+        let (_first, token) = fetch_query_ids(&driver, &state, None).await;
         let (_other_emulator, other_driver) = setup(0).await;
         for client in [other_driver, driver.clone()] {
-            assert!(fetch_next_read_all_page(
+            assert!(fetch_next_query_page(
                 client,
                 state.clone(),
                 "dbs/db/colls/c".into(),
@@ -2086,25 +1622,23 @@ pub(super) mod tests {
             .await
             .is_err());
         }
-        assert!(token.is_none());
         let restarted = Arc::new(Mutex::new(CursorState::default()));
-        assert_eq!(drain_read_all_ids(&driver, &restarted, None).await.len(), 9);
+        assert_eq!(drain_query_ids(&driver, &restarted, None).await.len(), 9);
     }
 
     #[tokio::test]
-    async fn empty_read_all_finishes_without_a_continuation_token() {
+    async fn empty_query_exhausts_the_cursor() {
         let (_emulator, driver) = setup(0).await;
         let empty = Arc::new(Mutex::new(CursorState::default()));
-        assert!(drain_read_all_ids(&driver, &empty, None).await.is_empty());
+        assert!(drain_query_ids(&driver, &empty, None).await.is_empty());
         assert!(!empty.lock().await.has_more);
-        assert!(empty.lock().await.continuation_unsupported);
     }
 
     #[tokio::test]
-    async fn read_all_partition_split_preserves_remaining_rows() {
+    async fn query_partition_split_preserves_remaining_rows() {
         let (emulator, driver) = setup(31).await;
         let state = Arc::new(Mutex::new(CursorState::default()));
-        let (first, token) = fetch_read_all_ids(&driver, &state, None).await;
+        let (first, token) = fetch_query_ids(&driver, &state, None).await;
         emulator
             .store()
             .split_partition("db", "c", 0, Duration::ZERO);
@@ -2113,8 +1647,7 @@ pub(super) mod tests {
             emulator.store().child_partition_ids("db", "c", &[0]).len(),
             2
         );
-        assert!(token.is_none());
-        let rest = drain_read_all_ids(&driver, &state, token).await;
+        let rest = drain_query_ids(&driver, &state, token).await;
         let all: Vec<_> = first.unwrap().into_iter().chain(rest).collect();
         assert_eq!(all.len(), 31);
         assert_eq!(
@@ -2162,7 +1695,7 @@ pub(super) mod tests {
             let (driver, rule) = setup_fault(operation, Duration::ZERO).await;
             let cursor = ItemFeedCursor::default();
             let identity = String::from("dbs/db/colls/other");
-            let (result, token) = fetch_next_read_all_page(
+            let (result, token) = fetch_next_query_page(
                 driver.clone(),
                 cursor.state.clone(),
                 identity.clone(),
@@ -2195,7 +1728,7 @@ pub(super) mod tests {
                 assert!(state.progress.is_none(), "{operation}");
             }
             rule.disable();
-            let retry = fetch_next_read_all_page(
+            let retry = fetch_next_query_page(
                 driver,
                 cursor.state.clone(),
                 identity,
@@ -2208,9 +1741,9 @@ pub(super) mod tests {
                 assert!(!cursor.can_retry_setup(), "{operation}");
             } else {
                 let error = retry.err().expect("execution failure must remain terminal");
-                assert!(error
-                    .to_string()
-                    .contains("Feed cursor failed; start a new operation from the beginning"));
+                assert!(error.to_string().contains(
+                    "Feed cursor failed; resume using the last delivered continuation token"
+                ));
             }
         }
     }
@@ -2222,7 +1755,7 @@ pub(super) mod tests {
             let cursor = ItemFeedCursor::default();
             let mut options = two_item_page_settings();
             options.configured_driver_timeout_policy = None;
-            let fetch = tokio::spawn(fetch_next_read_all_page(
+            let fetch = tokio::spawn(fetch_next_query_page(
                 driver.clone(),
                 cursor.state.clone(),
                 String::from("dbs/db/colls/other"),
@@ -2243,7 +1776,7 @@ pub(super) mod tests {
             assert_eq!(cursor.can_retry_setup(), setup_cancelled, "{operation}");
             assert_eq!(cursor.state.lock().await.started, !setup_cancelled);
             rule.disable();
-            let retry = fetch_next_read_all_page(
+            let retry = fetch_next_query_page(
                 driver,
                 cursor.state.clone(),
                 String::from("dbs/db/colls/other"),
@@ -2264,7 +1797,7 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn queries_and_read_all_cover_more_than_one_hundred_partitions() {
+    async fn queries_inherit_the_driver_limit_unless_overridden() {
         let expected: BTreeSet<_> = (0..150).map(|i| i.to_string()).collect();
         for partition_count in [100, 101, 150] {
             let (_emulator, driver) = setup_with_partition_count(
@@ -2284,53 +1817,31 @@ pub(super) mod tests {
                 .unwrap()
                 .unwrap();
             assert_eq!(ranges.len(), partition_count as usize);
-            let plan_options =
-                PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly);
-            let direct = driver
-                .plan_operation(
-                    CosmosOperation::query_items(container, Some(FeedRange::full()))
-                        .with_body(br#"{"query":"SELECT * FROM c"}"#.to_vec()),
-                    &Default::default(),
-                    None,
-                    &plan_options,
-                )
-                .await;
-            if partition_count == 100 {
-                assert!(direct.is_ok());
-            } else {
-                assert_eq!(
-                    direct
-                        .err()
-                        .expect("driver default must retain its cap")
-                        .status(),
-                    status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED,
-                );
+            let mut ranged = query_request("SELECT * FROM c");
+            if let FeedRequest::Query(ref mut query) = ranged {
+                query.feed_range = Some(("".into(), "FF".into()));
             }
-
-            let state = Arc::new(Mutex::new(CursorState::default()));
-            let mut ids = Vec::new();
-            let mut exhausted = false;
-            for _ in 0..partition_count as usize + expected.len() + 1 {
-                let (rows, token) = fetch_read_all_ids(&driver, &state, None).await;
-                assert!(token.is_none());
-                let Some(rows) = rows else {
-                    exhausted = true;
-                    break;
-                };
-                ids.extend(rows);
-            }
-            assert!(
-                exhausted,
-                "read-all did not finish across {partition_count} partitions"
-            );
-            assert_eq!(ids.len(), expected.len());
-            assert_eq!(ids.into_iter().collect::<BTreeSet<_>>(), expected);
-
-            for explicit_range in [false, true] {
-                let mut request = query_request("SELECT * FROM c");
-                if let FeedRequest::Query(ref mut query) = request {
-                    if explicit_range {
-                        query.feed_range = Some(("".into(), "FF".into()));
+            for mut request in [query_request("SELECT * FROM c"), ranged] {
+                let explicit_range =
+                    matches!(&request, FeedRequest::Query(q) if q.feed_range.is_some());
+                if partition_count > 100 {
+                    let (result, _) = fetch_next_page(
+                        driver.clone(),
+                        Arc::new(Mutex::new(CursorState::default())),
+                        "dbs/db/colls/c".into(),
+                        None,
+                        two_item_page_settings(),
+                        request.clone(),
+                        PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
+                    )
+                    .await
+                    .unwrap();
+                    assert_eq!(
+                        result.unwrap_err().status(),
+                        status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED
+                    );
+                    if let FeedRequest::Query(q) = &mut request {
+                        q.max_fan_out = Some(partition_count);
                     }
                 }
                 let mut state = Arc::new(Mutex::new(CursorState::default()));
@@ -2352,8 +1863,12 @@ pub(super) mod tests {
                             .map(|row| row["id"].as_str().unwrap().to_owned()),
                     );
                     if explicit_range && responses == 10 {
+                        token = state.lock().await.query_continuation().unwrap();
                         assert!(token.is_some(), "resuming must not restart the query");
                         state = Arc::new(Mutex::new(CursorState::default()));
+                        if let FeedRequest::Query(q) = &mut request {
+                            q.max_fan_out = Some(1);
+                        }
                     }
                 }
                 assert!(
@@ -2363,38 +1878,6 @@ pub(super) mod tests {
                 assert!(responses >= partition_count as usize);
                 assert_eq!(ids.len(), expected.len(), "no missing or duplicate items");
                 assert_eq!(ids.into_iter().collect::<BTreeSet<_>>(), expected);
-            }
-        }
-    }
-
-    #[test]
-    fn configured_buffer_guard_maps_only_its_typed_planning_error() {
-        pyo3::prepare_freethreaded_python();
-        for maximum in [None, Some(0), Some(1), Some(50_000)] {
-            for status in [
-                status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW,
-                status_codes::CLIENT_BUFFERED_QUERY_CONTINUATION_UNSUPPORTED,
-            ] {
-                let error = CosmosError::builder()
-                    .with_status(status)
-                    .with_message("original driver message")
-                    .build();
-                let result = query_planning_error(error, maximum);
-                if maximum.is_some()
-                    && status == status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW
-                {
-                    let error = result.unwrap_err();
-                    Python::with_gil(|py| {
-                        assert!(error.is_instance_of::<PyValueError>(py));
-                        assert_eq!(
-                            error.value_bound(py).getattr("args").unwrap().get_item(0).unwrap().extract::<String>().unwrap(),
-                            "Executing a vector search query with more items than the max is not allowed. \
-                             Please ensure you are using a limit smaller than the max, or change the max."
-                        );
-                    });
-                } else {
-                    assert_eq!(result.unwrap().status(), status);
-                }
             }
         }
     }
@@ -2426,48 +1909,30 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn vector_buffer_limit_does_not_restrict_other_query_plans() {
-        let (_emulator, driver) = setup(12).await;
-        for (sql, expected) in [
-            ("SELECT * FROM c", 12),
-            ("SELECT TOP 2 c.pk FROM c ORDER BY c.pk", 2),
-            ("SELECT DISTINCT TOP 2 c.pk FROM c", 2),
-        ] {
-            for value in ["invalid", "-1", "18446744073709551616", "0", "1"] {
-                let mut request = query_request(sql);
-                if let FeedRequest::Query(ref mut query) = request {
-                    query.vector_search_max_items = Some(value.into());
-                }
-                assert_eq!(
-                    drain_feed_rows(&driver, &request, None).await.len(),
-                    expected
-                );
-            }
-        }
-    }
-
-    #[tokio::test]
-    async fn hybrid_limit_does_not_restrict_other_queries_or_replace_their_buffer_guard() {
-        let (_emulator, driver) = setup(12).await;
-        for maximum in ["0", "invalid"] {
-            let mut request = query_request("SELECT * FROM c");
-            if let FeedRequest::Query(ref mut query) = request {
-                query.hybrid_search_max_items = Some(maximum.into());
-            }
-            assert_eq!(drain_feed_rows(&driver, &request, None).await.len(), 12);
-        }
-        let mut request = query_request("SELECT TOP 2 c.pk FROM c ORDER BY c.pk");
+    async fn gateway_only_range_query_requests_exactly_one_plan() {
+        let rule = Arc::new(
+            FaultInjectionRuleBuilder::new(
+                "count-query-plans",
+                FaultInjectionResultBuilder::new()
+                    .with_delay(Duration::from_millis(1))
+                    .build(),
+            )
+            .with_condition(
+                FaultInjectionConditionBuilder::new()
+                    .with_operation_type("MetadataQueryPlan".parse().unwrap())
+                    .build(),
+            )
+            .build(),
+        );
+        let (_emulator, driver) =
+            setup_with_fault_rules(3, PartitionKeyDefinition::from("/pk"), vec![rule.clone()])
+                .await;
+        let mut request = query_request("SELECT * FROM c ORDER BY c.id");
         if let FeedRequest::Query(ref mut query) = request {
-            query.hybrid_search_max_items = Some("0".into());
+            query.query_plan_mode = Some(QueryPlanMode::GatewayOnly);
+            query.feed_range = Some(("".into(), "FF".into()));
         }
-        assert_eq!(drain_feed_rows(&driver, &request, None).await.len(), 2);
-
-        let mut request = query_request("SELECT DISTINCT TOP 2 c.pk FROM c");
-        if let FeedRequest::Query(ref mut query) = request {
-            query.hybrid_search_max_items = Some("invalid".into());
-            query.max_buffered_query_window = Some(1);
-        }
-        let error = fetch_next_page(
+        let (result, _) = fetch_next_page(
             driver,
             Arc::new(Mutex::new(CursorState::default())),
             String::from("dbs/db/colls/c"),
@@ -2477,19 +1942,17 @@ pub(super) mod tests {
             PlanOptions::default(),
         )
         .await
-        .unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("Executing a vector search query with more items"));
+        .unwrap();
+        assert!(result.unwrap().is_some());
+        assert_eq!(rule.hit_count(), 1);
     }
 
     #[tokio::test]
-    async fn complete_key_bypasses_hybrid_limit_metadata_request() {
+    async fn complete_key_query_sends_no_gateway_plan_request() {
         let (driver, rule) = setup_fault("MetadataQueryPlan", Duration::ZERO).await;
         let mut request = query_request("SELECT * FROM c");
         if let FeedRequest::Query(ref mut query) = request {
             query.partition_key = Some(PartitionKey::from("customer-501"));
-            query.hybrid_search_max_items = Some("0".into());
         }
         let (result, _) = fetch_next_page(
             driver,
@@ -2504,38 +1967,6 @@ pub(super) mod tests {
         .unwrap();
         assert!(result.is_ok());
         assert_eq!(rule.hit_count(), 0);
-    }
-
-    #[tokio::test]
-    async fn hybrid_limit_plan_failure_is_not_ignored_and_can_retry_setup() {
-        let (driver, rule) = setup_fault("MetadataQueryPlan", Duration::ZERO).await;
-        let cursor = ItemFeedCursor::default();
-        let mut request = query_request("SELECT * FROM c");
-        if let FeedRequest::Query(ref mut query) = request {
-            query.hybrid_search_max_items = Some("0".into());
-        }
-        let (result, token) = fetch_next_page(
-            driver.clone(),
-            cursor.state.clone(),
-            String::from("dbs/db/colls/c"),
-            None,
-            two_item_page_settings(),
-            request.clone(),
-            PlanOptions::default(),
-        )
-        .await
-        .unwrap();
-        assert!(result.is_err());
-        assert!(token.is_none());
-
-        assert!(rule.hit_count() > 0);
-        assert!(cursor.can_retry_setup());
-        rule.disable();
-        assert!(fetch_feed_rows(&driver, &cursor.state, &request, None)
-            .await
-            .0
-            .unwrap()
-            .is_empty());
     }
 
     #[test]
@@ -2554,6 +1985,7 @@ pub(super) mod tests {
                 .setattr("body_bytes", pyo3::types::PyBytes::new_bound(py, body))
                 .unwrap();
             prepared.setattr("query_scope", &scope).unwrap();
+            prepared.setattr("max_fan_out", 101).unwrap();
             let settings = prepared.getattr("settings").unwrap();
             settings
                 .getattr("query")
@@ -2568,7 +2000,7 @@ pub(super) mod tests {
             settings
                 .getattr("query")
                 .unwrap()
-                .setattr("hybrid_search_max_items", "0")
+                .setattr("query_plan_mode", "GatewayOnly")
                 .unwrap();
             settings
                 .getattr("query")
@@ -2576,7 +2008,6 @@ pub(super) mod tests {
                 .setattr("max_item_count", 5)
                 .unwrap();
             scope.setattr("feed_range", ("00", "AA")).unwrap();
-            scope.setattr("allow_cross_partition", false).unwrap();
             let FeedRequest::Query(query) =
                 extract_feed_request(&prepared, BindingPartitionKey::CrossPartition).unwrap()
             else {
@@ -2584,11 +2015,11 @@ pub(super) mod tests {
             };
             assert_eq!(query.body, body);
             assert_eq!(query.feed_range, Some(("00".into(), "AA".into())));
-            assert!(!query.allow_cross_partition);
+            assert_eq!(query.max_fan_out, Some(101));
             assert!(query.partition_key.is_none());
             assert_eq!(query.max_buffered_query_window, Some(1));
             assert_eq!(query.full_text_score_scope, FullTextScoreScope::Local);
-            assert_eq!(query.hybrid_search_max_items.as_deref(), Some("0"));
+            assert_eq!(query.query_plan_mode, Some(QueryPlanMode::GatewayOnly));
             assert_eq!(
                 query.max_item_count,
                 Some(MaxItemCountHint::Limit(NonZeroU32::new(5).unwrap()))
@@ -2614,7 +2045,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn retained_read_all_rejects_untyped_components_before_execution() {
+    fn retained_query_rejects_untyped_components_before_execution() {
         pyo3::prepare_freethreaded_python();
         Python::with_gil(|py| {
             let namespace = py
@@ -2626,12 +2057,12 @@ pub(super) mod tests {
             key.setattr("kind", "components").unwrap();
             key.setattr("values", PyTuple::new_bound(py, [PyDict::new_bound(py)]))
                 .unwrap();
-            let prepared = super::super::settings::tests::prepared(py, "read_all_items");
+            let prepared = super::super::settings::tests::prepared(py, "query_items");
             prepared.setattr("container_link", "dbs/d/colls/c").unwrap();
             prepared.setattr("partition_key", key).unwrap();
             let error = match extract_cursor_inputs(&prepared) {
                 Err(error) => error,
-                Ok(_) => panic!("read-all accepted an untyped partition-key component"),
+                Ok(_) => panic!("query accepted an untyped partition-key component"),
             };
             assert!(error.is_instance_of::<PyTypeError>(py));
             assert!(error
@@ -2688,7 +2119,7 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn query_scopes_and_disabled_cross_partition_are_not_ignored() {
+    async fn query_scopes_are_not_ignored() {
         let (_emulator, driver) = setup(12).await;
         let container = driver
             .resolve_container("db", "c", Default::default())
@@ -2698,13 +2129,12 @@ pub(super) mod tests {
             body: br#"{"query":"SELECT * FROM c"}"#.to_vec(),
             partition_key: Some(partition_key_from_json(r#"["key-5"]"#).unwrap()),
             feed_range: None,
-            allow_cross_partition: false,
+            query_plan_mode: None,
+            max_fan_out: None,
             continuation_limit_kb: None,
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: Some(MaxItemCountHint::Limit(NonZeroU32::new(5).unwrap())),
-            hybrid_search_max_items: None,
-            vector_search_max_items: None,
         };
         let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
         assert_eq!(
@@ -2718,11 +2148,7 @@ pub(super) mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], "5");
         request.partition_key = None;
-        assert!(request.needs_cross_partition_admission());
-        request.feed_range = Some(("".into(), "FF".into()));
-        assert!(!request.needs_cross_partition_admission());
-        request.feed_range = None;
-        request.allow_cross_partition = true;
+
         request.continuation_limit_kb = Some(1);
         let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
         assert_eq!(rows.len(), 12);
@@ -2844,69 +2270,59 @@ pub(super) mod tests {
                     .await
                     .unwrap();
             }
-            for operation in ["query_items", "read_all_items"] {
-                for strategy in [None, Some("Default"), Some("Eventual"), Some("Session")] {
-                    observed.0.lock().unwrap().clear();
-                    let request = if operation == "query_items" {
-                        query_request("SELECT * FROM c")
-                    } else {
-                        FeedRequest::ReadAll
-                    };
-                    let state = Arc::new(Mutex::new(CursorState::default()));
-                    let mut continuation = None;
-                    let mut finished = false;
-                    for _ in 0..10 {
-                        let settings = Python::with_gil(|py| {
-                            let prepared = super::super::settings::tests::prepared(py, operation);
-                            let settings = prepared.getattr("settings").unwrap();
-                            settings
-                                .setattr("read_consistency_strategy", strategy)
-                                .unwrap();
-                            settings
-                                .getattr("query")
-                                .unwrap()
-                                .setattr("max_item_count", 1)
-                                .unwrap();
-                            super::super::settings::extract_settings(&prepared).unwrap()
-                        });
-                        let result = fetch_next_page(
-                            driver.clone(),
-                            state.clone(),
-                            String::from("dbs/db/colls/c"),
-                            continuation,
-                            settings,
-                            request.clone(),
-                            PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
-                        )
-                        .await
-                        .unwrap();
-                        continuation = result.1;
-                        match result.0.unwrap() {
-                            None => {
-                                finished = true;
-                                break;
-                            }
-                            Some(_) => {}
+            for strategy in [None, Some("Default"), Some("Eventual"), Some("Session")] {
+                observed.0.lock().unwrap().clear();
+                let request = query_request("SELECT * FROM c");
+                let state = Arc::new(Mutex::new(CursorState::default()));
+                let mut continuation = None;
+                let mut finished = false;
+                for _ in 0..10 {
+                    let settings = Python::with_gil(|py| {
+                        let prepared = super::super::settings::tests::prepared(py, "query_items");
+                        let settings = prepared.getattr("settings").unwrap();
+                        settings
+                            .setattr("read_consistency_strategy", strategy)
+                            .unwrap();
+                        settings
+                            .getattr("query")
+                            .unwrap()
+                            .setattr("max_item_count", 1)
+                            .unwrap();
+                        super::super::settings::extract_settings(&prepared).unwrap()
+                    });
+                    let result = fetch_next_page(
+                        driver.clone(),
+                        state.clone(),
+                        String::from("dbs/db/colls/c"),
+                        continuation,
+                        settings,
+                        request.clone(),
+                        PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
+                    )
+                    .await
+                    .unwrap();
+                    continuation = result.1;
+                    match result.0.unwrap() {
+                        None => {
+                            finished = true;
+                            break;
                         }
+                        Some(_) => {}
                     }
-                    assert!(finished, "{operation}: {strategy:?}");
-                    let requests = observed.0.lock().unwrap();
-                    assert!(!requests.is_empty(), "{operation}");
-                    let expected = strategy
-                        .or(client_strategy.map(|s| s.as_str()))
-                        .filter(|s| *s != "Default");
-                    for (observed_strategy, has_token) in requests.iter() {
-                        assert_eq!(
-                            observed_strategy.as_deref(),
-                            expected,
-                            "{operation}: {strategy:?}"
+                }
+                assert!(finished, "{strategy:?}");
+                let requests = observed.0.lock().unwrap();
+                assert!(!requests.is_empty());
+                let expected = strategy
+                    .or(client_strategy.map(|s| s.as_str()))
+                    .filter(|s| *s != "Default");
+                for (observed_strategy, has_token) in requests.iter() {
+                    assert_eq!(observed_strategy.as_deref(), expected, "{strategy:?}");
+                    if strategy == Some("Eventual") {
+                        assert!(
+                            !has_token,
+                            "Eventual must not select a cached session token"
                         );
-                        if strategy == Some("Eventual") {
-                            assert!(
-                                !has_token,
-                                "{operation}: Eventual must not select a cached session token"
-                            );
-                        }
                     }
                 }
             }
@@ -2914,7 +2330,7 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn read_all_sends_throughput_bucket_and_honors_excluded_regions() {
+    async fn query_sends_throughput_bucket_and_honors_excluded_regions() {
         #[derive(Debug, Default)]
         struct Requests(std::sync::Mutex<Vec<(String, Option<String>)>>);
         impl RequestObserver for Requests {
@@ -3022,11 +2438,12 @@ pub(super) mod tests {
             observed.0.lock().unwrap().clear();
             let exclusions = request.unwrap_or(client);
             let state = Arc::new(Mutex::new(CursorState::default()));
+            let mut continuation = None;
             let mut rows = Vec::new();
             let mut exhausted = false;
             for _ in 0..30 {
                 let options = Python::with_gil(|py| {
-                    let prepared = super::super::settings::tests::prepared(py, "read_all_items");
+                    let prepared = super::super::settings::tests::prepared(py, "query_items");
                     prepared
                         .getattr("headers")
                         .unwrap()
@@ -3042,27 +2459,21 @@ pub(super) mod tests {
                         .unwrap();
                     super::super::settings::extract_settings(&prepared).unwrap()
                 });
-                let (response, token) = fetch_next_read_all_page(
+                let (response, token) = fetch_next_query_page(
                     driver.clone(),
                     state.clone(),
                     String::from("dbs/db/colls/c"),
-                    None,
+                    continuation,
                     options,
                 )
                 .await
                 .unwrap();
-                assert!(token.is_none());
+                continuation = token;
                 let Some(response) = response.unwrap() else {
                     exhausted = true;
                     break;
                 };
-                rows.extend(
-                    response
-                        .body()
-                        .clone()
-                        .into_items::<serde_json::Value>()
-                        .unwrap(),
-                );
+                rows.extend(query_rows(response));
             }
             assert!(exhausted, "case {index}");
             assert_eq!(rows.len(), 10, "case {index}");
@@ -3093,6 +2504,7 @@ pub(super) mod tests {
             partition_key: None,
             feed_range: None,
             range_id: None,
+            max_fan_out: None,
         }
     }
 
@@ -3580,11 +2992,11 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn change_feed_over_more_than_one_partition_is_rejected_in_both_modes() {
+    async fn change_feed_over_more_than_one_partition_keeps_the_plan_in_both_modes() {
         let (_emulator, driver) = setup(0).await;
         for mode in ["LatestVersion", "AllVersionsAndDeletes"] {
             let state = Arc::new(Mutex::new(CursorState::default()));
-            let error = fetch_next_page(
+            let result = fetch_next_page(
                 driver.clone(),
                 state.clone(),
                 "dbs/db/colls/c".into(),
@@ -3594,12 +3006,19 @@ pub(super) mod tests {
                 PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
             )
             .await
-            .unwrap_err();
-            Python::with_gil(|py| assert!(error.is_instance_of::<PyValueError>(py)));
-            assert!(error
-                .to_string()
-                .contains("can't yet read more than one partition"));
-            assert!(state.lock().await.progress.is_none());
+            .unwrap();
+            assert!(result.0.unwrap().is_some());
+            assert!(result.1.is_some());
+            let state = state.lock().await;
+            assert!(state.progress.is_some());
+            drop(state);
+            let mut limited = change_request(mode, "Now");
+            limited.max_fan_out = Some(1);
+            let (page, _) = fetch_change_page(&driver, &limited, None).await.unwrap();
+            assert_eq!(
+                page.err().unwrap().status(),
+                status_codes::CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED
+            );
         }
     }
 
@@ -3614,14 +3033,6 @@ pub(super) mod tests {
             for start in ["Now", "Beginning", "2020-01-01T00:00:00+00:00"] {
                 let mut request = change_request(mode, start);
                 request.partition_key = Some(partition_key_from_json(r#"["key-5"]"#).unwrap());
-                assert_eq!(
-                    request
-                        .scope_width(&driver, &container)
-                        .await
-                        .unwrap()
-                        .unwrap(),
-                    Some(1)
-                );
                 let operation = request.operation(container.clone()).unwrap();
                 assert!(operation.is_change_feed());
                 assert_eq!(
@@ -3652,7 +3063,7 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn change_feed_scope_check_sees_a_split_and_a_full_key_stays_in_one_partition() {
+    async fn change_feed_survives_split_on_live_cursor_and_resume() {
         let (emulator, driver) = setup(0).await;
         let container = driver
             .resolve_container("db", "c", Default::default())
@@ -3667,6 +3078,11 @@ pub(super) mod tests {
         let mut request = change_request("LatestVersion", "Beginning");
         request.range_id = Some(parent.id.clone());
         let mut unresolved = request.clone();
+        let original = FeedRequest::ChangeFeed(request.clone());
+        let cursor = Arc::new(Mutex::new(CursorState::default()));
+        let (page, checkpoint) = fetch_feed_rows(&driver, &cursor, &original, None).await;
+        assert!(page.unwrap().is_empty());
+        assert!(checkpoint.is_some());
         request
             .resolve_range_id(&driver, &container)
             .await
@@ -3675,14 +3091,6 @@ pub(super) mod tests {
         assert_eq!(
             request.feed_range,
             Some((parent.min_inclusive.to_hex(), parent.max_exclusive.to_hex()))
-        );
-        assert_eq!(
-            request
-                .scope_width(&driver, &container)
-                .await
-                .unwrap()
-                .unwrap(),
-            Some(1)
         );
         emulator
             .store()
@@ -3699,23 +3107,19 @@ pub(super) mod tests {
         assert!(error
             .to_string()
             .contains("does not match any current partition range"));
-        let width = request
-            .scope_width(&driver, &container)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(width, Some(2));
-        assert!(ChangeFeedRequest::validate_width(width).is_err());
-        request.feed_range = None;
+        let (page, next) = fetch_feed_rows(&driver, &cursor, &original, checkpoint.clone()).await;
+        assert!(page.unwrap().is_empty());
+        assert!(next.is_some());
         request.range_id = None;
+        let resumed = fetch_change_page(&driver, &request, checkpoint)
+            .await
+            .unwrap();
+        assert!(resumed.0.unwrap().is_some());
+        assert!(resumed.1.is_some());
+        request.feed_range = None;
         request.partition_key = Some(partition_key_from_json(r#"["key-5"]"#).unwrap());
-        assert_eq!(
-            request
-                .scope_width(&driver, &container)
-                .await
-                .unwrap()
-                .unwrap(),
-            Some(1)
-        );
+        request.max_fan_out = Some(1);
+        let (page, _) = fetch_change_page(&driver, &request, None).await.unwrap();
+        assert!(page.unwrap().is_some());
     }
 }

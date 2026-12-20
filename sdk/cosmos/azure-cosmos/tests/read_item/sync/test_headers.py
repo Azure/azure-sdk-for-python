@@ -58,7 +58,8 @@ class TestHeaders(unittest.TestCase):
     def test_container_read_item_throughput_bucket(self):
         """Verify the operation prepares the requested throughput bucket."""
         created_document = self.container.create_item(
-            body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'}
+            body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'},
+            no_response=False,
         )
         with patch.object(_rust, "read_item", wraps=_rust.read_item) as operation:
             self.container.read_item(

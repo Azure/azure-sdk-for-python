@@ -24,7 +24,8 @@ def _sample(asynchronous, client):
 def sample_case(request):
     mock_type = AsyncMock if request.param else MagicMock
     offer = SimpleNamespace(offer_throughput=500, get_response_headers=MagicMock(return_value={"etag": "offer"}))
-    database = SimpleNamespace(id="sales1", replace_throughput=mock_type(return_value=offer))
+    poller = SimpleNamespace(result=mock_type(return_value=offer))
+    database = SimpleNamespace(id="sales1", begin_replace_throughput=mock_type(return_value=poller))
     client = SimpleNamespace(
         create_database=mock_type(return_value=database),
         delete_database=mock_type(),
@@ -38,13 +39,13 @@ def test_sample_prints_returned_capacity_and_deletes_owned_database(sample_case,
     _sample(asynchronous, client)
     assert "Database throughput changed to 600 RU/s" in capsys.readouterr().out
     client.create_database.assert_called_once_with(id="sales1", offer_throughput=400)
-    database.replace_throughput.assert_called_once_with(500)
+    database.begin_replace_throughput.assert_called_once_with(500)
     client.delete_database.assert_called_once_with("sales1")
 
 
 def test_sample_deletes_owned_database_after_replacement_failure(sample_case, capsys):
     asynchronous, client, database, _ = sample_case
-    database.replace_throughput.side_effect = exceptions.CosmosHttpResponseError(status_code=500, message="failed")
+    database.begin_replace_throughput.side_effect = exceptions.CosmosHttpResponseError(status_code=500, message="failed")
     with pytest.raises(exceptions.CosmosHttpResponseError, match="failed"):
         _sample(asynchronous, client)
     assert "Error changing database throughput" in capsys.readouterr().out

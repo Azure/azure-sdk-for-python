@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Async container ``replace_throughput`` returns and stores the exact new offer."""
+"""Async container ``begin_replace_throughput`` poller returns and stores the exact new offer."""
 
 from copy import deepcopy
 import os
@@ -59,9 +59,10 @@ async def test_replace_container_throughput_returns_and_persists_fields_async(da
             container = client.get_database_client(database_id).get_container_client(container_id)
             if warm:
                 await container.read(timeout=30)
-            result = await run_operation_async(client, lambda: container.replace_throughput(
+            poller = await run_operation_async(client, lambda: container.begin_replace_throughput(
                 throughput, initial_headers=options["initialHeaders"], timeout=30,
             ))
+            result = await poller.result()
 
             assert options == original
             headers = result.get_response_headers()

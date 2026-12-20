@@ -117,7 +117,8 @@ class TestCRUDDatabaseOperationsAsync(unittest.IsolatedAsyncioTestCase):
 
         # Update database offer throughput
         new_offer_throughput = 2000
-        offer = await created_db.replace_throughput(new_offer_throughput)
+        poller = await created_db.begin_replace_throughput(new_offer_throughput)
+        offer = await poller.result()
         assert offer.offer_throughput == new_offer_throughput
 
         await self.key_client.delete_database(database_id)

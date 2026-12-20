@@ -350,30 +350,6 @@ class HttpContextProperties:
     SubscriptionId = "SubscriptionId"
 
 
-class _ErrorCodes:
-    """Constants of error codes.
-    """
-
-    # Windows Socket Error Codes
-    WindowsInterruptedFunctionCall = 10004
-    WindowsFileHandleNotValid = 10009
-    WindowsPermissionDenied = 10013
-    WindowsBadAddress = 10014
-    WindowsInvalidArgumnet = 10022
-    WindowsResourceTemporarilyUnavailable = 10035
-    WindowsOperationNowInProgress = 10036
-    WindowsAddressAlreadyInUse = 10048
-    WindowsConnectionResetByPeer = 10054
-    WindowsCannotSendAfterSocketShutdown = 10058
-    WindowsConnectionTimedOut = 10060
-    WindowsConnectionRefused = 10061
-    WindowsNameTooLong = 10063
-    WindowsHostIsDown = 10064
-    WindowsNoRouteTohost = 10065
-
-    # Linux Error Codes
-    LinuxConnectionReset = 131
-
 class SDKSupportedCapabilities:
     """Constants of SDK supported capabilities.
     """
@@ -423,6 +399,7 @@ class SubStatusCodes:
     PARTITION_KEY_MISMATCH = 1001
     CROSS_PARTITION_QUERY_NOT_SERVABLE = 1004
     COLLECTION_RID_MISMATCH = 1024
+    CLIENT_CROSS_PARTITION_FAN_OUT_EXCEEDED = 20118
 
     # 410: StatusCodeType_Gone: substatus
     NAME_CACHE_IS_STALE = 1000

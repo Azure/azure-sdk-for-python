@@ -14,7 +14,6 @@ shared database is not used.
 import os
 import unittest
 import uuid
-from unittest.mock import patch
 
 import pytest
 
@@ -45,13 +44,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
     created_large_container: ContainerProxy
 
     def setUp(self):
-        if self._testMethodName == "test_vector_search_environment_variables":
-            name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
-            previous = os.environ.get(name)
-            if previous is None:
-                self.addCleanup(os.environ.pop, name, None)
-            else:
-                self.addCleanup(os.environ.__setitem__, name, previous)
         self.key_client = CosmosClient(
             os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]
         )
@@ -75,7 +67,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         ):
             profiles = profiles[:1]
         elif self._testMethodName in (
-            "test_wrong_vector_search_queries", "test_vector_search_environment_variables",
+            "test_wrong_vector_search_queries",
             "test_vector_query_large_data",
         ):
             profiles = (("created_large_container", "quantizedFlat", "cosine", 2),)
@@ -104,15 +96,15 @@ class TestVectorSimilarityQuery(unittest.TestCase):
         # try to send a vector search query without limit filters
         query = "SELECT c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
-        with pytest.raises(ValueError, match="Executing a vector search query with more items than the max"):
-            list(self.created_large_container.query_items(query=query, enable_cross_partition_query=True))
+        with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+            list(self.created_large_container.query_items(query=query))
 
         # try to send a vector search query specifying the ordering as ASC or DESC
         query = "SELECT TOP 5 c.text, VectorDistance(c.embedding, [{}]) AS " \
                 "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}]) ASC".format(vector_string,
                                                                                                vector_string)
         try:
-            list(self.created_large_container.query_items(query=query, enable_cross_partition_query=True))
+            list(self.created_large_container.query_items(query=query))
             pytest.fail("Client should not allow queries with ASC/DESC.")
         except exceptions.CosmosHttpResponseError as e:
             assert e.status_code == http_constants.StatusCodes.BAD_REQUEST
@@ -122,39 +114,12 @@ class TestVectorSimilarityQuery(unittest.TestCase):
 
     def test_vector_search_default_window(self):
         items = vector_test_data.get_vector_items()
-        with pytest.MonkeyPatch.context() as env:
-            env.delenv("AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH", raising=False)
-            rows = self.created_flat_euclidean_container.query_items(
-                "SELECT TOP 1001 VALUE c.id FROM c ORDER BY VectorDistance(c.embedding, @embedding, true)",
-                parameters=[{"name": "@embedding", "value": items[0]["embedding"]}],
-                enable_cross_partition_query=True,
-            )
-            assert sorted(rows) == sorted(item["id"] for item in items)
-
-    def test_vector_search_environment_variables(self):
-        vector_string = vector_test_data.get_embedding_string("I am having a wonderful day.")
-        query = "SELECT TOP 10 c.text, VectorDistance(c.embedding, [{}]) AS " \
-                "SimilarityScore FROM c ORDER BY VectorDistance(c.embedding, [{}])".format(vector_string, vector_string)
-        name = "AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"
-        # The owned container is empty; invalid vector settings must not affect ordinary queries.
-        for value in ["", "abc", "1.5", "-1", str(2**64)]:
-            with patch.dict(os.environ, {name: value}):
-                ordinary = "SELECT TOP 10 * FROM c"
-                assert list(self.created_large_container.query_items(
-                    ordinary, enable_cross_partition_query=True
-                )) == []
-                with pytest.raises(ValueError):
-                    list(self.created_large_container.query_items(query, enable_cross_partition_query=True))
-        os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "1"
-        try:
-            [item for item in self.created_large_container.query_items(query=query, enable_cross_partition_query=True)]
-            pytest.fail("Config was not set correctly.")
-        except ValueError as e:
-            assert e.args[0] == ("Executing a vector search query with more items than the max is not allowed. "
-                                 "Please ensure you are using a limit smaller than the max, or change the max.")
-
-        os.environ["AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH"] = "50000"
-        [item for item in self.created_large_container.query_items(query=query, enable_cross_partition_query=True)]
+        sql = "SELECT TOP 1001 VALUE c.id FROM c ORDER BY VectorDistance(c.embedding, @embedding, true)"
+        params = [{"name": "@embedding", "value": items[0]["embedding"]}]
+        with pytest.raises(ValueError, match="ClientBufferedQueryRequiresFiniteWindow"):
+            list(self.created_flat_euclidean_container.query_items(sql, parameters=params))
+        rows = list(self.created_flat_euclidean_container.query_items(sql, parameters=params, max_buffered_query_window=1001))
+        assert sorted(rows) == sorted(item["id"] for item in items)
 
     def test_vector_query_pagination(self):
         # load up previously calculated embedding for the given string
@@ -165,7 +130,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 "'cosine'}})".format(vector_string, vector_string)
 
         query_iterable = self.created_quantized_cosine_container.query_items(query=query,
-                                                                             enable_cross_partition_query=True,
                                                                              max_item_count=3)
         all_fetched_res = []
         count = 0
@@ -187,7 +151,6 @@ class TestVectorSimilarityQuery(unittest.TestCase):
 
         query_iterable = self.created_quantized_cosine_container.query_items(
             query=query,
-            enable_cross_partition_query=True,
         )
         pages = []
         for page in query_iterable.by_page():
@@ -227,7 +190,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 "OFFSET 0 LIMIT 1000"
 
         query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
+                                                                  )
         result_list = list(query_iterable)
         assert len(result_list) == 1000
 
@@ -237,7 +200,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 "OFFSET 0 LIMIT 1000"
 
         query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
+                                                                  )
         result_list = list(query_iterable)
         assert len(result_list) == 1000
 
@@ -246,7 +209,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})"
 
         query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
+                                                                  )
         result_list = list(query_iterable)
         assert len(result_list) == 750
 
@@ -255,7 +218,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 " VectorDistance(c.embedding, [0.0001, 0.0001], false, {'distanceFunction': 'cosine'})"
 
         query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
+                                                                  )
         result_list = list(query_iterable)
         assert len(result_list) == 750
 
@@ -265,7 +228,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 " OFFSET 1000 LIMIT 500"
 
         query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
+                                                                  )
         result_list = list(query_iterable)
         assert len(result_list) == 500
 
@@ -275,7 +238,7 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 " OFFSET 1000 LIMIT 500"
 
         query_iterable = self.created_large_container.query_items(query=query,
-                                                                  enable_cross_partition_query=True)
+                                                                  )
         result_list = list(query_iterable)
         assert len(result_list) == 500
 
@@ -295,17 +258,17 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 .format(str(i), vector_string, vector_string)
 
             flat_list = list(self.created_flat_euclidean_container.query_items(query=vanilla_query,
-                                                                               enable_cross_partition_query=True))
+                                                                               ))
             verify_ordering(flat_list, "euclidean")
 
             quantized_list = list(
                 self.created_quantized_cosine_container.query_items(query=specs_query,
-                                                                    enable_cross_partition_query=True))
+                                                                    ))
             verify_ordering(quantized_list, "euclidean")
 
             disk_ann_list = list(
                 self.created_diskANN_dotproduct_container.query_items(query=specs_query,
-                                                                      enable_cross_partition_query=True))
+                                                                      ))
             verify_ordering(disk_ann_list, "euclidean")
         # test cosine distance
         for i in range(1, 11):
@@ -318,17 +281,17 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 .format(str(i), vector_string, vector_string)
 
             flat_list = list(
-                self.created_flat_euclidean_container.query_items(query=specs_query, enable_cross_partition_query=True))
+                self.created_flat_euclidean_container.query_items(query=specs_query))
             verify_ordering(flat_list, "cosine")
 
             quantized_list = list(
                 self.created_quantized_cosine_container.query_items(query=vanilla_query,
-                                                                    enable_cross_partition_query=True))
+                                                                    ))
             verify_ordering(quantized_list, "cosine")
 
             disk_ann_list = list(
                 self.created_diskANN_dotproduct_container.query_items(query=specs_query,
-                                                                      enable_cross_partition_query=True))
+                                                                      ))
             verify_ordering(disk_ann_list, "cosine")
         # test dot product distance
         for i in range(1, 11):
@@ -341,15 +304,15 @@ class TestVectorSimilarityQuery(unittest.TestCase):
                 .format(str(i), vector_string, vector_string)
 
             flat_list = list(
-                self.created_flat_euclidean_container.query_items(query=specs_query, enable_cross_partition_query=True))
+                self.created_flat_euclidean_container.query_items(query=specs_query))
             verify_ordering(flat_list, "dotproduct")
 
             quantized_list = list(
                 self.created_quantized_cosine_container.query_items(query=specs_query,
-                                                                    enable_cross_partition_query=True))
+                                                                    ))
             verify_ordering(quantized_list, "dotproduct")
 
             disk_ann_list = list(
                 self.created_diskANN_dotproduct_container.query_items(query=vanilla_query,
-                                                                      enable_cross_partition_query=True))
+                                                                      ))
             verify_ordering(disk_ann_list, "dotproduct")

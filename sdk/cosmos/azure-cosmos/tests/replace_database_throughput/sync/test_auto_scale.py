@@ -66,8 +66,8 @@ class TestAutoScale(unittest.TestCase):
             self.key_client, database_id, offer_throughput=ThroughputProperties(
                 auto_scale_max_throughput=5000, auto_scale_increment_percent=2),
         ))
-        created_database.replace_throughput(
-            throughput=ThroughputProperties(auto_scale_max_throughput=7000, auto_scale_increment_percent=20))
+        created_database.begin_replace_throughput(
+            throughput=ThroughputProperties(auto_scale_max_throughput=7000, auto_scale_increment_percent=20)).result()
         created_db_properties = created_database.get_throughput()
         assert created_db_properties.auto_scale_max_throughput == 7000
         assert created_db_properties.auto_scale_increment_percent == 20
@@ -78,8 +78,8 @@ class TestAutoScale(unittest.TestCase):
             id=container_id,
             partition_key=PartitionKey(path="/id"),
             offer_throughput=ThroughputProperties(auto_scale_max_throughput=5000, auto_scale_increment_percent=0))
-        created_container.replace_throughput(
-            throughput=ThroughputProperties(auto_scale_max_throughput=7000, auto_scale_increment_percent=20))
+        created_container.begin_replace_throughput(
+            throughput=ThroughputProperties(auto_scale_max_throughput=7000, auto_scale_increment_percent=20)).result()
         created_container_properties = created_container.get_throughput()
         assert created_container_properties.auto_scale_max_throughput == 7000
         assert created_container_properties.auto_scale_increment_percent == 20

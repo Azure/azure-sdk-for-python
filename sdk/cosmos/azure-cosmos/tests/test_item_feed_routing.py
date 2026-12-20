@@ -18,9 +18,7 @@ OTHER = "Central US"
 def _read(asynchronous, operation, client_options, options):
     def pages(client):
         container = client.get_database_client("db").get_container_client("coll")
-        if operation == "read_all":
-            return container.read_all_items(**options)
-        scope = {"partition_key": "pk"} if operation == "query_pk" else {"enable_cross_partition_query": True}
+        scope = {"partition_key": "pk"} if operation == "query_pk" else {}
         return container.query_items("SELECT * FROM c", **scope, **options)
 
     async def read_async():
@@ -34,7 +32,7 @@ def _read(asynchronous, operation, client_options, options):
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize("operation", ["query_pk", "query", "read_all"])
+@pytest.mark.parametrize("operation", ["query_pk", "query"])
 @pytest.mark.parametrize("client_exclusions,request_exclusions,expected", [
     ([], None, EAST), ([EAST], None, WEST), ([EAST, WEST], None, EAST), ([OTHER], None, EAST),
     ([], [EAST], WEST), ([EAST], [EAST], WEST), ([EAST, WEST], [EAST], WEST),
@@ -52,9 +50,8 @@ def test_feed_contacts_nonexcluded_region(asynchronous, operation, client_exclus
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation,client_strategy,request_strategy", [
     (op, client, request)
-    for op in ("query", "query_pk", "read_all")
+    for op in ("query", "query_pk")
     for client, request in ((True, False), (False, True), (True, True))
-    if op != "read_all" or not request
 ])
 def test_fast_feed_contacts_only_preferred_region(asynchronous, operation, client_strategy, request_strategy):
     strategy = {"threshold_ms": 5000}

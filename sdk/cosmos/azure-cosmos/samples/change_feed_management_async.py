@@ -67,8 +67,8 @@ async def read_change_feed(container):
     # Because the asynchronous client returns an asynchronous iterator object for methods using queries,
     # we do not need to await the function. However, attempting to cast this object into a list directly
     # will throw an error; instead, iterate over the result using an async for loop like shown here
-    async for doc in response_iterator:
-        print(doc)
+    async for change in response_iterator:
+        print(change["current"]["id"])
 
     print('\nFinished reading all the change feed\n')
 
@@ -109,17 +109,18 @@ async def read_change_feed_with_partition_key(container):
     async for doc in response_iterator:
         print(doc)
 
+async def print_changes(feed):
+    async for change in feed:
+        print(change)
+    return feed.get_response_headers()["x-ms-continuation"]
+
+
 async def read_change_feed_with_continuation(container):
     print('\nReading Change Feed from the continuation\n')
     # Create items
     await create_items(container, 10, 'WA')
-    pages = container.query_items_change_feed(start_time="Beginning").by_page()
-    async for page in pages:
-        async for doc in page:
-            print(doc)
-    # The loop ends with an empty page when there are no more changes.
-    # Read the continuation token after the loop. It marks where the next read starts.
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(start_time="Beginning")
+    continuation_token = await print_changes(feed)
 
     # Create additional items
     await create_items(container, 5, 'CA')
@@ -136,22 +137,16 @@ async def read_change_feed_with_all_versions_and_delete_mode(container):
     print('\nReading Change Feed with AllVersionsAndDeletes mode\n')
     # Read the initial change feed with 'AllVersionsAndDeletes' mode.
     # This initial call was made to store a point in time in a 'continuation' token
-    pages = container.query_items_change_feed(mode="AllVersionsAndDeletes").by_page()
-    async for page in pages:
-        async for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(mode="AllVersionsAndDeletes")
+    continuation_token = await print_changes(feed)
 
     # Read all change feed with 'AllVersionsAndDeletes' mode after create items from a continuation
     await create_items(container, 10, 'CA')
     await create_items(container, 10, 'OR')
-    pages = container.query_items_change_feed(
+    feed = container.query_items_change_feed(
         mode="AllVersionsAndDeletes", continuation=continuation_token
-    ).by_page()
-    async for page in pages:
-        async for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    )
+    continuation_token = await print_changes(feed)
 
     # Read all change feed with 'AllVersionsAndDeletes' mode after delete items from a continuation
     await clean_up(container)
@@ -164,28 +159,24 @@ async def read_change_feed_with_all_versions_and_delete_mode_with_partition_key(
 
     # Read the initial change feed with 'AllVersionsAndDeletes' mode with partition key('CA').
     # This initial call was made to store a point in time and 'partition_key' in a 'continuation' token
-    pages = container.query_items_change_feed(mode="AllVersionsAndDeletes", partition_key="CA").by_page()
-    async for page in pages:
-        async for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(mode="AllVersionsAndDeletes", partition_key="CA")
+    continuation_token = await print_changes(feed)
 
     await create_items(container, 10, 'CA')
     await create_items(container, 10, 'OR')
     # Read change feed 'AllVersionsAndDeletes' mode with 'CA' partition key value from the previous continuation.
     # Should only print the created items with 'CA' partition key value
-    pages = container.query_items_change_feed(
-        mode='AllVersionsAndDeletes', continuation=continuation_token
-    ).by_page()
-    async for page in pages:
-        async for doc in page:
-            print(doc)
-    continuation_token = pages.continuation_token
+    feed = container.query_items_change_feed(
+        mode='AllVersionsAndDeletes', partition_key="CA", continuation=continuation_token
+    )
+    continuation_token = await print_changes(feed)
 
     await clean_up(container)
     # Read change feed 'AllVersionsAndDeletes' mode with 'CA' partition key value from the previous continuation.
     # Should only print the deleted items with 'CA' partition key value
-    response_iterator = container.query_items_change_feed(mode='AllVersionsAndDeletes', continuation=continuation_token)
+    response_iterator = container.query_items_change_feed(
+        mode='AllVersionsAndDeletes', partition_key="CA", continuation=continuation_token
+    )
     async for doc in response_iterator:
         print(doc)
 

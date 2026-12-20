@@ -73,5 +73,5 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         offer = created_db.get_throughput()
         self.assertEqual(offer.offer_throughput, offer_throughput)
         new_offer_throughput = 2000
-        offer = created_db.replace_throughput(new_offer_throughput)
+        offer = created_db.begin_replace_throughput(new_offer_throughput).result()
         self.assertEqual(offer.offer_throughput, new_offer_throughput)

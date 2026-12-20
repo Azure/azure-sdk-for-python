@@ -148,43 +148,22 @@ async def read_autoscale_throughput(database, container):
     print("\nRead Autoscale Throughput Settings (Async)")
     print("=" * 70)
     
-    try:
-        # Read database throughput
-        db_offer = await database.get_throughput()
-        print(f"\nDatabase '{database.id}' throughput:")
-        
-        max_throughput = db_offer.auto_scale_max_throughput
+    for label, resource in (("Database", database), ("Container", container)):
+        offer = await resource.get_throughput()
+        print(f"\n{label} '{resource.id}' throughput:")
+        if offer is None:
+            print("  - No throughput is configured on this resource.")
+            continue
+
+        max_throughput = offer.auto_scale_max_throughput
         if max_throughput is not None:
             print(f"  - Autoscale enabled: Yes")
             print(f"  - Maximum throughput: {max_throughput} RU/s")
             print(f"  - Minimum throughput: {max_throughput // 10} RU/s")
-            print(f"  - Increment percent: {db_offer.auto_scale_increment_percent}")
+            print(f"  - Increment percent: {offer.auto_scale_increment_percent}")
         else:
             print(f"  - Autoscale enabled: No")
-            print(f"  - Manual throughput: {db_offer.offer_throughput} RU/s")
-            
-    except exceptions.CosmosHttpResponseError as e:
-        print(f"Database throughput error: {e.message}")
-        raise
-    
-    try:
-        # Read container throughput
-        container_offer = await container.get_throughput()
-        print(f"\nContainer '{container.id}' throughput:")
-        
-        max_throughput = container_offer.auto_scale_max_throughput
-        if max_throughput is not None:
-            print(f"  - Autoscale enabled: Yes")
-            print(f"  - Maximum throughput: {max_throughput} RU/s")
-            print(f"  - Minimum throughput: {max_throughput // 10} RU/s")
-            print(f"  - Increment percent: {container_offer.auto_scale_increment_percent}")
-        else:
-            print(f"  - Autoscale enabled: No")
-            print(f"  - Manual throughput: {container_offer.offer_throughput} RU/s")
-            
-    except exceptions.CosmosHttpResponseError as e:
-        print(f"Container throughput error: {e.message}")
-        raise
+            print(f"  - Manual throughput: {offer.offer_throughput} RU/s")
 
 
 async def update_autoscale_max_throughput(container, new_max_throughput):
@@ -208,7 +187,8 @@ async def update_autoscale_max_throughput(container, new_max_throughput):
             auto_scale_increment_percent=0
         )
         
-        updated_offer = await container.replace_throughput(new_throughput)
+        poller = await container.begin_replace_throughput(new_throughput)
+        updated_offer = await poller.result()
         
         max_throughput = updated_offer.auto_scale_max_throughput
         if max_throughput is not None:

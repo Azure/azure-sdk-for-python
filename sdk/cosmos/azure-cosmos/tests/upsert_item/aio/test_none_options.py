@@ -47,7 +47,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             pass
 
     async def test_upsert_item_none_options_async(self):
-        """Verify the async upsert_item accepts None for supported optional kwargs and returns the upserted item.
+        """Verify the async upsert_item accepts None for supported optional kwargs and returns headers without an item body.
 
         The kwargs are session_token, initial_headers, etag, match_condition, priority, no_response and
         throughput_bucket.
@@ -63,4 +63,4 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             no_response=None,
             throughput_bucket=None,
         )
-        assert upserted["id"] == item["id"]
+        assert upserted == {} and upserted.get_response_headers()["etag"]

@@ -33,7 +33,7 @@ class ResourceCase:
         for op in (
             "read_database", "create_database", "delete_database", "create_container", "read_container",
             "replace_container", "delete_container", "list_databases", "query_databases", "list_containers",
-            "query_containers", "get_throughput", "replace_throughput",
+            "query_containers", "get_throughput", "replace_throughput", "read_offer",
         ):
             setattr(binding, op, Mock(side_effect=self._dispatch))
             setattr(binding, op + "_async", AsyncMock(side_effect=self._dispatch))
@@ -42,6 +42,7 @@ class ResourceCase:
         self.backend._acquire = Mock(return_value=(binding, future))
         cache = {}
         self.connection = SimpleNamespace(
+            url_connection="https://account.documents.azure.com/",
             item_client=self.backend, default_headers={}, last_response_headers={},
             _container_properties_cache=cache, _set_container_properties_cache=cache.__setitem__,
         )
@@ -53,7 +54,7 @@ class ResourceCase:
 
     def reply(self, body=None, *, status=200, headers=None, substatus=0):
         self.replies.append((status, substatus, {"etag": '"v1"', **(headers or {})},
-                             b"" if body is None else json.dumps(body).encode(), "summary"))
+                             b"" if body is None else json.dumps(body).encode(), (1, "summary")))
 
     def _dispatch(self, handle, prepared, *, timeout_seconds=None):
         self.requests.append((prepared, timeout_seconds))
