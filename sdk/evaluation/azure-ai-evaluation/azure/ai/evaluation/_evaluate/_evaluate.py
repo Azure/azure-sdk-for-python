@@ -224,7 +224,7 @@ def _aggregate_label_defect_metrics(df: pd.DataFrame) -> Tuple[List[str], Dict[s
         if metric_name.endswith("_label") and metric_name.replace("_label", "").lower() in handled_metrics:
             label_cols.append(col)
         if metric_name.endswith("_details") and metric_name.replace("_details", "").lower() in handled_metrics:
-            details_cols = col
+            details_cols.append(col)
 
     label_df = df[label_cols]
     defect_rates = {}
@@ -237,8 +237,8 @@ def _aggregate_label_defect_metrics(df: pd.DataFrame) -> Tuple[List[str], Dict[s
             msg = f"All score evaluations are NaN/None for column {col}. No aggregation can be performed."
             LOGGER.warning(msg)
 
-    if details_cols:
-        details_df = df[details_cols]
+    for details_col in details_cols:
+        details_df = df[details_col]
         detail_defect_rates = {}
 
         for key, value in details_df.items():
@@ -247,9 +247,7 @@ def _aggregate_label_defect_metrics(df: pd.DataFrame) -> Tuple[List[str], Dict[s
         for key, value in detail_defect_rates.items():
             col_with_boolean_values = pd.to_numeric(value, errors="coerce")
             try:
-                defect_rates[f"{details_cols}.{key}_defect_rate"] = round(
-                    list_mean_nan_safe(col_with_boolean_values), 2
-                )
+                defect_rates[f"{details_col}.{key}_defect_rate"] = round(list_mean_nan_safe(col_with_boolean_values), 2)
             except EvaluationException:  # only exception that can be cause is all NaN values
                 msg = f"All score evaluations are NaN/None for column {key}. No aggregation can be performed."
                 LOGGER.warning(msg)
