@@ -293,7 +293,7 @@ def finish(raw, prepared, deadline, context):
         response.status_code == 202 or headers.get("x-ms-offer-replace-pending", "").lower() == "true"
     ):
         return None
-    return CosmosDict(json.loads(response.body()) if response.body() else {}, response_headers=headers)
+    return CosmosDict(response.json() if response.body() else {}, response_headers=headers)
 
 
 def request(connection, op, link, body, options, kwargs):

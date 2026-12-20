@@ -7,7 +7,7 @@ from copy import deepcopy
 import json
 
 import pytest
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import DecodeError, ServiceResponseError
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from azure.cosmos._backend.errors import UnsupportedQueryError
 from azure.cosmos._constants import _Constants as Constants
@@ -26,6 +26,20 @@ def partition_key_header_text(prepared):
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
 def query(request, monkeypatch):
     return scripted_feed(request.param, monkeypatch)
+
+
+def test_malformed_query_page_keeps_last_delivered_token(query):
+    pages = query.proxy.query_items("SELECT * FROM c").by_page()
+    assert query.next_page(pages)
+    token = pages.continuation_token
+    assert token
+    binding = query.compiled_module
+    fetch = binding.fetch_page_with_cursor_async if query.async_mode else binding.fetch_page_with_cursor
+    fetch.side_effect = [(200, 0, {}, b'{"Documents":', None)]
+    with pytest.raises(DecodeError) as caught:
+        query.next_page(pages)
+    assert caught.value.continuation_token == token
+    assert caught.value.response.body() == b'{"Documents":'
 
 
 def test_query_max_fan_out_contract(query):

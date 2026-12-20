@@ -20,7 +20,6 @@ from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTIT
 from .._backend.request_settings import QuerySettings
 from .._cosmos_responses import CosmosItemPaged
 from .._diagnostic_logging import PageLogging
-from .._response_decoding import decode_response_body
 from . import _caller_stacklevel
 from ._feed_options import take_options, validate_feed_options
 from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
@@ -317,7 +316,7 @@ class ChangeFeedPageState(FeedPageState):
             raise ValueError("The change-feed response did not include a continuation token.")
         body, rows = {}, []
         if response.status_code != 304:
-            body = json.loads(decode_response_body(response.body(), operation_context=OPERATION))
+            body = response.json(feed_operation=OPERATION)
             rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise ValueError("The change feed response did not contain a valid list of items.")

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from azure.core.exceptions import DecodeError
 
 from azure.cosmos._backend import item_client as item_client_module
 from azure.cosmos._backend.item_client import ItemOperationClient
@@ -271,7 +272,6 @@ def test_response_that_arrives_after_the_time_limit_is_not_kept(service, monkeyp
     ({"PartitionKeyRanges": [5]}, "index 0"),
     ({"PartitionKeyRanges": [{"minInclusive": 1, "maxExclusive": "FF"}]}, "bounds must be strings"),
     ([], "not a JSON object"),
-    (b"not JSON", "Expecting value"),
     (None, "not a JSON object"),
     ({}, "nonempty list"),
     ({"PartitionKeyRanges": {"minInclusive": "", "maxExclusive": "FF"}}, "nonempty list"),
@@ -281,6 +281,13 @@ def test_invalid_read_feed_ranges_responses_fail(service, body, message):
     service.replies["read_feed_ranges"] = (200, body)
     with pytest.raises(ValueError, match=message):
         service.collect(service.proxy.read_feed_ranges())
+
+
+def test_malformed_range_response_preserves_body(service):
+    service.replies["read_feed_ranges"] = (200, b"not JSON")
+    with pytest.raises(DecodeError, match="Expecting value") as caught:
+        service.collect(service.proxy.read_feed_ranges())
+    assert caught.value.response.body() == b"not JSON"
 
 
 def test_service_error_is_raised(service):

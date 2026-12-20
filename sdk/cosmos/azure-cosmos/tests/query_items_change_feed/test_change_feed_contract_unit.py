@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
+from azure.core.exceptions import DecodeError
 
 from azure.cosmos import exceptions
 from azure.cosmos._backend.item_client import ItemOperationClient
@@ -486,6 +487,19 @@ def test_custom_headers_are_sent_but_not_saved_in_the_token(feed):
     read()
     assert feed.calls[0][0].headers == {"x-client": "2", "x-custom": "1"}
     assert iterator.continuation_token.endswith(".c1.1")
+
+
+def test_malformed_change_feed_page_does_not_advance_checkpoint(feed):
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(start_time="Beginning"))
+    read()
+    token = iterator.continuation_token
+    assert token
+    fetch = feed.driver.fetch_page_with_cursor_async if feed.async_mode else feed.driver.fetch_page_with_cursor
+    fetch.side_effect = [(200, 0, {"x-ms-continuation": "c1.2"}, b'{"Documents":', None)]
+    with pytest.raises(DecodeError) as caught:
+        read()
+    assert caught.value.response.body() == b'{"Documents":'
+    assert iterator.continuation_token == token
 
 
 def test_failed_page_keeps_the_last_token_and_the_pager_stops(feed):

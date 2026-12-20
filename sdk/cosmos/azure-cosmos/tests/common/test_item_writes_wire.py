@@ -3,6 +3,7 @@
 """Check single-item write requests as a local test server receives them."""
 
 import asyncio
+from contextlib import nullcontext
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,7 +33,8 @@ def item_server():
 
     Set ``state["fail"]`` to a status code to make every item write fail with it.
     """
-    state = {"writes": [], "fail": None}
+    state = {"writes": [], "reads": [], "fail": None,
+             "key": {"paths": ["/pk"], "kind": "Hash", "version": 2}}
 
     class Handler(BaseHTTPRequestHandler):
         def reply(self, status, value, headers=None):
@@ -59,11 +61,12 @@ def item_server():
                 self.reply(200, {
                     "id": "coll", "_rid": "AQAAAAEAAAA=", "_self": "dbs/AQAAAA==/colls/AQAAAAEAAAA=/",
                     "_etag": '"container"', "_ts": 1,
-                    "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
+                    **({"partitionKey": state["key"]} if state["key"] is not None else {}),
                 })
             elif path.endswith("/pkranges"):
                 self.reply(*partition_range_response(self.headers))
             elif path == ITEM:
+                state["reads"].append(self.headers.get(PK_HEADER))
                 self.reply(200, {"id": "utf8-item", "pk": PK, "count": 1, "_etag": '"item-etag"', "_ts": 1},
                            {"etag": '"item-etag"'})
             else:
@@ -114,6 +117,26 @@ def _run_client(scenario, surface, endpoint, settings=None):
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("key", [
+    {"paths": ["/_partitionKey"], "systemKey": True},
+    {"paths": []},
+    None,
+    {"paths": ["/_partitionKey"]},
+], ids=["system", "no-paths", "no-definition", "customer"])
+def test_point_operations_distinguish_system_and_customer_keys(item_server, surface, key):
+    endpoint, state = item_server
+    state["key"] = {**state["key"], **key} if key is not None else None
+    if not key or not key["paths"] or key.get("systemKey"):
+        _run_client("no-definition" if key is None else "partitionless", surface, endpoint)
+        assert not state["reads"] and not state["writes"]
+    else:
+        _run_client("customer-key", surface, endpoint)
+        assert state["reads"] == ["[{}]"]
+        assert [headers[PK_HEADER] for _, _, _, headers in state["writes"]] == ["[{}]"]
 
 
 @pytest.mark.cosmosEmulator
@@ -211,13 +234,32 @@ def _failing_writes(container):
     ]
 
 
+def _missing_key_operations(container, scenario):
+    from azure.cosmos.exceptions import CosmosHttpResponseError
+    from azure.cosmos.partition_key import NonePartitionKeyValue
+
+    for operation in (
+        lambda: container.read_item("utf8-item", partition_key=NonePartitionKeyValue),
+        lambda: container.create_item({"id": "utf8-item"}),
+    ):
+        if scenario == "customer-key":
+            yield operation, nullcontext()
+        else:
+            error = CosmosHttpResponseError if scenario == "no-definition" else ValueError
+            yield operation, pytest.raises(error, match="does not support partitionless containers")
+
+
 async def _run_async(scenario, endpoint, settings):
     from azure.cosmos.aio import CosmosClient
     from azure.cosmos.exceptions import CosmosHttpResponseError
 
     async with CosmosClient(endpoint, "ZmFrZQ==", **settings) as client:
         container = client.get_database_client("db").get_container_client("coll")
-        if scenario == "default":
+        if scenario in ("partitionless", "no-definition", "customer-key"):
+            for operation, expectation in _missing_key_operations(container, scenario):
+                with expectation:
+                    await operation()
+        elif scenario == "default":
             await container.create_item({"id": "utf8-item", "pk": PK, "content": CREATE})
         elif scenario == "throttle":
             with pytest.raises(CosmosHttpResponseError) as error:
@@ -239,7 +281,11 @@ def _run_sync(scenario, endpoint, settings):
 
     with CosmosClient(endpoint, "ZmFrZQ==", **settings) as client:
         container = client.get_database_client("db").get_container_client("coll")
-        if scenario == "default":
+        if scenario in ("partitionless", "no-definition", "customer-key"):
+            for operation, expectation in _missing_key_operations(container, scenario):
+                with expectation:
+                    operation()
+        elif scenario == "default":
             container.create_item({"id": "utf8-item", "pk": PK, "content": CREATE})
         elif scenario == "throttle":
             with pytest.raises(CosmosHttpResponseError) as error:

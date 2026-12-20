@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.core import MatchConditions
-from azure.core.exceptions import AzureError, ServiceResponseError
+from azure.core.exceptions import AzureError, DecodeError, ServiceResponseError
 from azure.core.polling import AsyncLROPoller, LROPoller
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos._backend.request_settings import _request_settings_schema
@@ -87,6 +87,14 @@ def test_create_read_and_delete_database(case):
     deleted = case.call(case.client.delete_database(proxy))
     assert deleted == {} and deleted.get_response_headers()["x-ms-activity-id"] == "deleted"
     assert case.operations == ["create_database", "read_database", "delete_database"]
+
+
+def test_database_read_keeps_malformed_response(case):
+    case.replies.append((200, 0, {"x-ms-request-charge": "1.25"}, b'{"id":', None))
+    with pytest.raises(DecodeError) as caught:
+        case.call(case.database.read())
+    assert caught.value.response.headers["x-ms-request-charge"] == "1.25"
+    assert isinstance(caught.value.__cause__, json.JSONDecodeError)
 
 
 def test_container_crud_preserves_payload_and_properties(case):

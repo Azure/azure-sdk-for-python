@@ -3,18 +3,16 @@
 """Live ``create_item`` tests for partition key values and text encoding (sync client).
 
 Covers key paths with quotes, nested and hierarchical keys, each JSON value type as a
-key, incomplete hierarchical keys (which the service rejects), suppressed responses and
+key, missing hierarchical key components, suppressed responses and
 Unicode line separators.
 """
 
 from copy import deepcopy
-from functools import partial
 import uuid
 
 import pytest
 
 from config import clients
-from create_item._contract_cases import INCOMPLETE_KEYS, assert_bad_hierarchical_key
 from create_item._input_variants import (
     CASES,
     ENCODING_CASES,
@@ -29,8 +27,6 @@ from create_item._input_variants import (  # pylint: disable=unused-import
     _make_variant_container_fixture,
     _variant_database_fixture,
 )
-
-from azure.cosmos import exceptions
 
 SCALAR_CASES = ("hash-null", "hash-missing", "hash-boolean", "hash-string", "hash-integer", "hash-float")
 
@@ -73,37 +69,6 @@ def _create_shared_partition_key_case(monkeypatch, case, client_suppressed, opti
         assert body == expected
         assert_created(created, body, suppressed, create_call)
         assert_fields(container.read_item(body["id"], partition_key=case["key"]), body)
-
-
-def _reject_incomplete_partition_key(
-    variant_database, make_variant_container, monkeypatch, definition, body, no_response
-):
-    target = make_variant_container(definition)
-    with clients.create_data_client(timeout=30) as client:
-        container = client.get_database_client(variant_database.id).get_container_client(target.id)
-        create_call = observe_create(monkeypatch, client)
-        original = deepcopy(body)
-        with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
-            container.create_item(body, no_response=no_response)
-        assert_bad_hierarchical_key(caught.value, create_call)
-        assert body == original
-
-
-def _hierarchical_scenarios(case_name, incomplete_id):
-    created = [
-        pytest.param(partial(_create_partition_key_case, case=case, client_suppressed=client_suppressed,
-                             options=options, suppressed=suppressed), id=param.id)
-        for param in _case_params(case_name)
-        for case, client_suppressed, options, suppressed in [param.values]
-    ]
-    incomplete = next(param for param in INCOMPLETE_KEYS if param.id == incomplete_id)
-    rejected = [
-        pytest.param(partial(_reject_incomplete_partition_key, definition=incomplete.values[0],
-                             body=incomplete.values[1], no_response=no_response),
-                     id=f"{incomplete_id}-no_response-{no_response}")
-        for no_response in (False, True)
-    ]
-    return created + rejected
 
 
 def _round_trip_unicode(monkeypatch, body):
@@ -211,20 +176,26 @@ def test_partitioned_collection_partition_key_extraction_special_chars_subpartit
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("scenario", _hierarchical_scenarios("hierarchical-nested", "missing-nested-components"))
+@pytest.mark.parametrize("case,client_suppressed,options,suppressed",
+                         _case_params("hierarchical-nested", "missing-nested-components"))
 def test_partitioned_collection_partition_key_extraction_subpartition(
-    variant_database, make_variant_container, monkeypatch, scenario
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    scenario(variant_database, make_variant_container, monkeypatch)
+    _create_partition_key_case(
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
+    )
 
 
 @pytest.mark.cosmosLong
 @pytest.mark.cosmosAADLong
-@pytest.mark.parametrize("scenario", _hierarchical_scenarios("hierarchical-mixed-types", "missing-second-component"))
+@pytest.mark.parametrize("case,client_suppressed,options,suppressed",
+                         _case_params("hierarchical-mixed-types", "missing-second-component"))
 def test_partitioned_collection_document_crud_and_query_subpartition(
-    variant_database, make_variant_container, monkeypatch, scenario
+    variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
 ):
-    scenario(variant_database, make_variant_container, monkeypatch)
+    _create_partition_key_case(
+        variant_database, make_variant_container, monkeypatch, case, client_suppressed, options, suppressed
+    )
 
 
 @pytest.mark.cosmosEmulator

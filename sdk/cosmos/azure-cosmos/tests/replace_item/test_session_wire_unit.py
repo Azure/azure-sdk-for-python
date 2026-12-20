@@ -21,7 +21,9 @@ ITEM = {"id": "order", "pk": "customer"}
 
 @pytest.mark.parametrize("surface", ["sync", "async"])
 @pytest.mark.parametrize("topology", ["single-write", "multi-write"])
-@pytest.mark.parametrize("scenario", ["item-operations", "explicit-batch-token", "read-many-page-failure"])
+@pytest.mark.parametrize("scenario", [
+    "item-operations", "explicit-batch-token", "read-many-page-failure", "replica-lag", "replaced-container",
+])
 def test_automatic_session_token_on_wire(surface, topology, scenario):
     """Check the session token sent on each request when the caller gives none, and that a
     token given by the caller is used instead.
@@ -45,10 +47,20 @@ async def _exercise(surface, topology, scenario):
 
     lsn = 0
     continuations = []
+    unavailable = False
+    replaced = False
 
     def respond(request):
         nonlocal lsn
         path = request.path.rstrip("/")
+        if replaced and path == COLL and request.method == "GET":
+            status, properties = item_response(request)
+            properties.update(_rid="AQAAAAIAAAA=", _self="dbs/AQAAAA==/colls/AQAAAAIAAAA=/")
+            return status, properties
+        if unavailable and path == DOCS + "/order" and request.method == "GET":
+            return 404, {"code": "NotFound", "message": "session unavailable"}, {
+                "x-ms-substatus": "1002", "x-ms-documentdb-partitionkeyrangeid": "0",
+            }
         if path in (DOCS, DOCS + "/order", DOCS + "/second"):
             if "x-ms-documentdb-isquery" in request.headers:
                 continuation = request.headers.get("x-ms-continuation")
@@ -122,6 +134,25 @@ async def _exercise(surface, topology, scenario):
                 return
 
             await check("POST", DOCS, None, container.upsert_item, ITEM)
+            if scenario in ("replica-lag", "replaced-container"):
+                unavailable = True
+                with pytest.raises(CosmosHttpResponseError) as failure:
+                    result = container.read_item("order", "customer")
+                    if surface == "async":
+                        await result
+                assert (failure.value.status_code, failure.value.sub_status) == (503, 20310)
+                attempts = [r for server in (primary, secondary) for r in server.requests
+                            if r.path.rstrip("/") == DOCS + "/order"]
+                assert attempts and all(r.headers.get(TOKEN) == "0:-1#1" for r in attempts)
+                unavailable = False
+                replaced = scenario == "replaced-container"
+                if replaced:
+                    properties = await container.read() if surface == "async" else container.read()
+                    assert properties["_rid"] == "AQAAAAIAAAA="
+                await check("GET", DOCS + "/order", None if replaced else "0:-1#1",
+                            container.read_item, "order", "customer")
+                return
+
             if scenario == "explicit-batch-token":
                 # Distinguish cached progress (1), the explicit token (2) and the batch response (3).
                 writer = await open_client()

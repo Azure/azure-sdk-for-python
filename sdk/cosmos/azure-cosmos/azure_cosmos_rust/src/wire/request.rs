@@ -354,34 +354,33 @@ pub(super) fn extract_partition_key_from_body(
             "Container metadata requires partition-key paths",
         ));
     }
-    let retrieve = |tokens: Vec<&str>| -> PyResult<Option<Value>> {
+    let undefined = || Value::Object(Default::default());
+    let retrieve = |tokens: Vec<&str>| -> PyResult<Value> {
         let mut value = document;
         for token in tokens {
             if !value.get().starts_with('{') {
-                return Ok(None);
+                return Ok(undefined());
             }
             value = match raw_property(value, token, false)
                 .map_err(|error| PyValueError::new_err(format!("Invalid item JSON: {error}")))?
             {
                 Some(value) => value,
-                None => return Ok(None),
+                None => return Ok(undefined()),
             };
         }
         if value.get().starts_with('{') {
-            Ok(None)
+            Ok(undefined())
         } else {
-            serde_json::from_str(value.get())
-                .map(Some)
-                .map_err(|error| {
-                    PyValueError::new_err(format!("Invalid partition-key value: {error}"))
-                })
+            serde_json::from_str(value.get()).map_err(|error| {
+                PyValueError::new_err(format!("Invalid partition-key value: {error}"))
+            })
         }
     };
     let values = match definition.kind() {
         PartitionKeyKind::MultiHash => definition
             .paths()
             .iter()
-            .map(|path| Ok(retrieve(partition_key_path_tokens(path)?)?.unwrap_or(Value::Null)))
+            .map(|path| retrieve(partition_key_path_tokens(path)?))
             .collect::<PyResult<Vec<Value>>>()?,
         PartitionKeyKind::Hash | PartitionKeyKind::Range => {
             let mut tokens = Vec::new();
@@ -390,11 +389,8 @@ pub(super) fn extract_partition_key_from_body(
             }
             match retrieve(tokens)? {
                 // A non-empty list gives one value per level.
-                Some(Value::Array(values)) if !values.is_empty() => values,
-                Some(value) => vec![value],
-                // The container's systemKey flag is not available here, so a
-                // missing value always becomes undefined.
-                None => vec![Value::Object(Default::default())],
+                Value::Array(values) if !values.is_empty() => values,
+                value => vec![value],
             }
         }
         _ => return Err(PyValueError::new_err("Unsupported partition-key kind")),
@@ -677,17 +673,18 @@ mod tests {
                 r#"{"tenant":"t","id":"minted"}"#,
                 r#"["t","minted"]"#,
             ),
+            ("MultiHash", vec!["/a", "/b"], r#"{"a":"x"}"#, r#"["x",{}]"#),
             (
                 "MultiHash",
-                vec!["/a", "/b"],
-                r#"{"a":"x"}"#,
-                r#"["x",null]"#,
+                vec!["/a", "/b", "/c/d"],
+                r#"{"b":null,"c":{"d":"x"}}"#,
+                r#"[{},null,"x"]"#,
             ),
             (
                 "MultiHash",
                 vec!["/a", "/b"],
                 r#"{"a":{},"b":null}"#,
-                "[null,null]",
+                "[{},null]",
             ),
         ] {
             let definition = serde_json::from_value(serde_json::json!({
@@ -825,7 +822,7 @@ mod tests {
                 "MultiHash",
                 vec!["/tenant", "/id"],
                 r#"{"tenant":{"note":"\ud800"},"id":"order"}"#,
-                r#"[null,"order"]"#,
+                r#"[{},"order"]"#,
             ),
             (
                 "Hash",

@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import DecodeError, ServiceResponseError
 
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._cosmos_responses import CosmosList
@@ -476,7 +476,7 @@ def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, fai
     trace, exporter = spans
     if failure == "invalid-json":
         batch.send.return_value = _reply(b"invalid")
-        expected = json.JSONDecodeError
+        expected = DecodeError
     elif failure == "unavailable":
         batch.send.return_value = _reply(b'{"message":"busy"}', 503)
         expected = CosmosHttpResponseError

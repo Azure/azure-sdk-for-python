@@ -11,8 +11,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, call
 
 import pytest
 
@@ -330,6 +331,35 @@ def test_cleanup_ignores_only_already_deleted_database(status):
         with pytest.raises(exceptions.CosmosHttpResponseError):
             resources.try_delete_database_with_id(client, "owned-db")
     client.delete_database.assert_called_once_with("owned-db")
+
+
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("delete_status", [404, 403])
+def test_point_response_cleanup_after_lost_create_response(monkeypatch, asynchronous, delete_status):
+    from upsert_item.aio.test_cosmos_responses_async import TestCosmosResponsesAsync
+    from upsert_item.sync.test_cosmos_responses import TestCosmosResponses
+
+    case = TestCosmosResponsesAsync if asynchronous else TestCosmosResponses
+    client = AsyncMock() if asynchronous else Mock()
+    factory = "create_setup_client_async" if asynchronous else "create_setup_client"
+    monkeypatch.setattr(clients, factory, lambda: client)
+    monkeypatch.setattr(resources, "_control_plane_backoff", lambda *_: 0)
+    client.create_database.side_effect = TimeoutError("lost create response")
+    client.delete_database.side_effect = [
+        exceptions.CosmosHttpResponseError(status_code=408, message="lost delete response"),
+        exceptions.CosmosHttpResponseError(status_code=delete_status, message="delete retry"),
+    ]
+
+    result = unittest.TestResult()
+    unittest.defaultTestLoader.loadTestsFromTestCase(case).run(result)
+
+    database_id = client.create_database.call_args.args[0]
+    assert client.delete_database.call_args_list == [call(database_id), call(database_id)]
+    client.close.assert_called_once_with()
+    assert len(result.errors) == (1 if delete_status == 404 else 2)
+    assert "lost create response" in result.errors[0][1]
+    if delete_status == 403:
+        assert "delete retry" in result.errors[1][1]
 
 
 @pytest.fixture

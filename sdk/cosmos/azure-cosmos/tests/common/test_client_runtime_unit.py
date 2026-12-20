@@ -474,6 +474,41 @@ def test_each_client_sends_its_own_runtime(client_type, first_proxy, connect_sec
 
 
 @needs_extension
+@pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
+def test_read_retries_after_setup_thread_fails_to_start(monkeypatch, client_type):
+    """A failed start must not leave a pending handle or pin an async credential to its loop."""
+    asynchronous = client_type is AsyncCosmosClient
+    credential = SimpleNamespace(get_token=AsyncMock()) if asynchronous else "key"
+    acquire = MagicMock(return_value="handle")
+    release = MagicMock()
+    read = (AsyncMock if asynchronous else MagicMock)(return_value=(200, 0, {}, b'{"id":"item"}', None))
+    monkeypatch.setattr(_rust, "acquire_driver_handle", acquire)
+    monkeypatch.setattr(_rust, "release_driver_handle", release)
+    monkeypatch.setattr(_rust, "read_item_async" if asynchronous else "read_item", read)
+    client = client_type("https://runtime.invalid", credential)
+    container = client.get_database_client("db").get_container_client("coll")
+
+    def read_item():
+        result = container.read_item("item", partition_key="key", timeout=5)
+        return asyncio.run(result) if asynchronous else result
+
+    try:
+        thread = MagicMock()
+        thread.return_value.start.side_effect = RuntimeError("cannot start worker")
+        with monkeypatch.context() as patch:
+            patch.setattr("azure.cosmos._backend.item_client.Thread", thread)
+            with pytest.raises(RuntimeError, match="cannot start worker"):
+                read_item()
+        acquire.assert_not_called()
+        assert read_item()["id"] == "item"
+        acquire.assert_called_once()
+        read.assert_called_once()
+    finally:
+        close(client)
+    release.assert_called_once_with("handle")
+
+
+@needs_extension
 @pytest.mark.parametrize("credential_kind", ["account_key", "sync_token", "async_token"])
 def test_close_during_client_setup_keeps_chosen_runtime(monkeypatch, credential_kind):
     """If an async client is closed while it is still connecting, that setup still

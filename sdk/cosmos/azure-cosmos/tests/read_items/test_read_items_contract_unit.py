@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from azure.core.exceptions import DecodeError
 
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._diagnostic_logging import DiagnosticLogging
@@ -54,6 +55,15 @@ def fixture_read_with_proxy(request):
 def fixture_read(read_with_proxy):
     call, send, _ = read_with_proxy
     return call, send
+
+
+def test_malformed_second_page_preserves_the_failed_response(read):
+    call, send = read
+    send.side_effect = [page([{"id": "first"}], cursor=object()), (None, (200, 0, {}, b'{"Documents":', None))]
+    with pytest.raises(DecodeError) as caught:
+        call([("first", "pk"), ("second", "pk")])
+    assert caught.value.response.body() == b'{"Documents":'
+    assert isinstance(caught.value.__cause__, json.JSONDecodeError)
 
 
 def test_rows_and_charges_are_collected_across_pages(read):

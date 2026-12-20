@@ -266,6 +266,19 @@ result by its ID and complete partition key, not by its position in the list. On
 For `read_item`, supply every component of the partition key.
 Don't pass more values than the container has partition-key paths.
 
+For a container partitioned by `/tenant` and `/department`:
+
+In legacy Python v4, `create_item` sent JSON `null` for a missing `department`
+field, so Cosmos DB rejected the create with HTTP 400 (partition key mismatch).
+In v5 Python, the create succeeds, and the order is stored separately from an
+order with the same ID and tenant but an explicit `"department": null`.
+
+`upsert_item` and `replace_item` also preserve this distinction when they take
+the key from the order. To read the first order,
+pass `partition_key=["tenant-1", NonePartitionKeyValue]`. To read the second,
+pass `partition_key=["tenant-1", None]`. Import `NonePartitionKeyValue` from
+`azure.cosmos.partition_key`.
+
 See how to read multiple items by ID and partition key:
 [Sync example](../samples/read_items_sample.py) |
 [Async example](../samples/read_items_sample_async.py).

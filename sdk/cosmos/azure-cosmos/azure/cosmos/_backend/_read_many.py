@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-import json
 import time
 from typing import ClassVar
 
@@ -142,7 +141,7 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         if not 200 <= response.status_code < 300:
             raise_if_fan_out_exceeded("read_items", response)
             raise response.error()
-        envelope = json.loads(response.body())
+        envelope = response.json()
         rows = envelope.get("Documents") if isinstance(envelope, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise ValueError("read_items received an invalid Documents response.")

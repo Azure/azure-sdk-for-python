@@ -47,7 +47,7 @@ def _feed_range(minimum: str, maximum: str, min_inclusive: bool, max_inclusive: 
 
 
 def _json_object(response: _Response, operation: str) -> Mapping[str, Any]:
-    payload = json.loads(response.body()) if response.body() else None
+    payload = response.json() if response.body() else None
     if not isinstance(payload, Mapping):
         raise ValueError(f"The {operation} response was not a JSON object.")
     return payload

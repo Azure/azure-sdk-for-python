@@ -18,12 +18,13 @@ import time
 from types import SimpleNamespace
 from weakref import WeakValueDictionary
 
-from azure.core.exceptions import ODataV4Format, ServiceRequestError, ServiceResponseError
+from azure.core.exceptions import DecodeError, ODataV4Format, ServiceRequestError, ServiceResponseError
 from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict, CosmosList
 from .._diagnostic_logging import capture_log_diagnostics, record_response, record_transport_failure
+from .._response_decoding import decode_response_body
 from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
@@ -182,6 +183,20 @@ class _Response:
     def body(self):
         return self._body
 
+    def json(self, *, feed_operation=None):
+        try:
+            # Only feed pages use the configurable fallback for malformed UTF-8.
+            data = (decode_response_body(self._body, operation_context=feed_operation)
+                    if feed_operation is not None else self._body.decode("utf-8"))
+        except UnicodeDecodeError as exc:
+            raise DecodeError(
+                message=f"Failed to decode response body as UTF-8: {exc.reason}", response=self, error=exc
+            ) from exc
+        try:
+            return json.loads(data)
+        except (ValueError, RecursionError) as exc:
+            raise DecodeError(message=f"Failed to decode JSON data: {exc}", response=self, error=exc) from exc
+
     def error(self, *, query=False):
         cls = {404: CosmosResourceNotFoundError, 409: CosmosResourceExistsError,
                412: CosmosAccessConditionFailedError}.get(self.status_code, CosmosHttpResponseError)
@@ -244,6 +259,16 @@ def _map_errors(binding, deadline, context):
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
         response = _Response(exc.args[0])
         context.record(response)
+        # An absent partitionKey can fail container resolution before the binding
+        # sees the key paths. Other malformed metadata can produce the same error.
+        if (response.status_code, response.sub_status) == (500, 20020) and not response.body() and (
+            context.operation in ("read_item", "create_item", "upsert_item", "replace_item", "patch_item", "delete_item")
+        ):
+            raise CosmosHttpResponseError(
+                status_code=response.status_code, sub_status=response.sub_status, response=response,
+                message="Could not decode container metadata. This SDK does not support partitionless containers "
+                        "(containers created without a partition key).",
+            ) from exc
         raise response.error(query=context.operation == "query_items") from exc
     except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
         attributes = BaseException.__dict__["__dict__"].__get__(exc)
@@ -274,7 +299,7 @@ def _finish(raw, connection, deadline, context):
         context.operation == "read_item" and response.status_code == 304
     ):
         raise response.error()
-    data = json.loads(response.body().decode("utf-8")) if response.body() else {}
+    data = response.json() if response.body() else {}
     is_batch = context.operation == "execute_item_batch"
     if is_batch:
         check_batch_results(data, headers)
@@ -380,19 +405,24 @@ class ItemOperationClient:
                 capture_initial_diagnostics=capture_log_diagnostics(),
                 capture_log_diagnostics=capture_log_diagnostics,
             )
+            future = Future()
+            args = (connection.url_connection, connection.master_key, config)
+            runtime = None if self._runtime is None else self._runtime._handle  # pylint: disable=protected-access
             bridge = None
             if credential is not None and loop is not None and is_async_credential(credential):
                 bridge = AsyncTokenCredentialBridge.acquire(credential, loop=loop)
                 credential = bridge
-            future = Future()
+            try:
+                if credential is not None:
+                    args += (credential,)
+                # Account discovery can request credentials, so it must not block their event loop.
+                Thread(target=self._initialize, args=(future, _rust, args, runtime), daemon=True).start()
+            except BaseException:
+                if bridge is not None:
+                    bridge._close_cosmos_async_bridge()
+                raise
+            # _initialize takes this same lock before completing the shared future.
             self._binding, self._bridge, self._acquisition = _rust, bridge, future
-            args = (connection.url_connection, connection.master_key, config)
-            if credential is not None:
-                args += (credential,)
-            runtime = None if self._runtime is None else self._runtime._handle  # pylint: disable=protected-access
-            # Account discovery can request credentials. Run setup on another thread so it
-            # doesn't block the credential's event loop or hold the lock during discovery.
-            Thread(target=self._initialize, args=(future, _rust, args, runtime), daemon=True).start()
             return _rust, future
 
     def _initialize(self, future, binding, args, runtime=None):

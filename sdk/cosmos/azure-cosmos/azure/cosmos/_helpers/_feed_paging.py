@@ -6,7 +6,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
-import json
 from threading import Lock
 import time
 
@@ -18,7 +17,6 @@ from .. import _utils
 from .._backend.item_client import _remaining
 from .._cosmos_responses import CosmosItemPaged, _RequestCharge
 from .._query_advisor import get_query_advice_info
-from .._response_decoding import decode_response_body
 from ..exceptions import CosmosClientTimeoutError
 from ..http_constants import HttpHeaders
 from ._feed_request import FeedConfig, validate_token
@@ -144,7 +142,7 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         token = headers.get("x-ms-continuation")
         if not isinstance(more, bool):
             raise RuntimeError(f"The {self.config.operation} response contained invalid paging information.")
-        body = json.loads(decode_response_body(response.body(), operation_context=self.config.operation))
+        body = response.json(feed_operation=self.config.operation)
         rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list):
             raise ValueError(f"{self.config.operation} received an invalid Documents response envelope.")

@@ -1481,6 +1481,14 @@ The sync signature is the same.
 and partition key already exists, the call raises `CosmosResourceExistsError`
 (409) and leaves the stored item unchanged.
 
+For a container partitioned by `/tenant` and `/department`, an order with no
+`department` field and an order with `"department": null` can have the same ID
+and tenant. When `create_item`, `upsert_item`, or `replace_item` takes the key
+from the order, v5 Python keeps those orders separate. To read the first order,
+pass `partition_key=["tenant-1", NonePartitionKeyValue]`. To read the second,
+pass `partition_key=["tenant-1", None]`. Import `NonePartitionKeyValue` from
+`azure.cosmos.partition_key`.
+
 | What changed from v4 | Why it matters for callers |
 |---|---|
 | **Only `body` can be passed by position.** v4 sync accepted `create_item(order, None, None, None, directive)`. v4 async already required `indexing_directive` by name. | Use `create_item(order, indexing_directive=directive)` on either vNext client. |

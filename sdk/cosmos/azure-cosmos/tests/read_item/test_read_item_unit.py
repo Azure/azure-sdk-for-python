@@ -19,11 +19,13 @@ from concurrent.futures import Future
 from copy import deepcopy
 import inspect
 import json
+import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from azure.core import MatchConditions
+from azure.core.exceptions import DecodeError
 
 from azure.cosmos import CosmosDict
 from azure.cosmos._backend import _item_request, item_client as item_client_module
@@ -78,7 +80,9 @@ def point_read_fixture(request, monkeypatch):
             clock.now += timeout_seconds
             raise TimeoutError("the read ran out of time")
         clock.now += context.read_delay
-        body = b"" if context.status == 304 else json.dumps(context.body).encode()
+        body = context.body if isinstance(context.body, bytes) else json.dumps(context.body).encode()
+        if context.status == 304:
+            body = b""
         return context.status, 0, dict(context.headers), body, None
 
     service_call = AsyncMock(side_effect=read) if async_mode else Mock(side_effect=read)
@@ -539,6 +543,7 @@ def test_if_match_is_rejected_before_sending(point_read, kwargs):
 def test_service_412_raises_access_condition_failed(point_read):
     """A 412 reply raises ``CosmosAccessConditionFailedError`` and the read is not sent again."""
     point_read.status = 412
+    point_read.body = b"not JSON"
     with pytest.raises(CosmosAccessConditionFailedError):
         point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfModified)
     point_read.service_call.assert_called_once()
@@ -554,6 +559,33 @@ def test_older_etag_returns_service_reply_unchanged(point_read):
 # ---------------------------------------------------------------------------
 # Response headers
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("body,cause", [(b'{"id":', json.JSONDecodeError), (b'{"id":"\xff"}', UnicodeDecodeError)])
+def test_malformed_read_preserves_response_and_decode_error(point_read, body, cause):
+    point_read.body = body
+    point_read.headers["x-ms-request-charge"] = "1.25"
+    with pytest.raises(DecodeError) as caught:
+        point_read.call("item", "pk")
+    error = caught.value
+    assert error.status_code == error.response.status_code == 200
+    assert error.response.headers["x-ms-request-charge"] == "1.25"
+    assert error.response.body() == body
+    assert isinstance(error.__cause__, cause)
+    assert error.inner_exception is error.__cause__
+    point_read.service_call.assert_called_once()
+
+
+def test_read_preserves_integer_conversion_error(point_read):
+    limit = getattr(sys, "get_int_max_str_digits", lambda: 0)()
+    if not limit:
+        pytest.skip("This Python runtime has no integer conversion limit.")
+    point_read.body = b'{"n":' + b"1" * (limit + 1) + b"}"
+    with pytest.raises(DecodeError) as caught:
+        point_read.call("item", "pk")
+    assert type(caught.value.__cause__) is ValueError
+    assert caught.value.inner_exception is caught.value.__cause__
+    assert caught.value.response.body() == point_read.body
 
 
 @pytest.mark.parametrize("status", [200, 304])

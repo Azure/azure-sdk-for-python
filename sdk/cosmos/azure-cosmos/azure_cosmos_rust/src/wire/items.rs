@@ -16,7 +16,11 @@ use pyo3::types::PyTuple;
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::{status_codes::substatus, CosmosError},
-    models::{ContainerReference, CosmosOperation, CosmosResponse, ItemReference, PartitionKey},
+    models::{
+        ContainerReference, CosmosOperation, CosmosResponse, ItemReference, PartitionKey,
+        ResponseBody,
+    },
+    options::OperationOptions,
 };
 
 use super::container_metadata::{metadata_error, record_container, remember_used_container};
@@ -242,6 +246,56 @@ pub(crate) fn execute_item_operation_async<'py>(
     )
 }
 
+async fn check_point_container(
+    driver: &CosmosDriver,
+    container: &ContainerReference,
+    options: &OperationOptions,
+) -> PyResult<()> {
+    const UNSUPPORTED: &str = "This SDK does not support partitionless containers (containers created without a partition key).";
+    let paths = container.partition_key_definition().paths();
+    if paths.is_empty() {
+        return Err(PyValueError::new_err(UNSUPPORTED));
+    }
+    // The driver drops systemKey. Only the legacy system path is ambiguous:
+    // customers can also choose /_partitionKey as an ordinary partition key.
+    if paths != ["/_partitionKey"] {
+        return Ok(());
+    }
+    let response = driver
+        .execute_singleton_operation(
+            CosmosOperation::read_container(container.clone()),
+            options.clone(),
+        )
+        .await
+        .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?;
+    let ResponseBody::Bytes(body) = response.body() else {
+        return Err(PyValueError::new_err("Missing container metadata"));
+    };
+    #[derive(serde::Deserialize)]
+    struct Properties {
+        #[serde(rename = "_rid")]
+        rid: String,
+        #[serde(rename = "partitionKey")]
+        key: Key,
+    }
+    #[derive(serde::Deserialize)]
+    struct Key {
+        #[serde(default, rename = "systemKey")]
+        system: bool,
+    }
+    let properties: Properties = serde_json::from_slice(body)
+        .map_err(|error| PyValueError::new_err(format!("Invalid container metadata: {error}")))?;
+    if properties.key.system {
+        return Err(PyValueError::new_err(UNSUPPORTED));
+    }
+    if properties.rid != container.rid() {
+        return Err(PyValueError::new_err(
+            "Container changed while checking its partition key",
+        ));
+    }
+    Ok(())
+}
+
 /// Looks up the container, gets the partition key (from the body if none was
 /// given), builds the request, and sends it. A failed lookup is raised as a
 /// Python error, so it can't be mistaken for the item's response.
@@ -338,6 +392,7 @@ fn execute_item_on_driver(
                 ));
             }
         }
+        check_point_container(&driver, &container, &resolution_options).await?;
         let key_from_body = partition_key.is_none();
         let partition_key = match partition_key {
             Some(key) => key,
@@ -411,7 +466,7 @@ fn execute_item_on_driver(
         resolution_options.end_to_end_latency_policy =
             driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone());
         let Ok(Some(replacement)) = driver
-            .refresh_container_if_recreated(&container, resolution_options)
+            .refresh_container_if_recreated(&container, resolution_options.clone())
             .await
         else {
             return Ok(result);
@@ -419,6 +474,7 @@ fn execute_item_on_driver(
         if let Some((database, name)) = &used_names {
             remember_used_container(&driver, database, name, &replacement);
         }
+        check_point_container(&driver, &replacement, &resolution_options).await?;
         let Ok(partition_key) = super::request::extract_partition_key_from_body(
             replacement.partition_key_definition(),
             body_bytes.as_ref(),

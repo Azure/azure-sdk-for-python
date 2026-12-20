@@ -256,3 +256,11 @@ def try_delete_database_with_id(client, database_id):
     except exceptions.CosmosHttpResponseError as error:
         if error.status_code != StatusCodes.NOT_FOUND:
             raise
+
+
+async def try_delete_database_with_id_async(client, database_id):
+    try:
+        await retry_control_plane_async(client.delete_database, database_id)
+    except exceptions.CosmosHttpResponseError as error:
+        if error.status_code != StatusCodes.NOT_FOUND:
+            raise
