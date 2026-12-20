@@ -620,10 +620,10 @@ Both clients check these settings at construction. All three accept `None`.
 A value of the wrong type, including `True`, raises `TypeError`; a value out
 of range or not finite raises `ValueError`.
 
-**Closing the client.** Close the client when the app is done using it.
-If the app tries to send another request after `close()`, vNext raises
-`RuntimeError` instead of v4's `ValueError`. Closing the client does not
-cancel a request already in progress.
+**Closing the client.** After `close()`, sending a new request through that
+client raises `RuntimeError` instead of v4's `ValueError`. Operations still
+in progress on that client may not finish. Other clients that share the
+runtime can continue working.
 
 <a id="cosmos-runtime"></a>
 
@@ -666,6 +666,10 @@ milliseconds. All variable names below start with `AZURE_COSMOS_CONNECTION_POOL_
 | `idle_connection_timeout` | `IDLE_CONNECTION_TIMEOUT_MS` | 90 s when unset | At least 300 s |
 | `max_idle_connections_per_endpoint` | `MAX_IDLE_CONNECTIONS_PER_ENDPOINT` | 1,000 with HTTP/2; 10,000 without | 10–64,000 |
 | `proxy_allowed` | `IS_PROXY_ALLOWED` | `False` | `True` or `False` |
+
+A timeout environment value that can't be parsed as a whole number of
+milliseconds falls back to the default; a parsed value outside the allowed
+range raises `ValueError` when the runtime starts.
 
 To turn off HTTP/2, set `AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED=false`
 before creating the runtime.

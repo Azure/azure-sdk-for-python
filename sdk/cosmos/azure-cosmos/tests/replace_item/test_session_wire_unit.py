@@ -21,7 +21,8 @@ ITEM = {"id": "order", "pk": "customer"}
 
 @pytest.mark.parametrize("surface", ["sync", "async"])
 @pytest.mark.parametrize("topology", ["single-write", "multi-write"])
-def test_automatic_session_token_on_wire(surface, topology):
+@pytest.mark.parametrize("scenario", ["item-operations", "explicit-batch-token", "read-many-page-failure"])
+def test_automatic_session_token_on_wire(surface, topology, scenario):
     """Check the session token sent on each request when the caller gives none, and that a
     token given by the caller is used instead.
     """
@@ -29,7 +30,7 @@ def test_automatic_session_token_on_wire(surface, topology):
         sdk_python_command(
             "import asyncio; from replace_item.test_session_wire_unit import _exercise; "
             "asyncio.run(_exercise(*sys.argv[1:]))",
-            surface, topology,
+            surface, topology, scenario,
         ),
         env={**os.environ, "AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED": "false"},
         capture_output=True, text=True, timeout=40, check=False,
@@ -37,16 +38,27 @@ def test_automatic_session_token_on_wire(surface, topology):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-async def _exercise(surface, topology):
+async def _exercise(surface, topology, scenario):
     from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, PartitionKey
     from azure.cosmos.aio import CosmosClient as AsyncClient
+    from azure.cosmos.exceptions import CosmosHttpResponseError
 
     lsn = 0
+    continuations = []
 
     def respond(request):
         nonlocal lsn
         path = request.path.rstrip("/")
         if path in (DOCS, DOCS + "/order", DOCS + "/second"):
+            if "x-ms-documentdb-isquery" in request.headers:
+                continuation = request.headers.get("x-ms-continuation")
+                continuations.append(continuation)
+                if continuation is not None:
+                    return 400, {"message": "second page failed"}, {TOKEN: "0:-1#2"}
+                lsn = 1
+                return 200, {"Documents": [ITEM], "_count": 1}, {
+                    TOKEN: f"0:-1#{lsn}", "x-ms-continuation": "next", "x-ms-documentdb-partitionkeyrangeid": "0",
+                }
             if request.method != "GET":
                 lsn += 1
             headers = {TOKEN: f"0:-1#{lsn}", "x-ms-documentdb-partitionkeyrangeid": "0"}
@@ -99,7 +111,30 @@ async def _exercise(surface, topology):
                 assert tokens == [expected], (operation.__name__, expected, tokens)
                 return result
 
+            if scenario == "read-many-page-failure":
+                # Only the successful first page should advance the session.
+                with pytest.raises(CosmosHttpResponseError, match="second page failed"):
+                    result = container.read_items([("order", "customer"), ("second", "customer")], max_item_count=1)
+                    if surface == "async":
+                        await result
+                assert continuations == [None, "next"]
+                await check("GET", DOCS + "/order", "0:-1#1", container.read_item, "order", "customer")
+                return
+
             await check("POST", DOCS, None, container.upsert_item, ITEM)
+            if scenario == "explicit-batch-token":
+                # Distinguish cached progress (1), the explicit token (2) and the batch response (3).
+                writer = await open_client()
+                orders = writer.get_database_client("db").get_container_client("coll")
+                updated = await check("POST", DOCS, None, orders.upsert_item, ITEM)
+                explicit = updated.get_response_headers()[TOKEN]
+                assert explicit == "0:-1#2"
+                batch = await check("POST", DOCS, explicit, container.execute_item_batch,
+                                    [("replace", ("order", ITEM))], "customer", session_token=explicit)
+                assert batch.get_response_headers()[TOKEN] == "0:-1#3"
+                await check("GET", DOCS + "/order", "0:-1#3", container.read_item, "order", "customer")
+                return
+
             await check("POST", "/dbs/db/colls", None, db.create_container, "other", PartitionKey("/pk"))
             await check("GET", COLL, None, container.read)
             await check("DELETE", "/dbs/db/colls/other", None, db.delete_container, "other")
@@ -121,4 +156,5 @@ async def _exercise(surface, topology):
             await check("GET", DOCS + "/second", manual, container.read_item, "second", "customer", session_token=manual)
             fresh = await open_client()
             fresh_container = fresh.get_database_client("db").get_container_client("coll")
-            await check("POST", DOCS, manual if multi else None, fresh_container.create_item, ITEM, session_token=manual)
+            await check("POST", DOCS, manual if multi else None, fresh_container.create_item, ITEM,
+                        session_token=manual)
