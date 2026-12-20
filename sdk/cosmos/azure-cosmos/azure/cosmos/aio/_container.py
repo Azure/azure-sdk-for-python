@@ -1472,7 +1472,8 @@ class ContainerProxy:
             reusing an ID for a different change makes the SDK skip that change without raising an error.
             The item keeps an ID for at least 5 minutes, unless more than 1,024 tracked changes are saved to it
             in that time.
-            If the call is cancelled, the error carries the ID only if you passed one.
+            If you cancel the call, ``asyncio.CancelledError`` does not include ``patch_tracking_id``,
+            even if you supplied one. The change may already have been saved. Check the item before retrying.
         :paramtype patch_tracking_id: str or ~uuid.UUID
         :keyword str session_token: Token for use with Session consistency.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource

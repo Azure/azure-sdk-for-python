@@ -44,7 +44,7 @@ class _Routing(NamedTuple):
 
 
 class _Facts(NamedTuple):
-    charge: float
+    charge: Optional[float]
     regions: list[str]
     retained: int
     throttled: bool
@@ -62,7 +62,7 @@ class _Attempt(NamedTuple):
     sub_status: Optional[int]
     start_offset_ms: int
     duration_ms: Optional[int]
-    charge: float
+    charge: Optional[float]
     transport: str
     activity_id: Optional[str]
     request_sent: str
@@ -92,12 +92,13 @@ class _Snapshot(Protocol):
     def regions_truncated(self) -> bool: ...
 
     def facts(self) -> tuple[
-        float, list[str], int, bool, bool, Optional[int], Optional[int], Optional[float],
+        Optional[float], list[str], int, bool, bool, Optional[int], Optional[int], Optional[float],
         tuple[bool, Optional[int], bool, Optional[str], int, int],
     ]: ...
 
     def attempts(self) -> list[tuple[
-        Optional[str], str, int, Optional[int], int, Optional[int], float, str, Optional[str], str, Optional[bool],
+        Optional[str], str, int, Optional[int], int, Optional[int], Optional[float], str, Optional[str], str,
+        Optional[bool],
         tuple[Optional[float], Optional[int], int],
     ]]: ...
 
@@ -369,7 +370,6 @@ class _Report:
                 incomplete |= details.request_count != facts.retained
             except _logging_errors():
                 incomplete = True
-        charge = _number(summary.charge)
         outcome = "success" if summary.error_type is None else "error"
         if reason in ("timeout", "cancelled", "transport"):
             outcome = "unknown"
@@ -396,9 +396,7 @@ class _Report:
             "error_type": summary.error_type,
             "configuration": summary.configuration,
             "overrides": summary.overrides,
-            "request_charge": charge if charge is not None else (
-                facts.charge if facts and not summary.missing else None
-            ),
+            "request_charge": details.request_charge,
             "throttled": summary.throttled or (None if incomplete else False),
             "failed_over": summary.failed_over or (None if incomplete else False),
             "retried": summary.retried or (False if routing and not incomplete else None),
@@ -527,18 +525,30 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         except _logging_errors():
             self.missing = True
 
+    def _request_charge(self) -> Optional[float]:
+        charge = _number(self.charge)
+        # For throughput operations, the diagnostics total adds up only the charges it knows,
+        # so it can't be used as the total when a response had no charge.
+        if self.operation in ("get_throughput", "begin_replace_throughput", "read_offer"):
+            return charge
+        if charge is not None or self.snapshot is None or self.missing:
+            return charge
+        try:
+            return _number(_Facts(*self.snapshot.facts()).charge)
+        except _logging_errors():
+            self.missing = True
+            return None
+
     def failure_fields(self, details: CosmosDiagnostics) -> dict[str, Any]:
         fields: dict[str, Any] = {
             "sub_status": details.sub_status_code, "requests": details.request_count,
-            "ru": _number(self.charge), "cpu_overloaded": self.host.cpu_overloaded,
+            "ru": details.request_charge, "cpu_overloaded": self.host.cpu_overloaded,
         }
         if self.snapshot is not None:
             try:
                 facts = _Facts(*self.snapshot.facts())
                 if facts.regions:
                     fields["regions"] = ",".join(facts.regions)
-                if fields["ru"] is None and not self.missing:
-                    fields["ru"] = _number(facts.charge)
             except _logging_errors():
                 # Keep the response fields even if the driver summary is unavailable.
                 fields["evidence_incomplete"] = True
@@ -590,7 +600,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             self.operation, round((finished - self.start) * 1000, 2),
             getattr(cosmos_error, "status_code", None) if error is not None else self.status,
             getattr(cosmos_error, "sub_status", None) if error is not None else self.sub_status,
-            self.activity_id, self.requests,
+            self.activity_id, self.requests, self._request_charge(),
         )
         if isinstance(result, _DiagnosticsMixin):
             result._diagnostics = details  # pylint: disable=protected-access
@@ -635,6 +645,15 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         return result
 
 
+@contextmanager
+def detached_operation() -> Iterator[None]:
+    token = _CURRENT.set(None)
+    try:
+        yield
+    finally:
+        _CURRENT.reset(token)
+
+
 def capture_log_diagnostics() -> bool:
     return _CURRENT.get() is not None
 
@@ -657,9 +676,13 @@ def record_no_requests() -> None:
         summary.requests = 0
 
 
-def record_transport_failure(count: Optional[int], snapshot: Optional[_LogDiagnostics] = None) -> None:
+def record_transport_failure(
+    count: Optional[int], snapshot: Optional[_LogDiagnostics] = None,
+    offer_metrics: Optional[tuple[Optional[str], int]] = None,
+) -> None:
     # A previous successful metadata read does not describe the failed request.
-    record_response(None, None, {}, count, snapshot, False)
+    charge = offer_metrics[0] if offer_metrics is not None else None
+    record_response(None, None, {"x-ms-request-charge": charge}, count, snapshot, False)
 
 
 def record_response(
@@ -675,11 +698,11 @@ def record_response(
     summary.received = received
     summary.server_duration_ms = headers.get("x-ms-request-duration-ms")
     charge = headers.get("x-ms-request-charge")
+    current = _number(charge)
     if summary.responses == 1:
         summary.charge = charge
     else:
         previous = _number(summary.charge)
-        current = _number(charge)
         summary.charge = previous + current if previous is not None and current is not None else None
     if summary.responses == 1:
         summary.requests = count
@@ -688,17 +711,31 @@ def record_response(
     summary.add_snapshot(snapshot)
     activity = headers.get("x-ms-activity-id")
     summary.activity_id = activity if isinstance(activity, str) else None
+    # A buffered query page can carry a zero charge without a new service request.
+    buffered = count == 0 and current == 0
     if received is None and (
-        summary.activity_id or _number(summary.server_duration_ms) is not None or _number(charge) is not None
+        summary.activity_id or _number(summary.server_duration_ms) is not None or (current is not None and not buffered)
     ):
         summary.received = True
     if not summary.activity_id and received is not False and status is not None:
         summary.recover_reply(status)
+    if summary.received is None and buffered:
+        summary.received = False
     if summary.received:
         summary.last_response_status = status
         summary.last_response_activity = summary.activity_id
     if status is not None and status >= 400:
         summary.last_failure = (status, summary.activity_id, summary.received, summary.server_duration_ms)
+
+
+def _is_argument_error(error: Exception, summary: _Summary) -> bool:
+    if isinstance(error, ValueError):
+        return summary.status is None
+    # Query argument validation can raise an HTTP 400 without a service response.
+    return (
+        isinstance(error, CosmosHttpResponseError) and error.status_code == 400
+        and error.response is None and not summary.responses
+    )
 
 
 @contextmanager
@@ -713,7 +750,7 @@ def _measure(summary: _Summary) -> Iterator[_Summary]:
         summary.finish(error, error)
         raise
     except (AzureError, OSError, RuntimeError, ValueError) as error:
-        if isinstance(error, ValueError) and summary.status is None:
+        if _is_argument_error(error, summary):
             raise
         summary.finish(error, error)
         raise

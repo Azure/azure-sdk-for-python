@@ -345,6 +345,7 @@ from the `CosmosHttpResponseError` exception.
 | `status_code`, `sub_status_code` | `Optional[int]` | HTTP status and Cosmos DB substatus, when available. |
 | `activity_id` | `Optional[str]` | The activity ID returned by the service, when available. |
 | `request_count` | `Optional[int]` | Number of requests reported for the operation or page, not the number of retries. |
+| `request_charge` | `Optional[float]` | Total request charge in RU for the operation or page fetch, or `None` when the total is unavailable. |
 
 Use `str(diagnostics)` to build a report for troubleshooting. It includes up to 16 request attempts
 and 16 regions and indicates when details are missing or truncated. The report format can change.
@@ -2222,9 +2223,16 @@ Changing throughput can require several requests. Python v5 includes the
 resource lookup, every page of the offer query, any recovery reads, the
 replacement, and subsequent status checks in the accumulated request charge.
 
-If a status check fails, the error reports the accumulated request charge.
-The diagnostics identify the failed request and include the total request
-count when available.
+The diagnostics handler receives a separate report for the submission and each
+background status check. A later status check does not change a report the
+application has already received.
+
+For example, suppose the submission costs 2 RU and a subsequent status check
+costs 3 RU. The handler receives separate reports for 2 RU and 3 RU. The
+poller's final result reports a cumulative charge of 5 RU.
+
+If a status check fails, the exception includes the cumulative diagnostics
+and the accumulated request charge when available.
 
 Keep the client open while polling. The poller checks the same offer every
 five seconds without submitting the change again.
@@ -2248,8 +2256,25 @@ When the time runs out, `wait()` returns and `result()` raises `CosmosClientTime
 if the change is still pending. Neither cancels the change. The poller's
 `get_response_headers()` includes the request charge accumulated so far.
 
-To resume after restarting the app, pass the saved token instead of a throughput
-value. The token contains only the offer identity. On the async client, await
+To resume after restarting the application, pass the saved continuation token
+instead of a throughput value.
+
+The token identifies the account, resource, throughput offer and requested
+settings. Both clients reject a token from another account or resource before
+sending a request.
+
+When resuming, the client reads the resource and looks up its current throughput
+offer. If the offer no longer matches the saved token, the client raises
+`ValueError` without submitting another change.
+
+When polling finishes, the client checks the confirmed settings against the
+requested settings. If they differ, the poller reports `Failed` and `result()`
+raises `AzureError`.
+
+The token tracks the requested settings. It cannot distinguish two separate
+changes that request identical settings.
+
+On the async client, await
 `begin_replace_throughput()`, `wait()` and `result()`.
 
 ```python
@@ -2377,8 +2402,6 @@ client, `await` the call.
 
 | Scenario | v4 behavior | What vNext changes and why |
 |---|---|---|
-| The child includes a boundary key that the parent excludes. | Could return `True`. For example, when both ranges ran from `3F` to `7F`, v4 said the child fit even though only the child included `3F`. | Returns `False`: the worker does not own key `3F`, so it cannot cover the whole child range. |
-| The parent includes the highest boundary, `FF`. | Could return `False` for a child entirely inside the parent. For example, a parent from `80` through `FF` was reported not to contain a child from `80` up to `90`. | Returns `True`. Including the upper boundary must not exclude keys below it. An empty child range is also contained in any parent because it has no keys outside that parent. |
 | The app adds a label to a saved range or removes a required field. | Ignored extra fields. A missing inner field such as `max` raised `KeyError`; a missing top-level `Range` already raised `ValueError`. | Raises `ValueError` for extra or missing fields. Pass the SDK-returned dictionary unchanged and store worker IDs or labels alongside it, not inside it. |
 | A range, bound, or inclusion flag has the wrong type. | A non-dictionary range or numeric bound raised `AttributeError`. v4 did not require a Boolean flag: it accepted `"x"`, `1`, and `None` and returned a containment answer. | Raises `TypeError`. A boundary flag must be `True` or `False`; accepting another value can give the caller a plausible but unintended answer. |
 | A bound is not valid hexadecimal, has an odd number of digits, or the minimum exceeds the maximum. | Could return a Boolean for an invalid range. For example, it reported the reversed range `7F` to `3F` as inside the full range. | Raises `ValueError` rather than assigning work based on a range that does not describe a valid interval. |

@@ -10,6 +10,7 @@ import pytest
 from azure.cosmos import CosmosClient, CosmosRuntime, _rust, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.http_constants import HttpHeaders
+from _fault_evidence import capture_attempts
 from _item_routing import contacted_regions
 from config.diagnostics import _client_handle
 from config.settings import TestSettings
@@ -92,6 +93,8 @@ async def test_multi_write_regional_failure(monkeypatch, asynchronous, operation
         item = {"id": key, "pk": key, "value": "updated"}
         if operation in ("ReplaceItem", "PatchItem"):
             await call(container.create_item, dict(item, value="original"))
+        if operation == "CreateItem":
+            capture_attempts(monkeypatch, [], asynchronous, handle)
         name = operation.removesuffix("Item").lower() + ("_item_async" if asynchronous else "_item")
         original = getattr(_rust, name)
         responses = []

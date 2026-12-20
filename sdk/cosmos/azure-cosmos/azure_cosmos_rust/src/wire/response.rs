@@ -170,8 +170,8 @@ fn transport_error(py: Python<'_>, operation: &str, error: &CosmosError) -> PyRe
 }
 
 /// Build the response tuple for a 400 or 412 error created in the SDK. The
-/// body is `{"message": <error text>}`, and the request charge is included
-/// when the error has diagnostics.
+/// body is `{"message": <error text>}`. A local error has no response header
+/// to confirm a zero charge.
 fn local_error_tuple<'py>(py: Python<'py>, error: &CosmosError) -> PyResult<Bound<'py, PyTuple>> {
     let (status, sub_status) = status_code_and_sub_status(error.status());
     let headers = PyDict::new_bound(py);
@@ -179,10 +179,10 @@ fn local_error_tuple<'py>(py: Python<'py>, error: &CosmosError) -> PyResult<Boun
         headers.set_item("x-ms-substatus", sub_status.to_string())?;
     }
     let diagnostics = if let Some(diagnostics) = error.diagnostics() {
-        headers.set_item(
-            "x-ms-request-charge",
-            diagnostics.total_request_charge().to_string(),
-        )?;
+        let total = diagnostics.total_request_charge();
+        if f64::from(total) > 0.0 {
+            headers.set_item("x-ms-request-charge", total.to_string())?;
+        }
         Some(record_response_diagnostics(py, diagnostics))
     } else {
         None
@@ -219,8 +219,15 @@ fn backend_response_tuple<'py>(
     sub_status: i64,
     response_headers: Bound<'py, PyDict>,
     body: &[u8],
-    diagnostics: Option<ResponseDiagnostics>,
+    mut diagnostics: Option<ResponseDiagnostics>,
 ) -> PyResult<Bound<'py, PyTuple>> {
+    if let Some((_, _, Some(log))) = &mut diagnostics {
+        if log.charge.is_none() {
+            if let Some(header) = response_headers.get_item("x-ms-request-charge")? {
+                log.charge = header.extract::<&str>()?.parse().ok();
+            }
+        }
+    }
     let body_py = PyBytes::new_bound(py, body);
     let diagnostics_py = match diagnostics {
         Some(value) => value.into_py(py),
@@ -724,22 +731,20 @@ fn tuple_from_named_feed_result<'py>(
 /// pages becomes `{"Offers":[]}`.
 pub(super) fn tuple_from_offer_feed_result<'py>(
     py: Python<'py>,
-    response_result: Result<Vec<CosmosResponse>, CosmosError>,
+    response_result: Result<Vec<CosmosResponse>, super::offers::OfferQueryError>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     match response_result {
         Ok(responses) => backend_response_tuple_from_offer_feed_success(py, responses),
-        Err(cosmos_error) => {
+        Err(super::offers::OfferQueryError {
+            error: cosmos_error,
+            charge_complete,
+        }) => {
             if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
             {
-                if let Some(diagnostics) = cosmos_error.diagnostics() {
-                    let charge = diagnostics.total_request_charge();
-                    if f64::from(charge) > 0.0 {
-                        raw_http_error
-                            .get_item(2)?
-                            .set_item("x-ms-request-charge", charge.to_string())?;
-                    }
-                }
-                Ok(raw_http_error)
+                let charge = cosmos_error
+                    .diagnostics()
+                    .and_then(|d| charge_complete.then(|| d.total_request_charge().to_string()));
+                with_offer_charge(py, raw_http_error, charge)
             } else {
                 let error =
                     if let Some(timeout) = client_operation_timeout_error(py, &cosmos_error)? {
@@ -752,7 +757,7 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
                     error.value_bound(py).setattr(
                         "_cosmos_offer_metrics",
                         (
-                            total.total_request_charge().to_string(),
+                            charge_complete.then(|| total.total_request_charge().to_string()),
                             total.request_count(),
                         ),
                     )?;
@@ -924,10 +929,11 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
         .collect();
     let total = DiagnosticsContext::aggregate_sub_operations(&sources)
         .ok_or_else(|| PyRuntimeError::new_err("Missing offer query diagnostics"))?;
-    let charge = total.total_request_charge();
-    if f64::from(charge) > 0.0 {
-        response_headers.set_item("x-ms-request-charge", charge.to_string())?;
-    }
+    let charge = responses
+        .iter()
+        .chain(std::iter::once(&last))
+        .all(|r| r.headers().request_charge.is_some())
+        .then(|| total.total_request_charge().to_string());
     let diagnostics = record_response_diagnostics(py, Arc::new(total));
     for response in responses.into_iter().chain(std::iter::once(last)) {
         let bytes = named_feed_response_body_to_vec(response.into_body(), b"Offers")?;
@@ -939,14 +945,41 @@ fn backend_response_tuple_from_offer_feed_success<'py>(
     let bytes = serde_json::to_vec(&body).map_err(|error| {
         PyValueError::new_err(format!("Invalid get_throughput result: {error}"))
     })?;
-    backend_response_tuple(
+    let response = backend_response_tuple(
         py,
         status_code,
         sub_status,
         response_headers,
         &bytes,
         Some(diagnostics),
-    )
+    )?;
+    with_offer_charge(py, response, charge)
+}
+
+// Keep the final page's headers separate from the total, which is unknown if any page omitted it.
+fn with_offer_charge<'py>(
+    py: Python<'py>,
+    response: Bound<'py, PyTuple>,
+    charge: Option<String>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    let details = response.get_item(4)?;
+    let diagnostics = (
+        details.get_item(0)?,
+        details.get_item(1)?,
+        details.get_item(2)?,
+        py.None(),
+        charge,
+    );
+    Ok(PyTuple::new_bound(
+        py,
+        [
+            response.get_item(0)?.into_py(py),
+            response.get_item(1)?.into_py(py),
+            response.get_item(2)?.into_py(py),
+            response.get_item(3)?.into_py(py),
+            diagnostics.into_py(py),
+        ],
+    ))
 }
 
 /// Build the response tuple for a successful feed page. A list of items is
@@ -1365,7 +1398,27 @@ mod tests {
         assert_eq!(snapshot.attempts().len(), 16);
         let facts = snapshot.facts();
         assert_eq!(facts.2, 40);
-        assert_eq!(facts.0, 40.0 * f64::from(context.total_request_charge()));
+        assert_eq!(
+            facts.0,
+            Some(40.0 * f64::from(context.total_request_charge()))
+        );
+    }
+
+    #[tokio::test]
+    async fn snapshot_keeps_unknown_charge_across_later_responses() {
+        let (_, read, _) = create_read_and_conflict().await;
+        let mut known = LogDiagnostics::new(read.diagnostics());
+        known.charge = Some(0.0);
+        let mut unknown = LogDiagnostics::new(read.diagnostics());
+        unknown.charge = None;
+        let mut snapshot = super::super::diagnostics::DiagnosticSnapshot::default();
+        snapshot.extend(&known).unwrap();
+        assert_eq!(snapshot.facts().0, Some(0.0));
+        snapshot.extend(&unknown).unwrap();
+        snapshot
+            .extend(&LogDiagnostics::new(read.diagnostics()))
+            .unwrap();
+        assert_eq!(snapshot.facts().0, None);
     }
 
     #[tokio::test]
@@ -1529,7 +1582,8 @@ mod tests {
                     .unwrap();
                 let log = snapshot.extract::<PyRef<LogDiagnostics>>().unwrap();
                 assert_eq!(log.attempt(0, &log).unwrap().2, 409);
-                assert_eq!(log.facts().0, f64::from(diagnostics.total_request_charge()));
+                let total = f64::from(diagnostics.total_request_charge());
+                assert_eq!(log.facts().0, (total > 0.0).then_some(total));
             }
             assert!(!ordinary
                 .value_bound(py)

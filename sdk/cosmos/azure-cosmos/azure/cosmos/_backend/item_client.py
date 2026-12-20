@@ -150,7 +150,7 @@ def _container_read_options(prepared, deadline):
     :return: Keyword arguments for the container's properties lookup.
     :rtype: dict
     """
-    options = {"_resource_deadline": deadline}
+    options = {"_resource_deadline": deadline, "timeout": prepared.settings.timeout_seconds}
     if prepared.settings.excluded_locations is not None:
         options["excluded_locations"] = list(prepared.settings.excluded_locations)
     return options
@@ -187,11 +187,18 @@ class _Response:
         self.reason = ""
         count = diagnostics[0] if isinstance(diagnostics, tuple) else None
         self.request_count = count
+        self.request_charge = self.headers.get("x-ms-request-charge")
         # An exhausted cursor can return an empty envelope without a service request.
         if not cursor_page or self.headers or count is not None or self.status_code != 200:
             snapshot = diagnostics[2] if isinstance(diagnostics, tuple) and len(diagnostics) > 2 else None
             received = diagnostics[3] if isinstance(diagnostics, tuple) and len(diagnostics) > 3 else None
-            record_response(self.status_code, self.sub_status, self.headers, count, snapshot, received)
+            diagnostic_headers = self.headers
+            if isinstance(diagnostics, tuple) and len(diagnostics) > 4:
+                # Offer diagnostics cover every page, but the headers describe only the final page.
+                self.request_charge = diagnostics[4]
+                diagnostic_headers = self.headers.copy()
+                diagnostic_headers["x-ms-request-charge"] = self.request_charge
+            record_response(self.status_code, self.sub_status, diagnostic_headers, count, snapshot, received)
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))
@@ -247,7 +254,8 @@ def _map_errors(binding, deadline, context):
         yield
     except binding._DriverTransportError as exc:  # pylint: disable=protected-access
         record_transport_failure(
-            getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None)
+            getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None),
+            getattr(exc, "_cosmos_offer_metrics", None),
         )
         cls = ServiceRequestError if getattr(exc, "_cosmos_request_not_sent", False) is True else ServiceResponseError
         error = cls(message=str(exc))
@@ -266,7 +274,10 @@ def _map_errors(binding, deadline, context):
             deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
         ):
             raise
-        record_transport_failure(attributes.get("_cosmos_request_count"), attributes.get("_cosmos_log_diagnostics"))
+        record_transport_failure(
+            attributes.get("_cosmos_request_count"), attributes.get("_cosmos_log_diagnostics"),
+            attributes.get("_cosmos_offer_metrics"),
+        )
         error = _timeout_error(exc, attributes)
         error.patch_tracking_id = attributes.get("patch_tracking_id")
         raise error from exc
@@ -592,11 +603,9 @@ class ItemOperationClient:
                 if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
                     return await asyncio.wait_for(operation, remaining)
                 return await operation
-            except asyncio.CancelledError as exc:
+            except asyncio.CancelledError:
                 # An interrupted binding call supplies neither a response nor an attempt count.
                 record_response(None, None, {}, None)
-                if prepared.op == "patch_item" and prepared.patch_strategy != "ServerSide":
-                    exc.patch_tracking_id = prepared.patch_tracking_id
                 raise
 
     def _prepare_feed_page(self, state, deadline):

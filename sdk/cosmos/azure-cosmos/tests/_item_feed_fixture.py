@@ -41,7 +41,7 @@ def scripted_feed(async_mode, monkeypatch, **client_options):
     monkeypatch.setattr(item_client, "time", clock)
     monkeypatch.setattr(_feed_paging, "time", clock)
     context = SimpleNamespace(
-        calls=[], async_mode=async_mode, clock=clock, status=200, setup_status=0,
+        calls=[], async_mode=async_mode, clock=clock, status=200, setup_status=0, charge="2",
         delay=0, init_delay=0, resumable=True, failure=None, token_prefix="c1.", diagnostics=None,
         pages=[[{"id": "a", "nested": [1]}], [], [7, None, ["value"], "text"], None],
     )
@@ -65,7 +65,7 @@ def scripted_feed(async_mode, monkeypatch, **client_options):
         state.has_more = rows is not None
         headers = {}
         if rows is not None:
-            headers = {"x-ms-request-charge": "2", "x-ms-session-token": "session", "x-custom": "preserved"}
+            headers = {"x-ms-request-charge": context.charge, "x-ms-session-token": "session", "x-custom": "preserved"}
         return context.status, 0, headers, json.dumps({"Documents": rows or []}).encode(), context.diagnostics
 
     def cursor():

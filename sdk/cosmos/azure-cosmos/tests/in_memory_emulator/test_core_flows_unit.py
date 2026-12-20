@@ -119,6 +119,25 @@ def test_deadline_after_query_response_preserves_service_evidence(monkeypatch, c
     assert ("evidence_incomplete" in summary) is not capture
 
 
+@pytest.mark.parametrize("charge, expected", [(None, None), ("0", 0.0), ("2.5", 2.5)])
+def test_native_diagnostics_preserve_charge_availability(monkeypatch, charge, expected):
+    monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
+    rule = throttle_rule("charge", "orders", True)
+    if charge is not None:
+        rule["response_headers"] = {"x-ms-request-charge": charge}
+    with CosmosClient(ENDPOINT, credential=KEY, runtime=create_runtime(),
+                      _fault_injection_rules=[rule], retry_throttle_total=0) as client:
+        orders = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
+        with pytest.raises(CosmosHttpResponseError) as caught:
+            orders.read_item("1", "a")
+    assert caught.value.status_code == 429
+    details = caught.value.diagnostics
+    report = json.loads(str(details))
+    assert details.request_charge == report["summary"]["ru"] == expected
+    attempt, = report["attempts"]
+    assert attempt["ru"] == expected
+
+
 @pytest.mark.parametrize("elapsed", [0.1, 1.0])
 @pytest.mark.parametrize("capture", [False, True])
 def test_recovered_read_logs_even_if_fast(monkeypatch, caplog, elapsed, capture):

@@ -118,6 +118,24 @@ pub(crate) fn run_offer_operation_async<'py>(
     )
 }
 
+#[derive(Debug)]
+pub(super) struct OfferQueryError {
+    pub error: CosmosError,
+    pub charge_complete: bool,
+}
+
+impl From<CosmosError> for OfferQueryError {
+    fn from(error: CosmosError) -> Self {
+        let charge_complete = error
+            .response()
+            .is_none_or(|response| response.headers().request_charge.is_some());
+        Self {
+            error,
+            charge_complete,
+        }
+    }
+}
+
 /// Send the offer query and read every page. The query `Content-Type` and
 /// `x-ms-documentdb-isquery` headers are added only if the request does not
 /// already set them.
@@ -126,7 +144,7 @@ async fn read_all_offer_pages(
     modifiers: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     deadline: Option<tokio::time::Instant>,
-) -> Result<Vec<CosmosResponse>, CosmosError> {
+) -> Result<Vec<CosmosResponse>, OfferQueryError> {
     let account = driver.account().clone();
     let op = with_request_ids(
         CosmosOperation::query_offers(account).with_body(body_bytes),
@@ -179,17 +197,25 @@ async fn read_all_offer_pages(
         match page {
             Ok(Some(response)) => responses.push(response),
             Ok(None) => return Ok(responses),
-            Err(error) if responses.is_empty() => return Err(error),
+            Err(error) if responses.is_empty() => return Err(error.into()),
             Err(error) => {
                 let mut sources: Vec<_> =
                     responses.iter().map(CosmosResponse::diagnostics).collect();
                 sources.extend(error.diagnostics());
                 let Some(total) = DiagnosticsContext::aggregate_sub_operations(&sources) else {
-                    return Err(error);
+                    return Err(OfferQueryError {
+                        error,
+                        charge_complete: false,
+                    });
                 };
-                return Err(CosmosErrorBuilder::from_error(error)
+                let mut failure = OfferQueryError::from(error);
+                failure.charge_complete &= responses
+                    .iter()
+                    .all(|r| r.headers().request_charge.is_some());
+                failure.error = CosmosErrorBuilder::from_error(failure.error)
                     .with_diagnostics(Arc::new(total))
-                    .build());
+                    .build();
+                return Err(failure);
             }
         }
     }
@@ -382,9 +408,61 @@ mod tests {
                     .unwrap()
                     .extract::<String>()
                     .unwrap(),
+                "3"
+            );
+            let diagnostics = response.get_item(4).unwrap();
+            assert_eq!(
+                diagnostics.get_item(0).unwrap().extract::<usize>().unwrap(),
+                3
+            );
+            assert_eq!(
+                diagnostics
+                    .get_item(4)
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
                 "6"
             );
         });
+    }
+
+    #[tokio::test]
+    async fn missing_offer_page_charge_is_not_replaced_by_the_final_charge() {
+        for status in [StatusCode::Ok, StatusCode::Forbidden] {
+            let first = CustomResponseBuilder::new(StatusCode::Ok)
+                .with_header("x-ms-continuation", "second".to_owned())
+                .with_body(br#"{"Offers":[]}"#.to_vec())
+                .build();
+            let (driver, _) = setup(vec![first, page(status, r#"{"Offers":[]}"#, None, "2")]).await;
+            let result = read_all_offer_pages(
+                driver,
+                RequestHeadersAndOptions::for_tests(),
+                br#"{"query":"SELECT * FROM c"}"#.to_vec(),
+                None,
+            )
+            .await;
+            Python::with_gil(|py| {
+                let response = tuple_from_offer_feed_result(py, result).unwrap();
+                let headers = response.get_item(2).unwrap();
+                assert_eq!(
+                    headers
+                        .get_item("etag")
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap(),
+                    "page-2"
+                );
+                assert_eq!(
+                    headers
+                        .get_item("x-ms-request-charge")
+                        .unwrap()
+                        .extract::<String>()
+                        .unwrap(),
+                    "2"
+                );
+                assert!(response.get_item(4).unwrap().get_item(4).unwrap().is_none());
+            });
+        }
     }
 
     #[tokio::test]
@@ -406,7 +484,7 @@ mod tests {
             .with_diagnostics(pages[0].diagnostics())
             .build();
         Python::with_gil(|py| {
-            let timeout = tuple_from_offer_feed_result(py, Err(error)).unwrap_err();
+            let timeout = tuple_from_offer_feed_result(py, Err(error.into())).unwrap_err();
             assert!(timeout.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py));
             let (charge, requests): (String, usize) = timeout
                 .value_bound(py)
@@ -556,6 +634,19 @@ mod tests {
         Python::with_gil(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 403);
+            let diagnostics = response.get_item(4).unwrap();
+            assert_eq!(
+                diagnostics.get_item(0).unwrap().extract::<usize>().unwrap(),
+                2
+            );
+            assert_eq!(
+                diagnostics
+                    .get_item(4)
+                    .unwrap()
+                    .extract::<String>()
+                    .unwrap(),
+                "3"
+            );
             assert_eq!(
                 response
                     .get_item(2)
@@ -564,7 +655,7 @@ mod tests {
                     .unwrap()
                     .extract::<String>()
                     .unwrap(),
-                "3"
+                "2"
             );
             assert_eq!(
                 response

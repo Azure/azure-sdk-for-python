@@ -345,15 +345,15 @@ from azure.cosmos import PartitionKey
 container = database.create_container_if_not_exists(
     id="products",
     partition_key=PartitionKey(path="/productName"),
+    offer_throughput=400,
 )
 ```
 
-If `products` doesn't exist, the method creates it with `/productName` as the
-partition key. If `products` already exists with `/region` as its partition key,
-the method returns the existing container. It doesn't compare the existing
-partition key with `/productName` or change it.
+This example creates a `products` container with dedicated manual throughput of
+400 RU/s. The throughput examples below use this container.
 
-**The settings you supply apply only when the container is created.**
+If `products` already exists, `create_container_if_not_exists()` returns the
+existing container without changing its partition key or throughput settings.
 
 If two instances of your application try to create the same container at the
 same time, one can create it while the other reads and returns it. If the
@@ -526,7 +526,7 @@ import os
 
 with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY']) as client:
     database = client.get_database_client('testDatabase')
-    container = database.get_container_client('testContainer')
+    container = database.get_container_client('products')
 
     for resource in (database, container):
         settings = resource.get_throughput()
@@ -538,16 +538,21 @@ with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY'
             print(f"{resource.id}: {settings.offer_throughput} RU/s")
 ```
 
-### Reading changes to orders
+### Reading changes to products
 
 To process all available changes, iterate over the change feed directly. In the default
-`LatestVersion` mode, `change["current"]` contains the latest version of the order.
+`LatestVersion` mode, `change["current"]` contains the latest version of the product.
 
 ```python
-orders = database.get_container_client("orders")
-feed = orders.query_items_change_feed(start_time="Beginning")
-for change in feed:
-    print(change["current"]["id"])
+import os
+from azure.cosmos import CosmosClient
+
+with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY']) as client:
+    database = client.get_database_client('testDatabase')
+    products = database.get_container_client('products')
+    feed = products.query_items_change_feed(start_time="Beginning")
+    for change in feed:
+        print(change["current"]["id"])
 ```
 
 An empty page means one partition has no changes to return. Other partitions may still have changes.
@@ -567,9 +572,15 @@ The method returns a poller. A poller checks whether the service has finished
 applying the change without submitting it again.
 
 ```python
-poller = container.begin_replace_throughput(1000)
-result = poller.result()
-print(result.offer_throughput)
+import os
+from azure.cosmos import CosmosClient
+
+with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY']) as client:
+    database = client.get_database_client('testDatabase')
+    container = database.get_container_client('products')
+    poller = container.begin_replace_throughput(1000)
+    result = poller.result()
+    print(result.offer_throughput)
 ```
 
 To change a container's existing manual throughput to 50,000 RU/s and wait
@@ -581,7 +592,7 @@ from azure.cosmos import CosmosClient
 
 with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY']) as client:
     database = client.get_database_client('testDatabase')
-    container = database.get_container_client('testContainer')
+    container = database.get_container_client('products')
     poller = container.begin_replace_throughput(50000)
     poller.wait(timeout=30)
     if poller.done():
@@ -592,17 +603,27 @@ with CosmosClient(os.environ['ACCOUNT_URI'], credential=os.environ['ACCOUNT_KEY'
     print(poller.get_response_headers().get('x-ms-request-charge'))
 ```
 
-If the wait expires, the change continues. Save `token` and pass it to
-`container.begin_replace_throughput(continuation_token=token)` to resume
-tracking without submitting another change. Use the same methods on the
-database to change shared throughput. On the async client, await
+If the wait expires, the change continues. Save the continuation token and pass
+it to `begin_replace_throughput()` on the same account and resource. Resuming
+does not submit another change.
+
+Suppose you request 800 RU/s and another application subsequently changes the
+throughput to 900 RU/s. Resuming the original change raises `AzureError` when
+the confirmed settings no longer match the requested settings.
+
+Use the same methods on the database to change shared throughput. On the async client, await
 `begin_replace_throughput()`, `wait()` and `result()`.
 
 `get_response_headers()` reports the total request charge in request units
-(RU) for the operation, not just the last request. This includes resource
-lookups, all pages of throughput settings, recovery reads, the replacement
-and any status checks made so far. A resumed poller counts only the requests
-made since it resumed.
+(RU) for the operation. This includes resource lookups, all pages of throughput
+settings, recovery reads, the replacement and subsequent status checks.
+
+If a response does not report its charge, the total is unknown. The returned
+headers omit `x-ms-request-charge`, and `diagnostics.request_charge` is `None`.
+A reported charge of zero is included in the total.
+
+A resumed poller counts only the requests made since it resumed, including
+the requests that verify the resource and its throughput settings.
 
 ### Modify container properties
 
