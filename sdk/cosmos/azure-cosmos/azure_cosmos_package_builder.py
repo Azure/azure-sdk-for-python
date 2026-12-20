@@ -31,12 +31,15 @@ import tarfile
 import tempfile
 import time
 from contextlib import contextmanager
+from email.parser import BytesParser
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterator, Mapping, Optional
 from zipfile import ZipFile
 
 import maturin
-from packaging.licenses import canonicalize_license_expression
+from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
+from packaging.tags import parse_tag
+from packaging.utils import parse_wheel_filename
 
 if os.name == "nt":
     import msvcrt
@@ -52,14 +55,10 @@ _PACKAGE_LIBS_DIRECTORY = Path(__file__).parent / "azure" / "cosmos" / ".libs"
 _PROJECT_LOCK_KEY = hashlib.sha256(
     str(Path(__file__).resolve().parent).casefold().encode("utf-8")
 ).hexdigest()[:16]
-_STAGING_LOCK_FILE = (
-    Path(tempfile.gettempdir()) / f"azure-cosmos-queryplan-{_PROJECT_LOCK_KEY}.lock"
-)
+# Builds sharing .libs may have different temporary folders and Cargo targets.
+_STAGING_LOCK_FILE = Path(__file__).with_name(".queryplaninterop-wheel.lock")
 _STAGING_LOCK_TIMEOUT_SECONDS = 600
-_STAGING_MANIFEST_FILE = (
-    Path(tempfile.gettempdir())
-    / f"azure-cosmos-queryplan-{_PROJECT_LOCK_KEY}-staging.json"
-)
+_STAGING_MANIFEST_FILE = Path(__file__).with_name(".queryplaninterop-staging.json")
 _STAGING_MANIFEST_TEMP_FILE = _STAGING_MANIFEST_FILE.with_suffix(".json.tmp")
 _PRIMARY_LIBRARY_NAMES = {
     "Cosmos.QueryPlanInterop.dll",
@@ -96,7 +95,7 @@ def _is_native_library(path: Path, primary_library: str) -> bool:
 
 @contextmanager
 def _staging_lock() -> Iterator[None]:
-    """Hold a lock file in the temp folder for the duration of the block.
+    """Hold the checkout's wheel lock for the duration of the block.
 
     Only one wheel build at a time can copy files into ``azure/cosmos/.libs``.
 
@@ -163,7 +162,7 @@ def _prepare_package_directory() -> bool:
 def _recover_stale_staging() -> None:
     """Clean up after an earlier wheel build that stopped before deleting its copies.
 
-    It uses the record file that the earlier build left in the temp folder.
+    It uses the record that the earlier build left in the package root.
 
     :raises RuntimeError: If the record is not valid, or ``.libs`` holds other files.
     """
@@ -203,7 +202,7 @@ def _recover_stale_staging() -> None:
 
 
 def _write_staging_manifest(created_directory: bool, file_names: list[str]) -> Path:
-    """Write the record of copied files to the temp folder.
+    """Record the copied files in the package root.
 
     A later build uses it to clean up if this build stops early. The record is
     written under a temporary name and then renamed, so it is never half-written.
@@ -228,7 +227,7 @@ def _write_staging_manifest(created_directory: bool, file_names: list[str]) -> P
 
 
 @contextmanager
-def _staged_query_plan_interop() -> Iterator[None]:
+def _staged_query_plan_interop() -> Iterator[tuple[Path, ...]]:
     """Copy the QueryPlanInterop files into ``.libs`` for the block, then delete them.
 
     Every wheel build holds the staging lock and cleans up after a crashed build,
@@ -253,7 +252,7 @@ def _staged_query_plan_interop() -> Iterator[None]:
                     f"{_PACKAGE_LIBS_DIRECTORY} must be empty when "
                     f"{_SOURCE_DIRECTORY_ENV} is not set"
                 )
-            yield
+            yield ()
         return
 
     source_directory = Path(source_value).resolve()
@@ -288,15 +287,16 @@ def _staged_query_plan_interop() -> Iterator[None]:
                 created_directory,
                 [path.name for path in native_files],
             )
-            os.environ[_STAGED_FILES_ENV] = "\n".join(
-                sorted(path.name for path in native_files)
-            )
             for source in native_files:
                 destination = _PACKAGE_LIBS_DIRECTORY / source.name
                 copied_files.append(destination)
                 shutil.copy2(source, destination)
-            yield
+            # Cargo runs in the Rust crate, not the folder where Python resolved the source.
+            os.environ[_SOURCE_DIRECTORY_ENV] = str(_PACKAGE_LIBS_DIRECTORY.resolve())
+            os.environ[_STAGED_FILES_ENV] = "\n".join(sorted(path.name for path in copied_files))
+            yield tuple(copied_files)
         finally:
+            os.environ[_SOURCE_DIRECTORY_ENV] = source_value
             if previous_staging_value is None:
                 os.environ.pop(_STAGED_FILES_ENV, None)
             else:
@@ -321,12 +321,39 @@ def _without_packaging_source() -> Iterator[None]:
             os.environ[_SOURCE_DIRECTORY_ENV] = source_value
 
 
-def _validate_native_wheel(wheel_path: Path) -> None:
-    """Reject platform-independent wheels and require exactly one nonempty Cosmos SDK extension.
+def _matches_platform(data: bytes, platform: str) -> bool:
+    """Check CPU headers only for platforms where we publish wheels."""
+    windows_machines = {"win_amd64": 0x8664, "win_arm64": 0xAA64}
+    if platform in windows_machines:
+        machine = windows_machines[platform]
+        offset = int.from_bytes(data[60:64], "little")
+        return (
+            data.startswith(b"MZ")
+            and offset >= 64
+            and data[offset : offset + 6] == b"PE\0\0" + machine.to_bytes(2, "little")
+        )
+    # Maturin can emit a plain Linux tag before the wheel is repaired for manylinux.
+    if platform.startswith(("linux_", "manylinux")) and platform.endswith(("_x86_64", "_aarch64")):
+        machine = 183 if platform.endswith("_aarch64") else 62
+        return data.startswith(b"\x7fELF\x02\x01") and data[18:20] == machine.to_bytes(2, "little")
+    if platform.startswith("macosx_") and platform.endswith("_arm64"):
+        arm64 = 0x0100000C
+        if data.startswith(b"\xcf\xfa\xed\xfe"):
+            return int.from_bytes(data[4:8], "little") == arm64
+        # A universal Mach-O lists one CPU per 20-byte (fat) or 32-byte (fat64) entry.
+        if data.startswith((b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf")):
+            size = 20 if data[3] == 0xBE else 32
+            count = int.from_bytes(data[4:8], "big")
+            end = 8 + count * size
+            return end <= len(data) and any(
+                int.from_bytes(data[i : i + 4], "big") == arm64 for i in range(8, end, size)
+            )
+        return False
+    return True
 
-    :param pathlib.Path wheel_path: The finished wheel returned by Maturin.
-    :raises RuntimeError: If the check fails.
-    """
+
+def _validate_native_wheel(wheel_path: Path, staged: tuple[Path, ...] = ()) -> None:
+    """Check the wheel tags, compiled extension and staged QueryPlanInterop files."""
     with ZipFile(wheel_path) as wheel:
         extensions = [
             member
@@ -335,16 +362,35 @@ def _validate_native_wheel(wheel_path: Path) -> None:
             and PurePosixPath(member.filename).name.startswith("_rust.")
             and PurePosixPath(member.filename).suffix in {".so", ".pyd"}
         ]
-    if (
-        wheel_path.name.endswith("-any.whl")
-        or len(extensions) != 1
-        or extensions[0].file_size == 0
-    ):
-        raise RuntimeError(
-            f"{wheel_path.name} must be a platform wheel with exactly one non-empty "
-            "compiled module (azure/cosmos/_rust*.so or _rust*.pyd). "
-            "A .pyi stub file does not count."
-        )
+        if wheel_path.name.endswith("-any.whl") or len(extensions) != 1 or not extensions[0].file_size:
+            raise RuntimeError(
+                f"{wheel_path.name} must be a platform wheel with exactly one non-empty "
+                "compiled module (azure/cosmos/_rust*.so or _rust*.pyd). "
+                "A .pyi stub file does not count."
+            )
+        tags = parse_wheel_filename(wheel_path.name)[3]
+        metadata = [name for name in wheel.namelist() if name.endswith(".dist-info/WHEEL")]
+        if len(metadata) != 1:
+            raise RuntimeError(f"{wheel_path.name} must contain exactly one .dist-info/WHEEL file")
+        headers = BytesParser().parsebytes(wheel.read(metadata[0]))
+        if tags != {tag for value in headers.get_all("Tag", []) for tag in parse_tag(value)}:
+            raise RuntimeError(f"{wheel_path.name} does not match its internal WHEEL tags")
+
+        expected = {f"azure/cosmos/.libs/{path.name}": path for path in staged}
+        libraries = [n for n in wheel.namelist() if n.startswith("azure/cosmos/.libs/") and not n.endswith("/")]
+        if sorted(libraries) != sorted(expected):
+            raise RuntimeError(f"{wheel_path.name} expected libraries {sorted(expected)}, found {sorted(libraries)}")
+        platforms = {tag.platform for tag in tags}
+        for name in [extensions[0].filename, *libraries]:
+            data = wheel.read(name)
+            for platform in platforms:
+                suffix = ".pyd" if platform.startswith("win") else ".so"
+                if name == extensions[0].filename and not name.endswith(suffix):
+                    raise RuntimeError(f"{name} is not a Python extension for {platform}")
+                if not _matches_platform(data, platform):
+                    raise RuntimeError(f"{name} in {wheel_path.name} does not match {platform}")
+            if name in expected and data != expected[name].read_bytes():
+                raise RuntimeError(f"{name} in {wheel_path.name} differs from the staged library")
 
 
 def _require_license(artifact_name: str, names: list[str], license_path: str, metadata: str) -> None:
@@ -583,6 +629,22 @@ _RUST_197_BACKTRACE_LICENSES = {
 }
 
 
+def _rust_notice_error(reason: str, release: str, target: str, notices: Path) -> ValueError:
+    context = f"{reason}. Rust {release}, target {target}. Compiler license notices: {notices}."
+    if not notices.is_file():
+        return ValueError(
+            f"{context} The notices file is missing. Install the public Rust compiler with "
+            "`rustup toolchain install 1.97 --profile minimal`. If already installed, repair or reinstall "
+            "that toolchain. Check the installation directory with `rustup run 1.97 rustc --print sysroot`."
+        )
+    return ValueError(
+        f"{context} The file exists but does not identify a unique version and license for this dependency. "
+        "Use the source archive's toolchain (`rustup toolchain install 1.97 --profile minimal`). "
+        "If it still fails with Rust 1.97, "
+        "report this error to the Azure Cosmos DB Python team."
+    )
+
+
 def _rust_library_inventory(
     bom: dict[str, Any], edges: dict[str, set[str]], target: str, link_map: Path, extension: bytes
 ) -> None:
@@ -602,13 +664,26 @@ def _rust_library_inventory(
     archives = _linked_archives(link_map)
     linked = {p.stem[3:].rsplit("-", 1)[0] for p in Path(libdir).glob("lib*.rlib") if p.stem.encode() in archives}
     if "std" not in linked:
-        raise ValueError(f"Cannot identify the linked Rust standard library for {target}")
+        raise ValueError(
+            f"Cannot identify the linked Rust standard library for {target} with Rust {release} in {libdir}. "
+            "Check that the target matches the compiled extension. If the target is correct and its standard "
+            f"library is missing, install it with `rustup target add {target} --toolchain 1.97`."
+        )
 
     # The compiler's notices span multiple platforms. Only use them to resolve linked libraries.
     notices = Path(sysroot) / "share" / "doc" / "rust" / "COPYRIGHT-library.html"
     licenses = {}
-    if notices.is_file():
+    try:
         text = notices.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        # Some builds can resolve every linked dependency without the notices.
+        text = ""
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(
+            f"Cannot read Rust {release} compiler license notices for {target} at {notices}: {exc}. "
+            "Check file permissions and restore the notices from the matching Rust compiler installation."
+        ) from exc
+    if text:
         for name, version, license_text in re.findall(
             r'href="https://crates.io/crates/([\w-]+)/([^"]+)"(?:(?!href=).)*?<b>License:</b>\s*([^<]+)', text, re.S
         ):
@@ -640,7 +715,9 @@ def _rust_library_inventory(
     for crate_name in linked - intrinsic:
         matches = [key for key in licenses if key[0].replace("-", "_") == crate_name]
         if len(matches) != 1:
-            raise ValueError(f"Cannot uniquely resolve linked Rust crate {crate_name} from {notices}")
+            raise _rust_notice_error(
+                f"Cannot uniquely resolve linked Rust crate {crate_name}", release, target, notices
+            )
         packages.add(matches[0])
 
     std = f"rust-std:{target}:{commit}"
@@ -673,8 +750,13 @@ def _rust_library_inventory(
             bom["components"].append(components[ref])
         if not components[ref].get("licenses"):
             if (name, version) not in licenses:
-                raise ValueError(f"Missing Rust license for {name} {version} in {notices}")
-            expression = canonicalize_license_expression(licenses[name, version].replace("/", " OR "))
+                raise _rust_notice_error(f"Missing Rust license for {name} {version}", release, target, notices)
+            try:
+                expression = canonicalize_license_expression(licenses[name, version].replace("/", " OR "))
+            except InvalidLicenseExpression as exc:
+                raise _rust_notice_error(
+                    f"Invalid Rust license for {name} {version}: {exc}", release, target, notices
+                ) from exc
             components[ref]["licenses"] = [{"expression": expression}]
 
 
@@ -714,6 +796,23 @@ def _target_sbom(bom: dict[str, Any], target: str, tree: str, link_map: Path, ex
     return json.dumps(bom, separators=(",", ":")).encode("utf-8")
 
 
+def _check_wheel_revisions(binary: bytes, tree: str) -> None:
+    """Check embedded labels even when the build host cannot import the target wheel."""
+    revision = _python_revision()
+    if not revision or revision == "unknown":
+        raise ValueError("Set AZURE_COSMOS_BUILD_PYTHON_COMMIT or BUILD_SOURCEVERSION for the wheel build.")
+    if revision.encode() not in binary:
+        raise ValueError(f"The compiled extension does not contain the expected Python commit {revision}")
+
+    # The locked Cargo tree resolves the exact driver pin for this wheel's target.
+    versions = set(re.findall(r"^\d+ azure_data_cosmos_driver v(\S+)", tree, re.MULTILINE))
+    if len(versions) != 1:
+        raise ValueError(f"Expected one Rust driver version in the Cargo tree, found {sorted(versions)}")
+    driver = f"azure_data_cosmos_driver@{versions.pop()}"
+    if not re.search(re.escape(driver.encode()) + rb"(?![0-9.+-])", binary):
+        raise ValueError(f"The compiled extension does not contain the expected Rust driver {driver}")
+
+
 def _scope_wheel_sbom(wheel_path: Path, config_settings: Optional[Mapping[str, Any]], link_map: Path) -> None:
     """Replace the Rust inventory and its RECORD checksum before signing."""
     platform = wheel_path.stem.rsplit("-", 1)[1].split(".")[0]
@@ -726,6 +825,8 @@ def _scope_wheel_sbom(wheel_path: Path, config_settings: Optional[Mapping[str, A
                 n for n in wheel.namelist() if n.startswith("azure/cosmos/_rust.") and n.endswith((".so", ".pyd"))
             ]
             binary = wheel.read(extension)
+            if os.environ.get("CIBUILDWHEEL") == "1":
+                _check_wheel_revisions(binary, tree)
             verified_map = _verified_link_map(link_map, binary)
             data = _target_sbom(json.loads(wheel.read(path)), target, tree, verified_map, binary)
 
@@ -775,6 +876,22 @@ def _validate_sdist_license(sdist_path: Path) -> None:
     _require_license(sdist_path.name, names, f"{root}/{_LICENSE_FILE}", metadata)
 
 
+def _python_revision() -> str:
+    """Use the source archive's revision before the build environment's revision."""
+    try:
+        revision = _PYTHON_COMMIT_FILE.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        revision = (
+            os.getenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", "").strip() or os.getenv("BUILD_SOURCEVERSION", "").strip()
+        )
+    else:
+        if not revision:
+            raise RuntimeError("PYTHON_COMMIT must not be blank.")
+    if "\n" in revision or "\r" in revision:
+        raise RuntimeError("The Python revision for the source archive must be a single line.")
+    return revision
+
+
 def _prepare_sdist(sdist_path: Path) -> None:
     """Record the Python revision and select public Rust in the source archive.
 
@@ -792,17 +909,7 @@ def _prepare_sdist(sdist_path: Path) -> None:
         one ``channel`` line, or the toolchain selects a
         Microsoft channel other than ``ms-prod-<version>``.
     """
-    try:
-        revision = _PYTHON_COMMIT_FILE.read_text(encoding="utf-8").strip()
-    except FileNotFoundError:
-        revision = (
-            os.getenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", "").strip() or os.getenv("BUILD_SOURCEVERSION", "").strip()
-        )
-    else:
-        if not revision:
-            raise RuntimeError("PYTHON_COMMIT must not be blank.")
-    if "\n" in revision or "\r" in revision:
-        raise RuntimeError("The Python revision for the source archive must be a single line.")
+    revision = _python_revision()
     with tarfile.open(sdist_path, "r:gz") as archive:
         members = archive.getmembers()
         toolchains = [member for member in members if PurePosixPath(member.name).parts[1:] == (_TOOLCHAIN_FILE,)]
@@ -879,8 +986,18 @@ def build_wheel(
     """
     destination = Path(wheel_directory).resolve()
     destination.mkdir(parents=True, exist_ok=True)
-    with _staged_query_plan_interop(), _wheel_toolchain(), tempfile.TemporaryDirectory(dir=destination) as directory:
+    with (
+        _staged_query_plan_interop() as libraries,
+        _wheel_toolchain(),
+        tempfile.TemporaryDirectory(dir=destination) as directory,
+    ):
         staging = Path(directory)
+        if libraries:
+            args = maturin.get_maturin_pep517_args(config_settings)
+            config_settings = {
+                **(config_settings or {}),
+                "maturin.build-args": ["--features", "native-query-plan", *args],
+            }
         link_map = _link_map_path(config_settings)
         wheel_name = maturin.build_wheel(
             directory,
@@ -888,7 +1005,7 @@ def build_wheel(
             metadata_directory=metadata_directory,
         )
         wheel = staging / wheel_name
-        _validate_native_wheel(wheel)
+        _validate_native_wheel(wheel, libraries)
         _validate_wheel_license(wheel)
         _scope_wheel_sbom(wheel, config_settings, link_map)
         wheel.replace(destination / wheel_name)

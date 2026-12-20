@@ -45,9 +45,10 @@ Homepage = "https://github.com/Azure/azure-sdk-for-python"
 build = ["cp310-*"]
 skip = ["*-musllinux*"]
 before-build = "rustc -V"
+test-requires = ["tomli"]
 test-command = """
 python -I -c "\
-    import json, os, sys; \
+    import json, os, sys, tomli; \
     from importlib.metadata import distribution; \
     from pathlib import Path; \
     from importlib.machinery import EXTENSION_SUFFIXES; \
@@ -61,6 +62,11 @@ python -I -c "\
     expected = marker.read_text(encoding='utf-8').strip() if marker.exists() else \
         os.getenv('AZURE_COSMOS_BUILD_PYTHON_COMMIT', '').strip() or os.getenv('BUILD_SOURCEVERSION', '').strip() or 'unknown'; \
     assert _rust.__python_commit__ == expected, (_rust.__python_commit__, expected); \
+    driver = 'azure_data_cosmos_driver'; \
+    pin = tomli.loads((Path(sys.argv[1]) / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['dependencies'][driver]; \
+    expected_driver = driver + '@' + pin.removeprefix('='); \
+    assert _rust.__driver_version__ == expected_driver, (_rust.__driver_version__, expected_driver); \
+    print('Python commit:', _rust.__python_commit__, 'Rust driver:', _rust.__driver_version__); \
     assert all(callable(getattr(_rust, op + suffix)) for op in \
         ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor', \
          'create_database', 'read_database', 'delete_database', 'list_databases', 'query_databases', \

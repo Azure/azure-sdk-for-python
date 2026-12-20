@@ -59,9 +59,19 @@ This preview requires [CPython 3.10 or later][python]. To install version
 python -m pip install azure-cosmos==5.0.0b1
 ```
 
-If pip can't find a compatible prebuilt package, it tries to build from
-source. That requires a Rust toolchain, a C compiler and linker, and
-access to Rust dependencies on crates.io.
+If `pip` can’t find a compatible wheel, it tries to build the package from
+source. You’ll need a C compiler and linker, plus access to the Rust
+dependencies on crates.io or a mirror. We recommend public Rust 1.97.
+To install it with `rustup`, run `rustup toolchain install 1.97 --profile minimal`.
+
+The build uses the Rust standard library for your target platform and the
+compiler’s license notices to list the libraries included in the wheel.
+To find the Rust installation directory, run `rustup run 1.97 rustc --print sysroot`.
+The notices file is `share/doc/rust/COPYRIGHT-library.html` under that directory.
+
+If the file is missing, repair or reinstall the Rust 1.97 toolchain. If the
+file is present but the build still can’t identify a dependency or its
+license, report the full error to the Azure Cosmos DB Python team.
 
 #### Configure a virtual environment (optional)
 

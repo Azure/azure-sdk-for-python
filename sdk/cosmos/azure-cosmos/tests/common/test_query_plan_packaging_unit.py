@@ -33,6 +33,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -43,18 +44,24 @@ from zipfile import ZipFile
 
 import pytest
 
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib
-
 # The SDK package builder lives in the checkout, not in the installed SDK wheel.
 _BACKEND_PATH = Path(__file__).resolve().parents[2] / "azure_cosmos_package_builder.py"
-_BACKEND_SPEC = importlib.util.spec_from_file_location("azure_cosmos_package_builder", _BACKEND_PATH)
-if _BACKEND_SPEC is None or _BACKEND_SPEC.loader is None:
-    raise ImportError(f"Cannot load build backend from {_BACKEND_PATH}")
-build_backend = importlib.util.module_from_spec(_BACKEND_SPEC)
-_BACKEND_SPEC.loader.exec_module(build_backend)
+
+
+def _load_build_backend(path):
+    spec = importlib.util.spec_from_file_location("azure_cosmos_package_builder", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load build backend from {path}")
+    backend = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(backend)
+    assert Path(backend.__file__).resolve() == path
+    return backend
+
+
+@pytest.fixture(scope="module", name="build_backend")
+def _checkout_backend():
+    """Load the backend only for packaging tests, after pytest applies marker filters."""
+    return _load_build_backend(_BACKEND_PATH)
 
 
 @pytest.mark.parametrize(
@@ -73,8 +80,7 @@ def test_build_helpers_import_without_retaining_checkout_path(tmp_path, module_n
 
     The check runs in a fresh Python process, so a helper module already loaded by
     this test run cannot hide an import error. Loading a test file must not leave
-    the checkout folder on ``sys.path``, and the helper modules must be loaded from
-    the checkout.
+    the checkout folder on ``sys.path`` or require the build backend's dependencies.
     """
     result = subprocess.run(
         [
@@ -85,18 +91,16 @@ def test_build_helpers_import_without_retaining_checkout_path(tmp_path, module_n
 import runpy
 import sys
 from pathlib import Path
-from setuptools.errors import SetupError
 
 original_path = list(sys.path)
+sys.modules["maturin"] = None
+sys.modules["tomli"] = None
 assert "azure_cosmos_package_builder" not in sys.modules
 for argument in sys.argv[1:]:
     test_path = Path(argument)
-    namespace = runpy.run_path(str(test_path))
+    runpy.run_path(str(test_path))
     assert sys.path == original_path
-    builder = namespace["build_backend"]
-    assert Path(builder.__file__).resolve() == (
-        test_path.parents[2] / "azure_cosmos_package_builder.py"
-    ).resolve()
+    assert "azure_cosmos_package_builder" not in sys.modules
 """,
             *(str(Path(__file__).resolve().with_name(name)) for name in module_names),
         ],
@@ -109,7 +113,7 @@ for argument in sys.argv[1:]:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def _configure_test_paths(monkeypatch, tmp_path):
+def _configure_test_paths(build_backend, monkeypatch, tmp_path):
     """Create a temporary QueryPlanInterop source folder and package folder, and point
     the package builder at them.
     """
@@ -139,7 +143,7 @@ def _configure_test_paths(monkeypatch, tmp_path):
     return libs_directory, lock_file, manifest_file
 
 
-def test_query_plan_files_are_staged_and_cleaned(monkeypatch, tmp_path):
+def test_query_plan_files_are_staged_and_cleaned(build_backend, monkeypatch, tmp_path):
     """The build copies only library files and removes them afterwards.
 
     The source folder can hold other files next to the libraries. Copying those
@@ -148,7 +152,7 @@ def test_query_plan_files_are_staged_and_cleaned(monkeypatch, tmp_path):
     itself is released when the build finishes.
     """
     libs_directory, lock_file, manifest_file = _configure_test_paths(
-        monkeypatch, tmp_path
+        build_backend, monkeypatch, tmp_path
     )
 
     with build_backend._staged_query_plan_interop():
@@ -169,14 +173,29 @@ def test_query_plan_files_are_staged_and_cleaned(monkeypatch, tmp_path):
     assert "AZURE_COSMOS_QUERYPLANINTEROP_STAGED_FILES" not in os.environ
 
 
-def test_preexisting_package_files_are_preserved(monkeypatch, tmp_path):
+@pytest.mark.parametrize("relative", [True, False])
+def test_build_reads_copies_even_if_source_changes(build_backend, monkeypatch, tmp_path, relative):
+    libs_directory, _, _ = _configure_test_paths(build_backend, monkeypatch, tmp_path)
+    monkeypatch.chdir(tmp_path)
+    source = "source" if relative else str(tmp_path / "source")
+    monkeypatch.setenv(build_backend._SOURCE_DIRECTORY_ENV, source)
+    with build_backend._staged_query_plan_interop():
+        (tmp_path / "source" / "dependency.dll").write_bytes(b"replacement")
+        monkeypatch.chdir(tmp_path / "package")
+        directory = Path(os.environ[build_backend._SOURCE_DIRECTORY_ENV])
+        assert directory == libs_directory.resolve()
+        assert (directory / "dependency.dll").read_bytes() == b"dependency"
+    assert os.environ[build_backend._SOURCE_DIRECTORY_ENV] == source
+
+
+def test_preexisting_package_files_are_preserved(build_backend, monkeypatch, tmp_path):
     """If ``.libs`` already contains a file, staging fails without deleting it.
 
     The build cannot tell whether that file was left by an earlier build or was put
     there by a developer. Packaging it could ship a stray file to customers, and
     deleting it could destroy someone's work, so the build stops with an error.
     """
-    libs_directory, lock_file, _ = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, lock_file, _ = _configure_test_paths(build_backend, monkeypatch, tmp_path)
     libs_directory.mkdir()
     unrelated_file = libs_directory / "unrelated.dll"
     unrelated_file.write_bytes(b"keep")
@@ -189,7 +208,7 @@ def test_preexisting_package_files_are_preserved(monkeypatch, tmp_path):
     assert lock_file.exists()
 
 
-def test_stale_lock_file_does_not_block_staging(monkeypatch, tmp_path):
+def test_stale_lock_file_does_not_block_staging(build_backend, monkeypatch, tmp_path):
     """A lock file left behind by an earlier build does not block a later build.
 
     The lock is held by the operating system, not by the file existing, so a build
@@ -197,7 +216,7 @@ def test_stale_lock_file_does_not_block_staging(monkeypatch, tmp_path):
     as "a build is running", the machine would stay blocked until someone deleted
     the file by hand. The file's contents are not changed.
     """
-    libs_directory, lock_file, _ = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, lock_file, _ = _configure_test_paths(build_backend, monkeypatch, tmp_path)
     lock_file.write_text("another process", encoding="ascii")
 
     with build_backend._staged_query_plan_interop():
@@ -206,14 +225,14 @@ def test_stale_lock_file_does_not_block_staging(monkeypatch, tmp_path):
     assert lock_file.read_text(encoding="ascii") == "another process"
 
 
-def test_staging_lock_serializes_parallel_builds(monkeypatch, tmp_path):
+def test_staging_lock_serializes_parallel_builds(build_backend, monkeypatch, tmp_path):
     """A second build waits until the first build releases the lock.
 
     Two builds in the same checkout copy into the same folder. Without the lock, one
     build's cleanup could delete the files that another build was about to package,
     producing a wheel without QueryPlanInterop and with no error.
     """
-    _, lock_file, _ = _configure_test_paths(monkeypatch, tmp_path)
+    _, lock_file, _ = _configure_test_paths(build_backend, monkeypatch, tmp_path)
     first_acquired = threading.Event()
     release_first = threading.Event()
     second_acquired = threading.Event()
@@ -245,13 +264,61 @@ def test_staging_lock_serializes_parallel_builds(monkeypatch, tmp_path):
     assert lock_file.exists()
 
 
-def test_build_without_library_waits_for_a_staging_build(monkeypatch, tmp_path):
+def test_builds_with_separate_temp_folders_share_lock_and_recovery(tmp_path, monkeypatch):
+    shutil.copyfile(_BACKEND_PATH, tmp_path / _BACKEND_PATH.name)
+    source = tmp_path / "source"
+    source.mkdir()
+    library = "Cosmos.QueryPlanInterop.dll"
+    (source / library).write_bytes(b"primary")
+    staged = tmp_path / "azure" / "cosmos" / ".libs" / library
+    monkeypatch.setenv("AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR", str(source))
+
+    def run_build(folder, script):
+        temp = tmp_path / folder
+        temp.mkdir(exist_ok=True)
+        env = dict(os.environ, TMPDIR=str(temp), TMP=str(temp), TEMP=str(temp))
+        env.pop("AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR")
+        subprocess.run(
+            [sys.executable, "-c", "import azure_cosmos_package_builder as backend\n" + script],
+            cwd=tmp_path,
+            env=env,
+            check=True,
+            timeout=30,
+        )
+
+    backend = _load_build_backend(tmp_path / _BACKEND_PATH.name)
+    with backend._staged_query_plan_interop():
+        run_build("plain", """
+backend._STAGING_LOCK_TIMEOUT_SECONDS = 0
+try:
+    with backend._staged_query_plan_interop():
+        raise AssertionError("plain build entered while another build held the lock")
+except RuntimeError as error:
+    assert "timed out waiting" in str(error), error
+""")
+        assert staged.is_file()
+
+    run_build("optional", """
+import os
+os.environ[backend._SOURCE_DIRECTORY_ENV] = "source"
+with backend._staged_query_plan_interop():
+    os._exit(0)  # Simulate a build that stops before cleanup.
+""")
+    assert staged.is_file()
+    run_build("plain", """
+with backend._staged_query_plan_interop() as libraries:
+    assert not libraries
+""")
+    assert not staged.exists()
+
+
+def test_build_without_library_waits_for_a_staging_build(build_backend, monkeypatch, tmp_path):
     """A wheel build that copies no QueryPlanInterop files still waits for the lock.
 
     The wheel packages whatever is in ``.libs``. If a build without the library did
     not wait, it could package files that another build had just copied in.
     """
-    _configure_test_paths(monkeypatch, tmp_path)
+    _configure_test_paths(build_backend, monkeypatch, tmp_path)
     monkeypatch.delenv("AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR")
     first_acquired = threading.Event()
     release_first = threading.Event()
@@ -282,13 +349,13 @@ def test_build_without_library_waits_for_a_staging_build(monkeypatch, tmp_path):
     assert second_entered.is_set()
 
 
-def test_build_without_library_cleans_crashed_build_and_refuses_other_files(monkeypatch, tmp_path):
+def test_build_without_library_cleans_crashed_build_and_refuses_other_files(build_backend, monkeypatch, tmp_path):
     """A wheel build that copies no QueryPlanInterop files never packages leftovers.
 
     Files listed by a crashed build's record are removed first. Any other file in
     ``.libs`` stops the build and is kept, as in a build that copies the library.
     """
-    libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, _, manifest_file = _configure_test_paths(build_backend, monkeypatch, tmp_path)
     monkeypatch.delenv("AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR")
     libs_directory.mkdir()
     abandoned_file = libs_directory / "Cosmos.QueryPlanInterop.dll"
@@ -311,7 +378,7 @@ def test_build_without_library_cleans_crashed_build_and_refuses_other_files(monk
     assert unrelated_file.read_bytes() == b"keep"
 
 
-def test_failed_copy_removes_partly_copied_files(monkeypatch, tmp_path):
+def test_failed_copy_removes_partly_copied_files(build_backend, monkeypatch, tmp_path):
     """A failed copy removes the partly copied file and reports the copy error.
 
     A partly copied library has the right name but will not load, so a wheel that
@@ -319,7 +386,7 @@ def test_failed_copy_removes_partly_copied_files(monkeypatch, tmp_path):
     and the manifest are all removed, and the copy error reaches the caller. The lock
     file is left behind on purpose, as in a successful build.
     """
-    libs_directory, lock_file, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, lock_file, manifest_file = _configure_test_paths(build_backend, monkeypatch, tmp_path)
 
     def fail_after_partial_copy(_source, destination):
         destination.write_bytes(b"partial")
@@ -337,7 +404,7 @@ def test_failed_copy_removes_partly_copied_files(monkeypatch, tmp_path):
 
 
 def test_abandoned_staging_is_recovered_without_deleting_unrelated_files(
-    monkeypatch, tmp_path
+    build_backend, monkeypatch, tmp_path
 ):
     """After a build crashes, the next build removes only the files that the crashed
     build created.
@@ -347,7 +414,7 @@ def test_abandoned_staging_is_recovered_without_deleting_unrelated_files(
     reads that manifest and removes exactly those files, so a file left by the
     crashed build cannot end up in a released wheel.
     """
-    libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, _, manifest_file = _configure_test_paths(build_backend, monkeypatch, tmp_path)
     libs_directory.mkdir()
     abandoned_file = libs_directory / "old-dependency.dll"
     abandoned_file.write_bytes(b"abandoned")
@@ -368,7 +435,7 @@ def test_abandoned_staging_is_recovered_without_deleting_unrelated_files(
     assert not libs_directory.exists()
 
 
-def test_abandoned_staging_preserves_unowned_files(monkeypatch, tmp_path):
+def test_abandoned_staging_preserves_unowned_files(build_backend, monkeypatch, tmp_path):
     """If the folder holds a file that is not in the crashed build's manifest, the next
     build fails instead of deleting it.
 
@@ -376,7 +443,7 @@ def test_abandoned_staging_preserves_unowned_files(monkeypatch, tmp_path):
     belongs to someone else, and a build must not delete files from a developer's
     checkout.
     """
-    libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, _, manifest_file = _configure_test_paths(build_backend, monkeypatch, tmp_path)
     libs_directory.mkdir()
     owned_file = libs_directory / "old-dependency.dll"
     owned_file.write_bytes(b"abandoned")
@@ -399,7 +466,7 @@ def test_abandoned_staging_preserves_unowned_files(monkeypatch, tmp_path):
     assert unowned_file.read_bytes() == b"keep"
 
 
-def test_editable_build_skips_query_plan_staging(monkeypatch, tmp_path):
+def test_editable_build_skips_query_plan_staging(build_backend, monkeypatch, tmp_path):
     """Editable installs (``pip install -e``) do not copy QueryPlanInterop files.
 
     There is no wheel to publish, so the builder hides the QueryPlanInterop
@@ -424,6 +491,34 @@ def test_editable_build_skips_query_plan_staging(monkeypatch, tmp_path):
     )
 
 
+def _pe(machine):
+    return b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0" + machine.to_bytes(2, "little")
+
+
+def _elf(machine):
+    return b"\x7fELF\x02\x01" + bytes(12) + machine.to_bytes(2, "little")
+
+
+def _write_wheel_tags(wheel, platform):
+    wheel.writestr("azure_cosmos-4.17.2.dist-info/WHEEL", f"Wheel-Version: 1.0\nTag: cp310-abi3-{platform}\n")
+
+
+@pytest.mark.parametrize(
+    "commit, driver, error",
+    [
+        ("b" * 40, "1.1.1", "expected Python commit"),
+        ("a" * 40, "1.1.10", "expected Rust driver"),
+        ("a" * 40, "unknown", "expected Rust driver"),
+    ],
+)
+def test_cross_built_wheel_rejects_wrong_revisions(build_backend, monkeypatch, tmp_path, commit, driver, error):
+    monkeypatch.setattr(build_backend, "_PYTHON_COMMIT_FILE", tmp_path / "PYTHON_COMMIT")
+    monkeypatch.setenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", "a" * 40)
+    binary = _pe(0xAA64) + f"{commit}\0azure_data_cosmos_driver@{driver}".encode()
+    with pytest.raises(ValueError, match=error):
+        build_backend._check_wheel_revisions(binary, "1 azure_data_cosmos_driver v1.1.1\n")
+
+
 @pytest.mark.parametrize(
     "wheel_name, extension_name, target",
     [
@@ -434,7 +529,7 @@ def test_editable_build_skips_query_plan_staging(monkeypatch, tmp_path):
         ("azure_cosmos-4.17.2-cp310-abi3-macosx_11_0_arm64.whl", "_rust.abi3.so", "aarch64-apple-darwin"),
     ],
 )
-def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_name, extension_name, target):
+def test_final_wheel_contains_compiled_extension(build_backend, monkeypatch, tmp_path, wheel_name, extension_name, target):
     """A wheel build succeeds when the finished wheel contains the compiled extension
     module.
 
@@ -444,8 +539,26 @@ def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_na
     QueryPlanInterop files are present while the wheel is built and are removed
     afterwards.
     """
-    libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, _, manifest_file = _configure_test_paths(build_backend, monkeypatch, tmp_path)
     config = {"build-args": "--release"}
+    monkeypatch.setenv("CIBUILDWHEEL", "1")
+    monkeypatch.setenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", "a" * 40)
+    monkeypatch.setattr(build_backend, "_PYTHON_COMMIT_FILE", tmp_path / "PYTHON_COMMIT")
+    platform = wheel_name.removesuffix(".whl").rsplit("-", 1)[1]
+    if "windows" in target:
+        binary = _pe(0xAA64 if target.startswith("aarch64") else 0x8664)
+        primary = "Cosmos.QueryPlanInterop.dll"
+    elif "linux" in target:
+        binary = _elf(183 if target.startswith("aarch64") else 62)
+        primary = "libqueryplaninterop.so"
+    else:
+        binary = b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01"
+        primary = "libqueryplaninterop.dylib"
+    source = tmp_path / "source"
+    (source / "Cosmos.QueryPlanInterop.dll").unlink()
+    (source / primary).write_bytes(binary)
+    (source / "dependency.dll").write_bytes(binary)
+    binary += b"a" * 40 + b"\0azure_data_cosmos_driver@1.1.1"
     metadata = str(tmp_path / "metadata")
     monkeypatch.delenv("CARGO_BUILD_TARGET", raising=False)
     info = "azure_cosmos-4.17.2.dist-info"
@@ -463,6 +576,7 @@ def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_na
         ],
         "dependencies": [{"ref": "root", "dependsOn": ["windows", "unix", "target-lexicon"]}],
     }
+    bom["components"].append({"name": "azure_data_cosmos_driver", "version": "1.1.1", "bom-ref": "driver"})
 
     monkeypatch.delenv("RUSTC", raising=False)
     (tmp_path / "libstd-1234567890abcdef.rlib").touch()
@@ -474,11 +588,14 @@ def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_na
         if command[0] == "rustc":
             return f"{tmp_path}\n{tmp_path}\n"
         assert command[command.index("--edges") + 1] == "normal,no-proc-macro"
-        return f"0 binding v1\n1 {selected} v1\n2 shared v1\n1 shared v1 (*)\n"
+        assert "native-query-plan" in command
+        return f"0 binding v1\n1 {selected} v1\n2 shared v1\n1 shared v1 (*)\n1 azure_data_cosmos_driver v1.1.1\n"
 
     def fake_build_wheel(wheel_directory, config_settings, metadata_directory):
         args = config_settings["maturin.build-args"]
-        assert args[:-1] == ["--release", "--out", str(Path(wheel_directory) / "maturin"), "--", "-C"]
+        assert args[:-1] == [
+            "--features", "native-query-plan", "--release", "--out", str(Path(wheel_directory) / "maturin"), "--", "-C"
+        ]
         flag = args[-1]
         prefix = {"win32": "link-arg=/MAP:", "darwin": "link-arg=-Wl,-map,"}.get(sys.platform, "link-arg=-Wl,-Map,")
         assert flag.startswith(prefix)
@@ -486,9 +603,12 @@ def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_na
             b"Publics by Value\n 0001:00000010 fn 1234 f libstd-1234567890abcdef:std.o"
         )
         assert metadata_directory == metadata
-        assert (libs_directory / "Cosmos.QueryPlanInterop.dll").is_file()
+        assert (libs_directory / primary).is_file()
         with ZipFile(Path(wheel_directory) / wheel_name, "w") as wheel:
-            wheel.writestr(f"azure/cosmos/{extension_name}", b"extension fixture")
+            _write_wheel_tags(wheel, platform)
+            wheel.writestr(f"azure/cosmos/{extension_name}", binary)
+            for library in libs_directory.iterdir():
+                wheel.write(library, f"azure/cosmos/.libs/{library.name}")
             wheel.writestr("azure/cosmos/_rust.pyi", b"stub")
             _write_license_entries(wheel.writestr, info, "METADATA")
             wheel.writestr(path, json.dumps(bom))
@@ -502,7 +622,9 @@ def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_na
     with ZipFile(tmp_path / wheel_name) as wheel:
         data = wheel.read(path)
         result = json.loads(data)
-        assert result["components"][:-1] == [c for c in bom["components"] if c["name"] in (selected, "shared")]
+        assert result["components"][:-1] == [
+            c for c in bom["components"] if c["name"] in (selected, "shared", "azure_data_cosmos_driver")
+        ]
         std = result["components"][-1]
         assert (std["name"], std["version"]) == ("rust-std", "1.97.1")
         assert result["metadata"]["properties"] == [
@@ -510,13 +632,14 @@ def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_na
             {"name": "cdx:rustc:sbom:target:triple", "value": target},
         ]
         assert {d["ref"]: set(d["dependsOn"]) for d in result["dependencies"]} == {
-            "root": {selected, "shared", std["bom-ref"]},
+            "root": {selected, "shared", "driver", std["bom-ref"]},
+            "driver": set(),
             std["bom-ref"]: set(),
             selected: {"shared"},
             "shared": set(),
         }
         assert wheel.read(f"{info}/sboms/auditwheel.cdx.json") == b"other inventory"
-        assert wheel.read(f"azure/cosmos/{extension_name}") == b"extension fixture"
+        assert wheel.read(f"azure/cosmos/{extension_name}") == binary
         rows = csv.reader(io.StringIO(wheel.read(f"{info}/RECORD").decode()))
         digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
         assert next(rows) == [path, f"sha256={digest}", str(len(data))]
@@ -524,7 +647,70 @@ def test_final_wheel_contains_compiled_extension(monkeypatch, tmp_path, wheel_na
     assert not manifest_file.exists()
 
 
-def test_native_sbom_tracks_linked_crates_and_bundled_version(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    "platform",
+    [
+        "linux_i686", "linux_armv7l", "manylinux_2_28_ppc64le", "manylinux_2_28_s390x",
+        "musllinux_1_2_x86_64", "macosx_11_0_universal2", "macosx_11_0_x86_64", "win32",
+    ],
+)
+def test_source_build_skips_cpu_check_on_unpublished_platforms(build_backend, tmp_path, platform):
+    path = tmp_path / f"azure_cosmos-4.17.2-cp310-abi3-{platform}.whl"
+    suffix = ".pyd" if platform == "win32" else ".so"
+    with ZipFile(path, "w") as wheel:
+        _write_wheel_tags(wheel, platform)
+        wheel.writestr(f"azure/cosmos/_rust{suffix}", b"unrecognized CPU header")
+    build_backend._validate_native_wheel(path)
+
+
+@pytest.mark.parametrize(
+    "platform, tag, extension, binary, message",
+    [
+        ("win_arm64", "win_amd64", "_rust.pyd", _pe(0x8664), "internal WHEEL tags"),
+        ("win_arm64", "win_arm64", "_rust.pyd", _pe(0x8664), "does not match win_arm64"),
+        ("win_arm64", "win_arm64", "_rust.so", _pe(0xAA64), "not a Python extension for win_arm64"),
+        ("win_arm64", "win_arm64", "_rust.pyd", b"MZ", "does not match win_arm64"),
+        ("win_amd64", "win_amd64", "_rust.pyd", _pe(0xAA64), "does not match win_amd64"),
+        ("manylinux_2_28_x86_64", "manylinux_2_28_x86_64", "_rust.abi3.so", _elf(183), "does not match manylinux"),
+        ("manylinux_2_28_aarch64", "manylinux_2_28_aarch64", "_rust.abi3.so", _elf(62), "does not match manylinux"),
+        ("linux_aarch64", "linux_aarch64", "_rust.abi3.so", _elf(62), "does not match linux_aarch64"),
+        ("linux_i686", "linux_i686", "_rust.pyd", b"extension", "not a Python extension for linux_i686"),
+        ("macosx_11_0_arm64", "macosx_11_0_arm64", "_rust.abi3.so",
+         b"\xcf\xfa\xed\xfe\x07\x00\x00\x01", "does not match macosx_11_0_arm64"),
+    ],
+)
+def test_wheel_rejects_mismatched_tags_or_binary(build_backend, tmp_path, platform, tag, extension, binary, message):
+    path = tmp_path / f"azure_cosmos-4.17.2-cp310-abi3-{platform}.whl"
+    with ZipFile(path, "w") as wheel:
+        _write_wheel_tags(wheel, tag)
+        wheel.writestr(f"azure/cosmos/{extension}", binary)
+    with pytest.raises(RuntimeError, match=message):
+        build_backend._validate_native_wheel(path)
+
+
+@pytest.mark.parametrize(
+    "staged, payload, message",
+    [
+        (True, None, "expected libraries"),
+        (False, _pe(0xAA64), "expected libraries"),
+        (True, _pe(0x8664), "does not match win_arm64"),
+        (True, _pe(0xAA64) + b"changed", "differs from the staged library"),
+    ],
+)
+def test_wheel_checks_packaged_libraries(build_backend, tmp_path, staged, payload, message):
+    library = tmp_path / "Cosmos.QueryPlanInterop.dll"
+    library.write_bytes(_pe(0xAA64))
+    path = tmp_path / "azure_cosmos-4.17.2-cp310-abi3-win_arm64.whl"
+    with ZipFile(path, "w") as wheel:
+        _write_wheel_tags(wheel, "win_arm64")
+        wheel.writestr("azure/cosmos/_rust.pyd", _pe(0xAA64))
+        if payload is not None:
+            wheel.writestr(f"azure/cosmos/.libs/{library.name}", payload)
+    with pytest.raises(RuntimeError, match=message):
+        build_backend._validate_native_wheel(path, (library,) if staged else ())
+
+
+def test_native_sbom_tracks_linked_crates_and_bundled_version(build_backend, monkeypatch, tmp_path):
     """Resolve native versions independently of wrapper versions and the project lockfile."""
     header = tmp_path / "aws-lc" / "include" / "openssl" / "base.h"
     header.parent.mkdir(parents=True)
@@ -588,12 +774,49 @@ def test_native_sbom_tracks_linked_crates_and_bundled_version(monkeypatch, tmp_p
     assert linked["licenses"] == [{"expression": "MIT OR Apache-2.0"}]
     std = next(c for c in result["components"] if c["name"] == "rust-std")
     assert std["licenses"] == [{"expression": "(MIT OR Apache-2.0) AND Unicode-3.0"}]
-    notices.unlink()
-    with pytest.raises(ValueError, match="Cannot uniquely resolve linked Rust crate hashbrown"):
-        build_backend._rust_library_inventory(bom, edges, "test", link_map, b"")
 
 
-def test_linux_backtrace_crates_missing_from_compiler_notices(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    "notice, expected",
+    [
+        (None, "The notices file is missing"),
+        (b"<html></html>", "report this error to the Azure Cosmos DB Python team"),
+        (b"\xff", "Check file permissions"),
+        (b'<a href="https://crates.io/crates/hashbrown/1.0.0"></a><b>License:</b> invalid!</p>',
+         "Invalid Rust license for hashbrown 1.0.0"),
+    ],
+)
+def test_toolchain_inventory_explains_notice_failures(build_backend, monkeypatch, tmp_path, notice, expected):
+    def output(command, **kwargs):
+        if "-vV" in command:
+            return "release: 1.97.1\ncommit-hash: example\n"
+        return f"{tmp_path}\n{tmp_path}\n"
+
+    monkeypatch.setattr(build_backend.subprocess, "check_output", output)
+    notices = tmp_path / "share" / "doc" / "rust" / "COPYRIGHT-library.html"
+    if notice is not None:
+        notices.parent.mkdir(parents=True)
+        notices.write_bytes(notice)
+    link_map = tmp_path / "extension.map"
+    link_map.write_bytes(
+        b"Publics by Value\n 0001:00000010 fn 1234 f libstd-1234567890abcdef:std.o\n"
+        b" 0001:00000020 fn 1244 f libhashbrown-1234567890abcdef:hashbrown.o\n"
+    )
+    for name in ("std", "hashbrown"):
+        (tmp_path / f"lib{name}-1234567890abcdef.rlib").touch()
+    bom = {"metadata": {"component": {"bom-ref": "root"}, "tools": [], "properties": []}, "components": []}
+    target = "aarch64-pc-windows-msvc"
+    with pytest.raises(ValueError) as caught:
+        build_backend._rust_library_inventory(bom, {"root": set()}, target, link_map, b"")
+    message = str(caught.value)
+    assert expected in message
+    assert str(notices) in message and target in message and "1.97.1" in message
+    if notice != b"\xff":
+        assert "hashbrown" in message
+        assert "rustup toolchain install 1.97 --profile minimal" in message
+
+
+def test_linux_backtrace_crates_missing_from_compiler_notices(build_backend, monkeypatch, tmp_path):
     release = "1.97.1"
 
     def output(command, **kwargs):
@@ -638,13 +861,13 @@ def test_linux_backtrace_crates_missing_from_compiler_notices(monkeypatch, tmp_p
         b"libdead-1234567890abcdef:dead.o\nPublics by Value\n 0001:00000010 fn 1234 f libstd-1234567890abcdef:std.o\n",
     ],
 )
-def test_link_map_ignores_discarded_archives(tmp_path, content):
+def test_link_map_ignores_discarded_archives(build_backend, tmp_path, content):
     path = tmp_path / "extension.map"
     path.write_bytes(content)
     assert build_backend._linked_archives(path) == {b"libstd-1234567890abcdef"}
 
 
-def test_link_map_cache_requires_matching_target_extension_and_map(monkeypatch, tmp_path):
+def test_link_map_cache_requires_matching_target_extension_and_map(build_backend, monkeypatch, tmp_path):
     monkeypatch.setenv("CARGO_TARGET_DIR", str(tmp_path))
     monkeypatch.setenv("CARGO_BUILD_TARGET", "x86_64-pc-windows-msvc")
     path = build_backend._link_map_path(None)
@@ -684,7 +907,7 @@ def test_link_map_cache_requires_matching_target_extension_and_map(monkeypatch, 
     ],
 )
 def test_final_wheel_rejects_missing_or_invalid_compiled_extension(
-    monkeypatch, tmp_path, wheel_name, entries
+    build_backend, monkeypatch, tmp_path, wheel_name, entries
 ):
     """A wheel build fails unless the finished wheel is platform-specific and contains
     exactly one non-empty compiled extension module in ``azure/cosmos``.
@@ -695,7 +918,7 @@ def test_final_wheel_rejects_missing_or_invalid_compiled_extension(
     independent wheel that contains an extension. The QueryPlanInterop files are
     removed even when the build fails.
     """
-    libs_directory, _, manifest_file = _configure_test_paths(monkeypatch, tmp_path)
+    libs_directory, _, manifest_file = _configure_test_paths(build_backend, monkeypatch, tmp_path)
 
     def fake_build_wheel(wheel_directory, **_kwargs):
         with ZipFile(Path(wheel_directory) / wheel_name, "w") as wheel:
@@ -742,7 +965,7 @@ def _read_sdist(path):
 
 
 @pytest.mark.parametrize("license_options", [{"license_file": False}, {"declared": False}])
-def test_wheel_without_license_file_fails(monkeypatch, tmp_path, license_options):
+def test_wheel_without_license_file_fails(build_backend, monkeypatch, tmp_path, license_options):
     """A wheel build fails unless the wheel contains LICENSE and its metadata names it.
 
     A wheel built from a source archive that lacks LICENSE has neither, so the check
@@ -752,7 +975,8 @@ def test_wheel_without_license_file_fails(monkeypatch, tmp_path, license_options
 
     def fake_build_wheel(wheel_directory, **_kwargs):
         with ZipFile(Path(wheel_directory) / wheel_name, "w") as wheel:
-            wheel.writestr("azure/cosmos/_rust.pyd", b"extension")
+            _write_wheel_tags(wheel, "win_amd64")
+            wheel.writestr("azure/cosmos/_rust.pyd", _pe(0x8664))
             _write_license_entries(wheel.writestr, "azure_cosmos-4.17.2.dist-info", "METADATA", **license_options)
         return wheel_name
 
@@ -763,7 +987,7 @@ def test_wheel_without_license_file_fails(monkeypatch, tmp_path, license_options
         build_backend.build_wheel(str(tmp_path))
 
 
-def test_source_archive_with_license_file_builds(monkeypatch, tmp_path):
+def test_source_archive_with_license_file_builds(build_backend, monkeypatch, tmp_path):
     """A source archive build succeeds when the archive contains LICENSE and its
     metadata names it."""
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
@@ -775,7 +999,7 @@ def test_source_archive_with_license_file_builds(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("license_options", [{"license_file": False}, {"declared": False}])
-def test_source_archive_without_license_file_fails(monkeypatch, tmp_path, license_options):
+def test_source_archive_without_license_file_fails(build_backend, monkeypatch, tmp_path, license_options):
     """A source archive build fails if LICENSE is missing from the archive or from its
     metadata."""
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
@@ -787,7 +1011,7 @@ def test_source_archive_without_license_file_fails(monkeypatch, tmp_path, licens
         build_backend.build_sdist(str(tmp_path))
 
 
-def test_source_archive_from_official_build_selects_public_toolchain(monkeypatch, tmp_path):
+def test_source_archive_from_official_build_selects_public_toolchain(build_backend, monkeypatch, tmp_path):
     """Official builds copy ms-rust-toolchain.toml over rust-toolchain.toml before
     packaging, so Maturin puts the Microsoft selection in the archive. Customers
     cannot install it (public rustup rejects 'ms-prod-1.97'), so the builder must
@@ -795,6 +1019,11 @@ def test_source_archive_from_official_build_selects_public_toolchain(monkeypatch
     """
     monkeypatch.delenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", raising=False)
     monkeypatch.setenv("BUILD_SOURCEVERSION", "a" * 40)
+    try:
+        import tomllib
+    except ImportError:
+        import tomli as tomllib
+
     microsoft_text = (_BACKEND_PATH.parent / "ms-rust-toolchain.toml").read_text(encoding="utf-8")
     microsoft = tomllib.loads(microsoft_text)["toolchain"]
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
@@ -821,7 +1050,7 @@ def test_source_archive_from_official_build_selects_public_toolchain(monkeypatch
 
 
 @pytest.mark.parametrize("explicit", ["  ", "b" * 40], ids=["blank value uses the pipeline commit", "set value wins"])
-def test_source_archive_records_python_commit(monkeypatch, tmp_path, explicit):
+def test_source_archive_records_python_commit(build_backend, monkeypatch, tmp_path, explicit):
     """Save the explicit revision when set, otherwise save the pipeline commit."""
     monkeypatch.setenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", explicit)
     monkeypatch.setenv("BUILD_SOURCEVERSION", "a" * 40)
@@ -837,7 +1066,7 @@ def test_source_archive_records_python_commit(monkeypatch, tmp_path, explicit):
 
 
 @pytest.mark.parametrize("pipeline, explicit", [(None, None), ("b" * 40, None), ("b" * 40, "c" * 40)])
-def test_repackaging_preserves_original_python_commit(monkeypatch, tmp_path, pipeline, explicit):
+def test_repackaging_preserves_original_python_commit(build_backend, monkeypatch, tmp_path, pipeline, explicit):
     marker = tmp_path / "PYTHON_COMMIT"
     marker.write_text("a" * 40 + "\n", encoding="utf-8")
     monkeypatch.setattr(build_backend, "_PYTHON_COMMIT_FILE", marker)
@@ -856,7 +1085,7 @@ def test_repackaging_preserves_original_python_commit(monkeypatch, tmp_path, pip
 
 
 @pytest.mark.parametrize("revision", ["  \n", "abc\ndef"])
-def test_repackaging_rejects_invalid_python_commit(monkeypatch, tmp_path, revision):
+def test_repackaging_rejects_invalid_python_commit(build_backend, monkeypatch, tmp_path, revision):
     marker = tmp_path / "PYTHON_COMMIT"
     marker.write_text(revision, encoding="utf-8")
     monkeypatch.setattr(build_backend, "_PYTHON_COMMIT_FILE", marker)
@@ -868,7 +1097,7 @@ def test_repackaging_rejects_invalid_python_commit(monkeypatch, tmp_path, revisi
 
 
 @pytest.mark.parametrize("revision", ["abc\ndef", "abc\rdef"], ids=["line feed", "carriage return"])
-def test_source_archive_rejects_multiline_python_commit(monkeypatch, tmp_path, revision):
+def test_source_archive_rejects_multiline_python_commit(build_backend, monkeypatch, tmp_path, revision):
     """Reject a multiline revision before rewriting the archive."""
     monkeypatch.setenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", revision)
     archive = tmp_path / "azure_cosmos-4.17.2.tar.gz"
@@ -879,7 +1108,7 @@ def test_source_archive_rejects_multiline_python_commit(monkeypatch, tmp_path, r
     assert archive.read_bytes() == original
 
 
-def test_source_archive_with_public_toolchain_is_unchanged(monkeypatch, tmp_path):
+def test_source_archive_with_public_toolchain_is_unchanged(build_backend, monkeypatch, tmp_path):
     """Without a revision or a toolchain change, the archive needs no rewrite."""
     monkeypatch.delenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", raising=False)
     monkeypatch.delenv("BUILD_SOURCEVERSION", raising=False)
@@ -904,7 +1133,7 @@ def test_source_archive_with_public_toolchain_is_unchanged(monkeypatch, tmp_path
         ('[toolchain]\nchannel = "ms-dev-1.97"\n', "selects 'ms-dev-1.97'"),
     ],
 )
-def test_source_archive_without_usable_toolchain_fails(monkeypatch, tmp_path, toolchain, message):
+def test_source_archive_without_usable_toolchain_fails(build_backend, monkeypatch, tmp_path, toolchain, message):
     """The build fails rather than publish an archive whose Rust version is missing,
     unclear, or an unknown Microsoft channel the builder cannot map to public Rust."""
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
@@ -920,7 +1149,7 @@ def test_source_archive_without_usable_toolchain_fails(monkeypatch, tmp_path, to
     "hook_name",
     ["get_requires_for_build_wheel", "get_requires_for_build_sdist", "get_requires_for_build_editable"],
 )
-def test_build_without_cargo_requests_compiler_installer(monkeypatch, hook_name):
+def test_build_without_cargo_requests_compiler_installer(build_backend, monkeypatch, hook_name):
     """On a machine without Cargo, pip must install Maturin's Rust installer before
     building. pip learns this only from these hooks. If the package builder does not
     pass them on, pip installs nothing and the build fails with
@@ -933,8 +1162,10 @@ def test_build_without_cargo_requests_compiler_installer(monkeypatch, hook_name)
     assert "puccinialin" in getattr(build_backend, hook_name)()
 
 
-def test_source_install_shares_temporary_cargo_and_restores_environment(monkeypatch, tmp_path):
+def test_source_install_shares_temporary_cargo_and_restores_environment(build_backend, monkeypatch, tmp_path):
     """Both build steps need the temporary compiler, even when pip started without Rust."""
+    monkeypatch.delenv(build_backend._SOURCE_DIRECTORY_ENV, raising=False)
+    monkeypatch.delenv("MATURIN_PEP517_ARGS", raising=False)
     monkeypatch.delenv("MATURIN_NO_INSTALL_RUST", raising=False)
     monkeypatch.delenv("CARGO_HOME", raising=False)
     monkeypatch.setenv("PATH", "original")
@@ -946,6 +1177,7 @@ def test_source_install_shares_temporary_cargo_and_restores_environment(monkeypa
 
     def build(directory, **kwargs):
         assert os.environ["PATH"] == "rust-bin"
+        assert "native-query-plan" not in kwargs["config_settings"]["maturin.build-args"]
         with ZipFile(Path(directory) / "test.whl", "w") as wheel:
             wheel.writestr("azure/cosmos/_rust.pyd", b"extension")
         return "test.whl"
@@ -956,7 +1188,7 @@ def test_source_install_shares_temporary_cargo_and_restores_environment(monkeypa
         raise RuntimeError("SBOM generation failed")
 
     monkeypatch.setattr(build_backend.maturin, "build_wheel", build)
-    monkeypatch.setattr(build_backend, "_validate_native_wheel", lambda path: None)
+    monkeypatch.setattr(build_backend, "_validate_native_wheel", lambda path, libraries: None)
     monkeypatch.setattr(build_backend, "_validate_wheel_license", lambda path: None)
     monkeypatch.setattr(build_backend, "_scope_wheel_sbom", scope)
     with pytest.raises(RuntimeError, match="SBOM generation failed"):

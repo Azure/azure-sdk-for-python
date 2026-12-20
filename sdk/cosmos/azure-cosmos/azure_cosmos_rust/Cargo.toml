@@ -26,6 +26,8 @@ default = [
     "extension-module",
 ]
 extension-module = ["pyo3/extension-module"]
+# The wheel builder enables this when it packages QueryPlanInterop.
+native-query-plan = ["azure_data_cosmos_driver/__internal_native_query_plan"]
 # Live routing tests only; never enabled for customer wheels.
 test-probes = ["azure_data_cosmos_driver/fault_injection", "azure_data_cosmos_driver/__internal_in_memory_emulator"]
 
@@ -39,12 +41,9 @@ pyo3 = { workspace = true, features = [
     "generate-import-lib",
 ] }
 
-# `__internal_native_query_plan` lets the driver plan queries on the client with
-# the QueryPlanInterop library. It only takes effect when that library is in the
-# package, so keep this feature and the library packaging in step.
 # `unstable_patch` lets the SDK choose how a patch runs. A patch with a filter
 # condition is always sent to the service, which checks the condition.
-azure_data_cosmos_driver = { workspace = true, features = ["__internal_native_query_plan", "unstable_patch"] }
+azure_data_cosmos_driver = { workspace = true, features = ["unstable_patch"] }
 
 # The Tokio runtime runs the driver's async work. This crate creates it, because
 # sync Python calls must wait for that work to finish.

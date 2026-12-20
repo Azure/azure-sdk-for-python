@@ -19,7 +19,7 @@ use std::path::PathBuf;
 mod build_labels;
 mod query_plan_binary;
 
-/// Folder that holds the QueryPlanInterop files to copy into the package.
+/// The package builder points this at the copied files while building the wheel.
 const SOURCE_DIRECTORY_ENV: &str = "AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR";
 /// Names of the files the package builder copied, one per line.
 const STAGED_FILES_ENV: &str = "AZURE_COSMOS_QUERYPLANINTEROP_STAGED_FILES";
@@ -97,7 +97,7 @@ fn check_staged_query_plan_files() {
     println!("cargo:rerun-if-env-changed={SOURCE_DIRECTORY_ENV}");
     println!("cargo:rerun-if-env-changed={STAGED_FILES_ENV}");
 
-    let Some(source_directory) = env::var_os(SOURCE_DIRECTORY_ENV).map(PathBuf::from) else {
+    let Some(staging_directory) = env::var_os(SOURCE_DIRECTORY_ENV).map(PathBuf::from) else {
         return;
     };
     let Ok(staged_files) = env::var(STAGED_FILES_ENV) else {
@@ -107,6 +107,10 @@ fn check_staged_query_plan_files() {
              running Maturin directly."
         );
     };
+    assert!(
+        staging_directory.is_absolute(),
+        "{SOURCE_DIRECTORY_ENV} must point to the absolute staging directory during compilation"
+    );
     let staged_files: Vec<&str> = staged_files.split('\n').collect();
     let target_os =
         env::var("CARGO_CFG_TARGET_OS").expect("Cargo must provide CARGO_CFG_TARGET_OS");
@@ -122,7 +126,7 @@ fn check_staged_query_plan_files() {
         );
     }
     for name in staged_files {
-        let path = source_directory.join(name);
+        let path = staging_directory.join(name);
         if !path.is_file() {
             panic!(
                 "staged QueryPlanInterop file {} does not exist",
@@ -138,5 +142,5 @@ fn check_staged_query_plan_files() {
         .unwrap_or_else(|error| panic!("{error}"));
     }
 
-    println!("cargo:rerun-if-changed={}", source_directory.display());
+    println!("cargo:rerun-if-changed={}", staging_directory.display());
 }
