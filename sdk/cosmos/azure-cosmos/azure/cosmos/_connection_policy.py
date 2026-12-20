@@ -14,9 +14,9 @@ from .documents import ConnectionPolicy
 
 
 _CLIENT_KEYWORDS = frozenset({
-    "availability_strategy", "connection_mode", "connection_policy", "enable_compact_utf8_item_writes",
-    "enable_diagnostics_logging", "excluded_locations", "headers", "logger", "logging_enable",
-    "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
+    "_fault_injection_rules", "availability_strategy", "connection_mode", "connection_policy",
+    "enable_compact_utf8_item_writes", "enable_diagnostics_logging", "excluded_locations", "headers", "logger",
+    "logging_enable", "no_response_on_write", "preferred_locations", "priority", "retry_throttle_total",
     "throttle_retry_wait_threshold_seconds", "throughput_bucket", "timeout", "tracing_attributes",
     "user_agent_suffix", "utf8_decoding_mode",
 })
@@ -191,7 +191,12 @@ def _check_user_agent_suffix(suffix: Any) -> None:
 
 
 def reject_unknown_client_keywords(kwargs: Mapping[str, Any]) -> None:
-    """Reject unknown names after checking for removed or unsupported settings."""
+    """Reject unknown names after checking for removed or unsupported settings.
+
+    :param kwargs: Resolved client construction options.
+    :type kwargs: Mapping[str, Any]
+    :raises TypeError: A keyword is not a known client setting.
+    """
     for name in kwargs:
         if name not in _CLIENT_KEYWORDS:
             raise TypeError(f"CosmosClient() got an unexpected keyword argument {name!r}")

@@ -23,7 +23,7 @@
 """
 
 from copy import copy
-from typing import Any, Optional, Union, Mapping, Callable, overload, Literal, TYPE_CHECKING
+from typing import Any, Optional, Union, Mapping, Callable, overload, Literal, TYPE_CHECKING, cast
 
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.credentials_async import AsyncTokenCredential
@@ -36,7 +36,8 @@ from .._helpers._resource_conditions import check_conditions, IF_MATCH
 from .._backend._resource_request import resource_options, request_async as resource_request
 from .._helpers._resource_paging import resource_pager
 from .._helpers._resource_create import create_if_absent_async as create_if_absent
-from ._cosmos_client_connection_async import CosmosClientConnection
+from .._backend.credentials import resolve_credential
+from ._cosmos_client_connection_async import CosmosClientConnection, CredentialDict
 from ._database import DatabaseProxy, _get_database_link
 from ._retry_utility_async import _ConnectionRetryPolicy
 from .._base import _set_throughput_options
@@ -55,7 +56,7 @@ from .._connection_policy import (
 )
 from .._connection_string import parse_connection_string
 from ..cosmos_client import (
-    _CONNECTION_STRING_CREDENTIAL_ERROR, _build_auth, _default_connection_retry_policy,
+    _CONNECTION_STRING_CREDENTIAL_ERROR, _default_connection_retry_policy,
 )
 from ..documents import ConnectionPolicy
 from ..runtime import CosmosRuntime
@@ -64,6 +65,19 @@ from .._helpers._removed_attributes import REMOVED_CLIENT_ATTRIBUTES, missing_at
 # pylint: disable=docstring-keyword-should-match-keyword-only
 
 __all__ = ("CosmosClient",)
+
+def _build_auth(credential: Any) -> CredentialDict:
+    """Check the credential and return it in the form the async client connection expects.
+
+    :param credential: An account key, a dictionary with "masterKey", or a sync or async token credential.
+    :type credential: typing.Any
+    :return: The account key under "masterKey", or the token credential under "clientSecretCredential".
+    :rtype: dict
+    """
+    master_key, token_credential = resolve_credential(credential, allow_async=True)
+    if master_key is not None:
+        return {"masterKey": master_key}
+    return {"clientSecretCredential": cast(AsyncTokenCredential, token_credential)}
 
 def _build_connection_policy(kwargs: dict[str, Any]) -> ConnectionPolicy:
     # pylint: disable=protected-access
@@ -233,7 +247,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             **kwargs: Any
     ) -> None:
         """Instantiate a new CosmosClient."""
-        auth = _build_auth(credential, allow_async=True)
+        auth = _build_auth(credential)
         reject_removed_options(kwargs)
         kwargs = resolve_connection_policy_kwargs(kwargs)
         reject_unsupported_connection_options(kwargs, is_async=True)

@@ -1,0 +1,39 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+# cspell:ignore clippy msrust msrustup
+#
+# Runs the Cargo tests for the extension module, without and with test probes, and Clippy.
+# Uses the Python from prepare-test-probes.yml so the tests can start Python.
+
+parameters:
+  - name: Condition
+    type: string
+    default: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ChecksOverride'], 'whl,sdist'))
+
+steps:
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $env:PYO3_PYTHON = '$(CosmosProbePython)'
+      & '$(CosmosProbePython)' -I sdk/cosmos/azure-cosmos/scripts/run_ci_tests.py native `
+        --native-variant default `
+        --results '$(Build.ArtifactStagingDirectory)/cosmos-test-results/native'
+      exit $LASTEXITCODE
+    displayName: Cargo Tests and Clippy - Without Test Probes
+    condition: ${{ parameters.Condition }}
+    env:
+      MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $env:PYO3_PYTHON = '$(CosmosProbePython)'
+      & '$(CosmosProbePython)' -I sdk/cosmos/azure-cosmos/scripts/run_ci_tests.py native `
+        --native-variant probes `
+        --results '$(Build.ArtifactStagingDirectory)/cosmos-test-results/native'
+      exit $LASTEXITCODE
+    displayName: Cargo Tests - With Test Probes
+    condition: ${{ parameters.Condition }}
+    env:
+      MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)

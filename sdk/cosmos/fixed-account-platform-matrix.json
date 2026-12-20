@@ -10,6 +10,19 @@
   },
   "include": [
     {
+      "GatewayV2TestConfig": {
+        "Cosmos Gateway V2 - Live Tests": {
+          "OSVmImage": "env:LINUXVMIMAGE",
+          "Pool": "env:LINUXPOOL",
+          "PythonVersion": "3.13",
+          "CoverageArg": "--disablecov",
+          "TestSamples": "false",
+          "TestMarkArgument": "cosmosGatewayV2",
+          "AccountSelector": "thin-client-canary-multi-region-session"
+        }
+      }
+    },
+    {
       "SplitTestConfig": {
         "Ubuntu2404_314_split": {
           "OSVmImage": "env:LINUXVMIMAGE",

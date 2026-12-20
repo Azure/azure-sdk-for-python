@@ -36,23 +36,28 @@ extends:
   template: /eng/pipelines/templates/stages/archetype-sdk-client.yml
   parameters:
     ServiceDirectory: cosmos
-    # Run only the tests marked for the emulator.
-    TestMarkArgument: cosmosEmulator
-    # The emulator test jobs take close to an hour, so the default 60-minute limit is too short.
-    TestTimeoutInMinutes: 120
     EnvVars:
-      # Lets the Windows test jobs print build errors that contain non-English characters.
+      # Preserve Unicode build errors when the Windows runner prints captured output.
       PYTHONIOENCODING: utf-8
+    # The main test step checks only the customer wheel. emulator-probe-tests.yml runs the
+    # emulator tests against the test-probes wheel.
+    TestMarkArgument: cosmosCustomerWheel
+    # Each Standard test job also compiles and runs the Cargo tests.
+    TestTimeoutInMinutes: 240
     BeforeTestSteps:
-    # The source archive check compiles the Rust code, so the test jobs need Rust too.
-    - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
+    # Most emulator tests count SDK operations or inject faults, which needs a wheel built with test probes.
+    - template: /sdk/cosmos/templates/prepare-test-probes.yml
       parameters:
         ToolchainFeed: https://pkgs.dev.azure.com/azure-sdk/_packaging/azure-sdk-for-rust-org-test/nuget/v3/index.json
-        WorkingDirectory: $(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos
+        UseDownloadedWheel: true
     - template: /eng/common/pipelines/templates/steps/cosmos-emulator.yml
       parameters:
         StartParameters: '/noexplorer /noui /enablepreview /EnableSqlComputeEndpoint /SqlComputePort=9999 /disableratelimiting /partitioncount=50 /consistency=Session'
     AfterTestSteps:
+    - template: /sdk/cosmos/templates/emulator-probe-tests.yml
+    - template: /sdk/cosmos/templates/native-tests.yml
+    - template: /sdk/cosmos/templates/unit-tests.yml
+    - template: /sdk/cosmos/templates/toxiproxy-tests.yml
     - ${{ if eq(parameters.RunPublicRustBuild, true) }}:
       - template: /sdk/cosmos/templates/public-rust-build.yml
     MatrixConfigs:

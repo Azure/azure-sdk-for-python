@@ -1,0 +1,103 @@
+# -------------------------------------------------------------------------
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License. See License.txt in the project root for
+# license information.
+# -------------------------------------------------------------------------
+"""Live async ``patch_item`` failure behavior."""
+
+import os
+import uuid
+
+import pytest
+import pytest_asyncio
+
+from azure.core import MatchConditions
+from azure.cosmos.aio import CosmosClient
+from azure.cosmos.exceptions import (
+    CosmosAccessConditionFailedError,
+    CosmosHttpResponseError,
+    CosmosResourceNotFoundError,
+)
+from config.settings import TestSettings
+from patch_item._patch_checks import assert_patch_sent
+
+pytestmark = pytest.mark.cosmosEmulator
+
+_SEED = {"pk": "customerA", "n": 1, "label": "before", "nested": {"inner": 1}}
+
+
+@pytest_asyncio.fixture
+async def container():
+    """Yield an async client and the shared ``/pk`` container created at session start."""
+    async with CosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
+        yield client, client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(
+            TestSettings.TEST_MULTI_PARTITION_CONTAINER_ID
+        )
+
+
+async def _seed(orders):
+    return await orders.create_item(dict(_SEED, id=uuid.uuid4().hex))
+
+
+@pytest.mark.asyncio
+async def test_eleven_operations_with_and_without_filter_async(container):
+    _, orders = container
+    item = await _seed(orders)
+    operations = [{"op": "set", "path": f"/field{i}", "value": i} for i in range(11)]
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        await orders.patch_item(item["id"], item["pk"], operations, filter_predicate="FROM c WHERE c.n = 1")
+    assert caught.value.status_code == 400
+    assert (await orders.read_item(item["id"], item["pk"]))["_etag"] == item["_etag"]
+
+    await orders.patch_item(item["id"], item["pk"], operations)
+    stored = await orders.read_item(item["id"], item["pk"])
+    assert [stored[f"field{i}"] for i in range(11)] == list(range(11))
+
+
+@pytest.mark.asyncio
+async def test_patch_missing_id_raises_not_found_async(container):
+    """Async patch of an id that was never created raises CosmosResourceNotFoundError with status 404."""
+    _, orders = container
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
+        with assert_patch_sent(asynchronous=True):
+            await orders.patch_item(
+                item="missing-" + uuid.uuid4().hex, partition_key="customerA",
+                patch_operations=[{"op": "set", "path": "/n", "value": 1}],
+            )
+    assert caught.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_patch_with_stale_etag_raises_precondition_failed_async(container):
+    """Async patch with an outdated etag and IfNotModified fails with 412 instead of overwriting a newer write."""
+    _, orders = container
+    created = await _seed(orders)
+    await orders.patch_item(
+        item=created["id"], partition_key="customerA",
+        patch_operations=[{"op": "set", "path": "/label", "value": "moved on"}],
+    )
+
+    with pytest.raises(CosmosAccessConditionFailedError) as caught:
+        with assert_patch_sent(asynchronous=True):
+            await orders.patch_item(
+                item=created["id"], partition_key="customerA",
+                patch_operations=[{"op": "set", "path": "/n", "value": 999}],
+                etag=created["_etag"], match_condition=MatchConditions.IfNotModified,
+            )
+    assert caught.value.status_code == 412
+    assert (await orders.read_item(created["id"], partition_key="customerA"))["n"] == 1
+
+
+@pytest.mark.asyncio
+async def test_patch_incr_on_path_with_missing_parent_raises_bad_request_async(container):
+    """An async incr on a path whose parent does not exist fails with CosmosHttpResponseError status 400."""
+    _, orders = container
+    created = await _seed(orders)
+
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        with assert_patch_sent(asynchronous=True):
+            await orders.patch_item(
+                item=created["id"], partition_key="customerA",
+                patch_operations=[{"op": "incr", "path": "/definitely/not/here", "value": 1}],
+            )
+    assert caught.value.status_code == 400

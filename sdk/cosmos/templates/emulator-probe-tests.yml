@@ -1,0 +1,103 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+# cspell:ignore msrustup toxiproxy
+#
+# The main test step runs only the customer wheel checks. These steps run the other emulator
+# tests against the test-probes wheel from prepare-test-probes.yml: first the functional tests,
+# then the SDK fault-injection tests.
+steps:
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $results = '$(Build.ArtifactStagingDirectory)/cosmos-test-results/customer-wheel'
+      New-Item -ItemType Directory -Force $results | Out-Null
+      Copy-Item sdk/cosmos/azure-cosmos/test-junit-*.xml $results
+    displayName: Keep Customer Wheel Results
+    condition: succeededOrFailed()
+  - task: PublishTestResults@2
+    displayName: Publish Customer Wheel Results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: $(Build.ArtifactStagingDirectory)/cosmos-test-results/customer-wheel/test-junit-*.xml
+      testRunTitle: Cosmos customer wheel
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: true
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $false
+      $results = '$(Build.ArtifactStagingDirectory)/cosmos-test-results/emulator-functional'
+      New-Item -ItemType Directory -Force $results | Out-Null
+      # The customer wheel results were kept above; remove them so they are not published twice.
+      Get-ChildItem sdk/cosmos/azure-cosmos -File -Filter 'test-junit-*.xml' |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+      $env:AZPYSDK_PIP_IMPL = 'uv'
+      # The wheel and source checks share one emulator, so run them one after the other.
+      python eng/scripts/run_with_1es_proxy_trust.py python eng/scripts/dispatch_checks.py azure-cosmos `
+        --wheel_dir="$(CosmosProbeWheelDirectory)" --disablecov `
+        --mark_arg="cosmosEmulator and not cosmosSdkFaultInjection and not cosmosToxiproxy" `
+        --service=cosmos --checks="$(ChecksOverride)" --max-parallel=1
+      $status = $LASTEXITCODE
+      Copy-Item sdk/cosmos/azure-cosmos/test-junit-*.xml $results
+      exit $status
+    displayName: Emulator Functional Tests and Dependency Checks
+    condition: succeededOrFailed()
+    env:
+      PYTHONIOENCODING: utf-8
+      COSMOS_REQUIRE_TEST_PROBES: '1'
+      # Test-only exception for the local emulator's certificate.
+      COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS: '1'
+      MATURIN_PEP517_ARGS: --features test-probes
+      MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
+      ACCOUNT_HOST: https://localhost:8081/
+      # Public emulator key. Never point these tests at a live account.
+      ACCOUNT_KEY: C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==
+  - task: PublishTestResults@2
+    displayName: Publish Emulator Functional Results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: $(Build.ArtifactStagingDirectory)/cosmos-test-results/emulator-functional/test-junit-*.xml
+      testRunTitle: Cosmos emulator functional ($(ChecksOverride), Python $(PythonVersion))
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: true
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $PSNativeCommandUseErrorActionPreference = $false
+      $results = '$(Build.ArtifactStagingDirectory)/cosmos-test-results/sdk-fault-injection'
+      New-Item -ItemType Directory -Force $results | Out-Null
+      Get-ChildItem sdk/cosmos/azure-cosmos -File -Filter 'test-junit-*.xml' |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+      # The import check already ran above; keep every check that runs tests.
+      $checks = ('$(ChecksOverride)' -split ',' | Where-Object { $_ -ne 'import_all' }) -join ','
+      if (-not $checks) { throw 'No test check is set for the SDK fault-injection tests.' }
+      $env:AZPYSDK_PIP_IMPL = 'uv'
+      python eng/scripts/run_with_1es_proxy_trust.py python eng/scripts/dispatch_checks.py azure-cosmos `
+        --wheel_dir="$(CosmosProbeWheelDirectory)" --disablecov `
+        --mark_arg="cosmosEmulator and cosmosSdkFaultInjection and not cosmosToxiproxy" `
+        --service=cosmos --checks="$checks" --max-parallel=1
+      $status = $LASTEXITCODE
+      Copy-Item sdk/cosmos/azure-cosmos/test-junit-*.xml $results
+      exit $status
+    displayName: SDK Fault-Injection Tests
+    condition: succeededOrFailed()
+    env:
+      PYTHONIOENCODING: utf-8
+      COSMOS_REQUIRE_TEST_PROBES: '1'
+      COSMOS_TEST_ALLOW_INSECURE_EMULATOR_TLS: '1'
+      MATURIN_PEP517_ARGS: --features test-probes
+      MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
+      ACCOUNT_HOST: https://localhost:8081/
+      ACCOUNT_KEY: C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==
+  - task: PublishTestResults@2
+    displayName: Publish SDK Fault-Injection Results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: JUnit
+      testResultsFiles: $(Build.ArtifactStagingDirectory)/cosmos-test-results/sdk-fault-injection/test-junit-*.xml
+      testRunTitle: Cosmos SDK fault injection ($(ChecksOverride), Python $(PythonVersion))
+      failTaskOnFailedTests: true
+      failTaskOnMissingResultsFile: true
