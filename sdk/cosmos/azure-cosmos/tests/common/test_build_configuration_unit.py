@@ -214,6 +214,7 @@ def test_source_archive_lists_build_files():
     }
     assert {
         "azure_cosmos_package_builder.py",
+        "azure_cosmos_wheel_notices.py",
         "azure/cosmos/_rust.pyi",
         "LICENSE",
         "rust-toolchain.toml",

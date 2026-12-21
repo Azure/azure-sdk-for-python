@@ -139,6 +139,7 @@ include = [
     { path = "azure/cosmos/_rust.pyi", format = "sdist" },
     { path = "azure/cosmos/.libs/*", format = "wheel" },
     { path = "azure_cosmos_package_builder.py", format = "sdist" },
+    { path = "azure_cosmos_wheel_notices.py", format = "sdist" },
     { path = "LICENSE", format = "sdist" },
     { path = "rust-toolchain.toml", format = "sdist" },
     { path = "samples/**/*.py", format = "sdist" },

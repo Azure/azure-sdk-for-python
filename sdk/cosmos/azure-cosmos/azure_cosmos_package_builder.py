@@ -533,17 +533,18 @@ def _verified_link_map(path: Path, binary: bytes) -> Path:
     return verified
 
 
-def _bundled_aws_lc(bom: dict[str, Any], edges: dict[str, set[str]], target: str) -> None:
-    """Identify the C library from the selected crate's own vendored header."""
-    wrappers = [c for c in bom["components"] if c["name"] == "aws-lc-sys"]
-    if not wrappers:
-        return
+def _cargo_packages(target: str) -> dict[str, dict[str, Any]]:
     packages = json.loads(
         subprocess.check_output(
             ["cargo", "metadata", "--offline", "--locked", "--format-version", "1", "--filter-platform", target]
         )
     )["packages"]
-    sources = {p["id"]: p for p in packages}
+    return {p["id"]: p for p in packages}
+
+
+def _bundled_aws_lc(bom: dict[str, Any], edges: dict[str, set[str]], sources: dict[str, dict[str, Any]]) -> None:
+    """Identify the C library from the selected crate's own vendored header."""
+    wrappers = [c for c in bom["components"] if c["name"] == "aws-lc-sys"]
     for wrapper in wrappers:
         parent = wrapper["bom-ref"]
         package = sources[parent]
@@ -649,7 +650,7 @@ def _rust_notice_error(reason: str, release: str, target: str, notices: Path) ->
 
 def _rust_library_inventory(
     bom: dict[str, Any], edges: dict[str, set[str]], target: str, link_map: Path, extension: bytes
-) -> None:
+) -> Path:
     """Match linked archives to the target sysroot, never to the full list of installed crates."""
     rustc = os.environ.get("RUSTC", "rustc")
     details = subprocess.check_output([rustc, "-vV"], text=True)
@@ -760,9 +761,12 @@ def _rust_library_inventory(
                     f"Invalid Rust license for {name} {version}: {exc}", release, target, notices
                 ) from exc
             components[ref]["licenses"] = [{"expression": expression}]
+    return notices.parent
 
 
-def _target_sbom(bom: dict[str, Any], target: str, tree: str, link_map: Path, extension: bytes) -> bytes:
+def _target_sbom(
+    bom: dict[str, Any], target: str, tree: str, link_map: Path, extension: bytes, packages: dict[str, dict[str, Any]]
+) -> Path:
     """Keep Maturin's component metadata but replace its all-target dependency graph."""
     metadata = bom["metadata"]
     root = metadata["component"]
@@ -790,12 +794,12 @@ def _target_sbom(bom: dict[str, Any], target: str, tree: str, link_map: Path, ex
     if len(edges) < 2:
         raise ValueError(f"Missing Rust dependencies for {target}")
     bom["components"] = [c for c in bom["components"] if c["bom-ref"] in edges]
-    _bundled_aws_lc(bom, edges, target)
-    _rust_library_inventory(bom, edges, target, link_map, extension)
+    _bundled_aws_lc(bom, edges, packages)
+    docs = _rust_library_inventory(bom, edges, target, link_map, extension)
     bom["dependencies"] = [{"ref": ref, "dependsOn": sorted(deps)} for ref, deps in edges.items()]
     metadata["properties"] = [p for p in metadata["properties"] if p["name"] != "cdx:rustc:sbom:target:all_targets"]
     metadata["properties"].append({"name": "cdx:rustc:sbom:target:triple", "value": target})
-    return json.dumps(bom, separators=(",", ":")).encode("utf-8")
+    return docs
 
 
 def _check_wheel_revisions(binary: bytes, tree: str) -> None:
@@ -815,8 +819,21 @@ def _check_wheel_revisions(binary: bytes, tree: str) -> None:
         raise ValueError(f"The compiled extension does not contain the expected Rust driver {driver}")
 
 
+def _declare_notice(metadata: bytes) -> bytes:
+    # The embedded README can use different line endings from the headers.
+    newline = b"\r\n" if metadata.partition(b"\n")[0].endswith(b"\r") else b"\n"
+    headers, separator, body = metadata.partition(newline * 2)
+    if b"License-File: NOTICE" in headers.splitlines():
+        return metadata
+    if b"License-File: LICENSE" not in headers.splitlines():
+        raise ValueError("Missing License-File: LICENSE in wheel metadata")
+    return headers.rstrip(b"\r\n") + newline + b"License-File: NOTICE" + separator + body
+
+
 def _scope_wheel_sbom(wheel_path: Path, config_settings: Optional[Mapping[str, Any]], link_map: Path) -> None:
-    """Replace the Rust inventory and its RECORD checksum before signing."""
+    """Write the platform inventory, notices and RECORD checksums before signing."""
+    from azure_cosmos_wheel_notices import wheel_notice
+
     platform = wheel_path.stem.rsplit("-", 1)[1].split(".")[0]
     target, tree = _wheel_dependencies(platform, config_settings)
     with tempfile.TemporaryDirectory(dir=wheel_path.parent) as directory:
@@ -830,20 +847,38 @@ def _scope_wheel_sbom(wheel_path: Path, config_settings: Optional[Mapping[str, A
             if os.environ.get("CIBUILDWHEEL") == "1":
                 _check_wheel_revisions(binary, tree)
             verified_map = _verified_link_map(link_map, binary)
-            data = _target_sbom(json.loads(wheel.read(path)), target, tree, verified_map, binary)
-
-            record = path.split("/", 1)[0] + "/RECORD"
+            packages = _cargo_packages(target)
+            bom = json.loads(wheel.read(path))
+            docs = _target_sbom(bom, target, tree, verified_map, binary, packages)
+            sources = {key: Path(package["manifest_path"]).parent for key, package in packages.items()}
+            info = path.split("/", 1)[0]
+            notice = f"{info}/licenses/NOTICE"
+            metadata = f"{info}/METADATA"
+            record = f"{info}/RECORD"
+            if notice in wheel.namelist():
+                raise ValueError(f"Unexpected existing NOTICE in {wheel_path.name}")
+            replacements = {
+                path: json.dumps(bom, separators=(",", ":")).encode("utf-8"),
+                metadata: _declare_notice(wheel.read(metadata)),
+                notice: wheel_notice(bom, sources, docs),
+            }
             rows = list(csv.reader(io.StringIO(wheel.read(record).decode("utf-8"))))
-            (entry,) = [row for row in rows if row[0] == path]
-            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=")
-            entry[1:] = ["sha256=" + digest.decode("ascii"), str(len(data))]
+            rows.insert(-1, [notice])
+            for name, data in replacements.items():
+                (entry,) = [row for row in rows if row[0] == name]
+                digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=")
+                entry[1:] = ["sha256=" + digest.decode("ascii"), str(len(data))]
             updated = io.StringIO(newline="")
             csv.writer(updated, lineterminator="\n").writerows(rows)
-            replacements = {path: data, record: updated.getvalue().encode("utf-8"), extension: binary}
+            replacements[record] = updated.getvalue().encode("utf-8")
+            replacements[extension] = binary
             with ZipFile(output, "w") as result:
                 for member in wheel.infolist():
                     content = replacements.get(member.filename)
                     result.writestr(copy.copy(member), wheel.read(member) if content is None else content)
+                member = copy.copy(wheel.getinfo(path))
+                member.filename = notice
+                result.writestr(member, replacements[notice])
         output.replace(wheel_path)
 
 
@@ -1044,11 +1079,14 @@ def prepare_metadata_for_build_wheel(
     metadata_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
-    """Let Maturin write the wheel metadata."""
-    return maturin.prepare_metadata_for_build_wheel(
+    """Declare the same license files in prepared and final wheel metadata."""
+    info = maturin.prepare_metadata_for_build_wheel(
         metadata_directory,
         config_settings=config_settings,
     )
+    metadata = Path(metadata_directory) / info / "METADATA"
+    metadata.write_bytes(_declare_notice(metadata.read_bytes()))
+    return info
 
 
 def prepare_metadata_for_build_editable(

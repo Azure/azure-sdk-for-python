@@ -549,6 +549,15 @@ def test_linux_inventory_uses_compiler_target_unless_overridden(
     assert target == expected
 
 
+@pytest.mark.parametrize("newline,body_newline", [(b"\n", b"\r\n"), (b"\r\n", b"\n")])
+def test_notice_is_a_metadata_header_not_part_of_the_description(build_backend, newline, body_newline):
+    headers = newline.join([b"Metadata-Version: 2.4", b"License-File: LICENSE"])
+    body = body_newline.join([b"Title", b"", b"Description"])
+    result = build_backend._declare_notice(headers + newline * 2 + body)
+    assert result == headers + newline + b"License-File: NOTICE" + newline * 2 + body
+    assert build_backend._declare_notice(result) == result
+
+
 @pytest.mark.parametrize(
     "wheel_name, extension_name, target",
     [
@@ -609,9 +618,40 @@ def test_final_wheel_contains_compiled_extension(build_backend, monkeypatch, tmp
     bom["components"].append({"name": "azure_data_cosmos_driver", "version": "1.1.1", "bom-ref": "driver"})
 
     monkeypatch.delenv("RUSTC", raising=False)
+    monkeypatch.syspath_prepend(str(_BACKEND_PATH.parent))
     (tmp_path / "libstd-1234567890abcdef.rlib").touch()
+    docs = tmp_path / "share" / "doc" / "rust"
+    (docs / "licenses").mkdir(parents=True)
+    (docs / "COPYRIGHT-library.html").write_text(
+        "".join(
+            f"<div><b>File/Directory:</b> <code>{path}</code><p><b>Copyright:</b> Example developers</p></div>"
+            for path in (
+                ".", "library/backtrace", "library/core/src/unicode/unicode_data.rs", "library/std/src/sync/mpmc"
+            )
+        ),
+        encoding="utf-8",
+    )
+    for license_name in ("Apache-2.0", "Unicode-3.0"):
+        (docs / "licenses" / f"{license_name}.txt").write_text(license_name, encoding="utf-8")
+    packages = []
+    for component in bom["components"]:
+        component["licenses"] = [{"expression": "MIT"}]
+        folder = tmp_path / component["name"]
+        folder.mkdir()
+        if component["name"] == "azure_data_cosmos_driver":
+            (folder / "src").mkdir()
+            (folder / "src" / "lib.rs").write_text(
+                "// Copyright (c) Microsoft Corporation. All rights reserved.\n// Licensed under the MIT License.\n",
+                encoding="utf-8",
+            )
+        else:
+            (folder / "LICENSE").write_text(f"Copyright 2026 {component['name']}", encoding="utf-8")
+        packages.append({"id": component["bom-ref"], "manifest_path": str(folder / "Cargo.toml")})
 
     def cargo_tree(command, **_kwargs):
+        if command[:2] == ["cargo", "metadata"]:
+            assert command[command.index("--filter-platform") + 1] == target
+            return json.dumps({"packages": packages})
         if command == ["rustc", "-vV"]:
             return "release: 1.97.1\ncommit-hash: example\n"
         assert command[command.index("--target") + 1] == target
@@ -642,7 +682,7 @@ def test_final_wheel_contains_compiled_extension(build_backend, monkeypatch, tmp
             wheel.writestr("azure/cosmos/_rust.pyi", b"stub")
             _write_license_entries(wheel.writestr, info, "METADATA")
             wheel.writestr(path, json.dumps(bom))
-            wheel.writestr(f"{info}/RECORD", f"{path},sha256=old,1\n{info}/RECORD,,\n")
+            wheel.writestr(f"{info}/RECORD", f"{path},sha256=old,1\n{info}/METADATA,,\n{info}/RECORD,,\n")
             wheel.writestr(f"{info}/sboms/auditwheel.cdx.json", b"other inventory")
         return wheel_name
 
@@ -670,9 +710,18 @@ def test_final_wheel_contains_compiled_extension(build_backend, monkeypatch, tmp
         }
         assert wheel.read(f"{info}/sboms/auditwheel.cdx.json") == b"other inventory"
         assert wheel.read(f"azure/cosmos/{extension_name}") == binary
-        rows = csv.reader(io.StringIO(wheel.read(f"{info}/RECORD").decode()))
-        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
-        assert next(rows) == [path, f"sha256={digest}", str(len(data))]
+        notice = f"{info}/licenses/NOTICE"
+        text = wheel.read(notice).decode()
+        assert f"Copyright 2026 {selected}" in text
+        assert "target-lexicon" not in text
+        assert ("unix 1" in text) == (selected == "unix")
+        assert ("windows 1" in text) == (selected == "windows")
+        assert wheel.read(f"{info}/METADATA").splitlines().count(b"License-File: NOTICE") == 1
+        rows = list(csv.reader(io.StringIO(wheel.read(f"{info}/RECORD").decode())))
+        for name in (path, notice, f"{info}/METADATA"):
+            content = wheel.read(name)
+            digest = base64.urlsafe_b64encode(hashlib.sha256(content).digest()).decode().rstrip("=")
+            assert [row for row in rows if row[0] == name] == [[name, f"sha256={digest}", str(len(content))]]
     assert not libs_directory.exists()
     assert not manifest_file.exists()
 
@@ -791,7 +840,9 @@ def test_native_sbom_tracks_linked_crates_and_bundled_version(build_backend, mon
         ],
     }
     tree = "0 binding v1\n1 aws-lc-sys v0.1\n1 hashbrown v2.0.0\n1 shared v1.0.0\n"
-    result = json.loads(build_backend._target_sbom(bom, "test", tree, link_map, b"/rust/deps/shared-1.0.0/src"))
+    packages = build_backend._cargo_packages("test")
+    build_backend._target_sbom(bom, "test", tree, link_map, b"/rust/deps/shared-1.0.0/src", packages)
+    result = bom
     edges = {item["ref"]: item["dependsOn"] for item in result["dependencies"]}
     assert edges["wrapper"] == ["pkg:github/aws/aws-lc@v1.2.3"]
     bundled = next(c for c in result["components"] if c["name"] == "AWS-LC")
