@@ -199,6 +199,10 @@ class ModelEvaluatorBase(EvaluatorBase[T]):
             raise RuntimeError("This evaluator is not configured with a decision model.")
         return runner
 
+    def _result_follows_threshold(self) -> bool:
+        """Binary Decision scoring passes only at a score of 1, whatever threshold is reported."""
+        return not (self._uses_decision_model and self._binary_decision)
+
     def _aggregate_results(self, per_turn_results: List[Dict[str, T]]) -> Dict[str, Any]:
         """Aggregate scores normally, but sum independently known Decision usage across turns.
 
