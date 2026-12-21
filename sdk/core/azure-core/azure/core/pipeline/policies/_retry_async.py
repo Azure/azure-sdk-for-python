@@ -89,6 +89,7 @@ class AsyncRetryPolicy(RetryPolicyBase, AsyncHTTPPolicy[HTTPRequestType, AsyncHT
     ) -> bool:
         """Sleep based on the Retry-After response header value.
 
+        :param dict settings: The retry settings, including the maximum backoff.
         :param response: The PipelineResponse object.
         :type response: ~azure.core.pipeline.PipelineResponse
         :param transport: The HTTP transport type.
