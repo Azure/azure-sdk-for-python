@@ -428,8 +428,10 @@ async fn refresh_cached_container_if_recreated(
 
 /// Request options for the container lookup. They keep region, timeout and
 /// decoding settings, but not the caller's conditions or custom headers, because
-/// those belong to the write.
-fn container_resolution_options(modifiers: &RequestHeadersAndOptions) -> OperationOptions {
+/// those belong to the original operation.
+pub(super) fn container_resolution_options(
+    modifiers: &RequestHeadersAndOptions,
+) -> OperationOptions {
     build_operation_options(
         None,
         modifiers.excluded_regions_value.clone(),

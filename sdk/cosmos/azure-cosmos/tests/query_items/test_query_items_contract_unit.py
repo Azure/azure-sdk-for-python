@@ -3,8 +3,11 @@
 """Offline query_items paging and request contracts."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
+from threading import Event
+from unittest.mock import Mock
 
 import pytest
 from azure.core.exceptions import DecodeError, ServiceResponseError
@@ -783,6 +786,49 @@ def test_query_page_headers_survive_another_operation(query):
     assert query.next_page(pager.by_page()) == [{"id": "a", "nested": [1]}]
     state.last_response_headers["x-custom"] = "later-operation"
     assert pager.get_response_headers()["x-custom"] == "preserved"
+
+
+@pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
+@pytest.mark.parametrize("failed", [False, True], ids=["exhausted", "failed"])
+@pytest.mark.parametrize("save_token", [False, True], ids=["next-page", "continuation"])
+def test_delayed_consumer_cannot_restart_query(query, failed, save_token):
+    pages = query.proxy.query_items("SELECT * FROM c").by_page()
+    if save_token:
+        assert list(next(pages)) == query.pages[0]
+    lock = pages.state.lock
+    paused, resume = Event(), Event()
+
+    def acquire(*args, **kwargs):
+        if not paused.is_set():
+            paused.set()
+            assert resume.wait(5)
+        return lock.acquire(*args, **kwargs)
+
+    pages.state.lock = Mock(wraps=lock)
+    pages.state.lock.acquire.side_effect = acquire
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        delayed = (worker.submit(getattr, pages, "continuation_token") if save_token
+                   else worker.submit(next, pages, None))
+        try:
+            assert paused.wait(5)
+            if failed:
+                query.failure = ValueError("failed fetch")
+                with pytest.raises(ValueError, match="failed fetch"):
+                    next(pages)
+                query.failure = None
+            else:
+                expected = [query.pages[2]] if save_token else [query.pages[0], query.pages[2]]
+                assert [list(page) for page in pages] == expected
+            calls = len(query.calls)
+        finally:
+            resume.set()
+        if failed and not save_token:
+            with pytest.raises(RuntimeError, match="pager failed"):
+                delayed.result(timeout=5)
+        else:
+            assert delayed.result(timeout=5) is None
+        assert len(query.calls) == calls
+        query.compiled_module._ItemFeedCursor.assert_called_once()
 
 
 @pytest.mark.parametrize("query", [True], ids=["async"], indirect=True)

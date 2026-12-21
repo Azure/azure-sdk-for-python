@@ -354,9 +354,9 @@ class ChangeFeedPageIterator(FeedPageIterator):
 
     def __next__(self):
         state = self.state
-        if state.done:
-            raise StopIteration
         with state.fetching() as deadline:
+            if state.done:
+                raise StopIteration
             rows = _FETCH[OPERATION](state, deadline, **state.config.tracing)
         return iter(rows)
 

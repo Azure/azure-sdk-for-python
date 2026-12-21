@@ -247,7 +247,7 @@ pub(crate) fn execute_item_operation_async<'py>(
     )
 }
 
-async fn point_container_is_current(
+async fn partitioned_container_is_current(
     driver: &CosmosDriver,
     container: &ContainerReference,
     options: &OperationOptions,
@@ -292,6 +292,31 @@ async fn point_container_is_current(
     Ok(properties.rid == container.rid())
 }
 
+pub(super) async fn checked_partitioned_container(
+    driver: &CosmosDriver,
+    container: ContainerReference,
+    options: OperationOptions,
+    allow_refresh: bool,
+) -> PyResult<ContainerReference> {
+    if partitioned_container_is_current(driver, &container, &options).await? {
+        return Ok(container);
+    }
+    if allow_refresh {
+        if let Some(replacement) = driver
+            .refresh_container_if_recreated(&container, options.clone())
+            .await
+            .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?
+        {
+            if partitioned_container_is_current(driver, &replacement, &options).await? {
+                return Ok(replacement);
+            }
+        }
+    }
+    Err(PyValueError::new_err(
+        "Container changed while checking its partition key",
+    ))
+}
+
 /// Only name-based operations can follow a replacement container.
 async fn refresh_point_container(
     driver: &Arc<CosmosDriver>,
@@ -314,7 +339,7 @@ async fn refresh_point_container(
     else {
         return Ok(None);
     };
-    if !point_container_is_current(driver, &replacement, &options).await? {
+    if !partitioned_container_is_current(driver, &replacement, &options).await? {
         return Err(PyValueError::new_err(
             "Container changed again while checking its partition key",
         ));
@@ -419,7 +444,8 @@ fn execute_item_on_driver(
                 ));
             }
         }
-        let current = point_container_is_current(&driver, &container, &resolution_options).await?;
+        let current =
+            partitioned_container_is_current(&driver, &container, &resolution_options).await?;
         if !current {
             container = refresh_point_container(
                 &driver,

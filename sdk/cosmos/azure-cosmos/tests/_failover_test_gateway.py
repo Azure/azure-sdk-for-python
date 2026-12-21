@@ -13,12 +13,12 @@ _EMPTY_SETTINGS = bytes([0, 0, 0, 4, 0, 0, 0, 0, 0])
 _HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0, 0, 0, 0, 0, 0x0D])
 
 
-def _reply_to_query(handler, data_reply, item, attempts):
+def _reply_to_query(handler, data_reply, item, attempts, query_ranges):
     if handler.headers.get("x-ms-cosmos-is-query-plan-request"):
         handler._reply(200, {
             "partitionedQueryExecutionInfoVersion": 1,
             "queryInfo": {},
-            "queryRanges": [{"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}],
+            "queryRanges": query_ranges,
         })
     elif handler.headers.get("x-ms-documentdb-isquery"):
         status, body, headers = (data_reply("query", handler.headers) if data_reply
@@ -33,7 +33,7 @@ def _reply_to_query(handler, data_reply, item, attempts):
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
                      container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None,
-                     partition_ranges=None, data_reply=None):
+                     partition_ranges=None, data_reply=None, query_ranges=None, container_properties=None):
     """Serve local regions; inject faults only on point reads and item writes.
 
     A None fault closes the connection after receiving the request, without a reply.
@@ -46,6 +46,8 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
     """
     attempts = []
     locations = []
+    if query_ranges is None:
+        query_ranges = [{"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}]
     item = {"id": "item", "pk": "pk"}
     database_rid = "k6ZZAA=="  # cspell:disable-line
     collection_rid = "k6ZZALiESzY="
@@ -102,6 +104,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                 body = {
                     "id": "coll", "_rid": collection_rid, "_self": f"dbs/{database_rid}/colls/{collection_rid}/",
                     "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
+                    **(container_properties or {}),
                 }
             elif path.endswith("/pkranges"):
                 # The driver drains the range change feed until the ETag is unchanged.
@@ -134,7 +137,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
         def do_POST(self):
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if self.path.rstrip("/").endswith("/colls/coll/docs"):
-                if _reply_to_query(self, data_reply, item, attempts):
+                if _reply_to_query(self, data_reply, item, attempts, query_ranges):
                     return
                 if write_headers is not None:
                     write_headers.append(self.headers)

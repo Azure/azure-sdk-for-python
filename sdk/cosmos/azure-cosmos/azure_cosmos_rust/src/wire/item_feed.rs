@@ -484,16 +484,6 @@ async fn fetch_next_page(
             .custom_headers
             .retain(|name, _| name.as_str() != "x-ms-continuation");
     }
-    let options = build_operation_options(
-        None,
-        modifiers.excluded_regions_value,
-        modifiers.configured_driver_timeout_policy,
-        modifiers.availability_strategy,
-        modifiers.throughput_control,
-        modifiers.utf8_decoding_mode,
-        modifiers.read_consistency_strategy,
-        modifiers.custom_headers,
-    );
     let container = if let Some(progress) = &progress {
         if !progress.driver.ptr_eq(&Arc::downgrade(&driver))
             || progress.container_link != container_link
@@ -507,11 +497,28 @@ async fn fetch_next_page(
         progress.container.clone()
     } else {
         let (database, name) = parse_container_link(&container_link)?;
+        let resolution = super::containers::container_resolution_options(&modifiers);
         match driver
-            .resolve_container(&database, &name, Default::default())
+            .resolve_container(&database, &name, resolution.clone())
             .await
         {
             Ok(container) => {
+                let scoped = match &request {
+                    FeedRequest::Query(query) => query.partition_key.is_some(),
+                    FeedRequest::ChangeFeed(feed) => feed.partition_key.is_some(),
+                };
+                let container = if scoped {
+                    // A continuation belongs to the original container.
+                    super::items::checked_partitioned_container(
+                        &driver,
+                        container,
+                        resolution,
+                        continuation.is_none(),
+                    )
+                    .await?
+                } else {
+                    container
+                };
                 super::container_metadata::remember_used_container(
                     &driver, &database, &name, &container,
                 );
@@ -520,6 +527,16 @@ async fn fetch_next_page(
             Err(error) => return Ok((Err(error), None)),
         }
     };
+    let options = build_operation_options(
+        None,
+        modifiers.excluded_regions_value,
+        modifiers.configured_driver_timeout_policy,
+        modifiers.availability_strategy,
+        modifiers.throughput_control,
+        modifiers.utf8_decoding_mode,
+        modifiers.read_consistency_strategy,
+        modifiers.custom_headers,
+    );
     if let FeedRequest::ChangeFeed(request) = &mut request {
         if let Some(FeedRequest::ChangeFeed(previous)) = progress.as_ref().map(|p| &p.request) {
             if request.range_id.is_some()

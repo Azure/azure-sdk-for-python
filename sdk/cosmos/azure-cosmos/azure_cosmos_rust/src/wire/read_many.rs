@@ -145,11 +145,18 @@ impl Request {
                         Ok(None) => {}
                         Err(error) => return Ok(Page::LookupFailed(error)),
                     }
-                    if longest_key > container.partition_key_definition().paths().len() {
-                        return Err(PyValueError::new_err(
-                            "read_items partition key has more components than the container defines",
-                        ));
-                    }
+                }
+                let container = super::items::checked_partitioned_container(
+                    driver,
+                    container,
+                    resolution(),
+                    true,
+                )
+                .await?;
+                if longest_key > container.partition_key_definition().paths().len() {
+                    return Err(PyValueError::new_err(
+                        "read_items partition key has more components than the container defines",
+                    ));
                 }
                 remember_used_container(driver, &database, &container_name, &container);
                 let options = build_operation_options(

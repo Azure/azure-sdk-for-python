@@ -173,6 +173,9 @@ impl PartitionRequest {
                     Err(error) => return Ok(BatchResult::ContainerLookupFailed(error)),
                 }
             }
+            let container =
+                super::items::checked_partitioned_container(&driver, container, resolution(), true)
+                    .await?;
             remember_used_container(&driver, &self.database, &self.container, &container);
             let (operation, content_response) = match self.write {
                 PartitionWrite::Batch(body) => {

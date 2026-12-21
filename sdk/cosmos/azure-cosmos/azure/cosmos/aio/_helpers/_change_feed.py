@@ -23,9 +23,9 @@ class AsyncChangeFeedPageIterator:
 
     async def __anext__(self):
         state = self.state
-        if state.done:
-            raise StopAsyncIteration
         with state.fetching() as deadline:
+            if state.done:
+                raise StopAsyncIteration
             rows = await _FETCH[OPERATION](state, deadline, **state.config.tracing)
         return AsyncList(rows)
 

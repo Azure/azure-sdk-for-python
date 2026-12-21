@@ -807,6 +807,7 @@ pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
             let body = feed_range_to_response_body(&payload)?;
             backend_response_tuple(py, 200, 0, PyDict::new_bound(py), &body, None)
         }
+        Err(FeedRangeFromPartitionKeyError::Metadata(error)) => Err(error),
         Err(FeedRangeFromPartitionKeyError::Validation(message)) => {
             Err(PyValueError::new_err(message))
         }

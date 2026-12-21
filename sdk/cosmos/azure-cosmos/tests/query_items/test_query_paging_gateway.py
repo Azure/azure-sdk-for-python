@@ -2,14 +2,17 @@
 # Licensed under the MIT License.
 import asyncio
 import time
+from contextlib import nullcontext
 from threading import Event
 
 import pytest
 
 from _failover_test_gateway import failover_gateway
+from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
+from azure.cosmos.partition_key import NonePartitionKeyValue
 
 pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.asyncio]
 
@@ -47,6 +50,141 @@ async def _enumerate(container, asynchronous):
 
 async def _next(pages, asynchronous):
     return [row async for row in await anext(pages)] if asynchronous else list(next(pages))
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("path,system", [("/_partitionKey", True), ("/_partitionKey", False), ("/pk", False)])
+async def test_query_missing_partition_key(asynchronous, path, system):
+    keys = []
+
+    def reply(operation, headers):
+        assert operation == "query"
+        keys.append(headers.get("x-ms-documentdb-partitionkey"))
+        return 200, {"Documents": [{"id": "order"}], "_count": 1}, {}
+
+    definition = {"paths": [path], "kind": "Hash", "version": 2, "systemKey": system}
+    with failover_gateway(200, regions=("East US",), data_reply=reply,
+                          container_properties={"partitionKey": definition}) as (options, _, _):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            pages = container.query_items("SELECT * FROM c", partition_key=NonePartitionKeyValue).by_page()
+            if system:
+                with pytest.raises(ValueError, match="does not support partitionless containers"):
+                    await _next(pages, asynchronous)
+                assert not keys
+            else:
+                assert await _next(pages, asynchronous) == [{"id": "order"}]
+                assert keys == ["[{}]"]
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("system", [True, False], ids=["system", "customer"])
+async def test_partition_scoped_operations_distinguish_system_and_customer_keys(asynchronous, system):
+    def expectation():
+        return pytest.raises(ValueError, match="does not support partitionless containers") if system else nullcontext()
+
+    definition = {"paths": ["/_partitionKey"], "kind": "Hash", "version": 2, "systemKey": system}
+    with failover_gateway(200, regions=("East US",),
+                          container_properties={"partitionKey": definition}) as (options, requests, item):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            with expectation():
+                rows = container.read_items([("item", NonePartitionKeyValue)])
+                assert (await rows if asynchronous else rows) == [item]
+            with expectation():
+                batch = container.execute_item_batch([("read", ("item",))], partition_key=NonePartitionKeyValue)
+                assert len(await batch if asynchronous else batch) == 1
+            with expectation():
+                scope = container.feed_range_from_partition_key(NonePartitionKeyValue)
+                assert (await scope if asynchronous else scope)["Range"]["min"]
+            with expectation():
+                pages = container.query_items_change_feed(
+                    partition_key=NonePartitionKeyValue, start_time="Beginning"
+                ).by_page()
+                assert await _next(pages, asynchronous) == [{"current": item}]
+            assert len(requests) == (0 if system else 3)
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_only_fresh_partition_query_can_follow_recreated_container(asynchronous):
+    properties = {"partitionKey": {"paths": ["/_partitionKey"], "kind": "Hash", "version": 2}}
+    with failover_gateway(200, regions=("East US",), data_reply=QueryReplies(),
+                          container_properties=properties) as (options, requests, _):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            pager = container.query_items("SELECT * FROM c", partition_key="A", max_item_count=1)
+            pages = pager.by_page()
+            first = await _next(pages, asynchronous)
+            token = pages.continuation_token
+            assert token
+            properties.update({
+                "_rid": "k6ZZAAIAAAA=", "_self": "dbs/k6ZZAA==/colls/k6ZZAAIAAAA=/",
+                "partitionKey": {"paths": ["/new"], "kind": "Hash", "version": 2},
+            })
+            with pytest.raises(ValueError, match="Container changed"):
+                await _next(pager.by_page(continuation_token=token), asynchronous)
+            assert len(requests) == 1
+            assert await _next(pager.by_page(), asynchronous) == first
+            assert len(requests) == 2
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("scope", ["disjoint", "matching", "invalid-plan"])
+async def test_query_plan_intersection_with_worker_range(asynchronous, scope):
+    query_ranges = []
+    with failover_gateway(200, regions=("East US",), query_ranges=query_ranges) as (options, requests, item):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            target = container.feed_range_from_partition_key(item["pk"])
+            target = await target if asynchronous else target
+            if scope != "invalid-plan":
+                query_ranges.append(target["Range"])
+            if scope == "disjoint":
+                other = container.feed_range_from_partition_key("other")
+                target = await other if asynchronous else other
+            pages = container.query_items(
+                "SELECT * FROM c WHERE c.pk = 'pk'", feed_range=target, query_plan_mode="GatewayOnly"
+            ).by_page()
+            if scope == "invalid-plan":
+                with pytest.raises(ServiceResponseError, match="500/20302"):
+                    await _next(pages, asynchronous)
+            else:
+                if scope == "matching":
+                    assert await _next(pages, asynchronous) == [item]
+                assert (await anext(pages, None) if asynchronous else next(pages, None)) is None
+            assert len(requests) == (1 if scope == "matching" else 0)
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])

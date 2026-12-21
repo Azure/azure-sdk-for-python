@@ -97,9 +97,13 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
 
     @contextmanager
     def fetching(self):
-        if self.failed:
-            raise RuntimeError(self.failed_message())
         with _holding(self.lock, f"Concurrent use of a {self.config.operation} pager is not supported."):
+            if self.failed:
+                raise RuntimeError(self.failed_message())
+            if self.done:
+                # Let the iterator signal exhaustion without recording a fetch or a failure.
+                yield None
+                return
             try:
                 self.page = _PageResponses()
                 with self.config.logging.fetch():
@@ -118,6 +122,9 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         if self.pending_page is None or self.failed:
             return self.delivered
         with _holding(self.lock, "Cannot save a continuation during a page fetch."):
+            # A fetch may have finished or failed before we acquired the lock.
+            if self.pending_page is None or self.failed:
+                return self.delivered
             page, self.delivered = self.pending_page, self.cursor.query_continuation()
             self.pending_page = None
             if self.delivered is not None and self.headers.page_id is page:
@@ -196,9 +203,9 @@ class FeedPageIterator:
 
     def __next__(self):
         state = self.state
-        if state.done:
-            raise StopIteration
         with state.fetching() as deadline:
+            if state.done:
+                raise StopIteration
             while True:
                 rows = _FETCH[state.config.operation](state, deadline, **state.config.tracing)
                 if rows is not None:

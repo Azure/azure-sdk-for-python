@@ -57,6 +57,7 @@ pub(super) struct FeedRangeFromPartitionKeyPayload {
 pub(super) enum FeedRangeFromPartitionKeyError {
     Cosmos(CosmosError),
     Validation(String),
+    Metadata(PyErr),
 }
 
 /// Body of a `read_feed_ranges` request.
@@ -254,12 +255,8 @@ async fn compute_feed_range_for_partition_key(
         .resolve_container(&database_name, &container_name, Default::default())
         .await
         .map_err(FeedRangeFromPartitionKeyError::Cosmos)?;
-    let definition = container.partition_key_definition();
-    if let Some(payload) = special_partition_key_range(partition_key_input.source) {
-        return Ok(payload);
-    }
     let partition_key = partition_key_input.partition_key;
-    if partition_key.len() > definition.paths().len() {
+    if partition_key.len() > container.partition_key_definition().paths().len() {
         // A container recreated under the same name may have more key paths.
         if let Some(replacement) = driver
             .refresh_container_if_recreated(&container, Default::default())
@@ -268,6 +265,13 @@ async fn compute_feed_range_for_partition_key(
         {
             container = replacement;
         }
+    }
+    let container =
+        super::items::checked_partitioned_container(&driver, container, Default::default(), true)
+            .await
+            .map_err(FeedRangeFromPartitionKeyError::Metadata)?;
+    if let Some(payload) = special_partition_key_range(partition_key_input.source) {
+        return Ok(payload);
     }
     let definition = container.partition_key_definition();
     // TODO: Remove this check only when the driver uses the current paths, rejects
