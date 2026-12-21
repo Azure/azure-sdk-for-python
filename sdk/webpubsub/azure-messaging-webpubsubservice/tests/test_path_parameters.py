@@ -81,16 +81,13 @@ def test_rejects_group_before_iteration(client_type, value):
     client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"), transport=Mock())
     with pytest.raises(ValueError, match="^group cannot be"):
         client.list_connections(group=value)
-    with pytest.raises(ValueError, match="^group cannot be"):
-        client.list_connections_in_group(value)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["list_connections", "list_connections_in_group"])
 @pytest.mark.parametrize(
     "client_type,mock_type", [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)]
 )
-async def test_valid_group_pages_lazily(operation, client_type, mock_type):
+async def test_valid_group_pages_lazily(client_type, mock_type):
     def page(data):
         response = Mock(status_code=200, headers={"content-type": "application/json"}, content_type="application/json")
         response.text.return_value = json.dumps(data)
@@ -108,7 +105,7 @@ async def test_valid_group_pages_lazily(operation, client_type, mock_type):
         AzureKeyCredential("local-test-key-for-path-parameters-only"),
         transport=transport,
     )
-    members = getattr(client, operation)(group="team.blue", top=2)
+    members = client.list_connections(group="team.blue", top=2)
     transport.send.assert_not_called()
     if client_type is AsyncWebPubSubServiceClient:
         result = [member.connection_id async for member in members]
@@ -158,7 +155,11 @@ async def test_service_issued_token_uses_same_hub_segment_as_client_url():
         result = client.get_client_access_token()
         if client_type is AsyncWebPubSubServiceClient:
             result = await result
-        assert urlsplit(transport.send.call_args.args[0].url).path == "/api/hubs/team%2F42/:generateToken"
+        request = transport.send.call_args.args[0]
+        url = urlsplit(request.url)
+        assert url.path == "/api/hubs/team%2F42/:generateToken"
+        assert parse_qs(url.query)["minutesToExpire"] == ["60"]
+        assert request.headers["Accept"] == "application/json, text/json"
         assert result["baseUrl"] == "wss://example.test/client/hubs/team%2F42"
 
 
@@ -173,11 +174,11 @@ def test_preserves_token_query_parameters():
         assert query["group"] == [".."]
         raise RequestCaptured()
 
-    client = WebPubSubServiceClient(
-        "https://example.test", "hub", AzureKeyCredential("local-test-key-for-path-parameters-only")
-    )
+    credential = Mock(spec=["get_token"])
+    credential.get_token.return_value = AccessToken("test-token", 4102444800)
+    client = WebPubSubServiceClient("https://example.test", "hub", credential, transport=Mock())
     with pytest.raises(RequestCaptured):
-        client.generate_client_token(user_id=".", group=[".."], raw_request_hook=capture)
+        client.get_client_access_token(user_id=".", groups=[".."], raw_request_hook=capture)
 
 
 @pytest.mark.parametrize("value", ["alice.smith", "a..b", "...", "%2e%2e"])

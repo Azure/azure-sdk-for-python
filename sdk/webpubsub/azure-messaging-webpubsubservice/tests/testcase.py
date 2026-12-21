@@ -9,6 +9,11 @@ from devtools_testutils import AzureRecordedTestCase, PowerShellPreparer
 from azure.messaging.webpubsubservice import WebPubSubServiceClient
 
 
+# The TypeSpec recordings use */* for close, membership, permission and token
+# requests. Only the sync token recordings omit the optional minutesToExpire.
+WILDCARD_ACCEPT = {"Accept": "*/*"}
+
+
 class WebpubsubTest(AzureRecordedTestCase):
     def create_client(self, endpoint=None, hub=None, reverse_proxy_endpoint=None, **kwargs):
         credential = self.get_credential(WebPubSubServiceClient)

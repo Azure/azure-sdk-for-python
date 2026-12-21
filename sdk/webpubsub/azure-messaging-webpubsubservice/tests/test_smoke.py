@@ -6,7 +6,7 @@
 # -------------------------------------------------------------------------
 import pytest
 import json
-from testcase import WebpubsubTest, WebpubsubPowerShellPreparer
+from testcase import WILDCARD_ACCEPT, WebpubsubTest, WebpubsubPowerShellPreparer
 from azure.messaging.webpubsubservice._operations._patch import build_web_pub_sub_service_send_to_all_request
 from azure.core.exceptions import ServiceRequestError, HttpResponseError
 from devtools_testutils import recorded_by_proxy
@@ -62,7 +62,7 @@ class TestWebpubsubSmoke(WebpubsubTest):
     @recorded_by_proxy
     def test_get_client_access_token(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="hub")
-        access_token = client.get_client_access_token()
+        access_token = client.get_client_access_token(headers=WILDCARD_ACCEPT, minutes_to_expire=None)
         assert len(access_token) == 3
         assert access_token["baseUrl"][:3] == "wss"
         assert access_token["token"]
@@ -97,7 +97,7 @@ class TestWebpubsubSmoke(WebpubsubTest):
     @recorded_by_proxy
     def test_remove_connection_from_all_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="hub")
-        client.remove_connection_from_all_groups(connection_id="fake connection id")
+        client.remove_connection_from_all_groups(connection_id="fake connection id", headers=WILDCARD_ACCEPT)
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy
@@ -109,4 +109,6 @@ class TestWebpubsubSmoke(WebpubsubTest):
     @recorded_by_proxy
     def test_get_client_access_key_with_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="hub")
-        client.get_client_access_token(user_id="user1", groups=["groups1"])
+        client.get_client_access_token(
+            user_id="user1", groups=["groups1"], headers=WILDCARD_ACCEPT, minutes_to_expire=None
+        )

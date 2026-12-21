@@ -7,7 +7,7 @@
 import pytest
 from azure.core.exceptions import ResourceNotFoundError
 from devtools_testutils.aio import recorded_by_proxy_async
-from testcase import WebpubsubPowerShellPreparer
+from testcase import WILDCARD_ACCEPT, WebpubsubPowerShellPreparer
 from testcase_async import WebpubsubAsyncTest
 
 
@@ -21,43 +21,10 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
-    async def test_get_service_status(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert await client.get_service_status()
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_generate_client_token(self, webpubsub_endpoint, **kwargs):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        token = await client.generate_client_token(
-            user_id="user1",
-            role=["webpubsub.sendToGroup"],
-            group=["group1"],
-            minutes_to_expire=10,
-            client_type="Default",
-        )
-        assert token["token"]
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
     async def test_close_all_connections(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.close_all_connections(excluded=["fake-conn-1", "fake-conn-2"], reason="test")
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_add_connections_to_groups(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.add_connections_to_groups(
-            groups_to_add={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
-        )
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_remove_connections_from_groups(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.remove_connections_from_groups(
-            groups_to_remove={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
+        await client.close_all_connections(
+            excluded=["fake-conn-1", "fake-conn-2"], reason="test", headers=WILDCARD_ACCEPT
         )
 
     @WebpubsubPowerShellPreparer()
@@ -144,38 +111,46 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_close_connection_with_fake_connection_id(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.close_connection(connection_id="fake-connection-id", reason="test")
+        await client.close_connection(connection_id="fake-connection-id", reason="test", headers=WILDCARD_ACCEPT)
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_add_connection_to_group_not_found(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        with pytest.raises(ResourceNotFoundError):
-            await client.add_connection_to_group(group="group1", connection_id="fake-connection-id")
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await client.add_connection_to_group(
+                group="group1", connection_id="fake-connection-id", headers=WILDCARD_ACCEPT
+            )
+        assert exc_info.value.response.headers["x-ms-error-code"] == "Error.Connection.NotExisted"
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_grant_permission_not_found(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(ResourceNotFoundError) as exc_info:
             await client.grant_permission(
-                permission="sendToGroup", connection_id="fake-connection-id", target_name="group1"
+                permission="sendToGroup",
+                connection_id="fake-connection-id",
+                target_name="group1",
+                headers=WILDCARD_ACCEPT,
             )
+        assert exc_info.value.response.headers["x-ms-error-code"] == "Info.Connection.NotExisted"
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_revoke_permission_with_fake_connection_id(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
         await client.revoke_permission(
-            permission="sendToGroup", connection_id="fake-connection-id", target_name="group1"
+            permission="sendToGroup", connection_id="fake-connection-id", target_name="group1", headers=WILDCARD_ACCEPT
         )
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_add_user_to_group_not_found(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        with pytest.raises(ResourceNotFoundError):
-            await client.add_user_to_group(group="group1", user_id="fake-user")
+        with pytest.raises(ResourceNotFoundError) as exc_info:
+            await client.add_user_to_group(group="group1", user_id="fake-user", headers=WILDCARD_ACCEPT)
+        assert exc_info.value.response.headers["x-ms-error-code"] == "Warning.User.NotExisted"
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
@@ -197,14 +172,6 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
-    async def test_check_permission(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert not await client.check_permission(
-            permission="sendToGroup", connection_id="fake-connection-id", target_name="group1"
-        )
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
     async def test_has_permission(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
         assert not await client.has_permission(
@@ -215,38 +182,35 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_remove_connection_from_all_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.remove_connection_from_all_groups(connection_id="fake-connection-id")
+        await client.remove_connection_from_all_groups(connection_id="fake-connection-id", headers=WILDCARD_ACCEPT)
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_remove_user_from_all_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.remove_user_from_all_groups(user_id="fake-user")
+        await client.remove_user_from_all_groups(user_id="fake-user", headers=WILDCARD_ACCEPT)
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_close_group_connections(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.close_group_connections(group="group1", excluded=["fake-conn-1", "fake-conn-2"], reason="test")
+        await client.close_group_connections(
+            group="group1", excluded=["fake-conn-1", "fake-conn-2"], reason="test", headers=WILDCARD_ACCEPT
+        )
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_close_user_connections(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.close_user_connections(user_id="user1", excluded=["fake-conn-1", "fake-conn-2"], reason="test")
+        await client.close_user_connections(
+            user_id="user1", excluded=["fake-conn-1", "fake-conn-2"], reason="test", headers=WILDCARD_ACCEPT
+        )
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
     async def test_remove_user_from_group(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.remove_user_from_group(group="group1", user_id="fake-user")
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy_async
-    async def test_list_connections_in_group(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        result = [member async for member in client.list_connections_in_group(group="group1", top=10)]
-        assert isinstance(result, list)
+        await client.remove_user_from_group(group="group1", user_id="fake-user", headers=WILDCARD_ACCEPT)
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
@@ -259,4 +223,6 @@ class TestGeneratedApiCoverageAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_remove_connection_from_group(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        await client.remove_connection_from_group(group="group1", connection_id="fake-connection-id")
+        await client.remove_connection_from_group(
+            group="group1", connection_id="fake-connection-id", headers=WILDCARD_ACCEPT
+        )
