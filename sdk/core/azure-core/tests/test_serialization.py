@@ -25,6 +25,7 @@ from modeltypes import models
 from azure.core.serialization import (
     AzureJSONEncoder,
     NULL,
+    TypeHandlerRegistry,
     as_attribute_dict,
     get_backcompat_attr_name,
     is_generated_model,
@@ -2392,6 +2393,61 @@ class TestTypeHandlerRegistry:
         assert deserialized.foo.bar == 42
         assert deserialized.bar.biz == "biz"
         assert deserialized.bar.baz == 3
+
+    @pytest.mark.parametrize("kinds", [("a", "b", "a"), ("b", "a", "b")])
+    def test_serialize_external_model_with_object_predicates(self, monkeypatch, kinds):
+        registry = TypeHandlerRegistry()
+        monkeypatch.setattr("modeltypes._utils.model_base.TYPE_HANDLER_REGISTRY", registry)
+
+        @registry.register_serializer(lambda obj: isinstance(obj, self.FooModel) and obj.foo == "a")
+        def serialize_a(obj):
+            return {"a": obj.bar}
+
+        @registry.register_serializer(lambda obj: isinstance(obj, self.FooModel) and obj.foo == "b")
+        def serialize_b(obj):
+            return {"b": obj.bar}
+
+        models = [self.FooModel(foo=kind, bar=index, baz=0) for index, kind in enumerate(kinds)]
+        expected = [{kind: index} for index, kind in enumerate(kinds)]
+        assert json.loads(json.dumps(models, cls=SdkJSONEncoder)) == expected
+
+    @pytest.mark.parametrize("kinds", [("a", "unhandled", "a"), ("unhandled", "a", "unhandled")])
+    def test_serialize_external_model_predicate_state_changes(self, monkeypatch, kinds):
+        registry = TypeHandlerRegistry()
+        monkeypatch.setattr("modeltypes._utils.model_base.TYPE_HANDLER_REGISTRY", registry)
+
+        @registry.register_serializer(lambda obj: isinstance(obj, self.FooModel) and obj.foo == "a")
+        def serialize_a(obj):
+            return {"a": obj.bar}
+
+        model = self.FooModel(foo=kinds[0], bar=42, baz=0)
+        for kind in kinds:
+            model.foo = kind
+            if kind == "a":
+                assert json.loads(json.dumps(model, cls=SdkJSONEncoder)) == {"a": 42}
+            else:
+                with pytest.raises(TypeError):
+                    json.dumps(model, cls=SdkJSONEncoder)
+
+    def test_serialize_falsy_callable_type_handler(self):
+        class FalsyCallable:
+            def __bool__(self):
+                return False
+
+            def __call__(self, obj):
+                return {"foo": obj.foo, "bar": obj.bar}
+
+        registry = TypeHandlerRegistry()
+        handler = FalsyCallable()
+        assert not handler
+        assert registry.register_serializer(self.FooModel)(handler) is handler
+
+        model = self.FooModel(foo="foo", bar=42, baz=0)
+        for _ in range(2):
+            serializer = registry.get_serializer(model)
+            assert serializer is handler
+            assert registry._serializer_cache[self.FooModel] is handler
+            assert serializer(model) == {"foo": "foo", "bar": 42}
 
     def test_serialize_types_caching(self):
 
