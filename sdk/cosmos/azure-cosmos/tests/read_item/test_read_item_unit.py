@@ -506,6 +506,13 @@ def test_etag_with_exists_or_missing_condition_fails_before_sending(point_read, 
     point_read.assert_nothing_sent()
 
 
+def test_read_rejects_nested_headers_before_sending(point_read):
+    shared = {"initialHeaders": {"If-None-Match": '"old"'}}
+    with pytest.raises(TypeError, match="request_options"):
+        point_read.call("item", "pk", request_options=shared, initial_headers={"x-client": "new"})
+    point_read.assert_nothing_sent()
+
+
 @pytest.mark.parametrize("kwargs,value", [
     ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, '"v1"'),
     ({"match_condition": MatchConditions.IfMissing}, "*"),

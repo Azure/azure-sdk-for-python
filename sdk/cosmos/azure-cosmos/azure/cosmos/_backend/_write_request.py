@@ -158,6 +158,8 @@ def _patch_options(kwargs, options):
     nested_predicate = options.pop("filterPredicate", None)
     if predicate is None:
         predicate = nested_predicate
+    if isinstance(predicate, str) and predicate == "":
+        predicate = None
     if strategy == "ClientSide" and predicate is not None:
         raise ValueError("ClientSide patch_strategy does not support filter_predicate.")
     return operations, predicate, strategy, tracking_id

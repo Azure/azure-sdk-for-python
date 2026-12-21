@@ -17,7 +17,7 @@ import pytest
 from common.throughput_fixtures import owned_database_async
 from config import clients
 
-from azure.cosmos import PartitionKey, exceptions
+from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
 from azure.cosmos.aio import CosmosClient
 
 
@@ -49,7 +49,7 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         """Data clients that hold the current container's metadata."""
         stale = []
         for _ in range(count):
-            stale_client = clients.create_data_client_async()
+            stale_client = clients.create_data_client_async(runtime=CosmosRuntime.create())
             self.addAsyncCleanup(stale_client.close)
             await stale_client.__aenter__()
             database = stale_client.get_database_client(self.databaseForTest.id)
@@ -60,7 +60,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             stale.append(database)
         return stale
 
-    @pytest.mark.skip(reason="driver-gap: the retry uses the old partition key after container recreation.")
     async def test_container_recreate_create_upsert_replace_item_async(self):
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -87,7 +86,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosResourceExistsError:
             self.fail("Container Should not Already Exist.")
         # let's test create by replacing current container properties cache with old one
-        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /PK path and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
         created_db = old_cache.pop(0)
         try:
             await created_db.get_container_client(container_name).create_item(
@@ -118,7 +116,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
             assert e.status_code == 400
         await self._delete_container_for_test_async(container_name)
 
-    @pytest.mark.skip(reason="driver-gap: the retry uses the old partition key after container recreation.")
     async def test_container_recreate_create_upsert_replace_item_sub_partitioning_async(self):
         created_db = self.databaseForTest
         container_name = str(uuid.uuid4())
@@ -145,7 +142,6 @@ class TestContainerPropertiesCache(unittest.IsolatedAsyncioTestCase):
         except exceptions.CosmosResourceExistsError:
             assert False, "Container Should not Already Exist."
         # let's test create by replacing current container properties cache with old one
-        # `create_item()`, `upsert_item()`, `replace_item()`: stale extracted key after container recreation. The stale client extracts the key with the old /country,/state paths and its refreshed retry keeps it, so this create, the upsert and the replace below fail with 400 instead of recovering.
         created_db = old_cache.pop(0)
         try:
             await created_db.get_container_client(container_name).create_item(

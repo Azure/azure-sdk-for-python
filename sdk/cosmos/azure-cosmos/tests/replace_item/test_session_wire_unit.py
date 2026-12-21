@@ -23,6 +23,7 @@ ITEM = {"id": "order", "pk": "customer"}
 @pytest.mark.parametrize("topology", ["single-write", "multi-write"])
 @pytest.mark.parametrize("scenario", [
     "item-operations", "explicit-batch-token", "read-many-page-failure", "replica-lag", "replaced-container",
+    "excluded-read-region",
 ])
 def test_automatic_session_token_on_wire(surface, topology, scenario):
     """Check the session token sent on each request when the caller gives none, and that a
@@ -122,6 +123,23 @@ async def _exercise(surface, topology, scenario):
                           for r in server.requests[cursor:] if (r.method, r.path.rstrip("/")) == (method, path)]
                 assert tokens == [expected], (operation.__name__, expected, tokens)
                 return result
+
+            if scenario == "excluded-read-region":
+                await check("POST", DOCS, None, container.create_item, dict(ITEM))
+                for cold in (False, True):
+                    if cold:
+                        # A separate runtime has neither container metadata nor the write's token.
+                        container = (await open_client()).get_database_client("db").get_container_client("coll")
+                    east, west = len(primary.requests), len(secondary.requests)
+                    await check("GET", DOCS + "/order", None if cold else "0:-1#1",
+                                container.read_item, "order", "customer", excluded_locations=["East US"], timeout=3)
+                    # Initial account discovery uses the configured account endpoint.
+                    assert not [r.path for r in primary.requests[east:] if r.path != "/"]
+                    paths = {r.path.rstrip("/") for r in secondary.requests[west:]}
+                    assert DOCS + "/order" in paths
+                    if cold:
+                        assert {COLL, COLL + "/pkranges"} <= paths
+                return
 
             if scenario == "read-many-page-failure":
                 # Only the successful first page should advance the session.

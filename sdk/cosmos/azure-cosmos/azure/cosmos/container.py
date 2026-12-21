@@ -1379,8 +1379,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :param patch_operations: The list of patch operations to apply to the item.
         :type patch_operations: list[dict[str, Any]]
-        :keyword str filter_predicate: A SQL condition, for example ``"from c where c.status = 'active'"``.
-            The patch is applied only if the item matches it. Otherwise the call fails with status 412.
+        :keyword str filter_predicate: A SQL condition, for example ``"FROM c WHERE c.status = 'active'"``.
+            If the item doesn’t match, the service rejects the patch with HTTP 412.
+            Pass ``None`` or ``""`` to apply the patch without a SQL condition.
         :keyword str patch_strategy: Where the operations are applied: ``"Auto"``, ``"ServerSide"``, or
             ``"ClientSide"``.
             ``"ServerSide"`` sends all operations to the service in one request. The service accepts at most

@@ -33,7 +33,7 @@ def item_server():
 
     Set ``state["fail"]`` to a status code to make every item write fail with it.
     """
-    state = {"writes": [], "reads": [], "fail": None,
+    state = {"writes": [], "reads": [], "fail": None, "lookups": 0,
              "key": {"paths": ["/pk"], "kind": "Hash", "version": 2}}
 
     class Handler(BaseHTTPRequestHandler):
@@ -58,10 +58,14 @@ def item_server():
                     "userConsistencyPolicy": {"defaultConsistencyLevel": "Session"},
                 })
             elif path == COLL:
+                state["lookups"] += 1
+                replaced = state.get("recreate") and state["writes"]
+                rid = "AQAAAAIAAAA=" if replaced else "AQAAAAEAAAA="
+                key = dict(state["key"], paths=["/new"]) if replaced else state["key"]
                 self.reply(200, {
-                    "id": "coll", "_rid": "AQAAAAEAAAA=", "_self": "dbs/AQAAAA==/colls/AQAAAAEAAAA=/",
+                    "id": "coll", "_rid": rid, "_self": f"dbs/AQAAAA==/colls/{rid}/",
                     "_etag": '"container"', "_ts": 1,
-                    **({"partitionKey": state["key"]} if state["key"] is not None else {}),
+                    **({"partitionKey": key} if key is not None else {}),
                 })
             elif path.endswith("/pkranges"):
                 self.reply(*partition_range_response(self.headers))
@@ -117,6 +121,31 @@ def _run_client(scenario, surface, endpoint, settings=None):
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item"])
+@pytest.mark.parametrize("recreate", [True, False], ids=["replaced", "unchanged"])
+def test_invalid_cached_key_checks_container_identity_once(item_server, surface, operation, recreate):
+    endpoint, state = item_server
+    state["key"]["paths"] = ["/old"]
+    state["recreate"] = recreate
+    _run_client("invalid-key", surface, endpoint, {"operation": operation, "recreate": recreate})
+    assert state["lookups"] == 2
+    keys = [json.loads(headers[PK_HEADER]) for _, _, _, headers in state["writes"]]
+    assert keys == ([["warmup"], ["A"]] if recreate else [["warmup"]])
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+def test_customer_partition_key_path_can_change_after_recreation(item_server, surface):
+    endpoint, state = item_server
+    state["key"]["paths"] = ["/_partitionKey"]
+    state["recreate"] = True
+    _run_client("invalid-key", surface, endpoint,
+                {"operation": "create_item", "recreate": True, "old_field": "_partitionKey"})
+    assert [json.loads(headers[PK_HEADER]) for _, _, _, headers in state["writes"]] == [["warmup"], ["A"]]
 
 
 @pytest.mark.cosmosEmulator
@@ -301,7 +330,31 @@ def _run_sync(scenario, endpoint, settings):
                 pass
 
 
+async def _invalid_key(surface, endpoint, operation, recreate, old_field="old"):
+    from contextlib import AsyncExitStack
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    async with AsyncExitStack() as stack:
+        if surface == "async":
+            client = await stack.enter_async_context(AsyncClient(endpoint, "ZmFrZQ==", timeout=10))
+        else:
+            client = stack.enter_context(CosmosClient(endpoint, "ZmFrZQ==", timeout=10))
+        container = client.get_database_client("db").get_container_client("coll")
+        first = container.create_item({"id": "1", old_field: "warmup"})
+        if surface == "async":
+            await first
+        item = {"id": "2", old_field: [], "new": "A"}
+        args = ("2", item) if operation == "replace_item" else (item,)
+        with nullcontext() if recreate else pytest.raises(ValueError, match=r"unsupported partition key value: \[\]"):
+            result = getattr(container, operation)(*args)
+            if surface == "async":
+                await result
+
+
 def _main(scenario, surface, endpoint, extra):
+    if scenario == "invalid-key":
+        return asyncio.run(_invalid_key(surface, endpoint, **json.loads(extra)))
     settings = {"timeout": 10, "enable_compact_utf8_item_writes": scenario == "compact", **json.loads(extra)}
     if surface == "async":
         asyncio.run(_run_async(scenario, endpoint, settings))

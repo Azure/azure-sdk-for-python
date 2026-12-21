@@ -29,7 +29,8 @@ use super::driver_runner::{
     run_prepared_driver_operation_async, run_prepared_driver_operation_sync, ResponseTupleConverter,
 };
 use super::request::{
-    build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
+    build_operation_options, extract_partition_key_from_body, parse_container_link,
+    with_request_ids, RequestHeadersAndOptions,
 };
 use super::response::tuple_from_result;
 #[cfg(feature = "test-probes")]
@@ -246,11 +247,11 @@ pub(crate) fn execute_item_operation_async<'py>(
     )
 }
 
-async fn check_point_container(
+async fn point_container_is_current(
     driver: &CosmosDriver,
     container: &ContainerReference,
     options: &OperationOptions,
-) -> PyResult<()> {
+) -> PyResult<bool> {
     const UNSUPPORTED: &str = "This SDK does not support partitionless containers (containers created without a partition key).";
     let paths = container.partition_key_definition().paths();
     if paths.is_empty() {
@@ -259,7 +260,7 @@ async fn check_point_container(
     // The driver drops systemKey. Only the legacy system path is ambiguous:
     // customers can also choose /_partitionKey as an ordinary partition key.
     if paths != ["/_partitionKey"] {
-        return Ok(());
+        return Ok(true);
     }
     let response = driver
         .execute_singleton_operation(
@@ -288,12 +289,38 @@ async fn check_point_container(
     if properties.key.system {
         return Err(PyValueError::new_err(UNSUPPORTED));
     }
-    if properties.rid != container.rid() {
+    Ok(properties.rid == container.rid())
+}
+
+/// Only name-based operations can follow a replacement container.
+async fn refresh_point_container(
+    driver: &Arc<CosmosDriver>,
+    container: &ContainerReference,
+    used_names: Option<&(String, String)>,
+    mut options: OperationOptions,
+    deadline: Option<tokio::time::Instant>,
+) -> PyResult<Option<ContainerReference>> {
+    let Some((database, name)) = used_names else {
+        return Ok(None);
+    };
+    if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+        return Ok(None);
+    }
+    options.end_to_end_latency_policy =
+        driver_time_limit(deadline, options.end_to_end_latency_policy);
+    let Ok(Some(replacement)) = driver
+        .refresh_container_if_recreated(container, options.clone())
+        .await
+    else {
+        return Ok(None);
+    };
+    if !point_container_is_current(driver, &replacement, &options).await? {
         return Err(PyValueError::new_err(
-            "Container changed while checking its partition key",
+            "Container changed again while checking its partition key",
         ));
     }
-    Ok(())
+    remember_used_container(driver, database, name, &replacement);
+    Ok(Some(replacement))
 }
 
 /// Looks up the container, gets the partition key (from the body if none was
@@ -392,21 +419,57 @@ fn execute_item_on_driver(
                 ));
             }
         }
-        check_point_container(&driver, &container, &resolution_options).await?;
-        let key_from_body = partition_key.is_none();
+        let current = point_container_is_current(&driver, &container, &resolution_options).await?;
+        if !current {
+            container = refresh_point_container(
+                &driver,
+                &container,
+                used_names.as_ref(),
+                resolution_options.clone(),
+                deadline,
+            )
+            .await?
+            .ok_or_else(|| {
+                PyValueError::new_err("Container changed while checking its partition key")
+            })?;
+        }
+        let mut retry_on_mismatch = false;
         let partition_key = match partition_key {
             Some(key) => key,
-            None => super::request::extract_partition_key_from_body(
+            None => match extract_partition_key_from_body(
                 container.partition_key_definition(),
                 body_bytes.as_ref(),
-            )?,
+            ) {
+                Ok(key) => {
+                    retry_on_mismatch = current;
+                    key
+                }
+                Err(original) if !current => return Err(original),
+                Err(original) => {
+                    // The old path may select an invalid value before a write
+                    // can reach the service. Spend the one refresh here instead.
+                    container = refresh_point_container(
+                        &driver,
+                        &container,
+                        used_names.as_ref(),
+                        resolution_options.clone(),
+                        deadline,
+                    )
+                    .await?
+                    .ok_or(original)?;
+                    extract_partition_key_from_body(
+                        container.partition_key_definition(),
+                        body_bytes.as_ref(),
+                    )?
+                }
+            },
         };
         // Stop if the time ran out during the lookup or while reading the key
         // from the body, so a request is not started late.
         check_before_send(deadline)?;
         // The driver takes ownership of each send. Keep the original Python bytes for a possible retry.
         let request_body = body_bytes.as_ref().to_vec();
-        let retry = key_from_body.then(|| {
+        let retry = retry_on_mismatch.then(|| {
             (
                 item_target.clone(),
                 body_bytes,
@@ -460,22 +523,18 @@ fn execute_item_on_driver(
         if !is_partition_key_mismatch(&result) {
             return Ok(result);
         }
-        if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
-            return Ok(result);
-        }
-        resolution_options.end_to_end_latency_policy =
-            driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone());
-        let Ok(Some(replacement)) = driver
-            .refresh_container_if_recreated(&container, resolution_options.clone())
-            .await
+        let Some(replacement) = refresh_point_container(
+            &driver,
+            &container,
+            used_names.as_ref(),
+            resolution_options,
+            deadline,
+        )
+        .await?
         else {
             return Ok(result);
         };
-        if let Some((database, name)) = &used_names {
-            remember_used_container(&driver, database, name, &replacement);
-        }
-        check_point_container(&driver, &replacement, &resolution_options).await?;
-        let Ok(partition_key) = super::request::extract_partition_key_from_body(
+        let Ok(partition_key) = extract_partition_key_from_body(
             replacement.partition_key_definition(),
             body_bytes.as_ref(),
         ) else {

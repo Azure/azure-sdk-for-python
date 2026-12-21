@@ -444,6 +444,23 @@ def test_query_headers_are_not_rejected(writes, operation, header):
     assert headers == {header: "true"}
 
 
+@pytest.mark.parametrize("options_name", ["request_options", "feed_options"])
+def test_replace_rejects_nested_headers_before_sending(writes, options_name):
+    shared = {"initialHeaders": {"If-Match": '"old"'}}
+    with pytest.raises(TypeError, match=options_name):
+        writes.call("replace_item", "item1", _item(), initial_headers={"x-client": "new"}, **{options_name: shared})
+    assert writes.nothing_sent
+
+
+def test_replace_keeps_explicit_etag_separate_from_custom_headers(writes):
+    headers = {"x-client": "new"}
+    writes.call("replace_item", "item1", _item(), initial_headers=headers,
+                etag='"v2"', match_condition=MatchConditions.IfNotModified)
+    writes.call("replace_item", "item1", _item(), initial_headers=headers)
+    assert [prepared.settings.item.if_match for prepared, _ in writes.sent] == ['"v2"', None]
+    assert all(prepared.headers == {"x-client": "new"} for prepared, _ in writes.sent)
+
+
 @pytest.mark.parametrize("operation", _CONDITIONAL)
 @pytest.mark.parametrize("name", ["etag", "match_condition", "if_match", "access_condition"])
 def test_conditions_set_to_none_are_ignored(writes, operation, name):
@@ -905,7 +922,6 @@ def test_compact_utf8_setting_sends_non_ascii_text_unescaped(writes, operation, 
 
 @pytest.mark.parametrize("kwargs,condition", [
     ({"filter_predicate": "FROM c WHERE c.n = 1"}, "FROM c WHERE c.n = 1"),
-    ({"filter_predicate": ""}, ""),
     ({"filter_predicate": "FROM c WHERE c.name = 'caf\u00e9'"}, "FROM c WHERE c.name = 'caf\u00e9'"),
     ({"filter_predicate": "FROM c"}, "FROM c"),
 ])
@@ -913,6 +929,14 @@ def test_patch_sends_its_filter_in_the_body(writes, kwargs, condition):
     writes.call("patch_item", "item1", "pk1", _PATCH, **kwargs)
     [(prepared, _)] = writes.sent
     assert json.loads(prepared.body_bytes) == {"operations": _PATCH, "condition": condition}
+
+
+@pytest.mark.parametrize("strategy", [None, "ClientSide", "ServerSide", "Auto"])
+def test_empty_patch_filter_is_omitted(writes, strategy):
+    writes.call("patch_item", "item1", "pk1", _PATCH, filter_predicate="", patch_strategy=strategy)
+    [(prepared, _)] = writes.sent
+    assert json.loads(prepared.body_bytes) == {"operations": _PATCH}
+    assert prepared.patch_strategy == strategy
 
 
 def test_patch_sends_increment_as_incr_and_keeps_other_operations(writes):
@@ -932,6 +956,7 @@ def test_patch_sends_increment_as_incr_and_keeps_other_operations(writes):
     ([], {}, ValueError), ({}, {}, TypeError), ([1], {}, TypeError), (object(), {}, TypeError),
     ([{"op": "set", "path": "/n", "value": NOT_A_NUMBER}], {}, ValueError),
     (_PATCH, {"filter_predicate": 1}, TypeError),
+    (_PATCH, {"filter_predicate": False}, TypeError),
 ])
 def test_patch_rejects_invalid_operations_before_sending(writes, operations, kwargs, error):
     with pytest.raises(error):

@@ -17,7 +17,7 @@ import pytest
 from common.throughput_fixtures import owned_database
 from config import clients
 
-from azure.cosmos import CosmosClient, PartitionKey, exceptions
+from azure.cosmos import CosmosClient, CosmosRuntime, PartitionKey, exceptions
 
 
 @pytest.mark.cosmosLong
@@ -56,7 +56,7 @@ class TestContainerPropertiesCache(unittest.TestCase):
         """Data clients that hold the current container's metadata."""
         stale = []
         for _ in range(count):
-            stale_client = clients.create_data_client()
+            stale_client = clients.create_data_client(runtime=CosmosRuntime.create())
             self.addCleanup(stale_client.close)
             container = stale_client.get_database_client(self.databaseForTest.id).get_container_client(container_name)
             # Any data-plane call resolves and caches the container definition in the driver.
@@ -65,7 +65,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
             stale.append(container)
         return stale
 
-    @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
     def test_container_recreate_create_upsert_replace_item(self):
         container_name = str(uuid.uuid4())
         container_pk = "PK"
@@ -119,7 +118,6 @@ class TestContainerPropertiesCache(unittest.TestCase):
             self.assertEqual(e.status_code, 400)
         self._delete_container_for_test(container_name)
 
-    @pytest.mark.skip(reason="driver-gap: the retry uses the partition key from the old container.")
     def test_container_recreate_create_upsert_replace_item_sub_partitioning(self):
         container_name = str(uuid.uuid4())
         container_pk = ["/country", "/state"]

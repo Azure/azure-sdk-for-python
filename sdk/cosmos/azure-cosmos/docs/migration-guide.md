@@ -308,9 +308,11 @@ increment again could raise the quantity to **4 instead of 3**.
 | `"ClientSide"` | The client reads the order, changes the quantity from 2 to 3, and replaces the order only if it hasn't changed since the read. It stores a tracking ID in `_azsdkPatchTracking` to recognize a retry of the same increment. The read and replacement can cost more request units than a single patch. |
 | `"ServerSide"` | The client sends the increment directly to the service without adding a tracking field. If the reply is lost and the outcome is uncertain, the client won't automatically resend the increment. |
 
-If you supply a SQL condition in `filter_predicate` and omit `patch_strategy`,
-the client uses `"ServerSide"`. Explicitly choosing `"Auto"` for this
-filtered increment fails because `"ClientSide"` can't evaluate the condition.
+Passing `filter_predicate=""` has the same effect as omitting it. The empty
+string doesn’t force `"ServerSide"` or prevent you from choosing `"ClientSide"`.
+If you supply a SQL condition, use `"ServerSide"` or omit `patch_strategy`.
+`"ClientSide"` can’t evaluate a SQL condition. Explicitly choosing `"Auto"`
+for this filtered increment fails.
 
 Only client-side patches use `patch_tracking_id`. Reuse the ID for the same
 increment, not a new one. If you cancel an async patch, the change may have
@@ -332,6 +334,15 @@ Review `initial_headers` before upgrading. vNext sends headers that
 Concurrent increments can also return 412 even if you didn't supply an ETag.
 
 vNext can retry a write even if you didn't enable `retry_write` in 4.x.
+
+**A create can succeed even if your app receives `CosmosResourceExistsError`
+(HTTP 409).** Suppose the service saves `order-42`, but the response is lost.
+The Rust driver retries the create, and the service returns 409 because the
+order already exists. Store a unique operation ID with the order. Before
+repeating the business operation, read the order by item ID and partition key
+and compare the operation IDs. If they match, the first create succeeded.
+If they differ or you can’t verify the result, investigate before trying again.
+
 If the service saved the change but the response was lost, the retry can
 fail with 412 because the first attempt changed the ETag. A retried delete
 can return 404 because the first attempt already deleted the order.

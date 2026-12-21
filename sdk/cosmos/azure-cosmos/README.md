@@ -863,9 +863,24 @@ For more information on Transactional Batch, see [Azure Cosmos DB Transactional 
 
 ### Write retries
 
-If the service confirms a write, vNext returns the result even if the timeout
-expires while Python processes the response. If the connection drops before
-confirmation arrives, the write may still have succeeded.
+Both v5 Python clients can retry a write automatically. Remove `retry_write`
+from your calls. Passing it raises `TypeError`.
+
+If the service confirms a write, v5 Python returns the result even if the
+timeout expires while Python processes the response. If the connection drops
+before confirmation arrives, the write may still have succeeded.
+
+**A conflict doesn’t always mean the create failed.** Suppose your app calls
+`create_item` for `order-42`. Cosmos DB saves the order, but the response is
+lost. The Rust driver retries the create. The order already exists, so your
+app receives `CosmosResourceExistsError` (HTTP 409).
+
+Before creating the order, generate a unique ID for this business operation
+and store it with the order. If you receive a 409, read the order using its
+item ID and partition key. Compare the stored operation ID with the one you
+generated. If they match, the create succeeded. Don’t repeat it. If they
+differ or you can’t verify the result, investigate before repeating the
+business operation.
 
 Suppose you increment an order's quantity from 2 to 3. If the service saves the
 change but the reply is lost, repeating the increment could raise the quantity to 4.
@@ -903,8 +918,6 @@ doesn't include a tracking ID. If you saved an ID before a client-side patch,
 reuse it for the same change while the tracking entry is retained. Otherwise,
 don't repeat an increment unless you can tell it wasn't applied. Reading the
 quantity alone isn't enough if other apps can change it.
-
-Remove `retry_write` from your calls. vNext rejects it with `TypeError`.
 
 ### Vector Embeddings and Vector Indexes
 We have added new capabilities to utilize vector embeddings and vector indexing for users to leverage vector

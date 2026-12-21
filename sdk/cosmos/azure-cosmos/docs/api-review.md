@@ -480,9 +480,12 @@ retries, the retry returns 404 (`CosmosResourceNotFoundError`).
 If the item does not exist, `upsert_item` creates it even with `If-Match`.
 Use `replace_item` if a missing item must not be created.
 
-The same rules apply whether the caller supplies the condition as a keyword,
-a header or in an options dictionary. Conflicting conditions raise `TypeError`.
-An empty ETag on a supported condition raises `ValueError`.
+To replace an order only if it hasn’t changed since you read it, pass
+`etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`,
+or pass `initial_headers={"If-Match": order["_etag"]}`. In v5 Python,
+conflicting conditions raise `TypeError`. An empty ETag on a supported
+condition raises `ValueError`. Both clients reject `request_options` and
+`feed_options` with `TypeError`.
 
 <a id="priority"></a>
 
@@ -1998,8 +2001,12 @@ match the filter, the service rejects the patch without applying it. vNext
 raises `CosmosAccessConditionFailedError` (412).
 
 `patch_strategy` selects where the change is applied. `ServerSide` sends the patch to the service
-and supports up to 10 operations. `ClientSide` reads the item and conditionally replaces it; it
-cannot be combined with `filter_predicate`.
+and supports up to 10 operations. `ClientSide` reads the item and conditionally replaces it.
+
+Passing `filter_predicate=""` has the same effect as omitting it. The empty
+string doesn’t force `"ServerSide"` or prevent you from choosing `"ClientSide"`.
+If you supply a SQL condition, use `"ServerSide"` or omit `patch_strategy`.
+`"ClientSide"` can’t evaluate a SQL condition.
 
 `Auto` uses `ServerSide` when the patch has at most 10 operations and every
 operation is safe to repeat. Otherwise, it selects `ClientSide`.
