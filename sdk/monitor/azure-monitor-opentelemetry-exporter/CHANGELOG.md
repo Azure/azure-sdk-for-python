@@ -8,6 +8,7 @@
 
 ### Bugs Fixed
 
+- Convert stable OpenTelemetry HTTP request and dependency durations from seconds to milliseconds
 - Preserve trace-based sampling rates on exported logs with OpenTelemetry 1.46.
   ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
 - Fix a shutdown error with OpenTelemetry 1.46 that could prevent queued logs from being exported or offline storage from closing.

@@ -541,6 +541,31 @@ class TestAzureMetricExporter(unittest.TestCase):
         envelope = exporter._point_to_envelope(point, "test name", resource)
         self.assertIsNone(envelope)
 
+    def test_http_duration_histograms_use_milliseconds(self):
+        resource = Resource({"service.name": "test-service", "service.instance.id": "test-instance"})
+        for name, scale, metric_id in (
+            ("http.client.duration", 1, "dependencies/duration"),
+            ("http.client.request.duration", 0.001, "dependencies/duration"),
+            ("http.server.duration", 1, "requests/duration"),
+            ("http.server.request.duration", 0.001, "requests/duration"),
+        ):
+            with self.subTest(name=name):
+                point = HistogramDataPoint(
+                    attributes={},
+                    start_time_unix_nano=1,
+                    time_unix_nano=2,
+                    count=2,
+                    sum=250 * scale,
+                    bucket_counts=[2],
+                    explicit_bounds=[],
+                    min=100 * scale,
+                    max=150 * scale,
+                )
+                data = self._exporter._point_to_envelope(point, name, resource).data.base_data
+                self.assertEqual(data.properties["_MS.MetricId"], metric_id)
+                metric = data.metrics[0]
+                self.assertEqual((metric.value, metric.min, metric.max, metric.count), (250, 100, 150, 2))
+
     @mock.patch("azure.monitor.opentelemetry.exporter.export.trace._utils._get_target_and_path_for_http_dependency")
     def test_point_to_envelope_std_metric_client_duration(self, target_mock):
         exporter = self._exporter
@@ -616,7 +641,7 @@ class TestAzureMetricExporter(unittest.TestCase):
         self.assertIsNone(envelope.data.base_data.properties.get("custom_attr"))
         self.assertEqual(len(envelope.data.base_data.metrics), 1)
         self.assertEqual(envelope.data.base_data.metrics[0].name, "http.client.request.duration")
-        self.assertEqual(envelope.data.base_data.metrics[0].value, 15.0)
+        self.assertEqual(envelope.data.base_data.metrics[0].value, 15000.0)
 
     def test_point_to_envelope_std_metric_server_duration(self):
         exporter = self._exporter
@@ -692,7 +717,7 @@ class TestAzureMetricExporter(unittest.TestCase):
         self.assertIsNone(envelope.data.base_data.properties.get("custom_attr"))
         self.assertEqual(len(envelope.data.base_data.metrics), 1)
         self.assertEqual(envelope.data.base_data.metrics[0].name, "http.server.request.duration")
-        self.assertEqual(envelope.data.base_data.metrics[0].value, 15.0)
+        self.assertEqual(envelope.data.base_data.metrics[0].value, 15000.0)
 
     def test_point_to_envelope_std_metric_unsupported(self):
         exporter = self._exporter
@@ -789,7 +814,7 @@ class TestAzureMetricExporter(unittest.TestCase):
         self.assertIsNone(envelope.data.base_data.properties.get("custom_attr"))
         self.assertEqual(len(envelope.data.base_data.metrics), 1)
         self.assertEqual(envelope.data.base_data.metrics[0].name, "http.client.request.duration")
-        self.assertEqual(envelope.data.base_data.metrics[0].value, 15.0)
+        self.assertEqual(envelope.data.base_data.metrics[0].value, 15000.0)
 
     def test_point_to_envelope_std_metric_server_duration_log_analytics_disabled(self):
         exporter = self._exporter_log_analytics_disabled
@@ -863,7 +888,7 @@ class TestAzureMetricExporter(unittest.TestCase):
         self.assertIsNone(envelope.data.base_data.properties.get("custom_attr"))
         self.assertEqual(len(envelope.data.base_data.metrics), 1)
         self.assertEqual(envelope.data.base_data.metrics[0].name, "http.server.request.duration")
-        self.assertEqual(envelope.data.base_data.metrics[0].value, 15.0)
+        self.assertEqual(envelope.data.base_data.metrics[0].value, 15000.0)
 
     def test_point_to_envelope_std_metric_unsupported_log_analytics_disabled(self):
         exporter = self._exporter_log_analytics_disabled

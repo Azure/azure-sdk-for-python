@@ -301,6 +301,12 @@ def _convert_point_to_envelope(
         min_ = point.min
         max_ = point.max
 
+    if name in (HTTP_CLIENT_REQUEST_DURATION, HTTP_SERVER_REQUEST_DURATION):
+        # Stable HTTP durations use seconds; Application Insights standard metrics use milliseconds.
+        value *= 1000
+        min_ = min_ * 1000 if min_ is not None else None
+        max_ = max_ * 1000 if max_ is not None else None
+
     # truncation logic
     properties = _utils._filter_custom_properties(
         point.attributes,
