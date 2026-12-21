@@ -2086,6 +2086,12 @@ against one full partition key. In each attempt, all writes commit together or n
 returns a `CosmosList` with one result per entry, in the same order. Each result
 includes `statusCode` and `requestCharge`; a delete has no item body.
 
+If the service returns a successful response with fewer or more results than
+the number of operations submitted, v5 Python raises `DecodeError` instead of
+returning an incomplete or inconsistent result. This does not mean the
+transaction failed. Check whether the changes were saved before submitting
+the batch again.
+
 If an entry fails, `CosmosBatchOperationError.error_index` identifies it,
 counting from zero. For example, if the batch creates an order and then tries
 to create a receipt that already exists, `error_index` is `1`,

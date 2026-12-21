@@ -23,7 +23,7 @@ ITEM = {"id": "order", "pk": "customer"}
 @pytest.mark.parametrize("topology", ["single-write", "multi-write"])
 @pytest.mark.parametrize("scenario", [
     "item-operations", "explicit-batch-token", "read-many-page-failure", "replica-lag", "replaced-container",
-    "excluded-read-region",
+    "excluded-read-region", "excluded-read-many-region",
 ])
 def test_automatic_session_token_on_wire(surface, topology, scenario):
     """Check the session token sent on each request when the caller gives none, and that a
@@ -64,6 +64,10 @@ async def _exercise(surface, topology, scenario):
             }
         if path in (DOCS, DOCS + "/order", DOCS + "/second"):
             if "x-ms-documentdb-isquery" in request.headers:
+                if scenario == "excluded-read-many-region":
+                    return 200, {"Documents": [ITEM], "_count": 1}, {
+                        TOKEN: f"0:-1#{lsn}", "x-ms-documentdb-partitionkeyrangeid": "0",
+                    }
                 continuation = request.headers.get("x-ms-continuation")
                 continuations.append(continuation)
                 if continuation is not None:
@@ -124,19 +128,28 @@ async def _exercise(surface, topology, scenario):
                 assert tokens == [expected], (operation.__name__, expected, tokens)
                 return result
 
-            if scenario == "excluded-read-region":
+            if scenario in ("excluded-read-region", "excluded-read-many-region"):
+                read_many = scenario == "excluded-read-many-region"
                 await check("POST", DOCS, None, container.create_item, dict(ITEM))
                 for cold in (False, True):
                     if cold:
                         # A separate runtime has neither container metadata nor the write's token.
                         container = (await open_client()).get_database_client("db").get_container_client("coll")
                     east, west = len(primary.requests), len(secondary.requests)
-                    await check("GET", DOCS + "/order", None if cold else "0:-1#1",
-                                container.read_item, "order", "customer", excluded_locations=["East US"], timeout=3)
+                    expected = None if cold else "0:-1#1"
+                    if read_many:
+                        assert container.container_link not in container.client_connection._container_properties_cache
+                        result = await check("POST", DOCS, expected, container.read_items,
+                                             [("order", "customer"), ("second", "customer")],
+                                             excluded_locations=["East US"], timeout=3)
+                        assert result == [ITEM]
+                    else:
+                        await check("GET", DOCS + "/order", expected, container.read_item,
+                                    "order", "customer", excluded_locations=["East US"], timeout=3)
                     # Initial account discovery uses the configured account endpoint.
                     assert not [r.path for r in primary.requests[east:] if r.path != "/"]
                     paths = {r.path.rstrip("/") for r in secondary.requests[west:]}
-                    assert DOCS + "/order" in paths
+                    assert (DOCS if read_many else DOCS + "/order") in paths
                     if cold:
                         assert {COLL, COLL + "/pkranges"} <= paths
                 return

@@ -1509,6 +1509,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
+        :raises ~azure.core.exceptions.DecodeError: The service returned a different number of results than
+            the number of operations submitted.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
         kwargs = call_options(

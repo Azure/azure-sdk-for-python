@@ -314,6 +314,32 @@ def test_no_response_error_uses_the_public_option_name(read):
     assert "responsePayloadOnWriteDisabled" not in str(caught.value)
 
 
+@pytest.mark.parametrize("elapsed", [0.25, 1, 1.3])
+def test_driver_setup_counts_against_first_read_items_request(read_with_proxy, monkeypatch, elapsed):
+    from azure.cosmos._backend import _read_many, item_client
+
+    call, send, proxy = read_with_proxy
+    clock = SimpleNamespace(now=100.0)
+    clock.monotonic = lambda: clock.now
+    monkeypatch.setattr(item_client, "time", clock)
+    monkeypatch.setattr(_read_many, "time", clock)
+    acquire = proxy.client_connection.item_client._acquire
+
+    def slow_setup(*_):
+        clock.now += elapsed
+        return acquire.return_value
+
+    acquire.side_effect = slow_setup
+    if elapsed >= 1:
+        with pytest.raises(CosmosClientTimeoutError):
+            call([("a", "p")], timeout=1)
+        send.assert_not_called()
+    else:
+        send.return_value = page([{"id": "a", "pk": "p"}])
+        call([("a", "p")], timeout=1)
+        assert send.call_args.kwargs["timeout_seconds"] == 1 - elapsed
+
+
 def test_whole_call_deadline_does_not_restart_on_next_page(read, monkeypatch):
     """The timeout covers the whole call, so later pages get only the time that is left."""
     from azure.cosmos._backend import _read_many, item_client

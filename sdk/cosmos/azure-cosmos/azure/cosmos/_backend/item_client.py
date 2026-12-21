@@ -231,6 +231,7 @@ class OperationContext:
 
     def __init__(self, operation="read_item"):
         self.operation = operation
+        self.batch_size = None
 
     def record(self, response):
         """Keep details from a response. Item operations keep nothing here; subclasses can.
@@ -302,7 +303,7 @@ def _finish(raw, connection, deadline, context):
     data = response.json() if response.body() else {}
     is_batch = context.operation == "execute_item_batch"
     if is_batch:
-        check_batch_results(data, headers)
+        check_batch_results(data, response, context.batch_size)
     deleted = context.operation in ("delete_item", "delete_all_items_by_partition_key")
     # Once the service has confirmed a write or batch, return its result even if the time limit has just passed.
     # Only a read is checked against the time limit again here.
@@ -674,7 +675,7 @@ class ItemOperationClient:
     def _prepare_write(self, container, op, kwargs):
         context = OperationContext(op)
         if op == "execute_item_batch":
-            prepared, deadline = prepare_batch(
+            prepared, deadline, context.batch_size = prepare_batch(
                 container, kwargs.pop("batch_operations"), kwargs.pop("partition_key"),
                 kwargs, self._default_timeout, self._config["headers"],
             )

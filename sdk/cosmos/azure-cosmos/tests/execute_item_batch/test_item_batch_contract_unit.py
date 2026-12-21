@@ -158,6 +158,7 @@ def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, m
 def test_batch_wire_bytes(batch, names, compact):
     """Each operation type produces the expected request body, with or without compact UTF-8."""
     batch.connection._enable_compact_utf8_item_writes = compact
+    batch.send.return_value = _reply([{"statusCode": 200} for _ in names])
     batch.call([(name, ARGS[name]) for name in names])
     expected = []
     for name in names:
@@ -175,6 +176,7 @@ def test_batch_wire_bytes(batch, names, compact):
 def test_batch_accepts_mapping_bodies(batch, mapping):
     """Item bodies can be any mapping, and the caller's mapping is not changed."""
     body = mapping(dict(ITEM))
+    batch.send.return_value = _reply([{"statusCode": 200}] * 3)
     batch.call([("create", (body,)), ("upsert", (body,)), ("replace", (ITEM["id"], body))])
     assert [entry["resourceBody"] for entry in json.loads(batch.prepared.body_bytes)] == [ITEM] * 3
     assert body == ITEM
@@ -185,6 +187,7 @@ def test_batch_per_entry_conditions_are_not_consumed(batch):
     condition = {"if_match_etag": "expected-version"}
     operations = [(name, ARGS[name], condition) for name in ("upsert", "replace", "delete")]
     original = deepcopy(operations)
+    batch.send.return_value = _reply([{"statusCode": 200} for _ in operations])
     batch.call(iter(operations), partition_key=["bank", "branch"])
     assert batch.prepared.partition_key.values == ("bank", "branch")
     body = json.loads(batch.prepared.body_bytes)
@@ -265,6 +268,7 @@ def test_unusable_if_match_prevents_entire_batch(batch, name, value, error):
     ({"request_options": {"initialHeaders": {"x-ms-max-item-count": "2"}}}, TypeError),
     ({"max_integrated_cache_staleness_in_ms": 500}, TypeError),
     ({"request_options": {"maxIntegratedCacheStaleness": 500}}, TypeError),
+    ({"request_options": {}, "feed_options": {"maxIntegratedCacheStaleness": 500}}, TypeError),
     ({"initial_headers": {"x-ms-dedicatedgateway-max-age": "500"}}, TypeError),
     ({"availability_strategy": True}, TypeError), ({"request_options": {"availabilityStrategy": {}}}, TypeError),
     ({"feed_options": {"retry_total": 1}}, TypeError), ({"request_options": {"raw_request_hook": None}}, TypeError),
@@ -374,29 +378,45 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
     batch.send.assert_called_once()
 
 
+@pytest.mark.parametrize("count", [0, 1, 3])
+def test_batch_result_count_mismatch_preserves_response_without_replay(batch, count):
+    reply = _reply([{"statusCode": 201}] * count)
+    batch.send.return_value = reply
+    operations = [("delete", ("a",)), ("delete", ("b",))]
+    with pytest.raises(DecodeError, match=f"expected 2, received {count}") as caught:
+        batch.call(iter(operations))
+    assert caught.value.response.body() == reply[3]
+    assert caught.value.response.headers == batch.connection.last_response_headers == HEADERS
+    batch.send.assert_called_once()
+
+
 @pytest.mark.parametrize("results", [
-    {}, [{}], [{"statusCode": 424}],
+    b"", {}, [{}], [{"statusCode": 424}],
     *[[{"statusCode": 201}, {"statusCode": value}] for value in [-1, 0, 199, 600, None, True, "201", 201.5]],
     [{"statusCode": 424}, {"statusCode": 400}, {"statusCode": -1}],
 ])
 def test_invalid_response_is_not_a_batch_outcome(batch, results):
     """A malformed service response raises an error instead of being returned as results."""
-    batch.send.return_value = _reply(results)
-    with pytest.raises(RuntimeError):
+    reply = _reply(results)
+    batch.send.return_value = reply
+    with pytest.raises(DecodeError) as caught:
         batch.call()
-    assert batch.connection.last_response_headers == HEADERS
+    assert caught.value.response.body() == reply[3]
+    assert caught.value.response.headers == batch.connection.last_response_headers == HEADERS
     batch.send.assert_called_once()
 
 
 @pytest.mark.parametrize("index", [0, 1])
-@pytest.mark.parametrize("value", [-400, 100, 999, False, "-1", [], {}])
+@pytest.mark.parametrize("value", [-400, 100, 300, 307, 399, 999, False, "-1", [], {}])
 def test_invalid_status_code_names_its_position(batch, index, value):
     """An unreadable status code raises an error that names the operation's position."""
     results = [{"statusCode": 201}, {"statusCode": 201}]
     results[index] = {"statusCode": value}
     batch.send.return_value = _reply(results)
-    with pytest.raises(RuntimeError, match=f"invalid statusCode at index {index}"):
+    with pytest.raises(DecodeError, match=f"invalid statusCode at index {index}") as caught:
         batch.call([("read", ("a",))] * 2)
+    assert caught.value.response.json() == results
+    assert caught.value.response.headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -482,7 +502,7 @@ def test_batch_span_marks_errors_before_and_after_the_response(batch, spans, fai
         expected = CosmosHttpResponseError
     elif failure == "only-424":
         batch.send.return_value = _reply([{"statusCode": 424}], 207)
-        expected = RuntimeError
+        expected = DecodeError
     elif failure == "metadata":
         batch.send.side_effect = _DriverResponseError(_reply(b'{"message":"missing"}', 404))
         expected = CosmosResourceNotFoundError
