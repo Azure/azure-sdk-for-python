@@ -54,7 +54,8 @@ _VOICE_AGENT_FEATURE_HEADER: str = _AgentDefinitionOptInKeys.VOICE_AGENTS_V1_PRE
 _USER_AGENT: str = UserAgentPolicy(sdk_moniker=f"ai-projects/{VERSION}").user_agent
 
 if TYPE_CHECKING:
-    from aiohttp import ClientSession, ClientWebSocketResponse
+    from types import SimpleNamespace
+    from aiohttp import ClientSession, ClientWebSocketResponse, TraceRequestRedirectParams
     from azure.core.credentials_async import AsyncTokenCredential
     from ._configuration import AIProjectClientConfiguration
 
@@ -325,6 +326,31 @@ def _assert_trusted_connection_url(connection_url: str, endpoint: str) -> None:
             f"Foundry project endpoint ('{trusted_host}:{trusted_port}') to avoid sending the "
             f"Authorization token to an untrusted host; got '{got}'."
         )
+
+
+async def _reject_websocket_redirect(
+    _session: "ClientSession",
+    _trace_config_ctx: "SimpleNamespace",
+    params: "TraceRequestRedirectParams",
+) -> None:
+    """Fail the WebSocket handshake instead of following an HTTP redirect.
+
+    ``ClientSession.ws_connect`` always follows redirects, and a redirect could move the handshake
+    and its headers off the validated ``wss://`` URL.
+
+    :param _session: The session that received the redirect.
+    :type _session: ~aiohttp.ClientSession
+    :param _trace_config_ctx: The per-request trace context.
+    :type _trace_config_ctx: ~types.SimpleNamespace
+    :param params: The redirect details.
+    :type params: ~aiohttp.TraceRequestRedirectParams
+    :raises ~aiohttp.ClientError: Always, before the redirect is followed.
+    """
+    import aiohttp  # pylint: disable=import-outside-toplevel
+
+    status = params.response.status
+    params.response.close()
+    raise aiohttp.ClientError(f"WebSocket redirects are not supported (HTTP {status}).")
 
 
 class _BaseResource:  # pylint: disable=too-few-public-methods
@@ -624,6 +650,7 @@ class _BaseWebSocketConnection(Generic[_ServerEventT, _ClientEventT]):
         :raises ValueError: If the server event is not a JSON object.
         """
         import aiohttp  # pylint: disable=import-outside-toplevel
+        from aiohttp.streams import EofStream  # pylint: disable=import-outside-toplevel
 
         msg = await self._connection.receive()
         while msg.type in (aiohttp.WSMsgType.PING, aiohttp.WSMsgType.PONG):
@@ -634,7 +661,13 @@ class _BaseWebSocketConnection(Generic[_ServerEventT, _ClientEventT]):
             aiohttp.WSMsgType.CLOSED,
         ):
             code = self._connection.close_code
-            if code not in (1000, 1001):
+            # aiohttp reports an empty CLOSE as data=0, even if autoclose replaces close_code.
+            empty_close = msg.type == aiohttp.WSMsgType.CLOSE and msg.data == 0
+            if empty_close:
+                error = self._connection.exception()
+                if error is not None and not isinstance(error, EofStream):
+                    raise ConnectionResetError(f"The {self._protocol_name} connection failed while closing.") from error
+            if code not in (1000, 1001) and not empty_close:
                 raise ConnectionResetError(
                     f"The {self._protocol_name} connection was closed abnormally (code {code!r})."
                 ) from _AbnormalWebSocketClosure(code)
@@ -781,6 +814,8 @@ class AsyncRealtimeConnection(  # pylint: disable=too-many-instance-attributes
         :type event: ~azure.ai.projects.aio.ClientEvent or str
         :raises ValueError: If ``event`` is a ``str`` that is not valid JSON.
         """
+        if not isinstance(event, (dict, _Model)) and isinstance(event, Mapping):
+            event = dict(event)
         await super().send(event)
 
     async def close(self, *, code: int = 1000, reason: str = "") -> None:
@@ -895,7 +930,10 @@ class _BaseWebSocketConnectionManager(Generic[_ConnectionT]):  # pylint: disable
         target_url = urlparse(url)._replace(query="", fragment="").geturl()
         self._logger.debug("WebSocket CONNECT target=%s", target_url)
 
-        session = aiohttp.ClientSession()
+        # ws_connect has no allow_redirects option, so reject redirects before they are followed.
+        trace_config = aiohttp.TraceConfig()
+        trace_config.on_request_redirect.append(_reject_websocket_redirect)
+        session = aiohttp.ClientSession(trace_configs=[trace_config])
         try:
             token = await self._credential.get_token(*self._credential_scopes)
             headers: Dict[str, str] = {
@@ -943,7 +981,7 @@ class _BaseWebSocketConnectionManager(Generic[_ConnectionT]):  # pylint: disable
         if self._agent_session_id is not None:
             params["agent_session_id"] = self._agent_session_id
         if self._structured_inputs is not None:
-            params["structured_inputs"] = json.dumps(self._structured_inputs, cls=SdkJSONEncoder)
+            params["structured_inputs"] = json.dumps(dict(self._structured_inputs), cls=SdkJSONEncoder)
         params.update(self._extra_query)
         if self._transport is not None:
             params["transport"] = self._transport

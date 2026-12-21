@@ -9,6 +9,10 @@
   handler-visible session IDs, response headers, or task IDs.
 - Remove the caller-scoped runtime record when deferred resilient task
   activation fails before execution starts.
+- Drop a recovered `re-invoke` resilient task without re-running the handler
+  when the persisted response is already terminal (`completed`, `failed`,
+  `cancelled`, or `incomplete`), so a stale or duplicate recovery can no longer
+  overwrite a settled response.
 
 ### Other Changes
 

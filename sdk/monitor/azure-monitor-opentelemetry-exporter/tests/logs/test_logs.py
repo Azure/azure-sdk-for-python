@@ -21,13 +21,13 @@ from opentelemetry.semconv.attributes.exception_attributes import (
     EXCEPTION_TYPE,
 )
 from opentelemetry.semconv._incubating.attributes import session_attributes
-from opentelemetry.sdk import _logs
-from opentelemetry.sdk._logs import ReadWriteLogRecord
-from opentelemetry._logs import LogRecord
+from opentelemetry.sdk import logs
+from opentelemetry.sdk.logs import ReadWriteLogRecord
+from opentelemetry.logs import LogRecord
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk._logs.export import LogRecordExportResult
-from opentelemetry._logs.severity import SeverityNumber
+from opentelemetry.sdk.logs.export import LogRecordExportResult
+from opentelemetry.logs import SeverityNumber
 from opentelemetry.trace import set_span_in_context, SpanContext, NonRecordingSpan
 
 from azure.monitor.opentelemetry.exporter.export._base import BaseExporter, ExportResult
@@ -83,7 +83,7 @@ class TestAzureLogExporter(unittest.TestCase):
     _exporter_class = AzureMonitorLogExporter
 
     def test_log_attribute_alone_does_not_set_envelope_sample_rate(self):
-        log = _logs.ReadWriteLogRecord(LogRecord(attributes={_SAMPLE_RATE_KEY: 5}))
+        log = logs.ReadWriteLogRecord(LogRecord(attributes={_SAMPLE_RATE_KEY: 5}))
         envelope = self._exporter._log_to_envelope(log)
         self.assertIsNone(envelope.sample_rate)
         self.assertEqual(envelope.data.base_data.properties[_SAMPLE_RATE_KEY], "5")
@@ -104,7 +104,7 @@ class TestAzureLogExporter(unittest.TestCase):
         )
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
-        cls._log_data = _logs.ReadWriteLogRecord(
+        cls._log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -119,7 +119,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_user_fields = _logs.ReadWriteLogRecord(
+        cls._log_data_user_fields = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -136,7 +136,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_empty = _logs.ReadWriteLogRecord(
+        cls._log_data_empty = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -151,7 +151,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_none = _logs.ReadWriteLogRecord(
+        cls._log_data_none = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -163,7 +163,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource", "microsoft.applicationId": "app_id"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_complex_body = _logs.ReadWriteLogRecord(
+        cls._log_data_complex_body = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -178,7 +178,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_complex_body_not_serializeable = _logs.ReadWriteLogRecord(
+        cls._log_data_complex_body_not_serializeable = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -190,7 +190,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_empty_with_whitespaces = _logs.ReadWriteLogRecord(
+        cls._log_data_empty_with_whitespaces = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -202,7 +202,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_event = _logs.ReadWriteLogRecord(
+        cls._log_data_event = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -217,7 +217,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_event_complex_body = _logs.ReadWriteLogRecord(
+        cls._log_data_event_complex_body = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -232,7 +232,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_event_complex_body_not_serializeable = _logs.ReadWriteLogRecord(
+        cls._log_data_event_complex_body_not_serializeable = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -246,7 +246,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_custom_event = _logs.ReadWriteLogRecord(
+        cls._log_data_custom_event = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -262,7 +262,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("custom-event-logger"),
         )
-        cls._exc_data = _logs.ReadWriteLogRecord(
+        cls._exc_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -279,7 +279,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._exc_data_with_exc_body = _logs.ReadWriteLogRecord(
+        cls._exc_data_with_exc_body = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -296,7 +296,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._exc_data_blank_exception = _logs.ReadWriteLogRecord(
+        cls._exc_data_blank_exception = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -313,7 +313,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("blank_exception_logger"),
         )
-        cls._exc_data_empty = _logs.ReadWriteLogRecord(
+        cls._exc_data_empty = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -394,9 +394,7 @@ class TestAzureLogExporter(unittest.TestCase):
             "custom": "value",
             "microsoft.custom": "preserved",
         }
-        record = _logs.ReadWriteLogRecord(
-            LogRecord(body="message", attributes=attributes.copy()), resource=Resource({})
-        )
+        record = logs.ReadWriteLogRecord(LogRecord(body="message", attributes=attributes.copy()), resource=Resource({}))
         for routing in (False, True):
             with self.subTest(routing=routing):
                 with mock.patch.dict(
@@ -451,7 +449,7 @@ class TestAzureLogExporter(unittest.TestCase):
             for attributes in ([valid, *invalid, valid], invalid):
                 with self.subTest(routing=routing, attributes=attributes):
                     records = [
-                        _logs.ReadWriteLogRecord(LogRecord(body=str(index), attributes=item), resource=Resource({}))
+                        logs.ReadWriteLogRecord(LogRecord(body=str(index), attributes=item), resource=Resource({}))
                         for index, item in enumerate(attributes)
                     ]
                     with mock.patch(
@@ -555,7 +553,7 @@ class TestAzureLogExporter(unittest.TestCase):
         messages_value = "m" * messages_length
         oversized_messages_value = "o" * (4 * 1024 * 1024 + 1000)
         other_value = "t" * (1024 * 1024)
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -628,6 +626,19 @@ class TestAzureLogExporter(unittest.TestCase):
         self.assertNotIn("enduser.pseudo.id", envelope.data.base_data.properties)
         self.assertNotIn(session_attributes.SESSION_ID, envelope.data.base_data.properties)
         self.assertEqual(envelope.data.base_data.properties.get("logger_name"), "test_name")
+
+    def test_log_to_envelope_current_user_attributes(self):
+        for include_legacy in (False, True):
+            with self.subTest(include_legacy=include_legacy):
+                attributes = {"user.id": "current-user", "user.hash": "current-hash"}
+                if include_legacy:
+                    attributes.update({"enduser.id": "legacy-user", "enduser.pseudo.id": "legacy-hash"})
+                record = logs.ReadWriteLogRecord(LogRecord(body="test", attributes=attributes))
+                envelope = self._exporter._log_to_envelope(record)
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_AUTH_USER_ID], "current-user")
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_ID], "current-hash")
+                self.assertNotIn("user.id", envelope.data.base_data.properties)
+                self.assertNotIn("user.hash", envelope.data.base_data.properties)
 
     def test_log_to_envelope_log_none(self):
         exporter = self._exporter
@@ -796,7 +807,7 @@ class TestAzureLogExporter(unittest.TestCase):
         }
         for base_type, extra_attributes in cases.items():
             with self.subTest(base_type=base_type):
-                log_data = _logs.ReadWriteLogRecord(
+                log_data = logs.ReadWriteLogRecord(
                     LogRecord(
                         timestamp=1646865018558419456,
                         severity_text="INFO",
@@ -815,7 +826,7 @@ class TestAzureLogExporter(unittest.TestCase):
     def test_log_to_envelope_availability(self):
         exporter = self._exporter
         timestamp = 1646865018558419456
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=timestamp,
                 severity_text="INFO",
@@ -852,7 +863,7 @@ class TestAzureLogExporter(unittest.TestCase):
 
     def test_log_to_envelope_availability_preserves_empty_message(self):
         exporter = self._exporter
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -879,7 +890,7 @@ class TestAzureLogExporter(unittest.TestCase):
         exporter = self._exporter
         for availability_id in (None, ""):
             with self.subTest(availability_id=availability_id):
-                log_data = _logs.ReadWriteLogRecord(
+                log_data = logs.ReadWriteLogRecord(
                     LogRecord(
                         timestamp=1646865018558419456,
                         severity_text="INFO",
@@ -903,7 +914,7 @@ class TestAzureLogExporter(unittest.TestCase):
 
     def test_log_to_envelope_custom_event_precedes_availability(self):
         exporter = self._exporter
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -928,7 +939,7 @@ class TestAzureLogExporter(unittest.TestCase):
 
     def test_log_to_envelope_exception_precedes_availability(self):
         exporter = self._exporter
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -978,7 +989,7 @@ class TestAzureLogExporter(unittest.TestCase):
         )
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -1022,7 +1033,7 @@ class TestAzureLogExporter(unittest.TestCase):
         )
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,

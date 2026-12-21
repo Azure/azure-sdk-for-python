@@ -17,6 +17,7 @@ import inspect
 import logging
 from contextlib import contextmanager
 from copy import deepcopy
+from types import MappingProxyType
 from typing import Any, Mapping, get_args, get_type_hints
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -293,14 +294,15 @@ class TestRealtimeConnectionManagerEnter:
         assert "foo=bar" in _args[0]
         assert kwargs["additional_headers"]["X-Custom"] == "1"
 
-    def test_enter_sends_structured_inputs_as_query_parameter(self):
+    @pytest.mark.parametrize("mapping_type", [dict, MappingProxyType], ids=["dict", "read-only"])
+    def test_enter_sends_structured_inputs_as_query_parameter(self, mapping_type):
         # Regression test: structured_inputs used to be serialized into a custom
         # "x-ms-voice-structured-inputs" header, but the generated request builder
         # (build_beta_voice_agents_realtime_connect_voice_agent_request) defines this as the
         # "structured_inputs" query parameter -- the service never actually read the header.
         fake_connection = MagicMock()
         with patch("websockets.sync.client.connect", return_value=fake_connection) as mock_connect:
-            manager = _make_manager(structured_inputs={"greeting_name": "Alex"})
+            manager = _make_manager(structured_inputs=mapping_type({"greeting_name": "Alex"}))
             manager.enter()
             manager.__exit__()
 
@@ -593,14 +595,15 @@ class TestRealtimeConnectionSend:
             with pytest.raises(ValueError):
                 conn.send("not valid json")
 
-    def test_send_serializes_mapping(self, request):
+    @pytest.mark.parametrize("mapping_type", [dict, MappingProxyType], ids=["dict", "read-only"])
+    def test_send_serializes_mapping(self, request, mapping_type):
         fake_connection = MagicMock()
         with patch("websockets.sync.client.connect", return_value=fake_connection):
             manager = _make_manager()
             conn = manager.enter()
             request.addfinalizer(manager.__exit__)
 
-            conn.send({"type": "response.cancel"})
+            conn.send(mapping_type({"type": "response.cancel"}))
             sent_raw = fake_connection.send.call_args[0][0]
             assert json.loads(sent_raw) == {"type": "response.cancel"}
 

@@ -28,12 +28,11 @@ from opentelemetry.sdk.metrics.export import (
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.semconv.attributes.http_attributes import HTTP_RESPONSE_STATUS_CODE
-from opentelemetry.semconv.metrics import MetricInstruments
+from opentelemetry.semconv._incubating.attributes.user_agent_attributes import USER_AGENT_SYNTHETIC_TYPE
 from opentelemetry.semconv.metrics.http_metrics import (
     HTTP_CLIENT_REQUEST_DURATION,
     HTTP_SERVER_REQUEST_DURATION,
 )
-from opentelemetry.semconv.trace import SpanAttributes
 
 from azure.monitor.opentelemetry.exporter._constants import (
     _APPLICATIONINSIGHTS_METRICS_TO_LOGANALYTICS_ENABLED,
@@ -343,7 +342,7 @@ def _handle_std_metric_envelope(
     tags = envelope.tags
     if not attributes:
         attributes = {}
-    status_code = attributes.get(HTTP_RESPONSE_STATUS_CODE) or attributes.get(SpanAttributes.HTTP_STATUS_CODE)
+    status_code = attributes.get(HTTP_RESPONSE_STATUS_CODE) or attributes.get("http.status_code")
     if status_code:
         try:
             status_code = int(status_code)  # type: ignore
@@ -351,7 +350,7 @@ def _handle_std_metric_envelope(
             status_code = 0
     else:
         status_code = 0
-    if name in (HTTP_CLIENT_REQUEST_DURATION, MetricInstruments.HTTP_CLIENT_DURATION):
+    if name in (HTTP_CLIENT_REQUEST_DURATION, "http.client.duration"):
         properties["_MS.MetricId"] = "dependencies/duration"
         properties["_MS.IsAutocollected"] = "True"
         properties["Dependency.Type"] = "http"
@@ -361,12 +360,11 @@ def _handle_std_metric_envelope(
         properties["dependency/resultCode"] = str(status_code)
         properties["cloud/roleInstance"] = tags["ai.cloud.roleInstance"]  # type: ignore
         properties["cloud/roleName"] = tags["ai.cloud.role"]  # type: ignore
-    elif name in (HTTP_SERVER_REQUEST_DURATION, MetricInstruments.HTTP_SERVER_DURATION):
+    elif name in (HTTP_SERVER_REQUEST_DURATION, "http.server.duration"):
         properties["_MS.MetricId"] = "requests/duration"
         properties["_MS.IsAutocollected"] = "True"
         properties["request/resultCode"] = str(status_code)
-        # TODO: Change to symbol once released in upstream
-        if attributes.get("user_agent.synthetic.type"):
+        if attributes.get(USER_AGENT_SYNTHETIC_TYPE):
             properties["operation/synthetic"] = "True"
         properties["cloud/roleInstance"] = tags["ai.cloud.roleInstance"]  # type: ignore
         properties["cloud/roleName"] = tags["ai.cloud.role"]  # type: ignore

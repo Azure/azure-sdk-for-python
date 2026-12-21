@@ -13,11 +13,9 @@ if TYPE_CHECKING:
     from ._patch import *  # pylint: disable=unused-wildcard-import
 
 from ._operations import AccountsOperations  # type: ignore
-from ._operations import CreatorsOperations  # type: ignore
 from ._operations import PrivateLinkResourcesOperations  # type: ignore
 from ._operations import PrivateEndpointConnectionsOperations  # type: ignore
 from ._operations import MapsOperations  # type: ignore
-from ._operations import OperationResultOperations  # type: ignore
 from ._operations import OperationStatusOperations  # type: ignore
 
 from ._patch import __all__ as _patch_all
@@ -26,11 +24,9 @@ from ._patch import patch_sdk as _patch_sdk
 
 __all__ = [
     "AccountsOperations",
-    "CreatorsOperations",
     "PrivateLinkResourcesOperations",
     "PrivateEndpointConnectionsOperations",
     "MapsOperations",
-    "OperationResultOperations",
     "OperationStatusOperations",
 ]
 __all__.extend([p for p in _patch_all if p not in __all__])  # pyright: ignore
