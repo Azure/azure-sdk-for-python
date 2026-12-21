@@ -290,7 +290,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     @overload
     def send_to_all(  # pylint: disable=inconsistent-return-statements
         self,
-        message: IO,
+        message: Union[IO[bytes], IO[str]],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -456,7 +456,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     def send_to_user(  # pylint: disable=inconsistent-return-statements
         self,
         user_id: str,
-        message: IO,
+        message: Union[IO[bytes], IO[str]],
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
@@ -629,7 +629,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     def send_to_group(  # pylint: disable=inconsistent-return-statements
         self,
         group: str,
-        message: IO,
+        message: Union[IO[bytes], IO[str]],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -790,7 +790,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     def send_to_connection(  # pylint: disable=inconsistent-return-statements
         self,
         connection_id: str,
-        message: IO,
+        message: Union[IO[bytes], IO[str]],
         *,
         content_type: Optional[str] = "application/octet-stream",
         **kwargs: Any

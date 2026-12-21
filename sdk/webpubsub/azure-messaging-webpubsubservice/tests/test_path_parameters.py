@@ -155,7 +155,11 @@ async def test_service_issued_token_uses_same_hub_segment_as_client_url():
         result = client.get_client_access_token()
         if client_type is AsyncWebPubSubServiceClient:
             result = await result
-        assert urlsplit(transport.send.call_args.args[0].url).path == "/api/hubs/team%2F42/:generateToken"
+        request = transport.send.call_args.args[0]
+        url = urlsplit(request.url)
+        assert url.path == "/api/hubs/team%2F42/:generateToken"
+        assert parse_qs(url.query)["minutesToExpire"] == ["60"]
+        assert request.headers["Accept"] == "application/json, text/json"
         assert result["baseUrl"] == "wss://example.test/client/hubs/team%2F42"
 
 

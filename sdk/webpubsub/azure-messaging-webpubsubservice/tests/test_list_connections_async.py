@@ -7,7 +7,7 @@
 import asyncio
 import pytest
 from websockets import connect as ws_connect
-from testcase import WebpubsubPowerShellPreparer
+from testcase import WILDCARD_ACCEPT, WebpubsubPowerShellPreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from testcase_async import WebpubsubAsyncTest
 
@@ -39,7 +39,7 @@ class TestListConnectionsAsync(WebpubsubAsyncTest):
                 ws_clients = []
 
                 # Get client access token
-                token = await client.get_client_access_token(groups=[group_name])
+                token = await client.get_client_access_token(groups=[group_name], headers=WILDCARD_ACCEPT)
                 client_url = token["url"]
 
                 # Create WebSocket connections if not in playback mode

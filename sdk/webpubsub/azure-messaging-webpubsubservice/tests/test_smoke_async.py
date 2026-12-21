@@ -5,7 +5,7 @@
 # license information.
 # -------------------------------------------------------------------------
 import pytest
-from testcase import WebpubsubPowerShellPreparer
+from testcase import WILDCARD_ACCEPT, WebpubsubPowerShellPreparer
 from testcase_async import WebpubsubAsyncTest
 from devtools_testutils.aio import recorded_by_proxy_async
 
@@ -30,7 +30,7 @@ class TestWebpubsubSmokeAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_get_client_access_token(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="hub")
-        access_token = await client.get_client_access_token()
+        access_token = await client.get_client_access_token(headers=WILDCARD_ACCEPT)
         assert len(access_token) == 3
         assert access_token["baseUrl"][:3] == "wss"
         assert access_token["token"]
@@ -65,7 +65,7 @@ class TestWebpubsubSmokeAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_remove_connection_from_all_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="hub")
-        await client.remove_connection_from_all_groups(connection_id="fake connection id")
+        await client.remove_connection_from_all_groups(connection_id="fake connection id", headers=WILDCARD_ACCEPT)
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy_async
@@ -77,4 +77,4 @@ class TestWebpubsubSmokeAsync(WebpubsubAsyncTest):
     @recorded_by_proxy_async
     async def test_get_client_access_key_with_groups(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="hub")
-        await client.get_client_access_token(user_id="user1", groups=["groups1"])
+        await client.get_client_access_token(user_id="user1", groups=["groups1"], headers=WILDCARD_ACCEPT)
