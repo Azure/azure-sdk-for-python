@@ -8,6 +8,7 @@
 
 ### Bugs Fixed
 
+- Preserve the sum, count, minimum, and maximum when exporting OpenTelemetry exponential histograms.
 - Convert stable OpenTelemetry HTTP request and dependency durations from seconds to milliseconds
 - Preserve trace-based sampling rates on exported logs with OpenTelemetry 1.46.
   ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))

@@ -19,6 +19,7 @@ from opentelemetry.sdk.metrics import (
 from opentelemetry.sdk.metrics.export import (
     AggregationTemporality,
     DataPointT,
+    ExponentialHistogramDataPoint,
     HistogramDataPoint,
     MetricExporter,
     MetricExportResult,
@@ -295,7 +296,7 @@ def _convert_point_to_envelope(
 
     if isinstance(point, NumberDataPoint):
         value = point.value
-    elif isinstance(point, HistogramDataPoint):
+    elif isinstance(point, (HistogramDataPoint, ExponentialHistogramDataPoint)):
         value = point.sum
         count = int(point.count)
         min_ = point.min

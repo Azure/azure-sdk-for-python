@@ -16,6 +16,8 @@ from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.metrics.export import (
     AggregationTemporality,
+    Buckets,
+    ExponentialHistogramDataPoint,
     Gauge,
     Histogram,
     HistogramDataPoint,
@@ -385,6 +387,25 @@ class TestAzureMetricExporter(unittest.TestCase):
         self.assertEqual(envelope.data.base_data.metrics[0].name, "test name")
         self.assertEqual(envelope.data.base_data.metrics[0].value, 31)
         self.assertEqual(envelope.data.base_data.metrics[0].count, 7)
+
+    def test_point_to_envelope_exponential_histogram(self):
+        point = ExponentialHistogramDataPoint(
+            attributes={},
+            start_time_unix_nano=1,
+            time_unix_nano=2,
+            count=2,
+            sum=9,
+            scale=0,
+            zero_count=0,
+            positive=Buckets(offset=1, bucket_counts=[1, 1]),
+            negative=Buckets(offset=0, bucket_counts=[]),
+            flags=0,
+            min=3,
+            max=6,
+        )
+        envelope = self._exporter._point_to_envelope(point, "histogram", Resource.create())
+        metric = envelope.data.base_data.metrics[0]
+        self.assertEqual((metric.value, metric.count, metric.min, metric.max), (9, 2, 3, 6))
 
     @mock.patch.dict(
         "os.environ",
