@@ -465,9 +465,6 @@ instead configures only that recording.
 
 The helper replaces any custom matcher settings. If the library needs other matcher customizations, include
 `ignored_query_parameters="api-version"` in its existing `set_custom_default_matcher(...)` configuration instead.
-Installing another matcher afterward can replace the opt-out. Removing the helper call and starting a fresh
-test/proxy run restores the default check; resetting all proxy settings can also reset unrelated sanitizers and
-transforms and is not necessary.
 
 If `conftest.py` is generated, ensure the customization is preserved by the library's generation workflow rather than
 assuming manual edits will survive regeneration.
