@@ -15,8 +15,8 @@ from azure.cosmos import PartitionKey, documents
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_data_client_async, create_setup_client_async
 from config.settings import TestSettings, unique_database_id
-from query_items import _feed_range_helpers as test_config
-from query_items._feed_range_helpers import decode_composite_checkpoint
+from common import feed_ranges as test_config
+from common.feed_ranges import decode_composite_checkpoint
 
 
 class _PrefixQueryTestCase(unittest.IsolatedAsyncioTestCase):

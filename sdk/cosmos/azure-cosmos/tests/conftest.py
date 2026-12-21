@@ -59,41 +59,6 @@ def pytest_collection(session):
     TestSettings.READ_LOCATION = secondary
 
 
-@pytest.fixture
-def credential_owner_loop():
-    """Provide a running event loop on its own thread, owned by the test, for blocking credential tests."""
-    import asyncio
-    import threading
-
-    loop = asyncio.new_event_loop()
-    started = threading.Event()
-
-    def run():
-        asyncio.set_event_loop(loop)
-        loop.call_soon(started.set)
-        try:
-            loop.run_forever()
-        finally:
-            pending = asyncio.all_tasks(loop)
-            for task in pending:
-                task.cancel()
-            loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-            loop.run_until_complete(loop.shutdown_asyncgens())
-            asyncio.set_event_loop(None)
-            loop.close()
-
-    thread = threading.Thread(target=run, name="test-credential-owner", daemon=True)
-    thread.start()
-    try:
-        assert started.wait(5), "credential owner loop did not start"
-        yield loop
-    finally:
-        if loop.is_running():
-            loop.call_soon_threadsafe(loop.stop)
-        thread.join(5)
-        assert not thread.is_alive(), "credential owner loop did not stop"
-
-
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):  # pylint: disable=unused-argument
     """Add a timed-out child process's output to the failure report.

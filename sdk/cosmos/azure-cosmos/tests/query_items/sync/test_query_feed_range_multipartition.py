@@ -13,8 +13,8 @@ import pytest
 from azure.cosmos import CosmosClient, PartitionKey, documents, http_constants
 from config.clients import create_data_client, create_setup_client
 from config.settings import unique_database_id
-from query_items import _feed_range_helpers as test_config
-from query_items._feed_range_helpers import decode_composite_checkpoint
+from common import feed_ranges as test_config
+from common.feed_ranges import decode_composite_checkpoint
 
 
 @pytest.mark.cosmosQuery

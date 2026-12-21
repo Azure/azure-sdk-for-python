@@ -22,7 +22,7 @@ import pytest_asyncio
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
-from query_items import _feed_range_helpers as test_config
+from common import feed_ranges as test_config
 
 PK_VALUES = ('pk1', 'pk2', 'pk3')
 RUN_MARKER_FIELD = "_run_marker"

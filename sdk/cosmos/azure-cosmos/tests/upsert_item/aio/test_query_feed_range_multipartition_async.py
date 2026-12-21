@@ -16,7 +16,7 @@ import pytest_asyncio
 from azure.cosmos import documents, exceptions
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient
-from query_items._feed_range_helpers import decode_composite_checkpoint
+from common.feed_ranges import decode_composite_checkpoint
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
 from config.resources import wait_for_container_aad_async

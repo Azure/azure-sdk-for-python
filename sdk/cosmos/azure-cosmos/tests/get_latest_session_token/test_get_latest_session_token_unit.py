@@ -15,10 +15,10 @@ import pytest
 
 from azure.cosmos import ContainerProxy
 from azure.cosmos.aio import ContainerProxy as AsyncContainerProxy
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 from azure.cosmos._session_token_helpers import get_latest_session_token, parse_session_token
 from azure.cosmos.http_constants import HttpHeaders
+from common.feed_ranges import create_feed_range_in_dict
 from get_latest_session_token._fixtures import create_split_ranges
 
 
@@ -26,7 +26,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 
 
 def _range(minimum="AA", maximum="DD"):
-    return FeedRangeInternalEpk(Range(minimum, maximum, True, False)).to_dict()
+    return create_feed_range_in_dict(Range(minimum, maximum, True, False))
 
 
 def _source_function(path, name, namespace=None):
@@ -257,7 +257,7 @@ def test_partial_target_coverage_does_not_require_observations_for_missing_range
 
 @pytest.mark.parametrize("async_client", [False, True])
 def test_closed_point_ranges_are_accepted_and_inputs_remain_unchanged(async_client):
-    target = FeedRangeInternalEpk(Range("AA", "AA", True, True)).to_dict()
+    target = create_feed_range_in_dict(Range("AA", "AA", True, True))
     before = deepcopy(target)
     assert _call(async_client, [(target, "0:1#2")], target) == "0:1#2"
     assert target == before

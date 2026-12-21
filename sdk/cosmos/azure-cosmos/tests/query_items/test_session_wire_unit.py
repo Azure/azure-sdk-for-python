@@ -10,6 +10,7 @@ import subprocess
 
 import pytest
 
+from common.feed_ranges import create_feed_range_in_dict
 from common.local_cosmos_server import item_response, local_cosmos_server
 from common.sdk_subprocess import sdk_python_command
 
@@ -49,7 +50,6 @@ def _assert_session_token_on_wire(surface, scope):
 async def _exercise(surface, scope):
     from azure.cosmos import CosmosClient, CosmosRuntime, ConnectionPoolOptions, PartitionKey
     from azure.cosmos.aio import CosmosClient as AsyncClient
-    from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
     from azure.cosmos._routing.routing_range import Range
 
     name = "with space" if scope == "space-in-name" else "coll"
@@ -141,7 +141,7 @@ async def _exercise(surface, scope):
                     kwargs = {"feed_range": await target if surface == "async" else target}
                     expected = [("0", None, TOKENS["0"]), ("0", "page2", TOKENS["0"])]
                 else:
-                    kwargs = {"feed_range": FeedRangeInternalEpk(Range("", "FF", True, False)).to_dict()}
+                    kwargs = {"feed_range": create_feed_range_in_dict(Range("", "FF", True, False))}
                     expected = [("0", None, TOKENS["0"]), ("1", None, TOKENS["1"])]
             results = container.query_items("SELECT * FROM c", max_item_count=1, **kwargs)
             items = [item async for item in results] if surface == "async" else list(results)

@@ -26,7 +26,7 @@ from config.settings import TestSettings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import PartitionKey, http_constants
 from query_items._distinct_helpers import DistinctConfig, distinct_query_diagnostics
-from query_items._feed_range_helpers import create_feed_range_in_dict, create_range, decode_composite_checkpoint
+from common.feed_ranges import create_feed_range_in_dict, create_range, decode_composite_checkpoint
 
 
 class _QueryConfig(DistinctConfig):

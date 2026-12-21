@@ -11,10 +11,10 @@ import pytest
 
 from azure.cosmos import CosmosRuntime, _rust
 from azure.cosmos.exceptions import CosmosHttpResponseError
-from _account_discovery import read_account
 from _fault_evidence import data_plane_attempts
 from test_config import TestConfig
 from routing.regional_seed import wait_for_regional_seed
+from config.account_discovery import read_account
 from config.clients import create_test_client
 
 

@@ -23,7 +23,7 @@ import pytest
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client, create_setup_client
-from query_items import _feed_range_helpers as test_config
+from common import feed_ranges as test_config
 
 SINGLE_PARTITION_CONTAINER_ID = "single"
 MULTI_PARTITION_CONTAINER_ID = "multi"

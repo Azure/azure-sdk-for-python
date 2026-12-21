@@ -6,7 +6,6 @@ import base64
 import binascii
 import json
 
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 
 
@@ -21,8 +20,8 @@ def create_range(range_min: str, range_max: str, is_min_inclusive: bool = True, 
     )
 
 
-def create_feed_range_in_dict(feed_range):
-    return FeedRangeInternalEpk(feed_range).to_dict()
+def create_feed_range_in_dict(feed_range: Range):
+    return {"Range": feed_range.to_dict()}
 
 
 def decode_composite_checkpoint(token):
