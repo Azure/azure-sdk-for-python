@@ -385,6 +385,23 @@ class TestAzureLogExporter(unittest.TestCase):
             self.assertEqual(result, LogRecordExportResult.SUCCESS)
             self.assertEqual(storage_mock.call_count, 1)
 
+    def test_export_batch_with_and_without_attributes(self):
+        resource = Resource.create()
+        plain = logs.ReadableLogRecord(LogRecord(body="plain", attributes=None), resource)
+        attributed = logs.ReadableLogRecord(
+            LogRecord(body="attributed", attributes={"client.address": "192.0.2.1"}), resource
+        )
+
+        with mock.patch.object(self._exporter, "_transmit", return_value=ExportResult.SUCCESS) as transmit:
+            self.assertEqual(self._exporter.export([plain, attributed]), LogRecordExportResult.SUCCESS)
+
+        transmit.assert_called_once()
+        plain_envelope, attributed_envelope = transmit.call_args.args[0]
+        self.assertEqual(plain_envelope.data.base_data.message, "plain")
+        self.assertNotIn(ContextTagKeys.AI_LOCATION_IP, plain_envelope.tags)
+        self.assertEqual(attributed_envelope.data.base_data.message, "attributed")
+        self.assertEqual(attributed_envelope.tags[ContextTagKeys.AI_LOCATION_IP], "192.0.2.1")
+
     def test_export_routing_attributes(self):
         attributes = {
             "microsoft.instrumentation_key": "customer-key",

@@ -8,6 +8,7 @@
 
 ### Bugs Fixed
 
+- Export logs without attributes instead of failing the entire batch.
 - Preserve the sum, count, minimum, and maximum when exporting OpenTelemetry exponential histograms.
 - Convert stable OpenTelemetry HTTP request and dependency durations from seconds to milliseconds
 - Preserve trace-based sampling rates on exported logs with OpenTelemetry 1.46.
