@@ -506,9 +506,46 @@ class EvaluatorBase(ABC, Generic[T_EvalValue]):
                 # Promote the last turn's value for non-numeric fields (like labels and reasons)
                 if values:
                     aggregated[metric] = values[-1]
+        self._result_from_aggregated_score(aggregated, evaluation_per_turn)
         # Slap the per-turn results back in.
         aggregated["evaluation_per_turn"] = evaluation_per_turn
         return aggregated
+
+    def _passes(self, score: float, threshold: float) -> bool:
+        return score >= threshold if self._higher_is_better else score <= threshold
+
+    def _result_from_aggregated_score(
+        self,
+        aggregated: Dict[str, Union[float, Dict[str, List[T_EvalValue]]]],
+        evaluation_per_turn: Dict[str, List[T_EvalValue]],
+    ) -> None:
+        """Set each ``<metric>_result`` from the aggregated score instead of the last turn's result.
+
+        The last-turn promotion above would otherwise report one turn's pass/fail next to the
+        score aggregated over all turns. Only results that every turn derived from its own score
+        and the same numeric threshold are recomputed; any other result is left as promoted.
+        """
+        pass_fail = set(EVALUATION_PASS_FAIL_MAPPING.values())
+        for result_key, turn_results in evaluation_per_turn.items():
+            if not result_key.endswith("_result"):
+                continue
+            base_key = result_key[: -len("_result")]
+            score = aggregated.get(f"{base_key}_score")
+            turn_scores = evaluation_per_turn.get(f"{base_key}_score", [])
+            turn_thresholds = evaluation_per_turn.get(f"{base_key}_threshold", [])
+            if not isinstance(score, (int, float)) or not (
+                len(turn_results) == len(turn_scores) == len(turn_thresholds)
+            ):
+                continue
+            numeric = all(isinstance(v, (int, float)) for v in [*turn_scores, *turn_thresholds])
+            if not numeric or len(set(turn_thresholds)) != 1 or not set(turn_results) <= pass_fail:
+                continue
+            threshold = turn_thresholds[0]
+            if any(
+                r != EVALUATION_PASS_FAIL_MAPPING[self._passes(s, threshold)] for r, s in zip(turn_results, turn_scores)
+            ):
+                continue
+            aggregated[result_key] = EVALUATION_PASS_FAIL_MAPPING[self._passes(score, threshold)]
 
     def _parse_tools_from_response(self, response):
         """Parse the response to extract tool calls and results.
