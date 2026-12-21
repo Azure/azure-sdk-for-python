@@ -624,9 +624,6 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
     if let Some(seconds) = settings.operation_timeout_seconds {
         let timeout = Duration::try_from_secs_f64(seconds)
             .map_err(|_| PyValueError::new_err("timeout must be finite seconds within range"))?;
-        if timeout < Duration::from_secs(1) {
-            return Err(PyValueError::new_err("timeout must be at least one second"));
-        }
         builder =
             builder.with_end_to_end_latency_policy(EndToEndOperationLatencyPolicy::new(timeout));
     }
@@ -1406,7 +1403,17 @@ class Config:
                     Duration::from_secs(expected)
                 );
             }
-            for invalid in [0.5, f64::NAN, f64::INFINITY] {
+            for seconds in [0.0, 0.5] {
+                config
+                    .setattr("operation_timeout_seconds", seconds)
+                    .unwrap();
+                let options = operation_options_from_config(Some(&config)).unwrap();
+                assert_eq!(
+                    options.end_to_end_latency_policy.unwrap().timeout(),
+                    Duration::from_secs(1)
+                );
+            }
+            for invalid in [-0.5, f64::NAN, f64::INFINITY] {
                 config
                     .setattr("operation_timeout_seconds", invalid)
                     .unwrap();

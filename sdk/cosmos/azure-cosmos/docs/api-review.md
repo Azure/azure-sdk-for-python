@@ -299,7 +299,7 @@ for all settings.
 
 | What changed | Why |
 |---|---|
-| On a call, `timeout=0` and positive values below one second give the call one second. On the client constructor, a value below one second still raises `ValueError`. Negative values raise `ValueError` in both places. | The minimum applies when the call starts. If only half a second remains before a retry, the retry does not get a fresh second. |
+| On the client or an individual call, `timeout=0` and positive values below one second give the operation one second. Negative values raise `ValueError`. | The minimum applies when the call starts. If only half a second remains before a retry, the retry does not get a fresh second. |
 | `timeout=True` or `timeout=False` raises `TypeError`. v4 accepted `True`, and treated `False` as zero, so the call failed at once with `CosmosClientTimeoutError` | A timeout is a number of seconds |
 | When one call sends more than one request, `timeout` covers all of them together. Examples: `create_container_if_not_exists` (read, create, any reread) and `create_container` with a global secondary index (GSI) whose source container is given by id (source read, create). A timeout doesn't undo a create the service already received: the container may exist. Calling `create_container_if_not_exists` again returns it | v4 gave the get-or-create read and create their own `timeout` each, and didn't apply it to the GSI source read at all. A v4 call could take longer than asked, and could succeed where vNext now times out |
 | `database.read(request_options={"timeout": 2})` raises `TypeError` in vNext. In v4 the read ran without applying the two-second limit | To limit the read to two seconds, use `database.read(timeout=2)` |
@@ -617,7 +617,7 @@ to limit the operation (one page fetch by default for a listing or query).
 |---|---|
 | `retry_throttle_total` | An integer from 0 to `2**32 - 1` |
 | `throttle_retry_wait_threshold_seconds` | Zero or more seconds, including fractions, below `2**64` when converted to `float` |
-| `timeout` | At least one second and below `2**64` when converted to `float`. [Per-call timeouts](#timeout-settings-are-explicit-about-their-scope) also accept values from zero to one second and round them up to one second. |
+| `timeout` | Zero or more seconds, below `2**64` when converted to `float`. As with [per-call timeouts](#timeout-settings-are-explicit-about-their-scope), values below one second round up to one second. |
 
 Both clients check these settings at construction. All three accept `None`.
 A value of the wrong type, including `True`, raises `TypeError`; a value out
@@ -927,6 +927,7 @@ On the async client, loop with `async for`; don't `await` the call.
 
 | Arguments: what changed | Why |
 |---|---|
+| `list_databases` and `list_containers` reject `content_type`, even when set to `None`. | List requests have no body. Omit this option. |
 | `max_item_count` must be `-1` (the service chooses) or 1 to 2,147,483,647. `0` and larger numbers raise `ValueError` when the method is called; `True` raises `TypeError` | v4 treated `0` as "not set" and sent `True` and larger numbers to the service as is. The service rejects page sizes above 2,147,483,647 with a 400, which v4 callers saw only at the first page |
 
 **Timeout.** As in v4, `timeout` applies separately to each page by default.
@@ -944,7 +945,6 @@ def list_databases(
     initial_headers: Optional[dict[str, str]] = None,
     throughput_bucket: Optional[int] = None,
     read_consistency_strategy: Optional[str] = None,
-    content_type: Optional[str] = None,
     continuation: Optional[str] = None,
     timeout_scope: Literal['page', 'operation'] = 'page',
     priority: Optional[Literal['High', 'Low']] = None,
@@ -1304,7 +1304,6 @@ def list_containers(
     max_item_count: Optional[int] = None,
     initial_headers: Optional[dict[str, str]] = None,
     read_consistency_strategy: Optional[str] = None,
-    content_type: Optional[str] = None,
     continuation: Optional[str] = None,
     timeout_scope: Literal['page', 'operation'] = 'page',
     priority: Optional[Literal['High', 'Low']] = None,
@@ -1868,8 +1867,8 @@ order and returns 404 rather than overwriting its successor.
 | What changed from v4 | What callers should do |
 |---|---|
 | **vNext checks `If-Match` in `initial_headers`.** v4 ignored the header and overwrote the item. If the ETag is stale, the service rejects that attempt and vNext raises `CosmosAccessConditionFailedError` (412). See [lost write responses](#lost-write-response). | Use `etag=order["_etag"], match_condition=MatchConditions.IfNotModified` to reject a stale replacement in both versions. |
-| **A standalone replace now accepts an encoded JSON object** as `str`, `bytes`, or `bytearray`. v4 raised `AttributeError` for all three. | Pass the encoded object directly if you already have it. For a batch replace, pass a mapping instead. |
-| **Invalid bodies fail differently.** A Python list or `None` now raises `TypeError` instead of `AttributeError`. When the SDK reads the partition key from the body, malformed JSON, an encoded array such as `"[]"`, and `NaN` or infinity raise `ValueError`. v4 returned HTTP 400 for `NaN` or infinity in a mapping. | Supply a JSON object with finite numbers. If you supply the partition key separately, invalid JSON can still produce HTTP 400. |
+| **The body must be a mapping.** A list, `None`, `str`, `bytes` or `bytearray` raises `TypeError` instead of v4's `AttributeError`. | Pass a `dict` to both standalone and batch replacements. If you have a JSON object as text, use `json.loads` first. |
+| **When the SDK reads the partition key from the body, `NaN` or infinity raises `ValueError`.** v4 returned HTTP 400. | Supply finite numbers. If you supply the partition key separately, invalid JSON can still produce HTTP 400. |
 | **Only `item` and `body` can be positional.** On v4 sync, the third argument in `replace_item(id, body, False)` was `populate_query_metrics`. v4 async already rejected it. | Use `replace_item(id, body)`. Drop the metrics option rather than passing it by name. |
 | **A non-string `_self` in the target mapping now raises `TypeError`** instead of v4's `AttributeError`. A missing `_self` still raises `KeyError`. | If you have only an ID, pass the ID string, not `{"id": id}`. |
 
@@ -1879,7 +1878,7 @@ order and returns 404 rather than overwriting its successor.
 async def replace_item(
     self,
     item: Union[str, Mapping[str, Any]],
-    body: Union[Mapping[str, Any], str, bytes, bytearray],
+    body: Mapping[str, Any],
     *,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
@@ -2130,7 +2129,7 @@ If you need the item, pass `no_response=False`. This also returns write bodies.
 | **An `if_match_etag` value must be a nonblank string.** `None` or a number now raises `TypeError`; an empty or whitespace-only string raises `ValueError`. In v4, `None` and `""` allowed the write without a check. | Pass the item's ETag. Omit the option only if the write is intentionally unconditional. |
 | **Malformed entries now fail before any write.** An unknown operation, a missing or extra field, or the wrong argument count raises `ValueError` with the entry index. A non-string operation name raises `TypeError`. In v4, a typo such as `"updsert"` after a valid `"upsert"` could repeat the first operation instead. | Use `(name, args)` or `(name, args, options)` and correct the entry at the reported index. |
 | **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | For a version-checked delete, use `if_match_etag`. |
-| **Batch item bodies are validated before the write.** `create`, `upsert`, and `replace` require a mapping. A list or JSON string raises `TypeError`; `NaN` or infinity raises `ValueError` instead of v4's HTTP 400. | Pass the item itself, not its serialized JSON. Unlike standalone `replace_item`, a batch `replace` does not accept an encoded JSON object. |
+| **Batch item bodies are validated before the write.** `create`, `upsert`, and `replace` require a mapping. A list or JSON string raises `TypeError`; `NaN` or infinity raises `ValueError` instead of v4's HTTP 400. | Pass the item itself, not its serialized JSON. |
 
 **Method signature for sync and async clients**
 

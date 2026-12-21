@@ -84,25 +84,14 @@ def serialize_body_to_bytes(
 def require_item_body(body: Any, operation: str) -> None:
     """Check that a write was given a body of a type it accepts.
 
-    Every write accepts a mapping. ``replace_item`` also accepts a JSON object
-    that is already encoded as ``str``, ``bytes`` or ``bytearray``; whether that
-    text holds a JSON object is checked later, when it is parsed.
-
     :param Any body: The body the caller passed.
     :param str operation: One of create_item, upsert_item, or replace_item.
     :return: None.
     :rtype: None
     :raises TypeError: The body has a type the operation does not accept.
     """
-    if isinstance(body, Mapping):
-        return
-    if operation == "replace_item":
-        if isinstance(body, (str, bytes, bytearray)):
-            return
-        raise TypeError(
-            "replace_item body must be a mapping, or a JSON object encoded as str, bytes or bytearray."
-        )
-    raise TypeError(f"{operation} body must be a mapping.")
+    if not isinstance(body, Mapping):
+        raise TypeError(f"{operation} body must be a mapping.")
 
 
 @dataclass(frozen=True)
@@ -135,11 +124,11 @@ def build_create_document(body: Any) -> dict[str, Any]:
 
 
 def serialize_document(
-    body: Any, *, operation: str, compact_utf8: bool = False
+    body: dict[str, Any], *, operation: str, compact_utf8: bool = False
 ) -> SerializedDocument:
     """Encode a normalized document without changing the caller's input.
 
-    :param Any body: Document to encode, or a pre-encoded replacement body.
+    :param dict body: Document to encode.
     :keyword str operation: One of create_item, upsert_item, or replace_item.
     :keyword bool compact_utf8: Whether to emit non-ASCII characters directly as UTF-8.
     :return: Serialized body bytes and the normalized body ID, when present.
@@ -150,14 +139,7 @@ def serialize_document(
     encoded = serialize_body_to_bytes(
         body, ensure_ascii=not compact_utf8, allow_nan=operation != "create_item"
     )
-    # replace_item also accepts a body that is already encoded (str or bytes).
-    # It has no id to read; the target id is passed separately.
-    if isinstance(body, dict):
-        body_id = dict.get(body, "id")
-    elif operation != "replace_item" or isinstance(body, Mapping):
-        body_id = body.get("id")
-    else:
-        body_id = None
+    body_id = dict.get(body, "id")
     if isinstance(body_id, str) and body_id:
         # Use a plain str, even if the caller passed a str subclass.
         body_id = str.__str__(body_id)

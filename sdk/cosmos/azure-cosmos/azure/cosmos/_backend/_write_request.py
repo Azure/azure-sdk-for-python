@@ -227,10 +227,10 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
         payload = build_patch_operations_payload(operations, filter_predicate=predicate)
         body_bytes = serialize_body_to_bytes(payload, ensure_ascii=not compact, allow_nan=False)
     elif op not in _DELETES:
-        require_item_body(body, op)
         if op == "create_item":
             body = build_create_document(body)
-        elif isinstance(body, Mapping):
+        else:
+            require_item_body(body, op)
             body = dict(body)
             _validate_resource(body)
             if op == "upsert_item" and body.get("id", "") == "":

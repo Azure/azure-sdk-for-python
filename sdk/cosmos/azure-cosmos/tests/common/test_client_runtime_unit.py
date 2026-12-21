@@ -308,9 +308,9 @@ def test_default_connection_policy_is_accepted(client_type):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-@pytest.mark.parametrize("timeout", [0.5, True, float("nan"), float("inf"), 2**64])
+@pytest.mark.parametrize("timeout", [-0.5, True, float("nan"), float("inf"), 2**64])
 def test_invalid_overall_client_timeouts_are_rejected(client_type, timeout):
-    """The client `timeout` must be a finite number of seconds, at least 1 and below
+    """The client `timeout` must be a finite number of seconds, at least 0 and below
     2**64. A boolean is the wrong type and raises `TypeError`. Other bad values
     raise `ValueError`.
     """
@@ -320,11 +320,13 @@ def test_invalid_overall_client_timeouts_are_rejected(client_type, timeout):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-def test_overall_timeout_does_not_require_custom_runtime(client_type):
-    """Setting `timeout` on the client works without creating a runtime."""
-    client = client_type("https://runtime.invalid", "key", timeout=30)
+@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 1), (1.5, 1.5), (30, 30)])
+def test_overall_timeout_does_not_require_custom_runtime(client_type, timeout, expected):
+    """The client applies the same one-second minimum as an individual operation."""
+    client = client_type("https://runtime.invalid", "key", timeout=timeout)
     try:
         assert item_client(client)._runtime is None
+        assert item_client(client)._default_timeout == expected
     finally:
         close(client)
 

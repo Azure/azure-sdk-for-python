@@ -81,7 +81,7 @@ When at least two regions can serve an eligible read, the client can now send a
 second request to another region by default if the first is slow. This can cost
 more request units. To turn it off, pass `availability_strategy=False`.
 
-Set the client's `timeout` to at least one second. On an individual call,
+Whether you set `timeout` on the client or on an individual call,
 `timeout=0` or a positive value below one second gives the operation one second.
 Negative values raise `ValueError`.
 
@@ -104,7 +104,8 @@ time limit.
 For `list_databases`, `query_databases`, `list_containers` and `query_containers`,
 pass `timeout_scope="operation"` to use one time limit for all pages. The clock
 starts when you call the method. Time spent before the first fetch and between
-pages counts too.
+pages counts too. Remove `content_type` from these four methods. List requests
+have no body, and the Rust driver sets the content type for queries.
 
 `query_items` and `query_items_change_feed` always use a separate timeout for
 each page fetch. They don't accept `timeout_scope`. `read_items` returns one
@@ -226,6 +227,10 @@ Pass feed ranges returned by the client unchanged. v5 rejects malformed
 hexadecimal bounds that v4 could accept.
 
 ## 3. Update item reads and writes
+
+Pass a mapping such as a `dict` to `create_item`, `upsert_item` and `replace_item`,
+including their batch equivalents. If you have JSON text, use `json.loads` to
+convert it to a mapping first.
 
 Supply a nonempty string `id` when creating an item. Remove
 `enable_automatic_id_generation`. If your app generates an ID, reuse it when

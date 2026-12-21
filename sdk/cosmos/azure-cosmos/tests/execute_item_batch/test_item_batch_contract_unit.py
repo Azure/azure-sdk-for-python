@@ -218,7 +218,7 @@ def test_batch_patch_rejected_before_any_write(batch):
     for operations, index in [([("create", (ITEM,)), patch], 1), ([patch] * 4, 0)]:
         with pytest.raises(ValueError) as caught:
             batch.call(operations)
-        assert str(caught.value) == f"Patch at batch index {index} is not supported in the vNext preview."
+        assert str(caught.value) == f"Patch at batch index {index} is not supported in this preview."
     batch.acquire.assert_not_called()
     batch.send.assert_not_called()
 

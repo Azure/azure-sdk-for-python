@@ -120,13 +120,12 @@ HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADER
 }
 
 
-def operation_timeout(timeout, name="timeout", *, client_default=False):
-    """Validate the initial timeout and round only per-call overrides up to one second.
+def operation_timeout(timeout, name="timeout"):
+    """Validate the initial timeout and round values below one second up to one second.
 
     :param timeout: The timeout in seconds, or None for no timeout.
     :type timeout: float or int or None
     :param str name: The option name to use in error messages.
-    :keyword bool client_default: Whether the value sets the client's default timeout.
     :return: The initial time limit in seconds, or None.
     :rtype: float or int or None
     :raises TypeError: The timeout is not a number.
@@ -135,8 +134,6 @@ def operation_timeout(timeout, name="timeout", *, client_default=False):
     if timeout is None:
         return None
     validate_seconds(timeout, name)
-    if client_default and timeout < 1:
-        raise ValueError(f"{name} must be at least one second.")
     return max(timeout, 1)
 
 

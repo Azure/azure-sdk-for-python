@@ -1117,7 +1117,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     def replace_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,
         item: Union[str, Mapping[str, Any]],
-        body: Union[Mapping[str, Any], str, bytes, bytearray],
+        body: Mapping[str, Any],
         *,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
@@ -1142,9 +1142,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param item: The ID (name) or dict representing item to be replaced.
         :type item: Union[str, dict[str, Any]]
-        :param body: A mapping representing the item to replace, or the item already encoded as
-            JSON text in ``str``, ``bytes`` or ``bytearray``.
-        :type body: Union[Mapping[str, Any], str, bytes, bytearray]
+        :param body: A mapping representing the replacement item.
+        :type body: Mapping[str, Any]
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1167,10 +1166,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             the Unicode replacement character (U+FFFD).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
-        :raises TypeError: The body is not a mapping or a JSON object encoded as ``str``, ``bytes``
-            or ``bytearray``, or ``retry_write`` (even ``None``) or ``availability_strategy``
-            (even ``None`` or ``False``) was passed.
-        :raises ValueError: An encoded body is not valid JSON or is not a JSON object.
+        :raises TypeError: The body is not a mapping, or ``retry_write`` (even ``None``) or
+            ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]

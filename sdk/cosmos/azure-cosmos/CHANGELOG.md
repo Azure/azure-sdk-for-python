@@ -19,6 +19,9 @@
 * Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
 
 #### Breaking Changes
+* On the client and individual calls, `timeout=0` and positive values below one second give the operation one second. Retries share the remaining time.
+* Remove `content_type` from `list_databases`, `query_databases`, `list_containers` and `query_containers`. Passing it raises `TypeError`, even when the value is `None`.
+* Pass a mapping such as a `dict` to `create_item`, `upsert_item` and `replace_item` and their batch equivalents. Passing JSON text or bytes raises `TypeError`.
 * Removed `ConnectionRetryPolicy`. The client retries failed connections itself.
 * Removed the `ConnectionPolicy` fields `RequestTimeout`, `DBAConnectionTimeout`, `MaxBackoff`,
   `EnableEndpointDiscovery`, `UseMultipleWriteLocations`, `ConnectionRetryConfiguration` and

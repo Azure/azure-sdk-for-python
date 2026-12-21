@@ -1004,7 +1004,6 @@ class DatabaseProxy(object):
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
-        content_type: Optional[str] = None,
         continuation: Optional[str] = None,
         timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
@@ -1023,7 +1022,6 @@ class DatabaseProxy(object):
             booleans are not accepted. A value below one second, including zero, is raised to one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
         :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
@@ -1041,9 +1039,9 @@ class DatabaseProxy(object):
         :rtype: CosmosAsyncItemPaged
 
         Use ``async for`` to consume this iterator; do not await this method.
-        All settings are keyword-only. ``session_token``, ``populate_query_metrics``,
-        and ``no_response`` are rejected, including explicit ``None`` or ``False``.
-        Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
+        All settings are keyword-only. Passing ``session_token``, ``populate_query_metrics``,
+        ``no_response``, ``content_type`` or ``availability_strategy`` raises ``TypeError``
+        when this method is called, even if the value is ``None`` or ``False``.
         When constructing the pager, a page size or timeout of the wrong type raises
         ``TypeError`` and one out of range raises ``ValueError``. Page size must be
         ``None``, ``-1``, or a positive integer up to ``2147483647``; booleans are not accepted.
@@ -1067,7 +1065,7 @@ class DatabaseProxy(object):
                 :name: list_containers
         """
         kwargs = resource_arguments("list_containers",
-            initial_headers=initial_headers, content_type=content_type, continuation=continuation,
+            initial_headers=initial_headers, continuation=continuation,
             timeout_scope=timeout_scope, priority=priority, throughput_bucket=throughput_bucket,
             excluded_locations=excluded_locations, timeout=timeout, tracing_options=tracing_options,
             tracing_attributes=tracing_attributes,

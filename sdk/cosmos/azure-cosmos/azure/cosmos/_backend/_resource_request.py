@@ -112,7 +112,7 @@ def resource_options(kwargs, *, feed_operation=None):
         if feed_operation:
             if "availability_strategy" in source or "availabilityStrategy" in source:
                 raise TypeError(f"{feed_operation} does not support availability_strategy.")
-            if feed_operation.startswith("query_") and ("content_type" in source or "contentType" in source):
+            if "content_type" in source or "contentType" in source:
                 raise TypeError(f"{feed_operation} does not support content_type.")
         forbidden = retired.intersection(source)
         if forbidden:

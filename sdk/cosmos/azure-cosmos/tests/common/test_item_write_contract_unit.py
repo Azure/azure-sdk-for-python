@@ -875,11 +875,10 @@ def test_replace_accepts_any_mapping_body(writes, body):
 @pytest.mark.parametrize("body", [
     '{"id": "item1", "pk": "pk1"}', b'{"id": "item1", "pk": "pk1"}', bytearray(b'{"id":"item1","pk":"pk1"}'),
 ], ids=["str", "bytes", "bytearray"])
-def test_replace_sends_an_encoded_body_as_given(writes, body):
-    writes.call("replace_item", "item1", body)
-    [(prepared, _)] = writes.sent
-    assert prepared.body_bytes == (body.encode() if isinstance(body, str) else bytes(body))
-    assert prepared.item_id == "item1"
+def test_replace_rejects_an_encoded_body_before_dispatch(writes, body):
+    with pytest.raises(TypeError, match="replace_item body must be a mapping"):
+        writes.call("replace_item", "item1", body)
+    assert writes.nothing_sent
 
 
 @pytest.mark.parametrize("item_id,error", [

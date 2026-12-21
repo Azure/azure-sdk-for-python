@@ -111,8 +111,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
         LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
     :keyword float timeout: Default time limit for each operation, in seconds, including retries.
-        Use a finite number of at least 1 that stays below ``2**64`` when converted to ``float``.
-        Individual calls can override it.
+        Use a finite, non-negative number below ``2**64`` when converted to ``float``.
+        Values below one second round up to one second. Individual calls can override the default.
     :keyword runtime: A CosmosRuntime with the network connection settings, such as timeouts and
         proxy use. Several clients can share one. If omitted, the client uses a shared default
         runtime with default settings.
@@ -803,7 +803,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
-        content_type: Optional[str] = None,
         continuation: Optional[str] = None,
         timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
@@ -817,7 +816,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
             Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
-        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword float timeout: Time limit in seconds for each page fetch by default. With an
             operation-wide timeout, all pages share one deadline. Use a finite number of at least
             0 that stays below ``2**64`` when converted to ``float``.
@@ -840,10 +838,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :returns: An Iterable of database properties (dicts).
         :rtype: CosmosItemPaged
 
-        All settings are keyword-only. ``session_token``, ``populate_query_metrics`` and
-        ``no_response`` do not apply to database listing and raise ``TypeError`` when this
-        method is called, including explicit ``None`` or ``False`` and equivalent nested
-        options. Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
+        All settings are keyword-only. Passing ``session_token``, ``populate_query_metrics``,
+        ``no_response``, ``content_type`` or ``availability_strategy`` raises ``TypeError``
+        when this method is called, even if the value is ``None`` or ``False``.
         Removed options such as ``read_timeout`` also
         raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this method is called.
         Settings are copied when this method is called. Each pager keeps its own continuation token.
@@ -856,7 +853,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         ``max_item_count`` takes precedence over the header.
         """
         kwargs = resource_arguments("list_databases",
-            initial_headers=initial_headers, content_type=content_type, continuation=continuation,
+            initial_headers=initial_headers, continuation=continuation,
             timeout_scope=timeout_scope, priority=priority, excluded_locations=excluded_locations, timeout=timeout,
             tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )

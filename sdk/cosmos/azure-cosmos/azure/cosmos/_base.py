@@ -294,7 +294,7 @@ def _format_batch_operations(
         elif name == "replace" and len(args) == 2:
             operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
         elif name == "patch":
-            raise ValueError(f"Patch at batch index {index} is not supported in the vNext preview.")
+            raise ValueError(f"Patch at batch index {index} is not supported in this preview.")
         else:
             raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 

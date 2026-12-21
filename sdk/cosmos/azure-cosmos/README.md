@@ -112,9 +112,8 @@ client = CosmosClient(URL, credential=KEY)
 ### Connection settings and timeouts
 
 Use `timeout` to limit how long one operation can take, including its retries.
-Set it on the client, on a single call, or both. The client default must be at
-least one second. On a call, `timeout=0` or `timeout=0.5` gives the call one
-second. A negative timeout raises `ValueError`.
+Set it on the client, on a single call, or both. In either place, `timeout=0`
+or `timeout=0.5` gives the operation one second. A negative timeout raises `ValueError`.
 For queries, each page gets its own `timeout`.
 
 To change connection settings, create a `CosmosRuntime` and pass it to one or

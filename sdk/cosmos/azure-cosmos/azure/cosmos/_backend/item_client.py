@@ -328,7 +328,7 @@ class ItemOperationClient:
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
-        self._default_timeout = operation_timeout(options.get("timeout"), client_default=True)
+        self._default_timeout = operation_timeout(options.get("timeout"))
         # None leaves hedging to the default (on). False turns it off. True or a mapping turns it on.
         self._hedging_enabled = None if availability_strategy is None else availability_strategy is not False
         self._strategy = validate_read_consistency_strategy(read_consistency_strategy)

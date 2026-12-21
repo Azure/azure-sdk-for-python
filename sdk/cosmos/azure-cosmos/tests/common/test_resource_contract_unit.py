@@ -580,11 +580,12 @@ def test_metadata_query_rejects_timeout_that_rounds_up_to_limit(case):
     case.backend._acquire.assert_not_called()
 
 
-def test_database_listing_still_accepts_content_type(case):
-    case.reply({"Databases": [DATABASE]})
-    pages = case.client.list_databases(content_type="application/json").by_page()
-    assert case.page(pages) == [DATABASE]
-    assert case.requests[0][0].settings.resource.content_type == "application/json"
+@pytest.mark.parametrize("content_type", [None, "application/json"])
+def test_resource_listing_rejects_content_type_before_iteration(case, content_type):
+    for listing in (case.client.list_databases, case.database.list_containers):
+        with pytest.raises(TypeError, match="content_type"):
+            listing(content_type=content_type)
+    assert not case.requests
 
 
 @pytest.mark.parametrize("query,parameters,error", [
