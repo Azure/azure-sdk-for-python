@@ -216,7 +216,7 @@ If you don't want to use `azpysdk` you can also install and run mypy on its own:
 Note that you may see different errors if running a different version of mypy than the one in CI.
 
 Configuration of mypy is handled globally for the repo, but if specific configuration of mypy is needed for your library, use a `mypy.ini` file
-([example](https://github.com/Azure/azure-sdk-for-python/blob/1c8862a74543dd2a979f3c485c3ae69cef4bc7ee/sdk/textanalytics/azure-ai-textanalytics/mypy.ini)) at the package level:
+([example](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/textanalytics/azure-ai-textanalytics/mypy.ini)) at the package level:
 
 `.../azure-sdk-for-python/sdk/textanalytics/azure-ai-textanalytics/mypy.ini`
 
@@ -1002,7 +1002,7 @@ T = TypeVar("T", int, str)  # No, can have unexpected behavior
 You can also use `TypeVar` with `typing.Generic` to create user-defined generic classes. Generics let you create a class
 which can be used with multiple types -- the type is just stated when the class is instantiated. After instantiation,
 the instance will only allow arguments of that type and it will be type checked as such. An example
-is [azure.core.polling.LROPoller](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/core/azure-core/azure/core/polling/_poller.py#L144)
+is [azure.core.polling.LROPoller](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/core/azure-core/azure/core/polling/_poller.py#L195)
 . The abbreviated snippet of its definition below shows that it is defined as a generic class that takes a single type
 parameter `PollingReturnType` which can then be used to type throughout the implementation.
 
