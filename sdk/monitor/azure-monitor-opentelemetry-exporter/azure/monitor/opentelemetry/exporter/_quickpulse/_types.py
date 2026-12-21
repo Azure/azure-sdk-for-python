@@ -4,9 +4,9 @@
 from dataclasses import dataclass, fields
 from typing import Dict, no_type_check
 
-from opentelemetry._logs import LogRecord
+from opentelemetry.logs import LogRecord
 from opentelemetry.sdk.trace import ReadableSpan
-from opentelemetry.semconv._incubating.attributes import gen_ai_attributes
+from opentelemetry.semconv._incubating.attributes import messaging_attributes
 from opentelemetry.semconv.attributes.db_attributes import (
     DB_OPERATION_NAME,
     DB_QUERY_TEXT,
@@ -16,7 +16,12 @@ from opentelemetry.semconv.attributes.http_attributes import (
     HTTP_REQUEST_METHOD,
     HTTP_RESPONSE_STATUS_CODE,
 )
-from opentelemetry.semconv.trace import SpanAttributes
+from opentelemetry.semconv.attributes.exception_attributes import (
+    EXCEPTION_MESSAGE,
+    EXCEPTION_STACKTRACE,
+    EXCEPTION_TYPE,
+)
+from opentelemetry.semconv.attributes.rpc_attributes import RPC_SYSTEM_NAME
 from opentelemetry.trace import SpanKind
 
 from azure.monitor.opentelemetry.exporter.export.trace import _utils as trace_utils
@@ -35,8 +40,8 @@ class _TelemetryData:
     @staticmethod
     @no_type_check
     def _from_log_record(log_record: LogRecord):
-        exc_type = log_record.attributes.get(SpanAttributes.EXCEPTION_TYPE)
-        exc_message = log_record.attributes.get(SpanAttributes.EXCEPTION_MESSAGE)
+        exc_type = log_record.attributes.get(EXCEPTION_TYPE)
+        exc_message = log_record.attributes.get(EXCEPTION_MESSAGE)
         if exc_type is not None or exc_message is not None:
             return _ExceptionData._from_log_record(log_record)
         return _TraceData._from_log_record(log_record)
@@ -64,7 +69,7 @@ class _RequestData(_TelemetryData):
         if span.attributes:
             attributes = span.attributes
             url = trace_utils._get_url_for_http_request(attributes)
-            status_code = attributes.get(HTTP_RESPONSE_STATUS_CODE) or attributes.get(SpanAttributes.HTTP_STATUS_CODE)
+            status_code = attributes.get(HTTP_RESPONSE_STATUS_CODE) or attributes.get("http.status_code")
             if status_code:
                 try:
                     status_code = int(status_code)
@@ -110,8 +115,13 @@ class _DependencyData(_TelemetryData):
         if span.attributes:
             attributes = span.attributes
             target = trace_utils._get_target_for_dependency_from_peer(attributes)
+            messaging_system = attributes.get(messaging_attributes.MESSAGING_SYSTEM_NAME) or attributes.get(
+                "messaging.system"
+            )
+            rpc_system = attributes.get(RPC_SYSTEM_NAME) or attributes.get("rpc.system")
+            gen_ai_provider = trace_utils._get_gen_ai_provider(attributes)
             if span.kind is SpanKind.CLIENT:
-                if HTTP_REQUEST_METHOD in attributes or SpanAttributes.HTTP_METHOD in attributes:
+                if HTTP_REQUEST_METHOD in attributes or "http.method" in attributes:
                     dependency_type = "HTTP"
                     url = trace_utils._get_url_for_http_dependency(attributes)
                     target, _ = trace_utils._get_target_and_path_for_http_dependency(
@@ -119,8 +129,8 @@ class _DependencyData(_TelemetryData):
                         url,
                     )
                     data = url
-                elif DB_SYSTEM_NAME in attributes or SpanAttributes.DB_SYSTEM in attributes:
-                    db_system = attributes.get(DB_SYSTEM_NAME) or attributes.get(SpanAttributes.DB_SYSTEM)
+                elif DB_SYSTEM_NAME in attributes or "db.system" in attributes:
+                    db_system = attributes.get(DB_SYSTEM_NAME) or attributes.get("db.system")
                     dependency_type = db_system
                     target = trace_utils._get_target_for_db_dependency(
                         target,
@@ -131,31 +141,30 @@ class _DependencyData(_TelemetryData):
                     # Support both stable and deprecated semantic conventions.
                     if DB_QUERY_TEXT in attributes:
                         data = attributes[DB_QUERY_TEXT]
-                    elif SpanAttributes.DB_STATEMENT in attributes:
-                        data = attributes[SpanAttributes.DB_STATEMENT]
+                    elif "db.statement" in attributes:
+                        data = attributes["db.statement"]
                     elif DB_OPERATION_NAME in attributes:
                         data = attributes[DB_OPERATION_NAME]
-                    elif SpanAttributes.DB_OPERATION in attributes:
-                        data = attributes[SpanAttributes.DB_OPERATION]
-                elif SpanAttributes.MESSAGING_SYSTEM in attributes:
-                    dependency_type = attributes[SpanAttributes.MESSAGING_SYSTEM]
+                    elif "db.operation" in attributes:
+                        data = attributes["db.operation"]
+                elif messaging_system:
+                    dependency_type = messaging_system
                     target = trace_utils._get_target_for_messaging_dependency(
                         target,
                         attributes,
                     )
-                elif SpanAttributes.RPC_SYSTEM in attributes:
-                    dependency_type = attributes[SpanAttributes.RPC_SYSTEM]
+                elif rpc_system:
+                    dependency_type = rpc_system
                     target = trace_utils._get_target_for_rpc_dependency(
                         target,
                         attributes,
                     )
-                elif gen_ai_attributes.GEN_AI_SYSTEM in span.attributes:
-                    dependency_type = attributes[gen_ai_attributes.GEN_AI_SYSTEM]
+                elif gen_ai_provider:
+                    dependency_type = gen_ai_provider
             elif span.kind is SpanKind.PRODUCER:
                 dependency_type = "Queue Message"
-                msg_system = attributes.get(SpanAttributes.MESSAGING_SYSTEM)
-                if msg_system:
-                    dependency_type += " | {}".format(msg_system)
+                if messaging_system:
+                    dependency_type += " | {}".format(messaging_system)
             else:
                 dependency_type = "InProc"
 
@@ -180,8 +189,8 @@ class _ExceptionData(_TelemetryData):
     @no_type_check
     def _from_log_record(log_record: LogRecord):
         return _ExceptionData(
-            message=str(log_record.attributes.get(SpanAttributes.EXCEPTION_MESSAGE, "")),
-            stack_trace=str(log_record.attributes.get(SpanAttributes.EXCEPTION_STACKTRACE, "")),
+            message=str(log_record.attributes.get(EXCEPTION_MESSAGE, "")),
+            stack_trace=str(log_record.attributes.get(EXCEPTION_STACKTRACE, "")),
             custom_dimensions=log_record.attributes,
         )
 
@@ -189,8 +198,8 @@ class _ExceptionData(_TelemetryData):
     @no_type_check
     def _from_span_event(span_event: LogRecord):
         return _ExceptionData(
-            message=str(span_event.attributes.get(SpanAttributes.EXCEPTION_MESSAGE, "")),
-            stack_trace=str(span_event.attributes.get(SpanAttributes.EXCEPTION_STACKTRACE, "")),
+            message=str(span_event.attributes.get(EXCEPTION_MESSAGE, "")),
+            stack_trace=str(span_event.attributes.get(EXCEPTION_STACKTRACE, "")),
             custom_dimensions=span_event.attributes,
         )
 

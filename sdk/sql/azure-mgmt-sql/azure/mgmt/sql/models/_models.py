@@ -30,6 +30,9 @@ class AdministratorProperties(_Model):  # pylint: disable=docstring-keyword-shou
     :vartype tenant_id: str
     :ivar azure_ad_only_authentication: Azure Active Directory only Authentication enabled.
     :vartype azure_ad_only_authentication: bool
+    :ivar status: The status of the external administrator. Known values are: "Enabled" and
+     "Disabled".
+    :vartype status: str or ~azure.mgmt.sql.models.ExternalAdminStatus
     """
 
     administrator_type: Optional[Union[str, "_models.AdministratorType"]] = rest_field(
@@ -44,6 +47,8 @@ class AdministratorProperties(_Model):  # pylint: disable=docstring-keyword-shou
     """Tenant ID of the administrator."""
     azure_ad_only_authentication: Optional[bool] = rest_field(name="azureADOnlyAuthentication", visibility=["read"])
     """Azure Active Directory only Authentication enabled."""
+    status: Optional[Union[str, "_models.ExternalAdminStatus"]] = rest_field(visibility=["read"])
+    """The status of the external administrator. Known values are: \"Enabled\" and \"Disabled\"."""
 
     @overload
     def __init__(
@@ -5181,6 +5186,91 @@ class DistributedAvailabilityGroupDatabase(_Model):  # pylint: disable=docstring
         super().__init__(*args, **kwargs)
 
 
+class DistributedAvailabilityGroupDatabaseOperation(
+    ProxyResource
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
+    """An operation on a database in a distributed availability group.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.sql.models.SystemData
+    :ivar properties: Resource properties.
+    :vartype properties:
+     ~azure.mgmt.sql.models.DistributedAvailabilityGroupDatabaseOperationProperties
+    """
+
+    properties: Optional["_models.DistributedAvailabilityGroupDatabaseOperationProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Resource properties."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.DistributedAvailabilityGroupDatabaseOperationProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class DistributedAvailabilityGroupDatabaseOperationProperties(_Model):  # pylint: disable=name-too-long
+    """The properties of a database operation in a distributed availability group.
+
+    :ivar parent_operation_id: The ID of the link operation that started this database operation.
+    :vartype parent_operation_id: str
+    :ivar database_name: The name of the database the operation is performed on.
+    :vartype database_name: str
+    :ivar operation_type: The type of the operation. "Create"
+    :vartype operation_type: str or ~azure.mgmt.sql.models.DatabaseOperationType
+    :ivar status: The operation status. Known values are: "Pending", "InProgress", "Succeeded",
+     "Failed", "CancelInProgress", and "Cancelled".
+    :vartype status: str or ~azure.mgmt.sql.models.ManagementOperationState
+    :ivar start_time: The operation start time (UTC).
+    :vartype start_time: ~datetime.datetime
+    :ivar last_modified_time: The time of the last operation status change (UTC).
+    :vartype last_modified_time: ~datetime.datetime
+    :ivar error: The error details. Set only when the operation fails.
+    :vartype error: ~azure.mgmt.sql.models.ErrorDetail
+    """
+
+    parent_operation_id: Optional[str] = rest_field(name="parentOperationId", visibility=["read"])
+    """The ID of the link operation that started this database operation."""
+    database_name: Optional[str] = rest_field(name="databaseName", visibility=["read"])
+    """The name of the database the operation is performed on."""
+    operation_type: Optional[Union[str, "_models.DatabaseOperationType"]] = rest_field(
+        name="operationType", visibility=["read"]
+    )
+    """The type of the operation. \"Create\""""
+    status: Optional[Union[str, "_models.ManagementOperationState"]] = rest_field(visibility=["read"])
+    """The operation status. Known values are: \"Pending\", \"InProgress\", \"Succeeded\", \"Failed\",
+     \"CancelInProgress\", and \"Cancelled\"."""
+    start_time: Optional[datetime.datetime] = rest_field(name="startTime", visibility=["read"], format="rfc3339")
+    """The operation start time (UTC)."""
+    last_modified_time: Optional[datetime.datetime] = rest_field(
+        name="lastModifiedTime", visibility=["read"], format="rfc3339"
+    )
+    """The time of the last operation status change (UTC)."""
+    error: Optional["_models.ErrorDetail"] = rest_field(visibility=["read"])
+    """The error details. Set only when the operation fails."""
+
+
 class DistributedAvailabilityGroupProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of a distributed availability group.
 
@@ -7231,13 +7321,23 @@ class ExtendedServerBlobAuditingPolicyProperties(
 ):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """Properties of an extended server blob auditing policy.
 
-    :ivar is_devops_audit_enabled: Specifies the state of devops audit. If state is Enabled, devops
-     logs will be sent to Azure Monitor.
+    :ivar is_devops_audit_enabled: **Note:** This field will soon be deprecated. Going forward, use
+     the dedicated Server DevOps Audit Settings APIs to configure DevOps audit. See:
+
+     * [Server DevOps Audit Settings - Create Or
+       Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+     * [Server DevOps Audit Settings -
+       Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+
+     ---
+
+     Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+     Azure Monitor.
      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
 
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
+     When using REST API to configure auditing, Diagnostic Settings with
+     'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
 
      Diagnostic Settings URI format:
      PUT
@@ -7385,22 +7485,32 @@ class ExtendedServerBlobAuditingPolicyProperties(
     is_devops_audit_enabled: Optional[bool] = rest_field(
         name="isDevopsAuditEnabled", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Specifies the state of devops audit. If state is Enabled, devops logs will be sent to Azure
-     Monitor.
-     In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
-     'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
-     
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
-     
-     Diagnostic Settings URI format:
-     PUT
-     `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
-     <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
-     
-     For more information, see `Diagnostic Settings REST API
-     <https://go.microsoft.com/fwlink/?linkid=2033207>`_
-     or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
+    """**Note:** This field will soon be deprecated. Going forward, use the dedicated Server DevOps
+      Audit Settings APIs to configure DevOps audit. See:
+ 
+      * [Server DevOps Audit Settings - Create Or
+        Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+      * [Server DevOps Audit Settings -
+        Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+ 
+      ---
+ 
+      Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+      Azure Monitor.
+      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
+      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
+ 
+      When using REST API to configure auditing, Diagnostic Settings with
+      'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
+ 
+      Diagnostic Settings URI format:
+      PUT
+      `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
+      <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
+ 
+      For more information, see `Diagnostic Settings REST API
+      <https://go.microsoft.com/fwlink/?linkid=2033207>`_
+      or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
     predicate_expression: Optional[str] = rest_field(
         name="predicateExpression", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -12289,8 +12399,9 @@ class ManagedDatabaseProperties(_Model):  # pylint: disable=docstring-keyword-sh
      "DATABASE_DEFAULT" and "SQL_Latin1_General_CP1_CI_AS".
     :vartype catalog_collation: str or ~azure.mgmt.sql.models.CatalogCollationType
     :ivar create_mode: Managed database create mode. PointInTimeRestore: Create a database by
-     restoring a point in time backup of an existing database. SourceDatabaseName,
-     SourceManagedInstanceName and PointInTime must be specified. RestoreExternalBackup: Create a
+     restoring a point in time backup. Specify sourceDatabaseId for an existing database or
+     restorableDroppedDatabaseId for a dropped database, and specify restorePointInTime. The dropped
+     database can be on an existing or dropped managed instance. RestoreExternalBackup: Create a
      database by restoring from external backup files. Collation, StorageContainerUri and
      StorageContainerSasToken must be specified. Recovery: Creates a database by restoring a
      geo-replicated backup. RecoverableDatabaseId must be specified as the recoverable database
@@ -12309,7 +12420,7 @@ class ManagedDatabaseProperties(_Model):  # pylint: disable=docstring-keyword-sh
      source database associated with create operation of this database.
     :vartype cross_subscription_source_database_id: str
     :ivar restorable_dropped_database_id: The restorable dropped database resource id to restore
-     when creating this database.
+     when creating this database. This may identify a database on a dropped managed instance.
     :vartype restorable_dropped_database_id: str
     :ivar cross_subscription_restorable_dropped_database_id: The restorable cross-subscription
      dropped database resource id to restore when creating this database.
@@ -12378,9 +12489,10 @@ class ManagedDatabaseProperties(_Model):  # pylint: disable=docstring-keyword-sh
         name="createMode", visibility=["create"]
     )
     """Managed database create mode. PointInTimeRestore: Create a database by restoring a point in
-     time backup of an existing database. SourceDatabaseName, SourceManagedInstanceName and
-     PointInTime must be specified. RestoreExternalBackup: Create a database by restoring from
-     external backup files. Collation, StorageContainerUri and StorageContainerSasToken must be
+     time backup. Specify sourceDatabaseId for an existing database or restorableDroppedDatabaseId
+     for a dropped database, and specify restorePointInTime. The dropped database can be on an
+     existing or dropped managed instance. RestoreExternalBackup: Create a database by restoring
+     from external backup files. Collation, StorageContainerUri and StorageContainerSasToken must be
      specified. Recovery: Creates a database by restoring a geo-replicated backup.
      RecoverableDatabaseId must be specified as the recoverable database resource ID to restore.
      RestoreLongTermRetentionBackup: Create a database by restoring from a long term retention
@@ -12401,7 +12513,8 @@ class ManagedDatabaseProperties(_Model):  # pylint: disable=docstring-keyword-sh
     restorable_dropped_database_id: Optional[str] = rest_field(
         name="restorableDroppedDatabaseId", visibility=["create"]
     )
-    """The restorable dropped database resource id to restore when creating this database."""
+    """The restorable dropped database resource id to restore when creating this database. This may
+     identify a database on a dropped managed instance."""
     cross_subscription_restorable_dropped_database_id: Optional[str] = rest_field(
         name="crossSubscriptionRestorableDroppedDatabaseId", visibility=["create"]
     )
@@ -14197,7 +14310,7 @@ class ManagedInstanceLongTermRetentionPolicyProperties(
      are: "Enabled" and "Disabled".
     :vartype time_based_immutability: str or ~azure.mgmt.sql.models.TimeBasedImmutability
     :ivar time_based_immutability_mode: The setting for time-based immutability mode for future
-     backup (Value can be either Locked or UnLocked. Only effective if TimeBasedImmutability is
+     backup (Value can be either Locked or Unlocked. Only effective if TimeBasedImmutability is
      enabled). Caution: Immutability of LTR backup cannot be removed if TimeBasedImmutabilityMode is
      Locked. Known values are: "Locked" and "Unlocked".
     :vartype time_based_immutability_mode: str or ~azure.mgmt.sql.models.TimeBasedImmutabilityMode
@@ -14225,7 +14338,7 @@ class ManagedInstanceLongTermRetentionPolicyProperties(
         name="timeBasedImmutabilityMode", visibility=["read", "create", "update", "delete", "query"]
     )
     """The setting for time-based immutability mode for future backup (Value can be either Locked or
-     UnLocked. Only effective if TimeBasedImmutability is enabled). Caution: Immutability of LTR
+     Unlocked. Only effective if TimeBasedImmutability is enabled). Caution: Immutability of LTR
      backup cannot be removed if TimeBasedImmutabilityMode is Locked. Known values are: \"Locked\"
      and \"Unlocked\"."""
     weekly_retention: Optional[str] = rest_field(
@@ -14790,6 +14903,8 @@ class ManagedInstanceProperties(_Model):  # pylint: disable=docstring-keyword-sh
     :ivar fully_qualified_domain_name: The fully qualified domain name of the managed instance.
     :vartype fully_qualified_domain_name: str
     :ivar is_general_purpose_v2: Whether or not this is a GPv2 variant of General Purpose edition.
+     Starting with API version 2026-11-01, this property cannot be used to create a GPv1 instance or
+     change an existing instance to GPv1.
     :vartype is_general_purpose_v2: bool
     :ivar administrator_login: Administrator username for the managed instance. Can only be
      specified when the managed instance is being created (and is required for creation).
@@ -14935,7 +15050,9 @@ class ManagedInstanceProperties(_Model):  # pylint: disable=docstring-keyword-sh
     is_general_purpose_v2: Optional[bool] = rest_field(
         name="isGeneralPurposeV2", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Whether or not this is a GPv2 variant of General Purpose edition."""
+    """Whether or not this is a GPv2 variant of General Purpose edition. Starting with API version
+     2026-11-01, this property cannot be used to create a GPv1 instance or change an existing
+     instance to GPv1."""
     administrator_login: Optional[str] = rest_field(name="administratorLogin", visibility=["read", "create"])
     """Administrator username for the managed instance. Can only be specified when the managed
      instance is being created (and is required for creation)."""
@@ -15203,6 +15320,50 @@ class ManagedInstanceQuery(ProxyResource):  # pylint: disable=docstring-keyword-
             setattr(self.properties, key, value)
         else:
             super().__setattr__(key, value)
+
+
+class ManagedInstanceServerProtectionSettings(
+    ProxyResource
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The singleton protection settings for a managed instance. The only supported resource name is
+    default. Enabling protection is an irreversible opt-in.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.sql.models.SystemData
+    :ivar properties: The required managed instance protection settings. Required.
+    :vartype properties: ~azure.mgmt.sql.models.ServerProtectionSettingsProperties
+    """
+
+    properties: "_models.ServerProtectionSettingsProperties" = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The required managed instance protection settings. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: "_models.ServerProtectionSettingsProperties",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class ManagedInstanceUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -16176,6 +16337,47 @@ class MaxSizeRangeCapability(_Model):  # pylint: disable=docstring-keyword-shoul
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class MetricQuery(_Model):
+    """A query metric.
+
+    :ivar name: The name information for the metric.
+    :vartype name: str
+    :ivar display_name: The UI appropriate name for the metric.
+    :vartype display_name: str
+    :ivar unit: The unit of the metric. Known values are: "percentage", "KB", "microseconds", and
+     "count".
+    :vartype unit: str or ~azure.mgmt.sql.models.QueryMetricUnitType
+    :ivar min: Metric value when min() aggregate function is used over the interval.
+    :vartype min: float
+    :ivar max: Metric value when max() aggregate function is used over the interval.
+    :vartype max: float
+    :ivar avg: Metric value when avg() aggregate function is used over the interval.
+    :vartype avg: float
+    :ivar sum: Metric value when sum() aggregate function is used over the interval.
+    :vartype sum: float
+    :ivar stdev: Metric value when stdev aggregate function is used over the interval.
+    :vartype stdev: float
+    """
+
+    name: Optional[str] = rest_field(visibility=["read"])
+    """The name information for the metric."""
+    display_name: Optional[str] = rest_field(name="displayName", visibility=["read"])
+    """The UI appropriate name for the metric."""
+    unit: Optional[Union[str, "_models.QueryMetricUnitType"]] = rest_field(visibility=["read"])
+    """The unit of the metric. Known values are: \"percentage\", \"KB\", \"microseconds\", and
+     \"count\"."""
+    min: Optional[float] = rest_field(visibility=["read"])
+    """Metric value when min() aggregate function is used over the interval."""
+    max: Optional[float] = rest_field(visibility=["read"])
+    """Metric value when max() aggregate function is used over the interval."""
+    avg: Optional[float] = rest_field(visibility=["read"])
+    """Metric value when avg() aggregate function is used over the interval."""
+    sum: Optional[float] = rest_field(visibility=["read"])
+    """Metric value when sum() aggregate function is used over the interval."""
+    stdev: Optional[float] = rest_field(visibility=["read"])
+    """Metric value when stdev aggregate function is used over the interval."""
 
 
 class MinCapacityCapability(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -17273,6 +17475,31 @@ class QueryCheck(_Model):
     """SQL Vulnerability Assessment column names of query expected result."""
 
 
+class QueryMetric(_Model):
+    """Properties of a topquery metric in one interval.
+
+    :ivar name: The name information for the metric.
+    :vartype name: str
+    :ivar display_name: The UI appropriate name for the metric.
+    :vartype display_name: str
+    :ivar unit: The unit of the metric. Known values are: "percentage", "KB", "microseconds", and
+     "count".
+    :vartype unit: str or ~azure.mgmt.sql.models.QueryMetricUnitType
+    :ivar value: The value of the metric.
+    :vartype value: float
+    """
+
+    name: Optional[str] = rest_field(visibility=["read"])
+    """The name information for the metric."""
+    display_name: Optional[str] = rest_field(name="displayName", visibility=["read"])
+    """The UI appropriate name for the metric."""
+    unit: Optional[Union[str, "_models.QueryMetricUnitType"]] = rest_field(visibility=["read"])
+    """The unit of the metric. Known values are: \"percentage\", \"KB\", \"microseconds\", and
+     \"count\"."""
+    value: Optional[float] = rest_field(visibility=["read"])
+    """The value of the metric."""
+
+
 class QueryMetricInterval(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a query metrics interval.
 
@@ -17304,6 +17531,46 @@ class QueryMetricInterval(_Model):  # pylint: disable=docstring-keyword-should-m
         self,
         *,
         metrics: Optional[list["_models.QueryMetricProperties"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class QueryMetricIntervalDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties of a query metrics interval.
+
+    :ivar interval_start_time: The start time for the metric interval.
+    :vartype interval_start_time: ~datetime.datetime
+    :ivar execution_count: Execution count of a query in this interval.
+    :vartype execution_count: int
+    :ivar metrics: List of metric objects for this interval.
+    :vartype metrics: list[~azure.mgmt.sql.models.QueryMetric]
+    """
+
+    interval_start_time: Optional[datetime.datetime] = rest_field(
+        name="intervalStartTime", visibility=["read"], format="rfc3339"
+    )
+    """The start time for the metric interval."""
+    execution_count: Optional[int] = rest_field(name="executionCount", visibility=["read"])
+    """Execution count of a query in this interval."""
+    metrics: Optional[list["_models.QueryMetric"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """List of metric objects for this interval."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        metrics: Optional[list["_models.QueryMetric"]] = None,
     ) -> None: ...
 
     @overload
@@ -17360,6 +17627,40 @@ class QueryMetricProperties(_Model):
     """Metric value when sum() aggregate function is used over the interval."""
     stdev: Optional[float] = rest_field(visibility=["read"])
     """Metric value when stdev aggregate function is used over the interval."""
+
+
+class QueryMetrics(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Metrics of a query execution.
+
+    :ivar query_id: Unique query id.
+    :vartype query_id: int
+    :ivar intervals: List of intervals with appropriate metric data.
+    :vartype intervals: list[~azure.mgmt.sql.models.QueryMetricIntervalDetails]
+    """
+
+    query_id: Optional[int] = rest_field(name="queryId", visibility=["read"])
+    """Unique query id."""
+    intervals: Optional[list["_models.QueryMetricIntervalDetails"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """List of intervals with appropriate metric data."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        intervals: Optional[list["_models.QueryMetricIntervalDetails"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class QueryProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -17451,6 +17752,52 @@ class QueryStatistics(ProxyResource):  # pylint: disable=docstring-keyword-shoul
             super().__setattr__(key, value)
 
 
+class QueryStatisticsDatabase(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A query execution statistics.
+
+    :ivar interval_type: Interval type (length). Known values are: "PT1H" and "P1D".
+    :vartype interval_type: str or ~azure.mgmt.sql.models.QueryTimeGrainType
+    :ivar interval_start_time: The start time for the metric (ISO-8601 format).
+    :vartype interval_start_time: ~datetime.datetime
+    :ivar execution_count: Execution count of a query in this interval.
+    :vartype execution_count: int
+    :ivar metrics: List of metric objects for one interval.
+    :vartype metrics: list[~azure.mgmt.sql.models.MetricQuery]
+    """
+
+    interval_type: Optional[Union[str, "_models.QueryTimeGrainType"]] = rest_field(
+        name="intervalType", visibility=["read"]
+    )
+    """Interval type (length). Known values are: \"PT1H\" and \"P1D\"."""
+    interval_start_time: Optional[datetime.datetime] = rest_field(
+        name="intervalStartTime", visibility=["read"], format="rfc3339"
+    )
+    """The start time for the metric (ISO-8601 format)."""
+    execution_count: Optional[int] = rest_field(name="executionCount", visibility=["read"])
+    """Execution count of a query in this interval."""
+    metrics: Optional[list["_models.MetricQuery"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """List of metric objects for one interval."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        metrics: Optional[list["_models.MetricQuery"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class QueryStatisticsProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a query execution statistics.
 
@@ -17484,6 +17831,256 @@ class QueryStatisticsProperties(_Model):  # pylint: disable=docstring-keyword-sh
         self,
         *,
         intervals: Optional[list["_models.QueryMetricInterval"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class QueryTextDatabase(_Model):
+    """Text of a requested database query.
+
+    :ivar type: The type of the query text result:
+     Microsoft.Sql/servers/databases/topQueries/queryText.
+    :vartype type: str
+    :ivar name: The name of the query text result. Always "current".
+    :vartype name: str
+    :ivar query_text: The SQL text of the query. Omitted when query text is not included.
+    :vartype query_text: str
+    """
+
+    type: Optional[str] = rest_field(visibility=["read"])
+    """The type of the query text result: Microsoft.Sql/servers/databases/topQueries/queryText."""
+    name: Optional[str] = rest_field(visibility=["read"])
+    """The name of the query text result. Always \"current\"."""
+    query_text: Optional[str] = rest_field(name="queryText", visibility=["read"])
+    """The SQL text of the query. Omitted when query text is not included."""
+
+
+class ReaderEndpoint(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A reader endpoint.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.sql.models.SystemData
+    :ivar properties: Resource properties.
+    :vartype properties: ~azure.mgmt.sql.models.ReaderEndpointProperties
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: Resource location inherited from the parent server.
+    :vartype location: str
+    """
+
+    properties: Optional["_models.ReaderEndpointProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Resource properties."""
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Resource tags."""
+    location: Optional[str] = rest_field(visibility=["read"])
+    """Resource location inherited from the parent server."""
+
+    __flattened_items = ["provisioning_state", "reader_endpoint_primary_info", "databases"]
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.ReaderEndpointProperties"] = None,
+        tags: Optional[dict[str, str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
+        super().__init__(*args, **kwargs)
+        for k, v in _flattened_input.items():
+            setattr(self, k, v)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__flattened_items:
+            if self.properties is None:
+                return None
+            return getattr(self.properties, name)
+        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key in self.__flattened_items:
+            if self.properties is None:
+                self.properties = self._attr_to_rest_field["properties"]._class_type()
+            setattr(self.properties, key, value)
+        else:
+            super().__setattr__(key, value)
+
+
+class ReaderEndpointPrimaryInfo(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Primary server and database of the reader endpoint.
+
+    :ivar primary_database_id: Resource ID of the reader endpoint's primary database. Required.
+    :vartype primary_database_id: str
+    :ivar primary_server_id: Resource ID of the reader endpoint's primary server. Required.
+    :vartype primary_server_id: str
+    """
+
+    primary_database_id: str = rest_field(name="primaryDatabaseId", visibility=["read", "create"])
+    """Resource ID of the reader endpoint's primary database. Required."""
+    primary_server_id: str = rest_field(name="primaryServerId", visibility=["read", "create"])
+    """Resource ID of the reader endpoint's primary server. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        primary_database_id: str,
+        primary_server_id: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ReaderEndpointProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties of a reader endpoint.
+
+    :ivar provisioning_state: Provisioning state of the reader endpoint. Known values are:
+     "Created", "InProgress", "Succeeded", "Failed", and "Canceled".
+    :vartype provisioning_state: str or ~azure.mgmt.sql.models.ReaderEndpointProvisioningState
+    :ivar reader_endpoint_primary_info: Primary database and server of the reader endpoint.
+     Required.
+    :vartype reader_endpoint_primary_info: ~azure.mgmt.sql.models.ReaderEndpointPrimaryInfo
+    :ivar databases: List of databases in the reader endpoint.
+    :vartype databases: list[str]
+    """
+
+    provisioning_state: Optional[Union[str, "_models.ReaderEndpointProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """Provisioning state of the reader endpoint. Known values are: \"Created\", \"InProgress\",
+     \"Succeeded\", \"Failed\", and \"Canceled\"."""
+    reader_endpoint_primary_info: "_models.ReaderEndpointPrimaryInfo" = rest_field(
+        name="readerEndpointPrimaryInfo", visibility=["read", "create"]
+    )
+    """Primary database and server of the reader endpoint. Required."""
+    databases: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """List of databases in the reader endpoint."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        reader_endpoint_primary_info: "_models.ReaderEndpointPrimaryInfo",
+        databases: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ReaderEndpointUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A reader endpoint update request.
+
+    :ivar properties: Resource properties.
+    :vartype properties: ~azure.mgmt.sql.models.ReaderEndpointUpdateProperties
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    """
+
+    properties: Optional["_models.ReaderEndpointUpdateProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Resource properties."""
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Resource tags."""
+
+    __flattened_items = ["databases"]
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.ReaderEndpointUpdateProperties"] = None,
+        tags: Optional[dict[str, str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
+        super().__init__(*args, **kwargs)
+        for k, v in _flattened_input.items():
+            setattr(self, k, v)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__flattened_items:
+            if self.properties is None:
+                return None
+            return getattr(self.properties, name)
+        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key in self.__flattened_items:
+            if self.properties is None:
+                self.properties = self._attr_to_rest_field["properties"]._class_type()
+            setattr(self.properties, key, value)
+        else:
+            super().__setattr__(key, value)
+
+
+class ReaderEndpointUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties of a reader endpoint patch.
+
+    :ivar databases: List of databases in the reader endpoint.
+    :vartype databases: list[str]
+    """
+
+    databases: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """List of databases in the reader endpoint."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        databases: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -19015,7 +19612,13 @@ class RestorableDroppedManagedDatabase(TrackedResource):  # pylint: disable=docs
     )
     """Resource properties."""
 
-    __flattened_items = ["database_name", "creation_date", "deletion_date", "earliest_restore_date"]
+    __flattened_items = [
+        "database_name",
+        "creation_date",
+        "deletion_date",
+        "earliest_restore_date",
+        "resource_group_name",
+    ]
 
     @overload
     def __init__(
@@ -19055,6 +19658,49 @@ class RestorableDroppedManagedDatabase(TrackedResource):  # pylint: disable=docs
             super().__setattr__(key, value)
 
 
+class RestorableDroppedManagedDatabaseFromDroppedManagedInstance(
+    ProxyResource
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
+    """A restorable database under a dropped managed instance.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.sql.models.SystemData
+    :ivar properties: Resource properties.
+    :vartype properties: ~azure.mgmt.sql.models.RestorableDroppedManagedDatabaseProperties
+    """
+
+    properties: Optional["_models.RestorableDroppedManagedDatabaseProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Resource properties."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.RestorableDroppedManagedDatabaseProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class RestorableDroppedManagedDatabaseProperties(_Model):  # pylint: disable=name-too-long
     """The restorable dropped managed database's properties.
 
@@ -19066,6 +19712,9 @@ class RestorableDroppedManagedDatabaseProperties(_Model):  # pylint: disable=nam
     :vartype deletion_date: ~datetime.datetime
     :ivar earliest_restore_date: The earliest restore date of the database (ISO8601 format).
     :vartype earliest_restore_date: ~datetime.datetime
+    :ivar resource_group_name: The name of the resource group that contained the source managed
+     instance.
+    :vartype resource_group_name: str
     """
 
     database_name: Optional[str] = rest_field(name="databaseName", visibility=["read"])
@@ -19078,6 +19727,110 @@ class RestorableDroppedManagedDatabaseProperties(_Model):  # pylint: disable=nam
         name="earliestRestoreDate", visibility=["read"], format="rfc3339"
     )
     """The earliest restore date of the database (ISO8601 format)."""
+    resource_group_name: Optional[str] = rest_field(name="resourceGroupName", visibility=["read"])
+    """The name of the resource group that contained the source managed instance."""
+
+
+class RestorableDroppedManagedInstanceByLocation(
+    ProxyResource
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
+    """A restorable dropped managed instance in a location.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.sql.models.SystemData
+    :ivar properties: Resource properties.
+    :vartype properties: ~azure.mgmt.sql.models.RestorableDroppedManagedInstanceProperties
+    """
+
+    properties: Optional["_models.RestorableDroppedManagedInstanceProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Resource properties."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.RestorableDroppedManagedInstanceProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class RestorableDroppedManagedInstanceProperties(_Model):  # pylint: disable=name-too-long
+    """Metadata retained for a dropped managed instance.
+
+    :ivar managed_instance_name: The name of the managed instance.
+    :vartype managed_instance_name: str
+    :ivar creation_time: The creation time of the managed instance (ISO8601 format).
+    :vartype creation_time: ~datetime.datetime
+    :ivar deletion_time: The deletion time of the managed instance (ISO8601 format).
+    :vartype deletion_time: ~datetime.datetime
+    :ivar service_level_objective: The SLO of the managed instance.
+    :vartype service_level_objective: str
+    :ivar reserved_storage_size_gb: The reserved storage size of the managed instance in gigabytes.
+    :vartype reserved_storage_size_gb: int
+    :ivar resource_group_name: The name of the resource group that contained the managed instance.
+    :vartype resource_group_name: str
+    :ivar edition: The edition of the managed instance.
+    :vartype edition: str
+    :ivar v_cores: The number of virtual cores provisioned for the managed instance.
+    :vartype v_cores: int
+    :ivar dns_zone: The DNS zone of the managed instance.
+    :vartype dns_zone: str
+    :ivar zone_redundant: Whether the managed instance used zone redundancy.
+    :vartype zone_redundant: bool
+    :ivar backup_storage_account_type: The backup storage redundancy used by the managed instance.
+    :vartype backup_storage_account_type: str
+    :ivar version_edition: The SQL engine version edition of the managed instance.
+    :vartype version_edition: str
+    :ivar state: The customer-visible state of the dropped managed instance.
+    :vartype state: str
+    """
+
+    managed_instance_name: Optional[str] = rest_field(name="managedInstanceName", visibility=["read"])
+    """The name of the managed instance."""
+    creation_time: Optional[datetime.datetime] = rest_field(name="creationTime", visibility=["read"], format="rfc3339")
+    """The creation time of the managed instance (ISO8601 format)."""
+    deletion_time: Optional[datetime.datetime] = rest_field(name="deletionTime", visibility=["read"], format="rfc3339")
+    """The deletion time of the managed instance (ISO8601 format)."""
+    service_level_objective: Optional[str] = rest_field(name="serviceLevelObjective", visibility=["read"])
+    """The SLO of the managed instance."""
+    reserved_storage_size_gb: Optional[int] = rest_field(name="reservedStorageSizeGB", visibility=["read"])
+    """The reserved storage size of the managed instance in gigabytes."""
+    resource_group_name: Optional[str] = rest_field(name="resourceGroupName", visibility=["read"])
+    """The name of the resource group that contained the managed instance."""
+    edition: Optional[str] = rest_field(visibility=["read"])
+    """The edition of the managed instance."""
+    v_cores: Optional[int] = rest_field(name="vCores", visibility=["read"])
+    """The number of virtual cores provisioned for the managed instance."""
+    dns_zone: Optional[str] = rest_field(name="dnsZone", visibility=["read"])
+    """The DNS zone of the managed instance."""
+    zone_redundant: Optional[bool] = rest_field(name="zoneRedundant", visibility=["read"])
+    """Whether the managed instance used zone redundancy."""
+    backup_storage_account_type: Optional[str] = rest_field(name="backupStorageAccountType", visibility=["read"])
+    """The backup storage redundancy used by the managed instance."""
+    version_edition: Optional[str] = rest_field(name="versionEdition", visibility=["read"])
+    """The SQL engine version edition of the managed instance."""
+    state: Optional[str] = rest_field(visibility=["read"])
+    """The customer-visible state of the dropped managed instance."""
 
 
 class RestorePoint(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -19372,7 +20125,7 @@ class SecurityAlertsPolicyProperties(_Model):  # pylint: disable=docstring-keywo
      <https://MyAccount.blob.core.windows.net>`_). This blob storage will hold all Threat Detection
      audit logs."""
     storage_account_access_key: Optional[str] = rest_field(
-        name="storageAccountAccessKey", visibility=["read", "create", "update", "delete", "query"]
+        name="storageAccountAccessKey", visibility=["create", "update"]
     )
     """Specifies the identifier key of the Threat Detection audit storage account."""
     retention_days: Optional[int] = rest_field(
@@ -20105,7 +20858,7 @@ class ServerAzureADAdministrator(ProxyResource):  # pylint: disable=docstring-ke
     )
     """Resource properties."""
 
-    __flattened_items = ["administrator_type", "login", "sid", "tenant_id", "azure_ad_only_authentication"]
+    __flattened_items = ["administrator_type", "login", "sid", "tenant_id", "azure_ad_only_authentication", "status"]
 
     @overload
     def __init__(
@@ -20281,13 +21034,23 @@ class ServerBlobAuditingPolicy(ProxyResource):  # pylint: disable=docstring-keyw
 class ServerBlobAuditingPolicyProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a server blob auditing policy.
 
-    :ivar is_devops_audit_enabled: Specifies the state of devops audit. If state is Enabled, devops
-     logs will be sent to Azure Monitor.
+    :ivar is_devops_audit_enabled: **Note:** This field will soon be deprecated. Going forward, use
+     the dedicated Server DevOps Audit Settings APIs to configure DevOps audit. See:
+
+     * [Server DevOps Audit Settings - Create Or
+       Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+     * [Server DevOps Audit Settings -
+       Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+
+     ---
+
+     Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+     Azure Monitor.
      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
 
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
+     When using REST API to configure auditing, Diagnostic Settings with
+     'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
 
      Diagnostic Settings URI format:
      PUT
@@ -20433,22 +21196,32 @@ class ServerBlobAuditingPolicyProperties(_Model):  # pylint: disable=docstring-k
     is_devops_audit_enabled: Optional[bool] = rest_field(
         name="isDevopsAuditEnabled", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Specifies the state of devops audit. If state is Enabled, devops logs will be sent to Azure
-     Monitor.
-     In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
-     'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
-     
-     When using REST API to configure auditing, Diagnostic Settings with 'DevOpsOperationsAudit'
-     diagnostic logs category on the master database should also be created.
-     
-     Diagnostic Settings URI format:
-     PUT
-     `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
-     <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
-     
-     For more information, see `Diagnostic Settings REST API
-     <https://go.microsoft.com/fwlink/?linkid=2033207>`_
-     or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
+    """**Note:** This field will soon be deprecated. Going forward, use the dedicated Server DevOps
+      Audit Settings APIs to configure DevOps audit. See:
+ 
+      * [Server DevOps Audit Settings - Create Or
+        Update](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/create-or-update)
+      * [Server DevOps Audit Settings -
+        Get](https://learn.microsoft.com/en-us/rest/api/sql/server-devops-audit-settings/get)
+ 
+      ---
+ 
+      Specifies the state of devops audit. If state is Enabled, devops logs will be sent to
+      Azure Monitor.
+      In order to send the events to Azure Monitor, specify 'State' as 'Enabled',
+      'IsAzureMonitorTargetEnabled' as true and 'IsDevopsAuditEnabled' as true
+ 
+      When using REST API to configure auditing, Diagnostic Settings with
+      'DevOpsOperationsAudit' diagnostic logs category on the master database should also be created.
+ 
+      Diagnostic Settings URI format:
+      PUT
+      `https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview
+      <https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Sql/servers/{serverName}/databases/master/providers/microsoft.insights/diagnosticSettings/{settingsName}?api-version=2017-05-01-preview>`_
+ 
+      For more information, see `Diagnostic Settings REST API
+      <https://go.microsoft.com/fwlink/?linkid=2033207>`_
+      or `Diagnostic Settings PowerShell <https://go.microsoft.com/fwlink/?linkid=2033043>`_."""
     retention_days: Optional[int] = rest_field(
         name="retentionDays", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -21135,6 +21908,9 @@ class ServerExternalAdministrator(_Model):  # pylint: disable=docstring-keyword-
     :vartype tenant_id: str
     :ivar azure_ad_only_authentication: Azure Active Directory only Authentication enabled.
     :vartype azure_ad_only_authentication: bool
+    :ivar status: The status of the external administrator. Known values are: "Enabled" and
+     "Disabled".
+    :vartype status: str or ~azure.mgmt.sql.models.ExternalAdminStatus
     """
 
     administrator_type: Optional[Union[str, "_models.AdministratorType"]] = rest_field(
@@ -21156,6 +21932,8 @@ class ServerExternalAdministrator(_Model):  # pylint: disable=docstring-keyword-
         name="azureADOnlyAuthentication", visibility=["read", "create", "update", "delete", "query"]
     )
     """Azure Active Directory only Authentication enabled."""
+    status: Optional[Union[str, "_models.ExternalAdminStatus"]] = rest_field(visibility=["read", "create", "update"])
+    """The status of the external administrator. Known values are: \"Enabled\" and \"Disabled\"."""
 
     @overload
     def __init__(
@@ -21167,6 +21945,7 @@ class ServerExternalAdministrator(_Model):  # pylint: disable=docstring-keyword-
         sid: Optional[str] = None,
         tenant_id: Optional[str] = None,
         azure_ad_only_authentication: Optional[bool] = None,
+        status: Optional[Union[str, "_models.ExternalAdminStatus"]] = None,
     ) -> None: ...
 
     @overload
@@ -21693,6 +22472,85 @@ class ServerProperties(_Model):  # pylint: disable=docstring-keyword-should-matc
         is_i_pv6_enabled: Optional[Union[str, "_models.ServerNetworkAccessFlag"]] = None,
         retention_days: Optional[int] = None,
         create_mode: Optional[Union[str, "_models.ServerCreateMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ServerProtectionSettings(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The protection settings that always exist for a logical server under the name default.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.sql.models.SystemData
+    :ivar properties: The required logical server protection settings. Required.
+    :vartype properties: ~azure.mgmt.sql.models.ServerProtectionSettingsProperties
+    """
+
+    properties: "_models.ServerProtectionSettingsProperties" = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The required logical server protection settings. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: "_models.ServerProtectionSettingsProperties",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ServerProtectionSettingsProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Deletion protection settings for a logical server or managed instance.
+
+    :ivar block_drop_when_immutable_pitr_backup_in_retention: Block server deletion while any live
+     or dropped user database has immutable point-in-time restore backups within retention.
+     Required. Known values are: "enabled" and "disabled".
+    :vartype block_drop_when_immutable_pitr_backup_in_retention: str or
+     ~azure.mgmt.sql.models.BlockDropWhenImmutablePitrBackupInRetention
+    """
+
+    block_drop_when_immutable_pitr_backup_in_retention: Union[
+        str, "_models.BlockDropWhenImmutablePitrBackupInRetention"
+    ] = rest_field(
+        name="blockDropWhenImmutablePitrBackupInRetention", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Block server deletion while any live or dropped user database has immutable point-in-time
+     restore backups within retention. Required. Known values are: \"enabled\" and \"disabled\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        block_drop_when_immutable_pitr_backup_in_retention: Union[
+            str, "_models.BlockDropWhenImmutablePitrBackupInRetention"
+        ],
     ) -> None: ...
 
     @overload
@@ -24524,6 +25382,65 @@ class TopQueries(_Model):  # pylint: disable=docstring-keyword-should-match-keyw
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class TopQueriesDatabase(_Model):
+    """Top resource consuming queries on database.
+
+    :ivar type: The Azure resource type reported for the top queries results.
+    :vartype type: str
+    :ivar number_of_top_queries: Requested number of top queries.
+    :vartype number_of_top_queries: int
+    :ivar aggregation_function: Aggregation function used to calculate query metrics. Known values
+     are: "avg", "min", "max", "stdev", and "sum".
+    :vartype aggregation_function: str or ~azure.mgmt.sql.models.AggregationFunctionType
+    :ivar execution_type: Requested execution type of top queries. Known values are: "any",
+     "regular", "irregular", "aborted", and "exception".
+    :vartype execution_type: str or ~azure.mgmt.sql.models.ExecutionType
+    :ivar observed_metric: Metric used to rank queries. Known values are: "cpu", "io", "logIo",
+     "duration", and "dtu".
+    :vartype observed_metric: str or ~azure.mgmt.sql.models.MetricType
+    :ivar interval_type: Interval type (length). Known values are: "PT1H" and "P1D".
+    :vartype interval_type: str or ~azure.mgmt.sql.models.QueryTimeGrainType
+    :ivar observation_start_time: The start time for the metric.
+    :vartype observation_start_time: ~datetime.datetime
+    :ivar observation_end_time: The end time for the metric.
+    :vartype observation_end_time: ~datetime.datetime
+    :ivar queries: List of top resource consuming queries with appropriate metric data.
+    :vartype queries: list[~azure.mgmt.sql.models.QueryMetrics]
+    """
+
+    type: Optional[str] = rest_field(visibility=["read"])
+    """The Azure resource type reported for the top queries results."""
+    number_of_top_queries: Optional[int] = rest_field(name="numberOfTopQueries", visibility=["read"])
+    """Requested number of top queries."""
+    aggregation_function: Optional[Union[str, "_models.AggregationFunctionType"]] = rest_field(
+        name="aggregationFunction", visibility=["read"]
+    )
+    """Aggregation function used to calculate query metrics. Known values are: \"avg\", \"min\",
+     \"max\", \"stdev\", and \"sum\"."""
+    execution_type: Optional[Union[str, "_models.ExecutionType"]] = rest_field(
+        name="executionType", visibility=["read"]
+    )
+    """Requested execution type of top queries. Known values are: \"any\", \"regular\", \"irregular\",
+     \"aborted\", and \"exception\"."""
+    observed_metric: Optional[Union[str, "_models.MetricType"]] = rest_field(name="observedMetric", visibility=["read"])
+    """Metric used to rank queries. Known values are: \"cpu\", \"io\", \"logIo\", \"duration\", and
+     \"dtu\"."""
+    interval_type: Optional[Union[str, "_models.QueryTimeGrainType"]] = rest_field(
+        name="intervalType", visibility=["read"]
+    )
+    """Interval type (length). Known values are: \"PT1H\" and \"P1D\"."""
+    observation_start_time: Optional[datetime.datetime] = rest_field(
+        name="observationStartTime", visibility=["read"], format="rfc3339"
+    )
+    """The start time for the metric."""
+    observation_end_time: Optional[datetime.datetime] = rest_field(
+        name="observationEndTime", visibility=["read"], format="rfc3339"
+    )
+    """The end time for the metric."""
+    queries: Optional[list["_models.QueryMetrics"]] = rest_field(visibility=["read"])
+    """List of top resource consuming queries with appropriate metric data."""
 
 
 class TransparentDataEncryptionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
