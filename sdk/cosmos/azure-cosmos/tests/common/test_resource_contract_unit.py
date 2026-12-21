@@ -340,6 +340,39 @@ def test_gsi_source_lookup_and_write_share_deadline(case, operation, monkeypatch
     assert "sourceCollectionRid" not in gsi
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("defaults", [{}, {"priority": "Low", "throughput_bucket": 7}], ids=["call", "client"])
+async def test_container_read_sends_throughput_controls_on_classic_gateway(asynchronous, defaults):
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    headers = []
+    with failover_gateway(200, regions=("East US",), container_headers=headers,
+                          fail_partition_ranges=True) as (options, _, _):
+        client = (AsyncClient if asynchronous else CosmosClient)(**options, **defaults)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            for settings in ({}, {"priority": "High"}, {"throughput_bucket": 0},
+                             {"priority": "Low", "throughput_bucket": 7}):
+                headers.clear()
+                result = container.read(initial_headers={"x-test-read": "yes"}, **settings)
+                assert (await result if asynchronous else result)["id"] == "coll"
+                read, = [h for h in headers if h.get("x-test-read") == "yes"]
+                expected = {**defaults, **settings}
+                assert read.get("x-ms-cosmos-priority-level") == expected.get("priority")
+                bucket = expected.get("throughput_bucket")
+                assert read.get("x-ms-cosmos-throughput-bucket") == (None if bucket is None else str(bucket))
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
 def test_container_read_rejects_result_after_refresh_exhausts_timeout(case, monkeypatch):
     now = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])

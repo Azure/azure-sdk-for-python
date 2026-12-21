@@ -11,6 +11,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use azure_core::http::headers::{HeaderName, HeaderValue};
 use pyo3::exceptions::PyTimeoutError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
@@ -349,7 +350,7 @@ async fn send_create_container(
 /// gets only the time left, and running out there still returns the read.
 fn read_container(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    mut modifiers: RequestHeadersAndOptions,
     database_id: String,
     container_id: String,
     timeout: Option<Duration>,
@@ -357,6 +358,22 @@ fn read_container(
     let deadline = timeout.map(|duration| tokio::time::Instant::now() + duration);
     async move {
         let resolution_options = container_resolution_options(&modifiers);
+        // Driver 1.1.1 skips typed throughput controls on by-name reads. Resolving
+        // first would make a properties read depend on partition-range availability.
+        if let Some(control) = modifiers.throughput_control.take() {
+            if let Some(priority) = control.priority_level {
+                modifiers.custom_headers.insert(
+                    HeaderName::from_static("x-ms-cosmos-priority-level"),
+                    HeaderValue::from_static(priority.as_str()),
+                );
+            }
+            if let Some(bucket) = control.throughput_bucket {
+                modifiers.custom_headers.insert(
+                    HeaderName::from_static("x-ms-cosmos-throughput-bucket"),
+                    HeaderValue::from(bucket.to_string()),
+                );
+            }
+        }
         let database = DatabaseReference::from_name(driver.account().clone(), database_id.clone());
         let op = CosmosOperation::read_container_by_name(database, container_id.clone());
         let (op, options) = prepare_container_operation(op, modifiers, None);
@@ -542,9 +559,11 @@ async fn query_containers_page(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use azure_core::http::headers::{HeaderName, HeaderValue};
     use azure_data_cosmos_driver::error::CosmosStatus;
-    use azure_data_cosmos_driver::options::EndToEndOperationLatencyPolicy;
+    use azure_data_cosmos_driver::options::{
+        EndToEndOperationLatencyPolicy, PartitionFailoverOptions, PartitionTopologyCacheMode,
+        ThroughputControlOptionsBuilder,
+    };
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
@@ -786,8 +805,24 @@ mod tests {
         }
     }
 
+    fn read_modifiers(controlled: bool) -> RequestHeadersAndOptions {
+        let mut modifiers = RequestHeadersAndOptions::for_tests();
+        modifiers.throughput_control = controlled.then(|| {
+            ThroughputControlOptionsBuilder::new()
+                .with_throughput_bucket(7)
+                .build()
+        });
+        modifiers
+    }
+
     #[tokio::test]
     async fn read_container_refreshes_driver_cache_after_recreation() {
+        for controlled in [false, true] {
+            check_recreated_container_read(controlled).await;
+        }
+    }
+
+    async fn check_recreated_container_read(controlled: bool) {
         use azure_data_cosmos_driver::{
             in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
             models::{AccountReference, PartitionKeyDefinition},
@@ -826,10 +861,9 @@ mod tests {
             .unwrap();
         assert_eq!(stale.rid(), old.rid());
 
-        let modifiers = RequestHeadersAndOptions::for_tests();
         Box::pin(read_container(
             driver.clone(),
-            modifiers,
+            read_modifiers(controlled),
             "db".into(),
             "orders".into(),
             None,
@@ -850,7 +884,14 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn read_container_returns_read_when_cache_refresh_runs_out_of_time() {
+    async fn container_read_respects_topology_mode_and_deadline() {
+        use PartitionTopologyCacheMode::{Eager, Lazy};
+        for (mode, controlled) in [(Eager, false), (Eager, true), (Lazy, true)] {
+            check_read_with_slow_ranges(mode, controlled).await;
+        }
+    }
+
+    async fn check_read_with_slow_ranges(mode: PartitionTopologyCacheMode, controlled: bool) {
         use azure_data_cosmos_driver::{
             fault_injection::{
                 FaultInjectionConditionBuilder, FaultInjectionResultBuilder,
@@ -871,7 +912,7 @@ mod tests {
         emulator
             .store()
             .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
-        // A cold cache makes the refresh step load partition-key ranges; slow them down.
+        // Delay only partition ranges, not the container properties.
         let slow_ranges = Arc::new(
             FaultInjectionRuleBuilder::new(
                 "slow-partition-key-ranges",
@@ -895,14 +936,19 @@ mod tests {
         let driver = runtime
             .create_driver(
                 DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+                    .with_partition_failover_options(
+                        PartitionFailoverOptions::builder()
+                            .with_partition_topology_cache_mode(mode)
+                            .build()
+                            .unwrap(),
+                    )
                     .build(),
             )
             .await
             .unwrap();
-        let modifiers = RequestHeadersAndOptions::for_tests();
         let response = Box::pin(read_container(
             driver,
-            modifiers,
+            read_modifiers(controlled),
             "db".into(),
             "orders".into(),
             Some(Duration::from_secs(1)),
@@ -911,7 +957,10 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(u16::from(response.status().status_code()), 200);
-        assert!(slow_ranges.hit_count() >= 1);
+        assert_eq!(
+            slow_ranges.hit_count() > 0,
+            mode == PartitionTopologyCacheMode::Eager
+        );
     }
 
     #[tokio::test]

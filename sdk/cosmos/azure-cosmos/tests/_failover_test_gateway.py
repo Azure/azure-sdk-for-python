@@ -33,7 +33,8 @@ def _reply_to_query(handler, data_reply, item, attempts, query_ranges):
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
                      container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None,
-                     partition_ranges=None, data_reply=None, query_ranges=None, container_properties=None):
+                     partition_ranges=None, data_reply=None, query_ranges=None, container_properties=None,
+                     container_headers=None, fail_partition_ranges=False):
     """Serve local regions; inject faults only on point reads and item writes.
 
     A None fault closes the connection after receiving the request, without a reply.
@@ -99,6 +100,8 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                     "queryEngineConfiguration": "{}",
                 }
             elif path.endswith("/colls/coll"):
+                if container_headers is not None:
+                    container_headers.append(self.headers)
                 if container_reads is not None:
                     container_reads.append(self.server.region)
                 body = {
@@ -107,6 +110,9 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                     **(container_properties or {}),
                 }
             elif path.endswith("/pkranges"):
+                if fail_partition_ranges:
+                    self._reply(503, {"code": "ServiceUnavailable", "message": "Partition ranges unavailable"})
+                    return
                 # The driver drains the range change feed until the ETag is unchanged.
                 if self.headers.get("If-None-Match") == '"1"':
                     self.send_response(304)
