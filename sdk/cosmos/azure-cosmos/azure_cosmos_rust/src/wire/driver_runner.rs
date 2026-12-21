@@ -87,7 +87,7 @@ where
     let mut future = std::pin::pin!(future);
     loop {
         py.check_signals()?;
-        let result = py.allow_threads(|| {
+        let result = py.detach(|| {
             runtime.block_on(async {
                 // Each pass waits at most this long on the same future. The
                 // operation keeps running and is not restarted.
@@ -169,7 +169,7 @@ where
     let awaitable = pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let _abort_guard = abort_guard;
         let response_result = join.await.map_err(async_task_error)?;
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             catch_operation_panic(|| convert_timed(py, response_result, convert_response))
                 .map(|tuple| tuple.into_any().unbind())
         })

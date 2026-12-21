@@ -64,9 +64,9 @@ impl TokenScopePolicy {
             return Ok(false);
         }
         let http_error = py
-            .import_bound("azure.core.exceptions")?
+            .import("azure.core.exceptions")?
             .getattr("HttpResponseError")?;
-        let value = error.value_bound(py);
+        let value = error.value(py);
         if !value.is_instance(&http_error)? || !value.str()?.to_str()?.contains("AADSTS500011") {
             return Ok(false);
         }
@@ -138,7 +138,7 @@ impl Drop for CancelTokenRequest {
         if !self.cancel_on_drop {
             return;
         }
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             if let Err(error) = self.future.bind(py).call_method0("cancel") {
                 error.print(py);
             }
@@ -160,7 +160,7 @@ fn start_async_token_request(
     if !credential.hasattr("_start_token_request")? {
         return Ok(None);
     }
-    let future = credential.call_method1("_start_token_request", PyTuple::new_bound(py, scopes))?;
+    let future = credential.call_method1("_start_token_request", PyTuple::new(py, scopes)?)?;
     let guard = CancelTokenRequest {
         future: future.unbind(),
         cancel_on_drop: true,
@@ -245,7 +245,9 @@ impl PyTokenCredential {
     ) -> azure_core::Result<AccessToken> {
         let py = credential.py();
         let token_obj = loop {
-            match credential.call_method1("get_token", PyTuple::new_bound(py, &*scopes)) {
+            let args = PyTuple::new(py, &*scopes)
+                .map_err(|error| AzureError::new(AzureErrorKind::Credential, error))?;
+            match credential.call_method1("get_token", args) {
                 Ok(token) => break token,
                 Err(error) => {
                     if !should_fall_back(py, policy, &error)? {
@@ -334,12 +336,12 @@ impl PyTokenCredential {
         }
         let fresh = loop {
             let pending =
-                Python::with_gil(|py| start_async_token_request(self.credential.bind(py), &scopes))
+                Python::attach(|py| start_async_token_request(self.credential.bind(py), &scopes))
                     .map_err(|error| {
-                        credential_error(format!(
-                            "The SDK could not start the token request: {error}"
-                        ))
-                    })?;
+                    credential_error(format!(
+                        "The SDK could not start the token request: {error}"
+                    ))
+                })?;
 
             match pending {
                 Some((mut guard, receiver)) => {
@@ -348,11 +350,9 @@ impl PyTokenCredential {
                     })?;
                     guard.cancel_on_drop = false;
                     match result {
-                        Ok(token) => {
-                            break Python::with_gil(|py| Self::parse_token(token.bind(py)))?
-                        }
+                        Ok(token) => break Python::attach(|py| Self::parse_token(token.bind(py)))?,
                         Err(error) => {
-                            let fall_back = Python::with_gil(|py| {
+                            let fall_back = Python::attach(|py| {
                                 should_fall_back(py, self.scope_policy.as_deref(), &error)
                             })?;
                             if !fall_back {
@@ -363,14 +363,14 @@ impl PyTokenCredential {
                     }
                 }
                 None => {
-                    let credential = Python::with_gil(|py| self.credential.clone_ref(py));
+                    let credential = Python::attach(|py| self.credential.clone_ref(py));
                     let cache = self.cached_token.clone();
                     let policy = self.scope_policy.clone();
                     return tokio::task::spawn_blocking(move || {
                         // Stopping the wait does not stop the Python call. Keep the
                         // refresh lock until the call ends and its token is saved.
                         let _refresh = refresh;
-                        let fresh = Python::with_gil(|py| {
+                        let fresh = Python::attach(|py| {
                             Self::fetch_token_from_sync_credential(
                                 credential.bind(py),
                                 &mut scopes,

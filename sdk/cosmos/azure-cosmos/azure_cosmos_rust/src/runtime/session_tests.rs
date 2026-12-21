@@ -27,7 +27,7 @@ impl RequestObserver for ReadTokens {
 
 #[test]
 fn matching_clients_share_runtime_but_not_session_tokens() {
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let url = Url::parse("https://session-isolation.emulator.local").unwrap();
     let tokens = Arc::new(ReadTokens::default());
     let emulator = Arc::new(
@@ -44,10 +44,10 @@ fn matching_clients_share_runtime_but_not_session_tokens() {
     let runtime = executor
         .block_on(emulator.runtime_builder().build())
         .unwrap();
-    let (a, b) = Python::with_gil(|py| {
+    let (a, b) = Python::attach(|py| {
         let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
         let config = py
-            .import_bound("types")
+            .import("types")
             .unwrap()
             .getattr("SimpleNamespace")
             .unwrap()

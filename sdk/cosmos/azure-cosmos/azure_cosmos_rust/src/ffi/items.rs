@@ -777,8 +777,8 @@ mod tests {
 
     #[test]
     fn patch_rejects_unsupported_or_malformed_guards() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             for (header, value, body, type_error) in [
                 (Some("if-none-match"), "*", b"{}".as_slice(), true),
                 (Some("if-match"), " ", b"{}".as_slice(), false),
@@ -808,9 +808,9 @@ mod tests {
         headers: &Bound<'py, PyDict>,
         body: &[u8],
     ) -> Bound<'py, PyAny> {
-        let module = PyModule::from_code_bound(
+        let module = PyModule::from_code(
             py,
-            "class Unset:\n    def __getattr__(self, name):\n        if name == 'consistency_level':\n            raise AttributeError(name)\n        return None\n\n\
+            c"class Unset:\n    def __getattr__(self, name):\n        if name == 'consistency_level':\n            raise AttributeError(name)\n        return None\n\n\
              def request(headers, body):\n    settings = Unset()\n    settings.protocol_version = 4\n\
              \x20   settings.item, settings.query, settings.resource = Unset(), Unset(), Unset()\n\
              \x20   key = Unset()\n    key.kind, key.values = 'components', ('pk',)\n\
@@ -818,29 +818,29 @@ mod tests {
              \x20   prepared.__dict__.update(op='patch_item', protocol_version=4, container_link='dbs/db/colls/c',\n\
              \x20       item_id='item', item_self_link=None, partition_key=key, headers=headers,\n\
              \x20       body_bytes=body, settings=settings)\n    return prepared\n",
-            "patch_request.py",
-            "patch_request",
+            c"patch_request.py",
+            c"patch_request",
         )
         .unwrap();
         module
             .getattr("request")
             .unwrap()
-            .call1((headers, PyBytes::new_bound(py, body)))
+            .call1((headers, PyBytes::new(py, body)))
             .unwrap()
     }
 
     #[test]
     fn create_keeps_the_original_python_bytes_for_key_extraction_and_retry() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let body = br#"{"id":"item","pk":"A"}"#;
-            let request = patch_request(py, &PyDict::new_bound(py), body);
+            let request = patch_request(py, &PyDict::new(py), body);
             request.setattr("op", "create_item").unwrap();
             let key = request.getattr("partition_key").unwrap();
             key.setattr("kind", "extract").unwrap();
-            key.setattr("values", PyTuple::empty_bound(py)).unwrap();
+            key.setattr("values", PyTuple::empty(py)).unwrap();
             let original = request.getattr("body_bytes").unwrap();
-            let bytes = original.downcast::<PyBytes>().unwrap().as_bytes();
+            let bytes = original.cast::<PyBytes>().unwrap().as_bytes();
             let inputs = extract_create_body_inputs(&request).unwrap();
             assert_eq!(inputs.body_bytes.as_ptr(), bytes.as_ptr());
         });
@@ -848,17 +848,17 @@ mod tests {
 
     #[test]
     fn patch_rejects_if_none_match_before_driver_lookup() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             // The handle is not a driver, so reaching the driver lookup would
             // raise a different TypeError that does not name If-None-Match.
-            let handle = pyo3::types::PyString::new_bound(py, "not-a-driver");
+            let handle = pyo3::types::PyString::new(py, "not-a-driver");
             for body in [
                 br#"{"operations":[{"op":"set","path":"/n","value":2}]}"#.as_slice(),
                 br#"{"condition":"FROM c","operations":[{"op":"set","path":"/n","value":2}]}"#
                     .as_slice(),
             ] {
-                let headers = PyDict::new_bound(py);
+                let headers = PyDict::new(py);
                 headers.set_item("IF-NONE-MATCH", "*").unwrap();
                 let prepared = patch_request(py, &headers, body);
                 for error in [
@@ -878,10 +878,10 @@ mod tests {
 
     #[test]
     fn request_for_another_operation_is_rejected_before_driver_lookup() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let handle = pyo3::types::PyString::new_bound(py, "not-a-driver");
-            let prepared = patch_request(py, &PyDict::new_bound(py), b"{}");
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let handle = pyo3::types::PyString::new(py, "not-a-driver");
+            let prepared = patch_request(py, &PyDict::new(py), b"{}");
             let handle = handle.as_any();
             for error in [
                 read_item(
@@ -928,14 +928,14 @@ mod tests {
 
     #[test]
     fn sync_and_async_batches_require_an_explicit_key_before_driver_lookup() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let module = pyo3::wrap_pymodule!(crate::_rust)(py).into_bound(py);
-            let prepared = patch_request(py, &PyDict::new_bound(py), b"[]");
+            let prepared = patch_request(py, &PyDict::new(py), b"[]");
             prepared.setattr("op", "execute_item_batch").unwrap();
             let key = prepared.getattr("partition_key").unwrap();
             key.setattr("kind", "extract").unwrap();
-            key.setattr("values", pyo3::types::PyTuple::empty_bound(py))
+            key.setattr("values", pyo3::types::PyTuple::empty(py))
                 .unwrap();
             for name in ["execute_item_batch", "execute_item_batch_async"] {
                 let error = module
@@ -951,7 +951,7 @@ mod tests {
 
     #[tokio::test]
     async fn guarded_auto_patch_handles_server_and_client_side_mutations() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://patch.emulator.local").unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),

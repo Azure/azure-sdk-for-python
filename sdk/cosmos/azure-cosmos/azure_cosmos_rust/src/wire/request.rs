@@ -108,7 +108,7 @@ pub(crate) fn extract_body_bytes<'py>(prepared: &Bound<'py, PyAny>) -> PyResult<
     // Copy the bytes in one step instead of reading them one by one.
     Ok(prepared
         .getattr("body_bytes")?
-        .downcast::<PyBytes>()?
+        .cast::<PyBytes>()?
         .as_bytes()
         .to_vec())
 }
@@ -529,7 +529,7 @@ mod tests {
     use pyo3::types::PyDict;
 
     fn empty_request(py: Python<'_>) -> Bound<'_, PyAny> {
-        py.import_bound("types")
+        py.import("types")
             .unwrap()
             .getattr("SimpleNamespace")
             .unwrap()
@@ -539,19 +539,19 @@ mod tests {
 
     #[test]
     fn body_is_copied_as_bytes_not_read_one_byte_at_a_time() {
-        pyo3::prepare_freethreaded_python();
-        let owned = Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        pyo3::Python::initialize();
+        let owned = Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                "class Body(bytes):\n    def __iter__(self):\n        raise AssertionError('must copy bytes directly')\n",
-                "body_copy_test.py",
-                "body_copy_test",
+                c"class Body(bytes):\n    def __iter__(self):\n        raise AssertionError('must copy bytes directly')\n",
+                c"body_copy_test.py",
+                c"body_copy_test",
             )
             .unwrap();
             let body = module
                 .getattr("Body")
                 .unwrap()
-                .call1((PyBytes::new_bound(py, b"\0\xff{}"),))
+                .call1((PyBytes::new(py, b"\0\xff{}"),))
                 .unwrap();
             let request = empty_request(py);
             request.setattr("body_bytes", body).unwrap();
@@ -562,14 +562,15 @@ mod tests {
 
     #[test]
     fn body_must_be_bytes_not_a_list_or_bytearray() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let request = empty_request(py);
             for value in [
-                vec![1u8, 2u8].into_py(py),
-                pyo3::types::PyByteArray::new_bound(py, b"{}")
+                pyo3::types::PyList::new(py, [1u8, 2u8])
+                    .unwrap()
                     .into_any()
                     .unbind(),
+                pyo3::types::PyByteArray::new(py, b"{}").into_any().unbind(),
             ] {
                 request.setattr("body_bytes", value).unwrap();
                 assert!(extract_body_bytes(&request)
@@ -577,7 +578,7 @@ mod tests {
                     .is_instance_of::<pyo3::exceptions::PyTypeError>(py));
             }
             request
-                .setattr("body_bytes", PyBytes::new_bound(py, b""))
+                .setattr("body_bytes", PyBytes::new(py, b""))
                 .unwrap();
             assert!(extract_body_bytes(&request).unwrap().is_empty());
         });
@@ -636,7 +637,7 @@ mod tests {
 
     #[test]
     fn partition_key_from_body_keeps_value_shapes_and_path_rules() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for (kind, paths, body, header) in [
             ("Hash", vec!["/pk"], r#"{"pk":"a"}"#, r#"["a"]"#),
             ("Hash", vec!["/pk"], r#"{"pk":null}"#, "[null]"),
@@ -701,7 +702,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_rejects_invalid_input_instead_of_guessing() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for (kind, path, body) in [
             ("Hash", "/pk", "not JSON"),
             ("Hash", "/pk", "[]"),
@@ -723,7 +724,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_ignores_unrelated_surrogates_without_changing_bytes() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for (kind, paths, body, header) in [
             (
                 "Hash",
@@ -848,7 +849,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_still_rejects_malformed_ignored_fields() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");
         for body in [
             br#"{"pk":"p","note":"\ud80"}"#.as_slice(),
@@ -873,7 +874,7 @@ mod tests {
     fn body_key_extraction_rejects_valid_json_that_is_not_an_object() {
         // replace_item accepts JSON text, so valid JSON of the wrong shape reaches
         // this check and must fail before a request is sent.
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");
         for body in [b"[1, 2]".as_slice(), br#""order""#, b"5", b"null"] {
             let error = super::extract_partition_key_from_body(&definition, body).unwrap_err();
@@ -888,7 +889,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_rejects_surrogates_in_selected_driver_strings() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");
         for body in [
             br#"{"pk":"\ud800"}"#.as_slice(),
@@ -905,19 +906,17 @@ mod tests {
     }
     #[test]
     fn database_input_extraction_does_not_require_container_fields() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let attributes = PyDict::new_bound(py);
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let attributes = PyDict::new(py);
             attributes.set_item("protocol_version", 4).unwrap();
             attributes
                 .set_item("settings", crate::wire::settings::test_settings(py))
                 .unwrap();
-            attributes
-                .set_item("headers", PyDict::new_bound(py))
-                .unwrap();
+            attributes.set_item("headers", PyDict::new(py)).unwrap();
             attributes.set_item("item_id", "db1").unwrap();
             let prepared = py
-                .import_bound("types")
+                .import("types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap()

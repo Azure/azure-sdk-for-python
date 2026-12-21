@@ -47,7 +47,7 @@ where
         mark(1);
         let response_result = joined.map_err(async_task_error)?;
         mark(2);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             mark(3);
             let result =
                 catch_operation_panic(|| convert_timed(py, response_result, convert_response))

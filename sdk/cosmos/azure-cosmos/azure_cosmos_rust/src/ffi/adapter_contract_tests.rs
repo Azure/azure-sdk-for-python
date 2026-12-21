@@ -39,7 +39,7 @@ fn call_export_on_emulator(
     delayed: bool,
     fault_diagnostics: bool,
 ) {
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let endpoint = Url::parse("https://adapter-contract.emulator.local").unwrap();
     let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
         VirtualAccountConfig::new(vec![VirtualRegion::new("East US", endpoint.clone())]).unwrap(),
@@ -58,10 +58,10 @@ fn call_export_on_emulator(
         .tokio_rt
         .block_on(emulator.runtime_builder().build())
         .unwrap();
-    Python::with_gil(|py| {
-        let exports = PyModule::new_bound(py, "adapter_contract_exports").unwrap();
+    Python::attach(|py| {
+        let exports = PyModule::new(py, "adapter_contract_exports").unwrap();
         crate::_rust(&exports).unwrap();
-        let helper = PyModule::from_code_bound(py, r#"
+        let helper = PyModule::from_code(py, cr#"
 import asyncio
 import json
 from types import SimpleNamespace
@@ -113,7 +113,7 @@ def check_partition_delete(exports, handle, request, asynchronous):
     assert call("read_item", "B") == 200
     request.partition_key = original_key
     request.op = "delete_all_items_by_partition_key"
-"#, "adapter_contract_test.py", "adapter_contract_test").unwrap();
+"#, c"adapter_contract_test.py", c"adapter_contract_test").unwrap();
         let runtime = Py::new(py, RuntimeHandle::new(runtime)).unwrap();
         let config = delayed.then(|| helper.getattr("config").unwrap().call0().unwrap());
         let handle = Py::new(
@@ -186,7 +186,7 @@ def check_partition_delete(exports, handle, request, asynchronous):
         } else {
             let result = result.unwrap_or_else(|error| panic!("{name}: {error}"));
             let response = if fault_diagnostics {
-                assert_eq!(result.downcast::<PyTuple>().unwrap().len(), 2);
+                assert_eq!(result.cast::<PyTuple>().unwrap().len(), 2);
                 if fault_diagnostics {
                     let payload = result.get_item(1).unwrap();
                     assert!(
@@ -217,7 +217,7 @@ def check_partition_delete(exports, handle, request, asynchronous):
             } else {
                 result
             };
-            assert_eq!(response.downcast::<PyTuple>().unwrap().len(), 5);
+            assert_eq!(response.cast::<PyTuple>().unwrap().len(), 5);
             let status: u16 = response.get_item(0).unwrap().extract().unwrap();
             assert!((200..300).contains(&status), "{name}: status {status}");
         }
@@ -226,9 +226,9 @@ def check_partition_delete(exports, handle, request, asynchronous):
 
 #[test]
 fn test_only_exports_exist_only_in_test_probe_builds() {
-    pyo3::prepare_freethreaded_python();
-    Python::with_gil(|py| {
-        let exports = PyModule::new_bound(py, "probe_contract_exports").unwrap();
+    pyo3::Python::initialize();
+    Python::attach(|py| {
+        let exports = PyModule::new(py, "probe_contract_exports").unwrap();
         crate::_rust(&exports).unwrap();
         let enabled = cfg!(feature = "test-probes");
         for name in [
@@ -264,7 +264,7 @@ fn test_only_exports_exist_only_in_test_probe_builds() {
             );
             if !enabled {
                 for value in [false, true] {
-                    let kwargs = PyDict::new_bound(py);
+                    let kwargs = PyDict::new(py);
                     kwargs.set_item("include_fault_diagnostics", value).unwrap();
                     let error = function
                         .call((py.None(), py.None()), Some(&kwargs))
@@ -292,7 +292,7 @@ fn test_only_exports_exist_only_in_test_probe_builds() {
                 "created"
             );
         } else {
-            let kwargs = PyDict::new_bound(py);
+            let kwargs = PyDict::new(py);
             kwargs.set_item("_debug_lifecycle", py.None()).unwrap();
             let error = read_async
                 .call((py.None(), py.None()), Some(&kwargs))

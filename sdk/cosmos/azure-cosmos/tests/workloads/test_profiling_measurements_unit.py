@@ -29,8 +29,12 @@ STAMP = "20260919-120000000"
 
 
 @pytest.fixture
-def modules(monkeypatch):
+def workload_path(monkeypatch):
     monkeypatch.syspath_prepend(str(WORKLOADS))
+
+
+@pytest.fixture
+def modules(workload_path):
     return {name: importlib.import_module(name) for name in (
         "perf_stats", "perf_results", "perf_validate", "latency_report",
         "mixed_report", "coldstart_report", "client_service_duration_report", "perf_reporter",
@@ -3448,6 +3452,7 @@ def test_build_check_matches_requested_build_kind(monkeypatch, kind, has_counter
     ((), "customer"),
     (("_debug_operation_count",), "unknown"),
 ])
+@pytest.mark.usefixtures("workload_path")
 def test_binding_build_kind_follows_counter_exports(monkeypatch, names, kind):
     import types
     import azure.cosmos as sdk
@@ -4501,6 +4506,7 @@ def test_driver_transport_check_validates_exit_and_evidence(tmp_path, verdict, p
     ("gateway_v2", 0), ("gateway", 1), ("mixed", 2), ("missing", 2),
     ("no_item_client", 2), ("no_counters", 2), ("read_failure", 2), ("no_binding_entry", 2), ("no_requests", 2),
 ])
+@pytest.mark.usefixtures("workload_path")
 def test_driver_transport_check_requires_binding_read_evidence(monkeypatch, capsys, scenario, expected_rc):
     from types import SimpleNamespace
     import azure.cosmos as sdk

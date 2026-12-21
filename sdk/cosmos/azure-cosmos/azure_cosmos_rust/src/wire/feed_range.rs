@@ -308,7 +308,7 @@ mod tests {
         let cold = read(true).await;
         assert!(rule.hit_count() > 0);
         // Both eager resolution failure and a lazy cache miss must surface as a transport error.
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let err = tuple_from_partition_key_ranges_result(py, cold).unwrap_err();
             assert!(err.is_instance_of::<_DriverTransportError>(py));
         });
@@ -354,7 +354,7 @@ mod tests {
 
     #[test]
     fn read_feed_ranges_body_reads_an_optional_boolean_force_refresh() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         assert!(!parse_read_feed_ranges_force_refresh(b"").unwrap());
         assert!(parse_read_feed_ranges_force_refresh(br#"{"forceRefresh":true}"#).unwrap());
         assert!(!parse_read_feed_ranges_force_refresh(br#"{"forceRefresh":false}"#).unwrap());
@@ -380,8 +380,8 @@ mod tests {
 
     #[test]
     fn empty_sequence_is_rejected_before_container_lookup() {
-        pyo3::prepare_freethreaded_python();
-        pyo3::Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        pyo3::Python::attach(|py| {
             let error = super::BindingPartitionKey::EmptySequence
                 .into_feed_range_key()
                 .unwrap_err();

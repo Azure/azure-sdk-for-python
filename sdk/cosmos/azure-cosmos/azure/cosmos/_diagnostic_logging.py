@@ -589,8 +589,9 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         cosmos_error = error if isinstance(error, _DiagnosticsMixin) else None
         if isinstance(error, CosmosHttpResponseError) and error.status_code != self.status:
             # A metadata refresh can succeed before the original offer error is re-raised.
-            if self.last_failure is not None and self.last_failure[0] == error.status_code:
-                _, self.activity_id, self.received, self.server_duration_ms = self.last_failure
+            status, activity_id, received, duration = self.last_failure or (None, None, False, None)
+            if status is not None and status == error.status_code:
+                self.activity_id, self.received, self.server_duration_ms = activity_id, received, duration
             else:
                 self.activity_id = self.server_duration_ms = None
                 self.received = False

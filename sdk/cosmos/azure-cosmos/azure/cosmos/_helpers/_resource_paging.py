@@ -25,6 +25,7 @@ class MetadataPages:
         self.continuation_token = (config.prepared.settings.query.continuation
                                    if continuation_token is None else continuation_token)
         self._next_token = self.continuation_token
+        self._pending_headers = None
         self.done = False
         self.failed = False
         self.page_charge = _RequestCharge()

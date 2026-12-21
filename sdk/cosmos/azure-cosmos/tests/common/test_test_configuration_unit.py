@@ -247,6 +247,26 @@ def test_container_readiness_uses_data_client_on_exact_container(monkeypatch, au
         container.query_items.assert_not_called()
 
 
+def test_multi_partition_change_feed_readiness_resumes_in_each_region(monkeypatch):
+    monkeypatch.setattr(resources, "TestSettings", SimpleNamespace(data_auth_mode="aad", is_emulator=False))
+    monkeypatch.setattr(resources, "account_regions", lambda: (["a"], ["a", "b"]))
+    factory = MagicMock()
+    monkeypatch.setattr(clients, "create_data_client", factory)
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    client = factory.return_value.__enter__.return_value
+    container = client.get_database_client.return_value.get_container_client.return_value
+    feed = container.query_items_change_feed.return_value
+    feed.get_response_headers.return_value = {"x-ms-continuation": "resume"}
+
+    resources.wait_for_container_aad("db", "c", multi_partition_change_feed=True)
+
+    assert [(c.kwargs["preferred_locations"], c.kwargs["excluded_locations"])
+            for c in factory.call_args_list] == [(["a"], ["b"]), (["b"], ["a"])]
+    assert container.query_items_change_feed.call_args_list == [
+        call(start_time="Beginning"), call(continuation="resume"),
+    ] * 2
+
+
 def test_container_readiness_probes_each_target_region(monkeypatch):
     monkeypatch.setattr(resources, "TestSettings", SimpleNamespace(data_auth_mode="aad", is_emulator=False))
     factory = MagicMock()

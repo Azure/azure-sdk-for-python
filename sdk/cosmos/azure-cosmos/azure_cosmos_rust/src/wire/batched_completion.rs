@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
-use pyo3::sync::GILOnceCell;
+use pyo3::sync::PyOnceLock;
 use pyo3::types::PyTuple;
 
 use super::driver_runner::async_task_error;
@@ -49,7 +49,7 @@ fn enabled_from(value: Option<&str>) -> bool {
     })
 }
 
-type Completion = Box<dyn for<'py> FnOnce(Python<'py>) -> PyResult<PyObject> + Send>;
+type Completion = Box<dyn for<'py> FnOnce(Python<'py>) -> PyResult<Py<PyAny>> + Send>;
 
 struct Pending {
     future: Py<PyAny>,
@@ -205,7 +205,7 @@ impl Drop for SetupGuard {
     }
 }
 
-static QUEUES: GILOnceCell<Py<PyAny>> = GILOnceCell::new();
+static QUEUES: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
 
 /// Return the running loop's queue, or None when the loop has no `add_reader`.
 fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<Arc<Shared>>> {
@@ -218,7 +218,7 @@ fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<A
     let queues = QUEUES
         .get_or_try_init(py, || -> PyResult<Py<PyAny>> {
             Ok(py
-                .import_bound("weakref")?
+                .import("weakref")?
                 .getattr("WeakValueDictionary")?
                 .call0()?
                 .unbind())
@@ -230,9 +230,7 @@ fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<A
             return Ok(Some(queue.shared.clone()));
         }
     }
-    let loop_ref = py
-        .import_bound("weakref")?
-        .call_method1("ref", (event_loop,))?;
+    let loop_ref = py.import("weakref")?.call_method1("ref", (event_loop,))?;
     let shared = Arc::new(
         Shared::new()
             .map_err(|error| PyRuntimeError::new_err(format!("wake-up socket: {error}")))?,
@@ -246,10 +244,7 @@ fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<A
     )?;
     let fd = shared.wake_rx.as_raw_fd();
     // asyncio captures the registration context for the lifetime of the reader.
-    let context = py
-        .import_bound("contextvars")?
-        .getattr("Context")?
-        .call0()?;
+    let context = py.import("contextvars")?.getattr("Context")?.call0()?;
     let add_reader = event_loop.getattr("add_reader")?;
     match context.call_method1("run", (add_reader, fd, queue.getattr("_drain")?)) {
         Ok(_) => {}
@@ -283,9 +278,7 @@ where
     R: Send + 'static,
 {
     let setup_guard = SetupGuard(Some(join.abort_handle()));
-    let event_loop = py
-        .import_bound("asyncio")?
-        .call_method0("get_running_loop")?;
+    let event_loop = py.import("asyncio")?.call_method0("get_running_loop")?;
     let Ok(Some(shared)) = queue_for(py, &event_loop) else {
         setup_guard.disarm();
         return Ok(Err(join));
@@ -318,6 +311,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pyo3::IntoPyObjectExt;
 
     #[test]
     fn enabled_unless_turned_off() {
@@ -330,14 +324,14 @@ mod tests {
     }
 
     #[pyfunction]
-    fn enqueue_all(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Vec<PyObject>> {
+    fn enqueue_all(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Vec<Py<PyAny>>> {
         let shared = queue_for(py, event_loop)?.expect("the selector loop supports batching");
         let mut futures = Vec::new();
         for value in 0..256 {
             let future = event_loop.call_method0("create_future")?;
             shared.push(Pending {
                 future: future.clone().unbind(),
-                complete: Box::new(move |py| Ok(value.into_py(py))),
+                complete: Box::new(move |py| value.into_py_any(py)),
             });
             futures.push(future.unbind());
         }
@@ -346,11 +340,11 @@ mod tests {
 
     #[test]
     fn drains_one_result_per_callback_without_another_reply() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                r#"
+                cr#"
 import asyncio
 
 async def run(enqueue_all):
@@ -373,35 +367,39 @@ async def run(enqueue_all):
 def check(enqueue_all):
     asyncio.run(run(enqueue_all))
 "#,
-                "completion_wake_test.py",
-                "completion_wake_test",
+                c"completion_wake_test.py",
+                c"completion_wake_test",
             )
             .unwrap();
             module
                 .getattr("check")
                 .unwrap()
-                .call1((pyo3::wrap_pyfunction_bound!(enqueue_all, py).unwrap(),))
+                .call1((pyo3::wrap_pyfunction!(enqueue_all, py).unwrap(),))
                 .unwrap();
         });
     }
 
     #[pyfunction]
-    fn enqueue_to(py: Python<'_>, event_loop: &Bound<'_, PyAny>, future: PyObject) -> PyResult<()> {
+    fn enqueue_to(
+        py: Python<'_>,
+        event_loop: &Bound<'_, PyAny>,
+        future: Py<PyAny>,
+    ) -> PyResult<()> {
         let shared = queue_for(py, event_loop)?.expect("the selector loop supports batching");
         shared.push(Pending {
             future,
-            complete: Box::new(|py| Ok(1.into_py(py))),
+            complete: Box::new(|py| 1.into_py_any(py)),
         });
         Ok(())
     }
 
     #[test]
     fn a_result_that_cannot_be_delivered_fails_the_waiting_call() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                r#"
+                cr#"
 import asyncio
 
 class RejectsResults:
@@ -423,14 +421,14 @@ async def run(enqueue_to):
 def check(enqueue_to):
     asyncio.run(asyncio.wait_for(run(enqueue_to), 5))
 "#,
-                "completion_failure_test.py",
-                "completion_failure_test",
+                c"completion_failure_test.py",
+                c"completion_failure_test",
             )
             .unwrap();
             module
                 .getattr("check")
                 .unwrap()
-                .call1((pyo3::wrap_pyfunction_bound!(enqueue_to, py).unwrap(),))
+                .call1((pyo3::wrap_pyfunction!(enqueue_to, py).unwrap(),))
                 .unwrap();
         });
     }
@@ -443,7 +441,7 @@ def check(enqueue_to):
             if value < 0 {
                 return Err(PyRuntimeError::new_err("conversion failed"));
             }
-            Ok(PyTuple::new_bound(py, [value]))
+            PyTuple::new(py, [value])
         })? {
             Ok(future) => Ok(future),
             Err(join) => pyo3_async_runtimes::tokio::future_into_py(py, async move {
@@ -460,7 +458,7 @@ def check(enqueue_to):
             std::future::pending::<()>().await;
             drop(sender);
         });
-        let future = try_future_into_py(py, runtime, join, |py, ()| Ok(PyTuple::empty_bound(py)))?
+        let future = try_future_into_py(py, runtime, join, |py, ()| Ok(PyTuple::empty(py)))?
             .expect("the selector loop supports batching");
         let dropped =
             pyo3_async_runtimes::tokio::future_into_py(
@@ -472,11 +470,11 @@ def check(enqueue_to):
 
     #[test]
     fn queue_cache_uses_identity_without_hashing_loops() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                r#"
+                cr#"
 class Loop:
     def add_reader(self, fd, callback):
         self.reader = callback
@@ -492,8 +490,8 @@ class Unsupported:
     __slots__ = ()
     __hash__ = None
 "#,
-                "queue_cache_test.py",
-                "queue_cache_test",
+                c"queue_cache_test.py",
+                c"queue_cache_test",
             )
             .unwrap();
             let new_loop = |name: &str| module.getattr(name).unwrap().call0().unwrap();
@@ -509,11 +507,11 @@ class Unsupported:
 
     #[test]
     fn delivers_results_and_errors_on_each_running_loop() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                r#"
+                cr#"
 import asyncio
 import contextvars
 import gc
@@ -564,16 +562,16 @@ def check(submit, pending):
     asyncio.run(asyncio.wait_for(fallback(submit), 5))
     asyncio.run(asyncio.wait_for(fallback_on_setup_error(submit), 5))
 "#,
-                "batched_completion_test.py",
-                "batched_completion_test",
+                c"batched_completion_test.py",
+                c"batched_completion_test",
             )
             .unwrap();
             module
                 .getattr("check")
                 .unwrap()
                 .call1((
-                    pyo3::wrap_pyfunction_bound!(submit, py).unwrap(),
-                    pyo3::wrap_pyfunction_bound!(pending, py).unwrap(),
+                    pyo3::wrap_pyfunction!(submit, py).unwrap(),
+                    pyo3::wrap_pyfunction!(pending, py).unwrap(),
                 ))
                 .unwrap();
         });

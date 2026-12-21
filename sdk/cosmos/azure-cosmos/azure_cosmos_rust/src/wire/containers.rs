@@ -456,7 +456,8 @@ pub(super) fn container_resolution_options(
         modifiers.availability_strategy,
         None,
         modifiers.utf8_decoding_mode,
-        None,
+        // Routing metadata must not inherit a stronger consistency level than the account supports.
+        Some(azure_data_cosmos_driver::options::ReadConsistencyStrategy::Default),
         Default::default(),
     )
 }
@@ -615,7 +616,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn container_scheduling_delay_does_not_restart_the_budget() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let polled = AtomicBool::new(false);
         let timed = with_operation_timeout(Some(Duration::from_millis(5)), async {
             polled.store(true, Ordering::SeqCst);
@@ -623,7 +624,7 @@ mod tests {
         tokio::time::advance(Duration::from_millis(6)).await;
         let error = timed.await.unwrap_err();
         assert!(!polled.load(Ordering::SeqCst));
-        Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
+        Python::attach(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
     }
 
     #[tokio::test]
@@ -656,7 +657,7 @@ mod tests {
 
     #[tokio::test]
     async fn container_timeout_drops_the_entire_lookup_and_write_future() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         struct Dropped(Arc<AtomicBool>);
         impl Drop for Dropped {
             fn drop(&mut self) {
@@ -671,7 +672,7 @@ mod tests {
         })
         .await
         .unwrap_err();
-        Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
+        Python::attach(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
         assert!(dropped.load(Ordering::SeqCst));
     }
 
@@ -705,7 +706,7 @@ mod tests {
             }
         }
 
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for replace in [false, true] {
             for (metadata_ms, missing) in [(1250, false), (5, false), (5, true)] {
                 let url = Url::parse("https://container-deadline.emulator.local").unwrap();
@@ -782,7 +783,7 @@ mod tests {
                 };
                 if metadata_ms > 1000 {
                     let error = result.unwrap_err();
-                    Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
+                    Python::attach(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
                     assert!(error
                         .to_string()
                         .contains("Operation timed out during metadata resolution or execution"));
@@ -903,7 +904,7 @@ mod tests {
         };
         use url::Url;
 
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://container-read-deadline.emulator.local").unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
@@ -993,7 +994,7 @@ mod tests {
             }
         }
 
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://container-session.emulator.local").unwrap();
         let requests = Arc::new(ContainerRequests::default());
         let emulator = Arc::new(

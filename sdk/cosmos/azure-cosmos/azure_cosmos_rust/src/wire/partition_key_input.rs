@@ -82,7 +82,7 @@ pub(crate) fn extract_partition_key(prepared: &Bound<'_, PyAny>) -> PyResult<Bin
         .map_err(|_| PyTypeError::new_err(super::settings::PROTOCOL_MISMATCH))?;
     let kind: String = input.getattr("kind")?.extract()?;
     let values = input.getattr("values")?;
-    let values = values.downcast::<PyTuple>()?;
+    let values = values.cast::<PyTuple>()?;
     if kind != "components" {
         if !values.is_empty() {
             return Err(PyValueError::new_err(
@@ -161,8 +161,8 @@ mod tests {
 
     #[test]
     fn item_calls_reject_partitionless_and_container_wide_keys() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let error = BindingPartitionKey::EmptySentinel
                 .into_item_key()
                 .unwrap_err();

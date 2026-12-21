@@ -8,6 +8,7 @@ import time
 from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Callable, Optional, Union
 
@@ -95,6 +96,13 @@ def _target(settings: Union[int, ThroughputProperties], *, include_increment: bo
     return target
 
 
+@dataclass
+class _OfferIdentity:
+    resource_link: Optional[str] = None
+    offer_link: Optional[str] = None
+    target: Optional[str] = None
+
+
 class OfferOperation:
     def __init__(self, proxy, throughput, kwargs, *, replace, resume=False):
         self.client_connection = proxy.client_connection
@@ -122,9 +130,7 @@ class OfferOperation:
         prepare(self.client_connection, operation, self.link, None, self.options, self.kwargs)
         self.metrics = _OfferMetrics()
         self.nested["_resource_metrics"] = self.kwargs["_resource_metrics"] = self.metrics
-        self.offer_link = None
-        self.target = None
-        self.resource_link = None
+        self.identity = _OfferIdentity()
 
     @contextmanager
     def reporting(self):
@@ -150,7 +156,7 @@ class OfferOperation:
         return proxy._properties  # pylint: disable=protected-access
 
     def lookup(self, properties):
-        self.resource_link = properties["_self"]
+        self.identity.resource_link = properties["_self"]
         if self.container:
             self.options["containerRID"] = properties["_rid"]
         query = {"query": "SELECT * FROM root r WHERE r.resource=@link",
@@ -163,7 +169,8 @@ class OfferOperation:
         return f"tp2.{scope}."
 
     def continuation_token(self) -> str:
-        return f"{self.token_prefix(self.target)}{self.target}.{self.offer_link}"
+        target = self.identity.target
+        return f"{self.token_prefix(target)}{target}.{self.identity.offer_link}"
 
     def validate_scope(self, token: str) -> None:
         pattern = r"tp2\.[0-9a-f]{64}\.(m\d+|a\d+(?::\d+)?)\.offers/[\w+=-]+/?"
@@ -172,20 +179,20 @@ class OfferOperation:
             raise ValueError("Invalid throughput continuation token.")
         if not token.startswith(self.token_prefix(match.group(1))):
             raise ValueError("The throughput continuation token does not match this account or resource.")
-        self.target = match.group(1)
+        self.identity.target = match.group(1)
 
     def resume(self, properties, response) -> None:
         offers = self.offers(response)
         if len(offers) != 1 or offers[0].get("resource") != properties["_self"] or not offers[0].get("_self"):
             raise ValueError("The throughput continuation token does not match the current resource.")
         # Poll only the link returned by the resource lookup, never a link supplied by the token.
-        self.offer_link = offers[0]["_self"]
+        self.identity.offer_link = offers[0]["_self"]
 
     def replacement(self, offer):
         updated = deepcopy(offer)
         _replace_throughput(self.throughput, updated)
-        self.target = _target(self.throughput, include_increment=True)
-        self.offer_link = updated["_self"]
+        self.identity.target = _target(self.throughput, include_increment=True)
+        self.identity.offer_link = updated["_self"]
         return self.client_connection, "replace_throughput", self.link, updated, self.options, self.kwargs
 
     @contextmanager
@@ -193,7 +200,7 @@ class OfferOperation:
         kwargs = {"timeout": self.nested["timeout"], "_resource_metrics": self.metrics}
         with operation_logging(self, "read_offer", timeout=kwargs["timeout"]) as summary:
             try:
-                yield self.client_connection, "read_offer", self.offer_link, None, self.options, kwargs
+                yield self.client_connection, "read_offer", self.identity.offer_link, None, self.options, kwargs
             except (ServiceRequestError, ServiceResponseError) as error:
                 attributes = BaseException.__dict__["__dict__"].__get__(error)
                 attributes.setdefault("diagnostics", self.metrics.polling_diagnostics(error))
@@ -218,10 +225,11 @@ class OfferOperation:
                 raise ValueError("The completed throughput response did not contain offer settings.")
             result = _deserialize_throughput([CosmosDict(offer, response_headers=headers)])
             result.is_replace_pending = headers.get("x-ms-offer-replace-pending", "").lower() == "true"
+            identity = self.identity
             if self.replace and not result.is_replace_pending and (
-                offer.get("_self", self.offer_link) != self.offer_link
-                or offer.get("resource", self.resource_link) != self.resource_link
-                or _target(result, include_increment=":" in self.target) != self.target
+                offer.get("_self", identity.offer_link) != identity.offer_link
+                or offer.get("resource", identity.resource_link) != identity.resource_link
+                or _target(result, include_increment=":" in identity.target) != identity.target
             ):
                 error = AzureError("The current offer does not match the requested throughput change.")
                 error.headers = headers

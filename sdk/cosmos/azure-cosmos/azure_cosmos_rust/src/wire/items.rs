@@ -20,7 +20,7 @@ use azure_data_cosmos_driver::{
         ContainerReference, CosmosOperation, CosmosResponse, ItemReference, PartitionKey,
         ResponseBody,
     },
-    options::OperationOptions,
+    options::{OperationOptions, ReadConsistencyStrategy},
 };
 
 use super::container_metadata::{metadata_error, record_container, remember_used_container};
@@ -107,12 +107,12 @@ fn item_converter(
             match converted {
                 Ok(tuple) => {
                     let mut fields: Vec<_> = tuple.iter().map(Bound::unbind).collect();
-                    fields.push(id.to_string().into_py(py));
-                    Ok(PyTuple::new_bound(py, fields))
+                    fields.push(id.to_string().into_pyobject(py)?.into_any().unbind());
+                    PyTuple::new(py, fields)
                 }
                 Err(error) => {
                     error
-                        .value_bound(py)
+                        .value(py)
                         .setattr("patch_tracking_id", id.to_string())?;
                     Err(error)
                 }
@@ -268,7 +268,7 @@ async fn partitioned_container_is_current(
             options.clone(),
         )
         .await
-        .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?;
+        .map_err(|error| Python::attach(|py| metadata_error(py, error)))?;
     let ResponseBody::Bytes(body) = response.body() else {
         return Err(PyValueError::new_err("Missing container metadata"));
     };
@@ -305,7 +305,7 @@ pub(super) async fn checked_partitioned_container(
         if let Some(replacement) = driver
             .refresh_container_if_recreated(&container, options.clone())
             .await
-            .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?
+            .map_err(|error| Python::attach(|py| metadata_error(py, error)))?
         {
             if partitioned_container_is_current(driver, &replacement, &options).await? {
                 return Ok(replacement);
@@ -379,7 +379,7 @@ fn execute_item_on_driver(
             None,
             None,
             modifiers.utf8_decoding_mode,
-            None,
+            Some(ReadConsistencyStrategy::Default),
             Default::default(),
         );
         let mut container = match &item_target {
@@ -389,13 +389,30 @@ fn execute_item_on_driver(
                     .await
             }
             ItemTarget::SelfLink {
+                database,
                 container,
                 by_rid: true,
                 ..
             } => {
-                driver
+                let resolved = driver
                     .resolve_container_by_rid(container, resolution_options.clone())
-                    .await
+                    .await;
+                if matches!(&resolved, Err(error) if error.status().sub_status() == Some(substatus::CLIENT_TOPOLOGY_RESOLUTION_FAILED)) {
+                    // A deleted container can still be cached by RID. Check that exact
+                    // RID before reporting 404. Never retry the item against its replacement.
+                    check_before_send(deadline)?;
+                    resolution_options.end_to_end_latency_policy =
+                        driver_time_limit(deadline, modifiers.configured_driver_timeout_policy.clone());
+                    let read = CosmosOperation::read_container_by_rid(
+                        driver.account().clone(), database.clone(), container.clone(),
+                    );
+                    if let Err(error) = driver.execute_singleton_operation(read, resolution_options.clone()).await {
+                        if error.status().status_code() == azure_core::http::StatusCode::NotFound {
+                            return Err(Python::attach(|py| metadata_error(py, error)));
+                        }
+                    }
+                }
+                resolved
             }
             ItemTarget::SelfLink {
                 database,
@@ -407,7 +424,7 @@ fn execute_item_on_driver(
                     .await
             }
         }
-        .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?;
+        .map_err(|error| Python::attach(|py| metadata_error(py, error)))?;
         let used_names = match &item_target {
             ItemTarget::Name(_) => Some((database_name, container_name)),
             ItemTarget::SelfLink {
@@ -427,7 +444,7 @@ fn execute_item_on_driver(
                 container = driver
                     .refresh_container_if_recreated(&previous, resolution_options.clone())
                     .await
-                    .map_err(|error| Python::with_gil(|py| metadata_error(py, error)))?
+                    .map_err(|error| Python::attach(|py| metadata_error(py, error)))?
                     .unwrap_or(previous);
                 remember_used_container(&driver, database, name, &container);
             }

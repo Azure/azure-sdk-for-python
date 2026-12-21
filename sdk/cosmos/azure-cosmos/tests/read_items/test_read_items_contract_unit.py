@@ -525,13 +525,17 @@ async def test_cancelled_second_read_does_not_reuse_first_response():
         entered.set()
         await asyncio.Future()
 
+    # Python 3.10 can replace CancelledError when it crosses a task boundary.
+    async def read():
+        with pytest.raises(asyncio.CancelledError) as caught:
+            await proxy.read_items([("a", "p")])
+        return caught.value.diagnostics
+
     send.side_effect = fetch
-    task = asyncio.create_task(proxy.read_items([("a", "p")]))
+    task = asyncio.create_task(read())
     await asyncio.wait_for(entered.wait(), 2)
     task.cancel()
-    with pytest.raises(asyncio.CancelledError) as caught:
-        await task
-    details = caught.value.diagnostics
+    details = await task
     assert details.request_count is None and details.activity_id is None and details.status_code is None
     report = json.loads(str(details))
     summary = report["summary"]

@@ -26,7 +26,7 @@ use std::{any::TypeId, collections::HashMap, time::Duration};
 ///
 /// `True` and `False` are rejected where a number or text is expected, and a
 /// number or text is rejected where `True` or `False` is expected.
-fn optional_setting<'py, T: FromPyObject<'py> + 'static>(
+fn optional_setting<'py, T: for<'a> FromPyObject<'a, 'py, Error = PyErr> + 'static>(
     obj: &Bound<'py, PyAny>,
     name: &str,
 ) -> PyResult<Option<T>> {
@@ -316,7 +316,11 @@ struct PreparedHeaders {
 /// lowercase. Trigger headers are rejected.
 fn copy_prepared_headers(prepared: &Bound<'_, PyAny>) -> PyResult<PreparedHeaders> {
     let mut custom_headers = HashMap::new();
-    for pair in prepared.getattr("headers")?.call_method0("items")?.iter()? {
+    for pair in prepared
+        .getattr("headers")?
+        .call_method0("items")?
+        .try_iter()?
+    {
         let (key, value) = pair?.extract::<(String, String)>()?;
         let name = key.to_ascii_lowercase();
         validate_custom_header(&name)?;
@@ -435,12 +439,12 @@ pub(crate) fn validate_custom_header(name: &str) -> PyResult<()> {
 pub(crate) fn test_settings(py: Python<'_>) -> Bound<'_, PyAny> {
     use pyo3::types::PyDict;
     let namespace = py
-        .import_bound("types")
+        .import("types")
         .unwrap()
         .getattr("SimpleNamespace")
         .unwrap();
     let groups = _request_settings_schema();
-    let root = PyDict::new_bound(py);
+    let root = PyDict::new(py);
     for name in CORE_FIELDS {
         root.set_item(name, py.None()).unwrap();
     }
@@ -450,7 +454,7 @@ pub(crate) fn test_settings(py: Python<'_>) -> Bound<'_, PyAny> {
         ("query", "QuerySettings"),
         ("resource", "ResourceSettings"),
     ] {
-        let members = PyDict::new_bound(py);
+        let members = PyDict::new(py);
         for field in &groups[name] {
             members.set_item(field, py.None()).unwrap();
         }
@@ -467,10 +471,10 @@ pub(super) mod tests {
 
     #[test]
     fn trigger_headers_are_rejected_in_any_letter_case() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let prepared = py
-                .import_bound("types")
+                .import("types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap()
@@ -482,13 +486,13 @@ pub(super) mod tests {
                 "X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE",
                 "x-ms-documentdb-post-trigger-exclude",
             ] {
-                let headers = PyDict::new_bound(py);
+                let headers = PyDict::new(py);
                 headers.set_item(name, "validateOrder").unwrap();
                 prepared.setattr("headers", headers).unwrap();
                 let error = copy_prepared_headers(&prepared).err().unwrap();
                 assert!(error.is_instance_of::<PyTypeError>(py), "{name}");
             }
-            let headers = PyDict::new_bound(py);
+            let headers = PyDict::new(py);
             headers.set_item("x-customer-header", "kept").unwrap();
             prepared.setattr("headers", headers).unwrap();
             let copied = copy_prepared_headers(&prepared).unwrap();
@@ -500,7 +504,7 @@ pub(super) mod tests {
     }
 
     fn namespace<'py>(py: Python<'py>, fields: &Bound<'py, PyDict>) -> Bound<'py, PyAny> {
-        py.import_bound("types")
+        py.import("types")
             .unwrap()
             .getattr("SimpleNamespace")
             .unwrap()
@@ -511,7 +515,7 @@ pub(super) mod tests {
     /// A request with every setting present and set to None.
     pub(in crate::wire) fn prepared<'py>(py: Python<'py>, operation: &str) -> Bound<'py, PyAny> {
         let groups = _request_settings_schema();
-        let settings = PyDict::new_bound(py);
+        let settings = PyDict::new(py);
         for name in CORE_FIELDS {
             settings.set_item(name, py.None()).unwrap();
         }
@@ -521,7 +525,7 @@ pub(super) mod tests {
             ("query", "QuerySettings"),
             ("resource", "ResourceSettings"),
         ] {
-            let members = PyDict::new_bound(py);
+            let members = PyDict::new(py);
             for field in &groups[group] {
                 members.set_item(field, py.None()).unwrap();
             }
@@ -529,20 +533,20 @@ pub(super) mod tests {
                 .set_item(attribute, namespace(py, &members))
                 .unwrap();
         }
-        let request = PyDict::new_bound(py);
+        let request = PyDict::new(py);
         request.set_item("protocol_version", 4).unwrap();
         request.set_item("op", operation).unwrap();
         request
             .set_item("settings", namespace(py, &settings))
             .unwrap();
-        request.set_item("headers", PyDict::new_bound(py)).unwrap();
+        request.set_item("headers", PyDict::new(py)).unwrap();
         namespace(py, &request)
     }
 
     #[test]
     fn writes_reject_a_read_consistency_strategy() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             for operation in [
                 "create_item",
                 "upsert_item",
@@ -575,8 +579,8 @@ pub(super) mod tests {
 
     #[test]
     fn consistency_level_setting_and_raw_consistency_headers_are_rejected() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             for operation in ["read_item", "create_item"] {
                 let request = prepared(py, operation);
                 let settings = request.getattr("settings").unwrap();
@@ -601,8 +605,8 @@ pub(super) mod tests {
 
     #[test]
     fn trigger_settings_and_hedging_steps_are_rejected() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             for field in ["pre_triggers", "post_triggers"] {
                 let request = prepared(py, "create_item");
                 request
@@ -617,7 +621,7 @@ pub(super) mod tests {
             }
 
             let request = prepared(py, "create_item");
-            let hedging = PyDict::new_bound(py);
+            let hedging = PyDict::new(py);
             hedging.set_item("enabled", true).unwrap();
             hedging.set_item("threshold_ms", 100).unwrap();
             hedging.set_item("threshold_steps_ms", 50).unwrap();

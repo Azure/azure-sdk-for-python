@@ -18,7 +18,7 @@ mod runtime;
 mod test_support;
 mod wire;
 
-#[pymodule]
+#[pymodule(gil_used = true)]
 fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     #[cfg(feature = "test-probes")]
     {
@@ -55,8 +55,7 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?)?;
     m.add(
         "_UnsupportedQueryFeatureError",
-        m.py()
-            .get_type_bound::<wire::_UnsupportedQueryFeatureError>(),
+        m.py().get_type::<wire::_UnsupportedQueryFeatureError>(),
     )?;
     m.add_function(wrap_pyfunction!(
         wire::settings::_request_settings_schema,
@@ -139,15 +138,15 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(wire::read_many::read_items_async, m)?)?;
     m.add(
         "_DriverResponseError",
-        m.py().get_type_bound::<wire::_DriverResponseError>(),
+        m.py().get_type::<wire::_DriverResponseError>(),
     )?;
     m.add(
         "_DriverTransportError",
-        m.py().get_type_bound::<wire::_DriverTransportError>(),
+        m.py().get_type::<wire::_DriverTransportError>(),
     )?;
     m.add(
         "_PanicException",
-        m.py().get_type_bound::<pyo3::panic::PanicException>(),
+        m.py().get_type::<pyo3::panic::PanicException>(),
     )?;
     // The source versions used for this build.
     m.add(

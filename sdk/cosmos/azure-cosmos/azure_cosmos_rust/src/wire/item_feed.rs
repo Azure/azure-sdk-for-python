@@ -775,7 +775,7 @@ fn finish_page<'py>(
     let (result, continuation) = result?;
     let tuple = tuple_from_item_feed_result(py, result)?;
     let headers = tuple.get_item(2)?;
-    let headers = headers.downcast::<PyDict>()?;
+    let headers = headers.cast::<PyDict>()?;
     if let Some(token) = continuation {
         headers.set_item("x-ms-continuation", token)?;
     } else if headers.contains("x-ms-continuation")? {
@@ -807,7 +807,11 @@ fn extract_cursor_inputs(
         // `x-ms-continuation` header the customer app set itself.
         let name = azure_core::http::headers::HeaderName::from_static("x-ms-continuation");
         modifiers.custom_headers.remove(&name);
-        for pair in prepared.getattr("headers")?.call_method0("items")?.iter()? {
+        for pair in prepared
+            .getattr("headers")?
+            .call_method0("items")?
+            .try_iter()?
+        {
             let (key, value) = pair?.extract::<(String, String)>()?;
             if key.eq_ignore_ascii_case("x-ms-continuation") {
                 modifiers.custom_headers.insert(
@@ -971,7 +975,7 @@ pub(super) mod tests {
         rules: Vec<Arc<FaultInjectionRule>>,
         partition_count: u32,
     ) -> (Arc<InMemoryEmulatorHttpClient>, Arc<CosmosDriver>) {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://item-feed.emulator.local").unwrap();
         let config =
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap();
@@ -1065,7 +1069,7 @@ pub(super) mod tests {
             .unwrap();
             let exhausted = result.0.as_ref().unwrap().is_none();
             assert!(result.1.is_none());
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let ordinary = finish_page(py, Ok(result)).unwrap();
                 assert_eq!(ordinary.len(), 5);
                 let headers = ordinary.get_item(2).unwrap();
@@ -1192,7 +1196,7 @@ pub(super) mod tests {
 
     #[test]
     fn query_page_size_preserves_server_choice_and_checks_typed_limit() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         assert_eq!(query_page_size(None).unwrap(), None);
         assert_eq!(
             query_page_size(Some(-1)).unwrap(),
@@ -1734,7 +1738,7 @@ pub(super) mod tests {
                     .with_status(status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW)
                     .with_response(service.response().unwrap().clone())
                     .build();
-                Python::with_gil(|py| {
+                Python::attach(|py| {
                     let expected = tuple_from_item_feed_result(py, Err(service)).unwrap();
                     let actual = tuple_from_item_feed_result(py, Err(attached)).unwrap();
                     super::super::response::assert_same_response(&expected, &actual);
@@ -1990,10 +1994,10 @@ pub(super) mod tests {
 
     #[test]
     fn query_inputs_preserve_body_bytes_and_read_scope_separately() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let namespace = py
-                .import_bound("types")
+                .import("types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap();
@@ -2001,7 +2005,7 @@ pub(super) mod tests {
             let scope = namespace.call0().unwrap();
             let body = br#"{ "parameters": [{"name":"@p","value":[null,true,9007199254740993,1e+02,"\u0041"]}], "query": "SELECT VALUE @p" }"#;
             prepared
-                .setattr("body_bytes", pyo3::types::PyBytes::new_bound(py, body))
+                .setattr("body_bytes", pyo3::types::PyBytes::new(py, body))
                 .unwrap();
             prepared.setattr("query_scope", &scope).unwrap();
             prepared.setattr("max_fan_out", 101).unwrap();
@@ -2048,7 +2052,7 @@ pub(super) mod tests {
             prepared
                 .setattr(
                     "body_bytes",
-                    pyo3::types::PyBytes::new_bound(
+                    pyo3::types::PyBytes::new(
                         py,
                         br#"{"query":"SELECT * FROM c","partition_key":"[\"tenant\"]"}"#,
                     ),
@@ -2065,16 +2069,16 @@ pub(super) mod tests {
 
     #[test]
     fn retained_query_rejects_untyped_components_before_execution() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let namespace = py
-                .import_bound("types")
+                .import("types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap();
             let key = namespace.call0().unwrap();
             key.setattr("kind", "components").unwrap();
-            key.setattr("values", PyTuple::new_bound(py, [PyDict::new_bound(py)]))
+            key.setattr("values", PyTuple::new(py, [PyDict::new(py)]).unwrap())
                 .unwrap();
             let prepared = super::super::settings::tests::prepared(py, "query_items");
             prepared.setattr("container_link", "dbs/d/colls/c").unwrap();
@@ -2233,7 +2237,7 @@ pub(super) mod tests {
             }
         }
 
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for client_strategy in [None, Some(ReadConsistencyStrategy::Session)] {
             let url = Url::parse("https://feed-consistency.emulator.local").unwrap();
             let observed = Arc::new(Requests::default());
@@ -2296,7 +2300,7 @@ pub(super) mod tests {
                 let mut continuation = None;
                 let mut finished = false;
                 for _ in 0..10 {
-                    let settings = Python::with_gil(|py| {
+                    let settings = Python::attach(|py| {
                         let prepared = super::super::settings::tests::prepared(py, "query_items");
                         let settings = prepared.getattr("settings").unwrap();
                         settings
@@ -2374,7 +2378,7 @@ pub(super) mod tests {
             }
         }
 
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let w = "West US";
         let r = "East US";
         let third = "East US 2";
@@ -2461,7 +2465,7 @@ pub(super) mod tests {
             let mut rows = Vec::new();
             let mut exhausted = false;
             for _ in 0..30 {
-                let options = Python::with_gil(|py| {
+                let options = Python::attach(|py| {
                     let prepared = super::super::settings::tests::prepared(py, "query_items");
                     prepared
                         .getattr("headers")
@@ -2647,7 +2651,7 @@ pub(super) mod tests {
                 )
                 .await
                 .unwrap_err();
-                Python::with_gil(|py| {
+                Python::attach(|py| {
                     assert!(error.is_instance_of::<PyValueError>(py), "{token}");
                 });
                 assert!(error
@@ -2660,25 +2664,25 @@ pub(super) mod tests {
 
     #[test]
     fn change_feed_inputs_keep_a_customer_header_apart_from_the_sdk_token() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             for name in [None, Some("x-ms-continuation"), Some("X-MS-CONTINUATION")] {
                 let namespace = py
-                    .import_bound("types")
+                    .import("types")
                     .unwrap()
                     .getattr("SimpleNamespace")
                     .unwrap();
-                let key = PyDict::new_bound(py);
+                let key = PyDict::new(py);
                 key.set_item("kind", "cross_partition").unwrap();
-                key.set_item("values", PyTuple::empty_bound(py)).unwrap();
-                let kwargs = PyDict::new_bound(py);
+                key.set_item("values", PyTuple::empty(py)).unwrap();
+                let kwargs = PyDict::new(py);
                 kwargs.set_item("protocol_version", 4).unwrap();
                 kwargs.set_item("op", "query_items_change_feed").unwrap();
                 kwargs.set_item("container_link", "dbs/db/colls/c").unwrap();
                 kwargs
                     .set_item("partition_key", namespace.call((), Some(&key)).unwrap())
                     .unwrap();
-                let headers = PyDict::new_bound(py);
+                let headers = PyDict::new(py);
                 if let Some(name) = name {
                     headers.set_item(name, "customer-header").unwrap();
                 }
@@ -2728,7 +2732,7 @@ pub(super) mod tests {
             }
         }
 
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://headers.emulator.local").unwrap();
         let observed = Arc::new(Requests::default());
         let emulator = Arc::new(
@@ -2868,7 +2872,7 @@ pub(super) mod tests {
     ) -> (Arc<CosmosDriver>, Arc<ChangeFeedHosts>) {
         use azure_data_cosmos_driver::in_memory_emulator::ReplicationConfig;
 
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let west = Url::parse("https://westus.emulator.local").unwrap();
         let east = Url::parse("https://eastus.emulator.local").unwrap();
         let hosts = Arc::new(ChangeFeedHosts::default());
@@ -3087,7 +3091,7 @@ pub(super) mod tests {
                 .resolve_range_id(&driver, &container)
                 .await
                 .unwrap_err();
-            Python::with_gil(|py| assert!(error.is_instance_of::<PyValueError>(py), "{case}"));
+            Python::attach(|py| assert!(error.is_instance_of::<PyValueError>(py), "{case}"));
         }
     }
 

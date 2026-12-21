@@ -296,7 +296,7 @@ mod tests {
         pages: Vec<CustomResponse>,
         delay: std::time::Duration,
     ) -> (Arc<CosmosDriver>, Vec<Arc<FaultInjectionRule>>) {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://offers.emulator.local").unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
@@ -360,7 +360,7 @@ mod tests {
             )
             .await;
             assert_eq!(rules[0].hit_count(), 1);
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let error = tuple_from_offer_feed_result(py, result).unwrap_err();
                 assert!(error.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py));
             });
@@ -382,11 +382,11 @@ mod tests {
         )
         .await;
         assert!(rules.iter().all(|rule| rule.hit_count() == 1));
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             let bytes = response.get_item(3).unwrap();
             let body: serde_json::Value =
-                serde_json::from_slice(bytes.downcast::<PyBytes>().unwrap().as_bytes()).unwrap();
+                serde_json::from_slice(bytes.cast::<PyBytes>().unwrap().as_bytes()).unwrap();
             assert_eq!(body["Offers"].as_array().unwrap().len(), 2);
             assert_eq!(body["Offers"][0]["content"]["offerThroughput"], 4000);
             assert_eq!(
@@ -441,7 +441,7 @@ mod tests {
                 None,
             )
             .await;
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let response = tuple_from_offer_feed_result(py, result).unwrap();
                 let headers = response.get_item(2).unwrap();
                 assert_eq!(
@@ -483,11 +483,11 @@ mod tests {
             )
             .with_diagnostics(pages[0].diagnostics())
             .build();
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let timeout = tuple_from_offer_feed_result(py, Err(error.into())).unwrap_err();
             assert!(timeout.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py));
             let (charge, requests): (String, usize) = timeout
-                .value_bound(py)
+                .value(py)
                 .getattr("_cosmos_offer_metrics")
                 .unwrap()
                 .extract()
@@ -507,7 +507,7 @@ mod tests {
             Some(br#"{"id":"AAAAAA==","content":{"offerThroughput":500}}"#.to_vec()),
         )
         .await;
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 202);
             assert!(response.get_item(3).unwrap().is_empty().unwrap());
@@ -529,7 +529,7 @@ mod tests {
         )
         .await;
         assert_eq!(rules[0].hit_count(), 1);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             let headers = response.get_item(2).unwrap();
             let value = headers
@@ -556,13 +556,12 @@ mod tests {
             )
             .await;
             assert_eq!(rules[0].hit_count(), 1);
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let response = tuple_from_result(py, result).unwrap();
                 assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 200);
                 let bytes = response.get_item(3).unwrap();
                 let actual: serde_json::Value =
-                    serde_json::from_slice(bytes.downcast::<PyBytes>().unwrap().as_bytes())
-                        .unwrap();
+                    serde_json::from_slice(bytes.cast::<PyBytes>().unwrap().as_bytes()).unwrap();
                 assert_eq!(
                     actual,
                     serde_json::from_str::<serde_json::Value>(body).unwrap()
@@ -589,7 +588,7 @@ mod tests {
         .await;
         assert!(result.is_err());
         assert_eq!(rules[0].hit_count(), 1);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 403);
             assert_eq!(
@@ -631,7 +630,7 @@ mod tests {
         .await;
         assert!(result.is_err());
         assert!(rules.iter().all(|rule| rule.hit_count() == 1));
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 403);
             let diagnostics = response.get_item(4).unwrap();
@@ -682,11 +681,11 @@ mod tests {
         )
         .await;
         assert_eq!(rules[0].hit_count(), 1);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             let bytes = response.get_item(3).unwrap();
             let body: serde_json::Value =
-                serde_json::from_slice(bytes.downcast::<PyBytes>().unwrap().as_bytes()).unwrap();
+                serde_json::from_slice(bytes.cast::<PyBytes>().unwrap().as_bytes()).unwrap();
             assert_eq!(body, serde_json::json!({"Offers":[]}));
         });
     }
@@ -710,7 +709,7 @@ mod tests {
             None,
         )
         .await;
-        Python::with_gil(|py| match result {
+        Python::attach(|py| match result {
             Err(_) => {}
             Ok(responses) => assert!(tuple_from_offer_feed_result(py, Ok(responses)).is_err()),
         });

@@ -187,7 +187,7 @@ fn extract_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<BodyInputs> {
     let (container_link, partition_key, modifiers) = extract_item_operation_inputs(prepared)?;
     let body_bytes = prepared
         .getattr("body_bytes")?
-        .downcast_into::<pyo3::types::PyBytes>()?
+        .cast_into::<pyo3::types::PyBytes>()?
         .into();
     Ok(BodyInputs {
         container_link,

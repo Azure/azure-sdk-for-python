@@ -23,7 +23,8 @@ CONTROL_PLANE_MAX_BACKOFF_SECONDS = 15
 CONTROL_PLANE_RETRY_STATUS_CODES = frozenset({408, 429, 449, 500, 503})
 
 
-def check_aad_reads(container, *, key="aad-readiness", query=False, change_feed=False, read_feed=False):
+def check_aad_reads(container, *, key="aad-readiness", query=False, change_feed=False, read_feed=False,
+                    multi_partition_change_feed=False):
     """Check the reads needed by this lane on a partition reserved for the probe."""
     try:
         container.read_item("aad-readiness", partition_key=key)
@@ -36,6 +37,12 @@ def check_aad_reads(container, *, key="aad-readiness", query=False, change_feed=
         next(iter(container.query_items("SELECT * FROM c", max_item_count=1)), None)
     if change_feed:
         next(container.query_items_change_feed(partition_key=key, start_time="Beginning", max_item_count=1).by_page(), None)
+    if multi_partition_change_feed:
+        # On the new, empty container, exercise every range and the resume request.
+        feed = container.query_items_change_feed(start_time="Beginning")
+        list(feed)
+        token = feed.get_response_headers()["x-ms-continuation"]
+        list(container.query_items_change_feed(continuation=token))
 
 
 def account_regions():
@@ -88,6 +95,9 @@ def wait_for_container_aad(database_id, container_id, *, regions=None, targets=N
     other ``regions`` are excluded so the probe cannot be served elsewhere.
     """
     if TestSettings.data_auth_mode == "aad" and not TestSettings.is_emulator:
+        if checks.get("multi_partition_change_feed") and targets is None:
+            _, regions = account_regions()
+            targets = regions
         if not targets:
             _probe_container(database_id, container_id, **checks)
             return

@@ -434,16 +434,16 @@ pub(super) fn fault_payload<'py>(
     py: Python<'py>,
     diagnostics: &DiagnosticsContext,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let payload = PyDict::new_bound(py);
+    let payload = PyDict::new(py);
     payload.set_item("activity_id", diagnostics.activity_id().to_string())?;
     payload.set_item("request_count", diagnostics.request_count())?;
     payload.set_item(
         "retained_request_count",
         diagnostics.retained_request_count(),
     )?;
-    let requests = PyList::empty_bound(py);
+    let requests = PyList::empty(py);
     for request in diagnostics.requests().iter() {
-        let row = PyDict::new_bound(py);
+        let row = PyDict::new(py);
         row.set_item("endpoint", request.endpoint())?;
         row.set_item("region", request.region().map(|region| region.as_str()))?;
         row.set_item("pipeline", request.pipeline_type().as_str())?;
@@ -457,9 +457,9 @@ pub(super) fn fault_payload<'py>(
                 .map(|status| status.value())
                 .unwrap_or(0),
         )?;
-        let evaluations = PyList::empty_bound(py);
+        let evaluations = PyList::empty(py);
         for evaluation in request.fault_injection_evaluations() {
-            let entry = PyDict::new_bound(py);
+            let entry = PyDict::new(py);
             entry.set_item("rule_id", evaluation.rule_id())?;
             entry.set_item("applied", evaluation.was_applied())?;
             evaluations.append(entry)?;

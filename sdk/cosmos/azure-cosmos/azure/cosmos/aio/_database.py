@@ -1625,8 +1625,10 @@ class DatabaseProxy(object):
         :raises ValueError: The token or throughput settings are invalid, or both were supplied.
         :raises TypeError: The throughput type or a request option is unsupported.
         """
-        kwargs = resource_arguments("begin_replace_throughput", content_type=content_type,
-                                    initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout)
+        kwargs = resource_arguments(
+            "begin_replace_throughput", content_type=content_type, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
         return await throughput_operation(
             self, throughput, kwargs, replace=True, continuation_token=continuation_token,
         )

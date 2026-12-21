@@ -383,6 +383,16 @@ def test_deprecated_keywords_warn_at_the_caller(feed, name, replacement):
     assert caught[0].filename == __file__
 
 
+@pytest.fixture
+def page_clock(monkeypatch):
+    clock = SimpleNamespace(now=1000.0)
+    clock.monotonic = lambda: clock.now
+    monkeypatch.setattr(_feed_paging, "time", clock)
+    monkeypatch.setattr(item_client_module, "time", clock)
+    return clock
+
+
+@pytest.mark.usefixtures("page_clock")
 @pytest.mark.parametrize("kwargs,limit", [
     ({"timeout": 5}, 5),
 ])
@@ -390,36 +400,33 @@ def test_time_limit_comes_from_the_keyword(feed, kwargs, limit):
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(**kwargs))
     sent = feed.calls[0][0].settings.timeout_seconds
-    assert 0 < sent <= limit
-    assert sent > limit - 1
+    assert sent == limit
 
 
+@pytest.mark.usefixtures("page_clock")
 @pytest.mark.parametrize("timeout", [0, 0.5])
 def test_timeout_below_one_second_is_raised_to_one_second(feed, timeout):
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(timeout=timeout))
-    assert 0.5 < feed.calls[0][0].settings.timeout_seconds <= 1
+    assert feed.calls[0][0].settings.timeout_seconds == 1
 
 
+@pytest.mark.usefixtures("page_clock")
 def test_timeout_none_uses_the_client_default(feed):
     feed.connection.item_client._default_timeout = 17
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(timeout=None))
     sent = feed.calls[0][0].settings.timeout_seconds
-    assert 16 < sent <= 17
+    assert sent == 17
 
 
-def test_time_limit_applies_to_each_page(feed, monkeypatch):
-    clock = SimpleNamespace(now=1000.0)
-    clock.monotonic = lambda: clock.now
-    monkeypatch.setattr(_feed_paging, "time", clock)
-    monkeypatch.setattr(item_client_module, "time", clock)
+def test_time_limit_applies_to_each_page(feed, page_clock):
     feed.pages = [(200, [CHANGE]), (200, [CHANGE]), (304, [])]
     pager = feed.proxy.query_items_change_feed(timeout=5)
     iterator, read = feed.page_iterator(pager)
     for _ in feed.pages:
         read()
-        clock.now += 60
+        page_clock.now += 60
     assert [prepared.settings.timeout_seconds for prepared, _ in feed.calls] == [5, 5, 5]
 
 

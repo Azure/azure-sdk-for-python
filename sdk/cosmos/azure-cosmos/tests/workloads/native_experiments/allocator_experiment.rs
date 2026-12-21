@@ -12,8 +12,8 @@ use azure_data_cosmos_driver::{
 use std::{future::Future, mem::size_of_val, time::Instant};
 
 fn cpu_ns() -> u64 {
-    Python::with_gil(|py| {
-        py.import_bound("time")
+    Python::attach(|py| {
+        py.import("time")
             .unwrap()
             .call_method0("process_time_ns")
             .unwrap()
@@ -23,9 +23,9 @@ fn cpu_ns() -> u64 {
 }
 
 fn python_metrics(method: &str) -> serde_json::Value {
-    Python::with_gil(|py| {
+    Python::attach(|py| {
         let json: String = py
-            .import_bound("native_experiment_metrics")
+            .import("native_experiment_metrics")
             .unwrap()
             .call_method0(method)
             .unwrap()
@@ -128,7 +128,7 @@ async fn reads(driver: &Arc<CosmosDriver>, count: usize, concurrency: usize, exp
                 ResponseBody::Bytes(body) => assert_eq!(body.as_ref(), expected),
                 _ => panic!("read must return the expected JSON bytes"),
             }
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 drop(tuple_from_result(py, Ok(response)).unwrap());
             });
             completed += 1;

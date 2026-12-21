@@ -149,7 +149,7 @@ impl PartitionRequest {
                     None,
                     None,
                     self.modifiers.utf8_decoding_mode,
-                    None,
+                    Some(azure_data_cosmos_driver::options::ReadConsistencyStrategy::Default),
                     Default::default(),
                 )
             };
@@ -374,12 +374,12 @@ mod tests {
 
     #[test]
     fn batch_key_rejection_preserves_400_and_substatus() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let definition = PartitionKeyDefinition::new(vec!["/state".into(), "/city".into()])
             .with_kind(PartitionKeyKind::MultiHash);
         let error =
             validate_batch_partition_key(&definition, &PartitionKey::from("WA")).unwrap_err();
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let result = BatchResult::PartitionKeyMismatch(error);
             let ordinary = finish_batch(py, result).unwrap();
             assert_eq!(ordinary.get_item(0).unwrap().extract::<u16>().unwrap(), 400);
@@ -407,7 +407,7 @@ mod tests {
 
     // Obtain real diagnostics without relying on an external account.
     async fn response_and_metadata_error() -> (CosmosResponse, CosmosError) {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let account = Account::new(2).await;
         let body = format!(
             r#"[{{"operationType":"Create","resourceBody":{ORDER}}},{{"operationType":"Read","id":"order-1"}}]"#
@@ -427,7 +427,7 @@ mod tests {
     async fn batch_completion_preserves_responses() {
         let (response, _) = response_and_metadata_error().await;
         let diagnostics = response.diagnostics();
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let result = BatchResult::Executed(Ok(Box::new(response)));
             let ordinary = finish_batch(py, result).unwrap();
             let bytes = ordinary.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
@@ -467,7 +467,7 @@ mod tests {
                 .with_message("expired")
                 .build())),
         ];
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let [metadata, transport, timeout] =
                 errors.map(|result| finish_batch(py, result).unwrap_err());
             assert!(metadata.is_instance_of::<crate::wire::errors::_DriverResponseError>(py));
@@ -536,7 +536,7 @@ mod tests {
         }
 
         async fn with_rules(paths: usize, mut rules: Vec<Arc<FaultInjectionRule>>) -> Self {
-            pyo3::prepare_freethreaded_python();
+            pyo3::Python::initialize();
             let url = Url::parse("https://recreate.emulator.local").unwrap();
             let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
                 VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
@@ -717,9 +717,7 @@ mod tests {
         let Err(error) = Box::pin(batch).await else {
             panic!("expired batch was executed")
         };
-        Python::with_gil(
-            |py| assert!(error.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py)),
-        );
+        Python::attach(|py| assert!(error.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py)));
         assert_eq!(
             account.order(2).await.unwrap_err().status().status_code(),
             StatusCode::NotFound
@@ -749,7 +747,7 @@ mod tests {
             let result = Box::pin(batch.execute(account.driver.clone()))
                 .await
                 .unwrap_or_else(|_| panic!("the request returned a Python error"));
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let reply = finish_batch(py, result).unwrap();
                 let bytes = reply.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
                 let operations: Vec<serde_json::Value> = serde_json::from_slice(&bytes).unwrap();
@@ -895,7 +893,7 @@ mod tests {
             r#"[{{"operationType":"Create","resourceBody":{ORDER}}},{{"operationType":"Delete","id":"missing"}}]"#
         );
         let result = account.send(2, body).await;
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = finish_batch(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 207);
             let bytes = response.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();

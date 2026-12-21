@@ -263,7 +263,9 @@ def _map_errors(binding, deadline, context):
         # An absent partitionKey can fail container resolution before the binding
         # sees the key paths. Other malformed metadata can produce the same error.
         if (response.status_code, response.sub_status) == (500, 20020) and not response.body() and (
-            context.operation in ("read_item", "create_item", "upsert_item", "replace_item", "patch_item", "delete_item")
+            context.operation in (
+                "read_item", "create_item", "upsert_item", "replace_item", "patch_item", "delete_item"
+            )
         ):
             raise CosmosHttpResponseError(
                 status_code=response.status_code, sub_status=response.sub_status, response=response,

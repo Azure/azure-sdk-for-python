@@ -84,7 +84,7 @@ async fn seeded_driver_with_emulator() -> (
     Arc<InMemoryEmulatorHttpClient>,
     Arc<CosmosDriverRuntime>,
 ) {
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let url = Url::parse("https://read.emulator.local").unwrap();
     let requests = Arc::new(Requests::default());
     let emulator = Arc::new(
@@ -191,7 +191,7 @@ async fn conditional_read_preserves_etag_response_and_saved_resource_address() {
             );
         }
         let result = read(&driver, id.into(), settings).await;
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             assert_eq!(
                 response.get_item(0).unwrap().extract::<u16>().unwrap(),
@@ -384,7 +384,7 @@ async fn transport_failure_marks_only_definitely_unsent_requests() {
         FaultInjectionRuleBuilder, FaultOperationType,
     };
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     for (fault_type, not_sent) in [
         (FaultInjectionErrorType::ConnectionError, true),
         (FaultInjectionErrorType::ResponseTimeout, false),
@@ -439,11 +439,11 @@ async fn transport_failure_marks_only_definitely_unsent_requests() {
         .await
         .unwrap();
         assert!(fault.hit_count() > 0);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let error = tuple_from_result(py, result).unwrap_err();
             assert!(error.is_instance_of::<crate::wire::_DriverTransportError>(py));
             let marked = error
-                .value_bound(py)
+                .value(py)
                 .getattr("_cosmos_request_not_sent")
                 .map(|value| value.is_truthy().unwrap())
                 .unwrap_or(false);
@@ -459,7 +459,7 @@ async fn create_that_times_out_before_reaching_the_service_can_be_retried() {
         FaultOperationType,
     };
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let url = Url::parse("https://create-timeout.emulator.local").unwrap();
     let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
         VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
@@ -522,7 +522,7 @@ async fn create_that_times_out_before_reaching_the_service_can_be_retried() {
     };
 
     let timed_out = with_operation_timeout(std::time::Duration::from_secs(1), run("create")).await;
-    Python::with_gil(|py| {
+    Python::attach(|py| {
         assert!(timed_out
             .unwrap_err()
             .is_instance_of::<pyo3::exceptions::PyTimeoutError>(py));
@@ -548,7 +548,7 @@ impl RequestObserver for ReplacementPaths {
 
 #[tokio::test]
 async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let url = Url::parse("https://single-call.emulator.local").unwrap();
     let replacements = Arc::new(ReplacementPaths::default());
     let emulator = Arc::new(
@@ -738,7 +738,7 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     );
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     let expired = pending.await.unwrap_err();
-    Python::with_gil(|py| assert!(expired.is_instance_of::<PyTimeoutError>(py)));
+    Python::attach(|py| assert!(expired.is_instance_of::<PyTimeoutError>(py)));
 
     execute_item_on_driver(
         driver.clone(),
@@ -845,10 +845,10 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     )
     .await
     .unwrap_err();
-    Python::with_gil(|py| {
+    Python::attach(|py| {
         assert!(missing_container.is_instance_of::<super::super::errors::_DriverResponseError>(py));
         let response = missing_container
-            .value_bound(py)
+            .value(py)
             .getattr("args")
             .unwrap()
             .get_item(0)
@@ -982,7 +982,7 @@ impl RequestObserver for CreateSessionRequests {
 async fn create_uses_driver_topology_mode_and_cached_session_policy() {
     use azure_data_cosmos_driver::options::{PartitionFailoverOptions, PartitionTopologyCacheMode};
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let mode = PartitionFailoverOptions::builder()
         .build()
         .unwrap()
@@ -1073,7 +1073,7 @@ async fn create_uses_driver_topology_mode_and_cached_session_policy() {
 
 #[tokio::test]
 async fn create_v1_keys_match_long_and_unicode_routing_vectors() {
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let (emulator, url) = single_region_emulator("create-v1.emulator.local", None);
     let definition =
         PartitionKeyDefinition::from("/customerId").with_version(PartitionKeyVersion::V1);
@@ -1163,7 +1163,7 @@ async fn create_quoted_key_paths_preserve_partition_key_headers() {
             }
         }
     }
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let address = serde_json::json!({
         "street": "1 Microsoft Way", "city": "Redmond", "state": "WA", "zip code": 98052
     });
@@ -1346,7 +1346,7 @@ async fn create_compact_utf8_preserves_body_bytes_and_escaped_key() {
             }
         }
     }
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let observed = Arc::new(Writes::default());
     let (emulator, url) =
         single_region_emulator("compact-body.emulator.local", Some(observed.clone()));
@@ -1392,7 +1392,7 @@ async fn filtered_increment_reaches_transport_as_patch_with_condition() {
             }
         }
     }
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let observed = Arc::new(ItemRequests::default());
     let (emulator, url) =
         single_region_emulator("filtered-patch.emulator.local", Some(observed.clone()));
@@ -1454,7 +1454,7 @@ async fn surrogate_bodies_reach_write_transport_without_reencoding() {
             }
         }
     }
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let observed = Arc::new(WriteBodies::default());
     let (emulator, url) =
         single_region_emulator("surrogate-body.emulator.local", Some(observed.clone()));
@@ -1534,7 +1534,7 @@ impl RequestObserver for CreateRequests {
 
 #[tokio::test]
 async fn create_preserves_duplicate_error_body_and_minimal_response_headers() {
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let observed = Arc::new(CreateRequests::default());
     let (emulator, url) =
         single_region_emulator("create-review.emulator.local", Some(observed.clone()));
@@ -1577,7 +1577,7 @@ async fn create_preserves_duplicate_error_body_and_minimal_response_headers() {
             }
             Err(error) => assert!(error.response().is_some()),
         }
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             assert_eq!(
                 response.get_item(0).unwrap().extract::<u16>().unwrap(),
@@ -1642,7 +1642,7 @@ async fn create_lookup_and_write_share_one_deadline() {
     use azure_data_cosmos_driver::fault_injection::FaultOperationType;
     use std::time::Duration;
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     for (lookup_ms, write_ms, succeeds, expected_write_hits) in [
         (750, 125, true, 1),
         (1250, 0, false, 0),
@@ -1690,9 +1690,9 @@ async fn create_lookup_and_write_share_one_deadline() {
             // The SDK's own limit or the driver's time limit may stop the call first;
             // either way the caller gets a Python TimeoutError.
             let error = outcome
-                .and_then(|result| Python::with_gil(|py| tuple_from_result(py, result).map(|_| ())))
+                .and_then(|result| Python::attach(|py| tuple_from_result(py, result).map(|_| ())))
                 .unwrap_err();
-            Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
+            Python::attach(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
             assert!(started.elapsed() <= budget + Duration::from_millis(1));
         }
         assert_eq!(lookup.hit_count(), 1);
@@ -1706,7 +1706,7 @@ async fn patch_lookup_and_write_share_one_deadline() {
     use azure_data_cosmos_driver::options::PatchStrategy;
     use std::time::Duration;
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     // Each case: lookup delay, patch delay, whether the patch succeeds, and how
     // many patch requests are sent. A slow lookup leaves only the rest of the
     // one-second limit for the patch; a lookup that uses it all stops the patch.
@@ -1769,9 +1769,9 @@ async fn patch_lookup_and_write_share_one_deadline() {
             // The SDK's own limit or the driver's time limit may stop the call first;
             // either way the caller gets a Python TimeoutError.
             let error = outcome
-                .and_then(|result| Python::with_gil(|py| tuple_from_result(py, result).map(|_| ())))
+                .and_then(|result| Python::attach(|py| tuple_from_result(py, result).map(|_| ())))
                 .unwrap_err();
-            Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
+            Python::attach(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
             assert!(started.elapsed() <= budget + Duration::from_millis(1));
         }
         assert_eq!(lookup.hit_count(), 1);
@@ -1797,7 +1797,7 @@ async fn create_whose_response_is_lost_after_commit_keeps_the_item() {
         }
     }
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     // The service stores the item, then the response is lost. The call either
     // gets the lost response error, runs out of time, or is cancelled.
     for (delay_ms, expires, cancels) in
@@ -1861,7 +1861,7 @@ async fn create_whose_response_is_lost_after_commit_keeps_the_item() {
                 let outcome = with_operation_timeout(Duration::from_secs(1), operation).await;
                 if expires {
                     let error = outcome.unwrap_err();
-                    Python::with_gil(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
+                    Python::attach(|py| assert!(error.is_instance_of::<PyTimeoutError>(py)));
                 } else {
                     // The retry finds the item the first attempt stored.
                     assert_eq!(status_of(&outcome.unwrap()), 409);
@@ -1922,7 +1922,7 @@ async fn read_consistency_defaults_do_not_change_writes() {
             }
         }
     }
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     for expected in ["Eventual", "LatestCommitted"] {
         let url = Url::parse("https://consistency-default.emulator.local").unwrap();
         let observed = Arc::new(Requests::default());
@@ -1997,7 +1997,7 @@ async fn item_exclusions_apply_to_cold_metadata_without_item_conditions() {
             }
         }
     }
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let east = Url::parse("https://eastus.emulator.local").unwrap();
     let west = Url::parse("https://westus.emulator.local").unwrap();
     let observed = Arc::new(ContainerLookups::default());
@@ -2083,7 +2083,7 @@ async fn create_exclusion_matrix_observes_metadata_and_write_routes() {
         }
     }
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let w = Region::WEST_US;
     let r = Region::EAST_US;
     let third = Region::EAST_US_2;
@@ -2198,7 +2198,7 @@ async fn throttled_driver_with_slow_lookup(lookup_delay: std::time::Duration) ->
         FaultInjectionRuleBuilder, FaultOperationType,
     };
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     // Each test uses its own account address so the tests do not share any
     // cached account or container state when they run at the same time.
     let url = Url::parse(&format!(
@@ -2307,11 +2307,11 @@ async fn slow_container_lookup_still_reports_throttling_at_timeout() {
         elapsed < std::time::Duration::from_millis(2100),
         "took {elapsed:?}"
     );
-    Python::with_gil(|py| {
+    Python::attach(|py| {
         let error = tuple_from_result(py, result).unwrap_err();
         assert!(error.is_instance_of::<PyTimeoutError>(py));
         let status: (i64, i64) = error
-            .value_bound(py)
+            .value(py)
             .getattr("_cosmos_timeout_throttle_status")
             .unwrap()
             .extract()
@@ -2336,13 +2336,13 @@ async fn backup_limit_stops_read_when_less_than_a_second_is_left() {
         Err(error) => error,
         Ok(_) => panic!("the SDK's backup limit should stop the read"),
     };
-    Python::with_gil(|py| {
+    Python::attach(|py| {
         assert!(error.is_instance_of::<PyTimeoutError>(py));
         assert!(error
             .to_string()
             .contains("before the driver returned diagnostics"));
         assert!(error
-            .value_bound(py)
+            .value(py)
             .getattr("_cosmos_timeout_throttle_status")
             .is_err());
     });
@@ -2364,7 +2364,7 @@ async fn orders_on_pk() -> (
     Arc<CosmosDriver>,
     Arc<AllRequests>,
 ) {
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let url = Url::parse("https://recreate.emulator.local").unwrap();
     let requests = Arc::new(AllRequests::default());
     let emulator = Arc::new(
@@ -2542,7 +2542,7 @@ async fn a_write_right_after_a_recreate_is_sent_again_with_the_new_key_path() {
         FaultInjectionRuleBuilder, FaultOperationType,
     };
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let url = Url::parse("https://recreate-write.emulator.local").unwrap();
     let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
         VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
@@ -2618,7 +2618,7 @@ async fn refreshing_after_a_key_mismatch_uses_only_the_time_left() {
     };
     use std::time::Duration;
 
-    pyo3::prepare_freethreaded_python();
+    pyo3::Python::initialize();
     let (emulator, url) = single_region_emulator("refresh-deadline.emulator.local", None);
     emulator
         .store()

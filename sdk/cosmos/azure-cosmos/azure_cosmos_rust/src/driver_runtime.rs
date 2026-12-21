@@ -149,7 +149,7 @@ pub(crate) fn create_runtime(
 ) -> PyResult<RuntimeHandle> {
     let options = connection_pool_options(options)?;
     let context = runtime_context();
-    py.allow_threads(|| context.tokio_rt.block_on(build_runtime(options)))
+    py.detach(|| context.tokio_rt.block_on(build_runtime(options)))
 }
 
 /// Async form of `create_runtime`. The options are checked right away. The
@@ -166,7 +166,7 @@ pub(crate) fn create_runtime_async<'py>(
     runtime_context();
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
         let runtime = build_runtime(options).await?;
-        Python::with_gil(|py| Py::new(py, runtime))
+        Python::attach(|py| Py::new(py, runtime))
     })
 }
 
@@ -188,7 +188,7 @@ pub(crate) fn create_in_memory_emulator_runtime(
     let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
     let context = runtime_context();
     let driver_runtime = py
-        .allow_threads(|| {
+        .detach(|| {
             context
                 .tokio_rt
                 .block_on(emulator.runtime_builder().build())
@@ -208,14 +208,14 @@ mod tests {
     #[test]
     fn runtime_preserves_all_explicit_connection_pool_options() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                "from types import SimpleNamespace\n\
+                c"from types import SimpleNamespace\n\
                  options = SimpleNamespace(connection_timeout=2, \
                  data_http_request_timeout=8, metadata_http_request_timeout=20)",
-                "runtime_options.py",
-                "runtime_options",
+                c"runtime_options.py",
+                c"runtime_options",
             )
             .unwrap();
             let options = module.getattr("options").unwrap();
@@ -290,10 +290,10 @@ mod tests {
                 .await
                 .err()
                 .expect("runtime build failure must reach the caller");
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 assert!(error.is_instance_of::<pyo3::exceptions::PyRuntimeError>(py));
                 assert_eq!(
-                    error.value_bound(py).to_string(),
+                    error.value(py).to_string(),
                     "injected runtime build failure"
                 );
             });

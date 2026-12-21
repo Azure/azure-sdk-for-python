@@ -995,15 +995,20 @@ async def test_cancelled_async_read_reaches_saved_log(monkeypatch):
         ) as client:
             monkeypatch.setattr(client.client_connection.item_client, "_send_raw_async", wait_for_response)
             container = client.get_database_client("db").get_container_client("orders")
-            task = asyncio.create_task(container.read_item("private-item", "private-key"))
+            # Python 3.10 can replace CancelledError when it crosses a task boundary.
+            async def read():
+                with pytest.raises(asyncio.CancelledError) as caught:
+                    await container.read_item("private-item", "private-key")
+                return caught.value.diagnostics
+
+            task = asyncio.create_task(read())
             await asyncio.wait_for(started.wait(), timeout=5)
             task.cancel()
-            with pytest.raises(asyncio.CancelledError) as caught:
-                await task
+            details = await task
         output.seek(0)
         line, = output.read().splitlines()
     assert "cancelled" in line and "evidence_incomplete" not in line
-    report = json.loads(str(caught.value.diagnostics))
+    report = json.loads(str(details))
     assert report["summary"]["reason"] == "cancelled" and report["summary"]["outcome"] == "unknown"
     assert report["summary"]["final_response_received"] is False
     assert report["summary"]["evidence_incomplete"] and "private-" not in line

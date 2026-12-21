@@ -41,9 +41,9 @@ def normalize_key_component(value):
         return None
     if isinstance(value, str):
         text = str.__str__(value)
-        if text.isascii():
-            return text
-        return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+        if not text.isascii():
+            text = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+        return text
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):

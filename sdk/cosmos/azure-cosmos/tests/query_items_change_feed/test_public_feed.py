@@ -260,7 +260,7 @@ async def test_query_change_feed_all_versions_and_deletes_errors(containers, asy
 async def test_query_change_feed_with_multi_partition(containers, asynchronous):
     db, create = containers
     container = create(offer_throughput=11000)
-    await wait_for_container_aad_async(db.id, container.id, change_feed=True)
+    await wait_for_container_aad_async(db.id, container.id, multi_partition_change_feed=True)
     for i, key in enumerate(("pk", "pk2", "pk3", "pk4"), 1):
         await result(container.create_item({"id": f"doc{i}", "pk": key}))
     rows, token = await poll(container, start_time="Beginning")

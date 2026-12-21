@@ -157,9 +157,9 @@ mod tests {
     use pyo3::exceptions::PyTypeError;
 
     fn prepared_offer(py: Python<'_>) -> Bound<'_, PyAny> {
-        let helper = PyModule::from_code_bound(
+        let helper = PyModule::from_code(
             py,
-            r#"
+            cr#"
 class OfferRequest:
     protocol_version = 4
     op = "get_throughput"
@@ -175,8 +175,8 @@ class OfferRequest:
     def partition_key(self):
         raise AssertionError("offer extraction must not read partition_key")
 "#,
-            "offer_input_test.py",
-            "offer_input_test",
+            c"offer_input_test.py",
+            c"offer_input_test",
         )
         .unwrap();
         let prepared = helper.getattr("OfferRequest").unwrap().call0().unwrap();
@@ -188,8 +188,8 @@ class OfferRequest:
 
     #[test]
     fn account_scoped_offer_inputs_preserve_settings_body_and_replacement_id() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let prepared = prepared_offer(py);
             let (modifiers, body) = extract_account_body_inputs(&prepared).unwrap();
             assert_eq!(body, br#"{"query":"SELECT * FROM c"}"#);
@@ -209,9 +209,9 @@ class OfferRequest:
 
     #[test]
     fn offer_exports_ignore_item_routing_before_validating_the_driver_handle() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let exports = PyModule::new_bound(py, "offer_input_exports").unwrap();
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let exports = PyModule::new(py, "offer_input_exports").unwrap();
             crate::_rust(&exports).unwrap();
             for operation in ["get_throughput", "replace_throughput"] {
                 for suffix in ["", "_async"] {
@@ -235,8 +235,8 @@ class OfferRequest:
 
     #[test]
     fn offer_extraction_still_rejects_invalid_required_inputs() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let prepared = prepared_offer(py);
             prepared.setattr("protocol_version", 0).unwrap();
             assert!(extract_account_body_inputs(&prepared)

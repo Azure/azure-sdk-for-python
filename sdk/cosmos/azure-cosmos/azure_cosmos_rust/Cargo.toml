@@ -54,7 +54,7 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 parking_lot = { workspace = true }
 
 # Turns a Rust future into a Python awaitable, so an async call does not hold a
-# thread while it waits. Keep its version the same as pyo3 (0.22).
+# thread while it waits. Keep its minor version in sync with PyO3.
 pyo3-async-runtimes = { workspace = true, features = ["tokio-runtime"] }
 
 # Needed to implement azure_core's `TokenCredential` trait for the customer

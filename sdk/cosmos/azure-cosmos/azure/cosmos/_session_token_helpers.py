@@ -315,5 +315,7 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
                 j = i + 1
 
     processed_ranges = merge_ranges_with_subsets(overlapping_ranges)
-    selected_ids = dict.fromkeys(segment.partition(":")[0] for segment in split_compound_session_tokens(processed_ranges))
+    selected_ids = dict.fromkeys(
+        segment.partition(":")[0] for segment in split_compound_session_tokens(processed_ranges)
+    )
     return ",".join(f"{partition_id}:{progress[partition_id].session_token}" for partition_id in selected_ids)
