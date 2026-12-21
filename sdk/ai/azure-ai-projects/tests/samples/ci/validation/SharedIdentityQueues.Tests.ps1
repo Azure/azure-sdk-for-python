@@ -4,13 +4,15 @@
 
 . (Join-Path $PSScriptRoot '../shared/SampleCiHelpers.ps1')
 . (Join-Path $PSScriptRoot '../PythonSampleCiHelpers.ps1')
+. (Join-Path $PSScriptRoot 'TestResourceGroupScope.ps1')
 
 function Invoke-QueueTestEnvironment {
     param([Parameter(Mandatory)] [scriptblock] $Test)
 
     $testEnvironment = @{
-        AZURE_SUBSCRIPTION_ID = '11111111-1111-1111-1111-111111111111'
-        AZURE_TENANT_ID = '22222222-2222-2222-2222-222222222222'
+        # Decoy Library values: plans must target only the resource group ID's scope.
+        AZURE_SUBSCRIPTION_ID = '99999999-9999-9999-9999-999999999999'
+        AZURE_TENANT_ID = '88888888-8888-8888-8888-888888888888'
         SAMPLE_QUEUE_NAME = 'q1'
         SYSTEM_DEFINITIONID = '8392'
         BUILD_BUILDID = '12345'
@@ -50,8 +52,25 @@ function New-OfflineQueuePlan {
         sample_path = 'samples/agents/tools/sample_agent_mcp_with_project_connection.py'
     }) } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifest -Encoding utf8
     $planScript = Join-Path $PSScriptRoot '../New-SampleDeploymentPlan.ps1'
-    & $planScript -SelectionManifest $manifest -OutputDirectory $OutputDirectory -QueueName $QueueName `
-        -DefinitionId $env:SYSTEM_DEFINITIONID -BuildId $env:BUILD_BUILDID -JobAttempt $env:SYSTEM_JOBATTEMPT -IdentityResourceGroup $IdentityResourceGroup
+    $planArguments = @{
+        SelectionManifest = $manifest; OutputDirectory = $OutputDirectory; QueueName = $QueueName
+        DefinitionId = $env:SYSTEM_DEFINITIONID; BuildId = $env:BUILD_BUILDID; JobAttempt = $env:SYSTEM_JOBATTEMPT
+        IdentityResourceGroupId = Get-TestIdentityResourceGroupId -Name $IdentityResourceGroup
+    }
+    # A separate runspace keeps the planner's read-only scope lookups out of the mocks and call counts.
+    $runspace = [powershell]::Create()
+    try {
+        $null = $runspace.AddScript({
+            param($Helper, $PlanScript, $Arguments)
+            . $Helper
+            function az { Get-TestScopeAzureJson -Arguments $args }
+            & $PlanScript @Arguments
+        }).AddArgument((Join-Path $PSScriptRoot 'TestResourceGroupScope.ps1')).AddArgument($planScript).AddArgument($planArguments)
+        $null = $runspace.Invoke()
+        if ($runspace.HadErrors) { throw $runspace.Streams.Error[0] }
+    } finally {
+        $runspace.Dispose()
+    }
     $plan = Get-Content -LiteralPath (Join-Path $OutputDirectory 'deployment-plan.json') -Raw | ConvertFrom-Json -AsHashtable
     # Explicit fixture admission only: the live resolver is covered by IdentityResolution.Tests.ps1.
     $plan.identityResolution = 'Resolved'; $plan.location = $Location
@@ -103,8 +122,8 @@ Describe 'Offline queue ownership and deployment plans' {
                 $expectedGroup = 'azsdk-samples-{0}-{1}-{2}-{3}-{4}' -f `
                     $plan.definitionId, $plan.buildId, $plan.queueName, $plan.jobAttempt, $plan.ownerToken.Substring(0, 8)
                 $plan.resourceGroup | Should Be $expectedGroup
-                $plan.subscriptionId | Should Be $env:AZURE_SUBSCRIPTION_ID
-                $plan.tenantId | Should Be $env:AZURE_TENANT_ID
+                $plan.subscriptionId | Should BeExactly '11111111-1111-1111-1111-111111111111'
+                $plan.tenantId | Should BeExactly '22222222-2222-2222-2222-222222222222'
                 $plan.ContainsKey('provisionMcp') | Should Be $false
                 @($plan.selectedTests).Count | Should Be 1
                 $plan.selectedTests[0].sample_path | Should Be 'samples/agents/tools/sample_agent_mcp_with_project_connection.py'
@@ -439,16 +458,26 @@ Describe 'Aggregate four-queue capacity admission' {
         $script:batchCapacityFixture = @{
             subscriptionId = '11111111-1111-1111-1111-111111111111'
             account = @{ name = @{ value = 'AccountCount' }; currentValue = 0; limit = 4; unit = 'Count' }
-            search = @{ name = @{ value = 'basic' }; currentValue = 0; limit = 4; unit = 'Count' }
+            search = @{ name = @{ value = 'standard' }; currentValue = 0; limit = 4; unit = 'Count' }
             model = @{ name = @{ value = 'OpenAI.GlobalStandard.gpt5v' }; currentValue = 0; limit = 40 }
+            embedding = @{ name = @{ value = 'OpenAI.GlobalStandard.text-embedding-3-small' }; currentValue = 0; limit = 40 }
             leftovers = @()
-            catalog = @(@{ model = @{
-                name = 'gpt-5.2'; format = 'OpenAI'; version = '2025-12-11'; isDefaultVersion = $true
-                skus = @(@{
-                    name = 'GlobalStandard'; usageName = 'OpenAI.GlobalStandard.gpt5v'
-                    capacity = @{ minimum = 1; maximum = 100; step = 1 }
-                })
-            } })
+            catalog = @(
+                @{ model = @{
+                    name = 'gpt-5.2'; format = 'OpenAI'; version = '2025-12-11'; isDefaultVersion = $true
+                    skus = @(@{
+                        name = 'GlobalStandard'; usageName = 'OpenAI.GlobalStandard.gpt5v'
+                        capacity = @{ minimum = 1; maximum = 100; step = 1 }
+                    })
+                } }
+                @{ model = @{
+                    name = 'text-embedding-3-small'; format = 'OpenAI'; version = '1'; isDefaultVersion = $true
+                    skus = @(@{
+                        name = 'GlobalStandard'; usageName = 'OpenAI.GlobalStandard.text-embedding-3-small'
+                        capacity = @{ minimum = 1; maximum = 100; step = 1 }
+                    })
+                } }
+            )
         }
         Mock Assert-SampleRegionAvailability { }
         Mock Invoke-RestMethod { throw 'Capacity unit tests must not contact the network.' }
@@ -460,7 +489,7 @@ Describe 'Aggregate four-queue capacity admission' {
                 return $script:batchCapacityFixture.leftovers
             }
             if (-not $Sensitive -and $command -ceq "cognitiveservices|usage|list|--location|westus3|--subscription|$subscription") {
-                return @($script:batchCapacityFixture.account, $script:batchCapacityFixture.model)
+                return @($script:batchCapacityFixture.account, $script:batchCapacityFixture.model, $script:batchCapacityFixture.embedding)
             }
             if ($Sensitive -and $command -ceq "rest|--method|get|--subscription|$subscription|--url|https://management.azure.com/subscriptions/$subscription/providers/Microsoft.Search/locations/westus3/usages?api-version=2025-05-01") {
                 return @{ value = @($script:batchCapacityFixture.search) }
@@ -472,7 +501,7 @@ Describe 'Aggregate four-queue capacity admission' {
         }
     }
 
-    It 'admits four queues with exactly four free account and Search slots and forty catalog-key model units' {
+    It 'admits four queues with exact account, Search, sample-model, and embedding-model capacity' {
         Invoke-QueueTestEnvironment {
             $plans = @(New-OfflineQueuePlans -OutputDirectory (Join-Path $TestDrive 'capacity-pass'))
             @(Assert-SampleBatchCapacity -Plans $plans).Count | Should Be 0
@@ -491,6 +520,7 @@ Describe 'Aggregate four-queue capacity admission' {
             $script:batchCapacityFixture.account.limit = 2
             $script:batchCapacityFixture.search.limit = 2
             $script:batchCapacityFixture.model.limit = 20
+            $script:batchCapacityFixture.embedding.limit = 20
             @(Assert-SampleBatchCapacity -Plans $plans).Count | Should Be 0
             Assert-MockCalled Invoke-SampleAzure -Times 4 -Exactly -Scope It
         }
@@ -524,8 +554,9 @@ Describe 'Aggregate four-queue capacity admission' {
 
     It 'rejects insufficient aggregate <Quota> before any create' -TestCases @(
         @{ Quota = 'account'; Limit = 3; Description = 'batch Foundry account quota'; Calls = 2 },
-        @{ Quota = 'search'; Limit = 3; Description = 'batch Search Basic quota'; Calls = 3 },
-        @{ Quota = 'model'; Limit = 39; Description = 'batch sample-model quota'; Calls = 4 }
+        @{ Quota = 'search'; Limit = 3; Description = 'batch Search Standard quota'; Calls = 3 },
+        @{ Quota = 'model'; Limit = 39; Description = 'batch sample-model quota'; Calls = 4 },
+        @{ Quota = 'embedding'; Limit = 39; Description = 'batch embedding-model quota'; Calls = 4 }
     ) {
         param($Quota, $Limit, $Description, $Calls)
         Invoke-QueueTestEnvironment {
@@ -538,12 +569,22 @@ Describe 'Aggregate four-queue capacity admission' {
         }
     }
 
+    It 'rejects an unavailable embedding model SKU before any create' {
+        Invoke-QueueTestEnvironment {
+            $plans = @(New-OfflineQueuePlans -OutputDirectory (Join-Path $TestDrive 'embedding-unavailable'))
+            $script:batchCapacityFixture.catalog = @($script:batchCapacityFixture.catalog[0])
+            { Assert-SampleBatchCapacity -Plans $plans } | Should Throw "Model 'text-embedding-3-small' version '1' with SKU 'GlobalStandard' is unavailable"
+            Assert-MockCalled Invoke-SampleAzure -Times 4 -Exactly -Scope It
+            Assert-MockCalled Invoke-SampleAzure -Times 0 -Exactly -Scope It -ParameterFilter { $Arguments -contains 'create' }
+        }
+    }
+
     It 'blocks admission while a temporary sample resource group from another attempt remains' {
         Invoke-QueueTestEnvironment {
             $plans = @(New-OfflineQueuePlans -OutputDirectory (Join-Path $TestDrive 'leftover-plans'))
             $name = 'azsdk-samples-8392-12344-q1-1-abcdef01'
             $script:batchCapacityFixture.leftovers = @(@{
-                name = $name; id = '/subscriptions/{0}/resourceGroups/{1}' -f $env:AZURE_SUBSCRIPTION_ID, $name
+                name = $name; id = '/subscriptions/{0}/resourceGroups/{1}' -f $plans[0].subscriptionId, $name
             })
             { Assert-SampleBatchCapacity -Plans $plans } | Should Throw 'Temporary sample RGs from another attempt still exist'
             Assert-MockCalled Invoke-SampleAzure -Times 1 -Exactly -Scope It

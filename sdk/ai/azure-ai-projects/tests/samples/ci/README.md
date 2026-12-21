@@ -18,8 +18,8 @@ Use the existing [Azure DevOps pipeline definition 8392](https://dev.azure.com/a
 
 | Variable | Setting |
 | --- | --- |
-| `AZURE_SUBSCRIPTION_ID` | Normal variable containing the target subscription GUID. |
-| `AZURE_TENANT_ID` | Normal variable containing the target tenant GUID. |
+| `AZURE_SUBSCRIPTION_ID` | Not used by the Python pipeline; the target comes from `identityResourceGroupId`. Keep it for other languages (for example .NET) that share this group. |
+| `AZURE_TENANT_ID` | Not used by the Python pipeline; the tenant is read from the identity resource group's subscription. Keep it for other languages that share this group. |
 | `LLM_VALIDATION_PROJECT_ENDPOINT` | Existing Foundry project endpoint. A normal variable is supported; secret storage is optional. |
 | `MCP_GITHUB_PAT` | **Secret** containing the complete GitHub PAT, including `github_pat_` or `ghp_`. Required on every run: the MCP connection is always provisioned. |
 | `PROJ_CONN_OPEN_API_KEY` | **Secret** containing the TripAdvisor service key for the OpenAPI sample. Required on every run: the OpenAPI connection is always provisioned. |
@@ -39,17 +39,17 @@ Enter the PAT directly in the Library group's secret field. Use minimum GitHub p
 
 ### Select the shared identity resource group
 
-The run form asks for **`identityResourceGroup`**: the existing resource group that holds the shared identities, for example `rg-azsdk-identities-westus3-102826_164519`. It must be a valid Azure resource group name (1–90 characters; letters, digits, `_`, `-`, `.`, parentheses; no trailing period). It is not a subscription, region or MI name.
+The run form asks for **`identityResourceGroupId`**: the full resource ID of the existing resource group that holds the shared identities, for example `/subscriptions/<subscription-guid>/resourceGroups/rg-azsdk-identities-westus3-102826_164519`. The group name must be a valid Azure resource group name (1–90 characters; letters, digits, `_`, `-`, `.`, parentheses; no trailing period). It is not a region or MI name.
 
 The identities are created by [Deploy-Identities.ps1](https://dev.azure.com/msdata/Vienna/_git/foundry-sdk-test-resources?path=/shared-identities/infra/Deploy-Identities.ps1), which names them `mi-azsdk-sample-{project,account,search,function}-{region}-{timestamp}`. The pipeline needs only the `-project-`, `-account-`, `-search-` and `-function-` name segments; any prefix or suffix is accepted.
 
-The subscription/tenant still come from saved variables, never an active-account default or search across subscriptions. Offline **Plan** publishes only the RG name with resolution `Pending`—it invents no identity IDs or region. Read-only admission lists the managed identities in that RG and requires exactly one whose name contains each `-{purpose}-` segment (unrelated identities in the group are ignored). It then requires the `purpose`, `sample-ci-owner`, `sample-ci-retention=permanent` and `sample-ci-identity` tags set by the deployment script, one owner and one region, and binds their actual resource IDs, region, owner and principal IDs. Duplicates, missing identities, unowned/mixed sets or incomplete metadata fail closed. It verifies capacity, then publishes **resolved-sample-plan** for the workers; workers never use unresolved plans. Provider registrations and preconfigured grants are assumed to exist and are not checked. Each worker GET-rechecks identity metadata before writes and passes the four resolved resource IDs and the project principal ID to Bicep. No identity is created, replaced or granted roles by test jobs.
+The subscription comes only from that resource group ID, and the tenant is the one that owns that subscription; the Library `AZURE_SUBSCRIPTION_ID`/`AZURE_TENANT_ID` values, the active-account default and other subscriptions are never used. **Plan** makes only read-only lookups (the signed-in service connection, the subscription and the resource group) and fails closed unless the service connection's tenant matches the subscription's tenant and the group exists. It then publishes only the RG name with resolution `Pending`—it invents no identity IDs or region. Read-only admission lists the managed identities in that RG and requires exactly one whose name contains each `-{purpose}-` segment (unrelated identities in the group are ignored). It then requires the `purpose`, `sample-ci-owner`, `sample-ci-retention=permanent` and `sample-ci-identity` tags set by the deployment script, one owner and one region, and binds their actual resource IDs, region, owner and principal IDs. Duplicates, missing identities, unowned/mixed sets or incomplete metadata fail closed. It verifies capacity, then publishes **resolved-sample-plan** for the workers; workers never use unresolved plans. Provider registrations and preconfigured grants are assumed to exist and are not checked. Each worker GET-rechecks identity metadata before writes and passes the four resolved resource IDs and the project principal ID to Bicep. No identity is created, replaced or granted roles by test jobs.
 
 ### Permanent identities and service grants
 
 [Deploy-Identities.ps1](https://dev.azure.com/msdata/Vienna/_git/foundry-sdk-test-resources?path=/shared-identities/infra/Deploy-Identities.ps1) is maintained only in the common `foundry-sdk-test-resources` repository; neither Python nor .NET carries a bootstrap copy. An authorized administrator runs it from that checkout, never a worker job. Without `-Apply` it only previews (`what-if`). With `-Apply` it prompts for a subscription and region (or takes `-SubscriptionId`/`-Location`) and, after confirmation, creates:
 
-- A permanent RG `rg-azsdk-identities-{region}-{MMddyy_HHmmss}` and four UAMIs `mi-azsdk-sample-{project,account,search,function}-{region}-{MMddyy_HHmmss}`, tagged `purpose=azsdk-sample-identities`, `sample-ci-retention=permanent`, a shared `sample-ci-owner` token and `sample-ci-identity={purpose}`. Pass the RG name to the pipeline's `identityResourceGroup`.
+- A permanent RG `rg-azsdk-identities-{region}-{MMddyy_HHmmss}` and four UAMIs `mi-azsdk-sample-{project,account,search,function}-{region}-{MMddyy_HHmmss}`, tagged `purpose=azsdk-sample-identities`, `sample-ci-retention=permanent`, a shared `sample-ci-owner` token and `sample-ci-identity={purpose}`. Pass the RG's resource ID to the pipeline's `identityResourceGroupId`.
 - The eight **subscription-scoped** roles in [IdentityConfiguration.json](https://dev.azure.com/msdata/Vienna/_git/foundry-sdk-test-resources?path=/shared-identities/infra/IdentityConfiguration.json) for the project UAMI: Foundry User, Storage Blob Data Contributor, Storage Blob Data Owner (conditioned), Cosmos DB Operator, Search Service Contributor, Search Index Data Contributor, Storage Queue Data Contributor and Playwright Workspace Contributor.
 - Subscription-scoped **Storage Blob Data Owner** and **Storage Queue Data Contributor** for the Function UAMI.
 - Subscription-scoped **Search Service Contributor**, **Search Index Data Contributor**,
@@ -59,7 +59,7 @@ The subscription/tenant still come from saved variables, never an active-account
 
 The script does **not** grant the pipeline service principal Foundry User; that subscription-scoped grant must exist already and is not checked by admission. Every run creates a new RG and identity set; nothing is reused or deleted.
 
-**A newly created set does not automatically run this pipeline.** Pass its RG name as `identityResourceGroup` after reviewing the target, broad role scope and regional eligibility. The [metadata resolver](https://github.com/Azure/azure-sdk-tools/blob/main/tools/azure-ai-projects-test-resources/ci/shared/SampleCiHelpers.ps1) requires a single existing, owned identity set in that RG and never adopts unowned identities. Grants are assumed to be configured already. Do not infer workload compatibility from MI creation.
+**A newly created set does not automatically run this pipeline.** Pass its RG resource ID as `identityResourceGroupId` after reviewing the target, broad role scope and regional eligibility. The [metadata resolver](https://github.com/Azure/azure-sdk-tools/blob/main/tools/azure-ai-projects-test-resources/ci/shared/SampleCiHelpers.ps1) requires a single existing, owned identity set in that RG and never adopts unowned identities. Grants are assumed to be configured already. Do not infer workload compatibility from MI creation.
 
 The account identity has **no grants**. The identity bootstrap creates no test workloads.
 The CI cleanup never deletes these identities or grants. The new Search grants use the
@@ -93,7 +93,7 @@ Read-only admission still rejects leftover temporary sample RGs, repeated/empty 
 ## Run a sample
 
 1. Select the reviewed branch in **Run pipeline**.
-2. Set `selectionKind`, `selection`, maximum worker count, **identityResourceGroup** and model options. No preview, connection, Library-group or region fields are shown.
+2. Set `selectionKind`, `selection`, maximum worker count, **identityResourceGroupId** and model options. No preview, connection, Library-group or region fields are shown.
 3. Before queueing, verify the saved variables, configured connection, selected identity set and previous run's cleanup. **Run** authorizes provisioning billable resources after internal planning and live admission succeed.
 4. Inspect offline selections/intents in **sample-plan** and actual admitted identity IDs/region in **resolved-sample-plan**, under each active queue. Each node appears exactly once; the shared live-test job starts each queue after admission.
 5. Verify every queue's ADO **Tests** results and the deployment state in **sample-results-q1-<attempt>** through **sample-results-q4-<attempt>**, as applicable. Cleanup attempts run even if a test fails.
@@ -196,12 +196,13 @@ The shared entry points require PowerShell 7.2+, Azure CLI with Bicep, and the e
 authorized service-principal context. They do not authenticate on behalf of the caller.
 Function remote build uses the packaged handler requirements.
 
-For example, after setting `AZURE_SUBSCRIPTION_ID` and `AZURE_TENANT_ID`:
+For example, signed in to Azure CLI as the authorized service principal:
 
 ```powershell
-# Offline: no manifest or Python package is required.
+# Read-only scope lookups only; no manifest or Python package is required.
 .\shared\New-ResourceDeploymentPlan.ps1 -OutputDirectory .\plans\q1 -QueueName q1 `
-    -IdentityResourceGroup '<existing-identity-rg>' -DefinitionId 8392 -BuildId 12345 -JobAttempt 1
+    -IdentityResourceGroupId '/subscriptions/<subscription-guid>/resourceGroups/<existing-identity-rg>' `
+    -DefinitionId 8392 -BuildId 12345 -JobAttempt 1
 
 # Read-only admission; workers must use the resolved plan it writes.
 .\shared\Invoke-ResourceProvisioning.ps1 -BatchPlanDirectory .\plans -ResolvedPlanDirectory .\resolved

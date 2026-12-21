@@ -74,9 +74,10 @@ def test_run_form_uses_project_mi_without_connection_group_or_region_fields(pipe
     }.isdisjoint(parameters)
     assert "projectIdentityName" not in parameters
     assert "identityNamePattern" not in parameters
-    # No default: ADO prompts for the resource group holding the shared identities.
-    assert "default" not in parameters["identityResourceGroup"]
-    assert "resource group" in parameters["identityResourceGroup"]["displayName"].lower()
+    # No default: ADO prompts for the ID of the resource group holding the shared identities.
+    assert "default" not in parameters["identityResourceGroupId"]
+    assert "resource group id" in parameters["identityResourceGroupId"]["displayName"].lower()
+    assert "identityResourceGroup" not in parameters
     variables = {entry["name"]: entry["value"] for entry in pipeline["variables"] if "name" in entry}
     assert variables["azureServiceConnection"] == "azure-sdk-tests"
     assert [entry["group"] for entry in pipeline["variables"] if "group" in entry] == [
@@ -171,9 +172,9 @@ def test_rejected_samples_skip_only_themselves_then_fail_the_run(pipeline):
     stages = pipeline["extends"]["parameters"]["stages"]
     planning = next(stage for stage in stages if stage.get("stage") == "Plan")
     plan = next(step for step in planning["jobs"][0]["steps"] if "New-SampleDeploymentPlan.ps1" in str(step))
-    assert "deployment-plan.json" in plan["pwsh"]
-    assert "RejectedTestCount;isOutput=true" in plan["pwsh"]
-    assert "task.complete result=SucceededWithIssues" in plan["pwsh"]
+    assert "deployment-plan.json" in plan["inputs"]["inlineScript"]
+    assert "RejectedTestCount;isOutput=true" in plan["inputs"]["inlineScript"]
+    assert "task.complete result=SucceededWithIssues" in plan["inputs"]["inlineScript"]
     report_stage = next(
         stage for stage in pipeline["extends"]["parameters"]["stages"] if stage.get("stage") == "ReportRejectedSamples"
     )
@@ -196,15 +197,17 @@ def test_validator_model_is_absent_from_plan_and_provisioning_sources():
 
 
 @pytest.mark.parametrize("variable", ["AZURE_SUBSCRIPTION_ID", "AZURE_TENANT_ID"])
-def test_target_ids_are_explicit_in_plan_and_every_live_azure_task(pipeline, variable):
+def test_target_ids_come_from_the_identity_resource_group_id_not_library_variables(pipeline, variable):
     stages = pipeline["extends"]["parameters"]["stages"]
     planning = next(stage for stage in stages if stage.get("stage") == "Plan")
     plan = next(step for step in planning["jobs"][0]["steps"] if "New-SampleDeploymentPlan.ps1" in str(step))
-    assert plan["env"][variable] == f"$({variable})"
+    assert plan["env"]["SAMPLE_IDENTITY_RESOURCE_GROUP_ID"] == "${{ parameters.identityResourceGroupId }}"
+    assert all(variable not in step.get("env", {}) for stage in stages for job in stage["jobs"] for step in job.get("steps", []))
+    assert variable not in worker(pipeline)["EnvVars"]
     azure_tasks = [step for step in worker(pipeline)["steps"] if step.get("task") == "AzureCLI@2"]
     assert len(azure_tasks) == 4
     for step in azure_tasks:
-        assert step["env"][variable] == f"$({variable})"
+        assert variable not in step.get("env", {})
     assert variable not in {parameter["name"] for parameter in pipeline["parameters"]}
     assert variable not in pipeline["variables"]
     preflight = next(step for step in azure_tasks if "--check-validation-config" in str(step))
@@ -228,16 +231,24 @@ def test_internal_plan_only_collects_and_plans_without_test_framework_bootstrap(
     planning = next(stage for stage in stages if stage.get("stage") == "Plan")
     steps = planning["jobs"][0]["steps"]
     scripts = [step["pwsh"] for step in steps if "pwsh" in step]
-    assert len(scripts) == 3  # Dependency installation, shared-resource pull, then collection and plan generation.
+    assert len(scripts) == 2  # Dependency installation, then shared-resource pull.
     assert "Get-SharedTestResources.ps1" in scripts[1]
+    plan = steps[-1]
+    # The planner makes read-only lookups to resolve the tenant and confirm the identity resource group.
+    assert plan["task"] == "AzureCLI@2"
+    assert plan["name"] == "Plan"
+    assert plan["inputs"]["azureSubscription"] == "${{ variables.azureServiceConnection }}"
+    assert plan["inputs"]["workingDirectory"] == "$(packageRoot)"
+    scripts.append(plan["inputs"]["inlineScript"])
     assert "select_samples.py" in scripts[2]
     assert "New-SampleDeploymentPlan.ps1" in scripts[2]
-    assert "-IdentityResourceGroup $env:SAMPLE_IDENTITY_RESOURCE_GROUP" in scripts[2]
+    assert "-IdentityResourceGroupId $env:SAMPLE_IDENTITY_RESOURCE_GROUP_ID" in scripts[2]
     assert "-Location" not in scripts[2]
-    assert steps[-1]["env"]["SAMPLE_IDENTITY_RESOURCE_GROUP"] == "${{ parameters.identityResourceGroup }}"
-    assert "SAMPLE_MI_NAME_PATTERN" not in steps[-1]["env"]
-    assert "SAMPLE_PROJECT_IDENTITY_NAME" not in steps[-1]["env"]
-    assert "SAMPLE_LOCATION" not in steps[-1]["env"]
+    assert plan["env"]["SAMPLE_IDENTITY_RESOURCE_GROUP_ID"] == "${{ parameters.identityResourceGroupId }}"
+    assert "SAMPLE_IDENTITY_RESOURCE_GROUP" not in plan["env"]
+    assert "SAMPLE_MI_NAME_PATTERN" not in plan["env"]
+    assert "SAMPLE_PROJECT_IDENTITY_NAME" not in plan["env"]
+    assert "SAMPLE_LOCATION" not in plan["env"]
     for script in scripts:
         assert not any(
             command in script
@@ -249,7 +260,7 @@ def test_internal_plan_only_collects_and_plans_without_test_framework_bootstrap(
                 "ConfirmCleanup",
             )
         )
-    assert not any(step.get("task") == "AzureCLI@2" for step in steps)
+    assert [step for step in steps if step.get("task") == "AzureCLI@2"] == [plan]
 
 
 def test_round_robin_workers_are_isolated_without_an_environment_dependency(pipeline):
@@ -271,10 +282,7 @@ def test_round_robin_workers_are_isolated_without_an_environment_dependency(pipe
     assert "-BatchPlanDirectory" in preflight["inputs"]["inlineScript"]
     assert "-ResolvedPlanDirectory" in preflight["inputs"]["inlineScript"]
     assert admission["templateContext"]["outputs"][0]["artifactName"] == "resolved-sample-plan"
-    assert preflight["env"] == {
-        "AZURE_SUBSCRIPTION_ID": "$(AZURE_SUBSCRIPTION_ID)",
-        "AZURE_TENANT_ID": "$(AZURE_TENANT_ID)",
-    }
+    assert "env" not in preflight
     job = worker(pipeline)
     download = next(step for step in job["steps"] if step.get("task") == "DownloadPipelineArtifact@2")
     assert download["inputs"]["artifactName"] == "resolved-sample-plan"
@@ -288,12 +296,13 @@ def test_round_robin_workers_are_isolated_without_an_environment_dependency(pipe
     assert job["strategy"]["matrix"] == "stageDependencies.Plan.Plan.outputs['Plan.WorkerMatrix']"
     planning = next(stage for stage in pipeline["extends"]["parameters"]["stages"] if stage.get("stage") == "Plan")
     plan = next(step for step in planning["jobs"][0]["steps"] if step.get("name") == "Plan")
-    assert "--queue-count $env:SAMPLE_QUEUE_COUNT" in plan["pwsh"]
-    assert '"$queueName/selected-tests.json"' in plan["pwsh"]
-    assert "queue-matrix.json" in plan["pwsh"]
-    assert "variable=WorkerMatrix;isOutput=true" in plan["pwsh"]
-    assert "TestSamples = 'false'" in plan["pwsh"]
-    assert "Pool = 'azsdk-pool'" in plan["pwsh"]
+    plan_script = plan["inputs"]["inlineScript"]
+    assert "--queue-count $env:SAMPLE_QUEUE_COUNT" in plan_script
+    assert '"$queueName/selected-tests.json"' in plan_script
+    assert "queue-matrix.json" in plan_script
+    assert "variable=WorkerMatrix;isOutput=true" in plan_script
+    assert "TestSamples = 'false'" in plan_script
+    assert "Pool = 'azsdk-pool'" in plan_script
     artifact = next(step for step in job["steps"] if step.get("task") == "1ES.PublishPipelineArtifact@1")
     assert artifact["inputs"]["artifactName"] == "sample-results-$(QueueName)-$(System.JobAttempt)"
     for step in job["steps"]:

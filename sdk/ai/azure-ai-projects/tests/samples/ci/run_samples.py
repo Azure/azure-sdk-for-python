@@ -172,9 +172,7 @@ def main() -> int:
     command = build_command(state, arguments.junit)
     if os.environ.get("SAMPLE_QUEUE_NAME", "") != state["plan"]["queueName"]:
         raise ValueError("The task SAMPLE_QUEUE_NAME does not match the deployment state; sample not started.")
-    for environment_name, state_key in (("AZURE_SUBSCRIPTION_ID", "subscriptionId"), ("AZURE_TENANT_ID", "tenantId")):
-        if os.environ.get(environment_name, "").lower() != state[state_key].lower():
-            raise ValueError(f"The task {environment_name} does not match the deployment state; sample not started.")
+    # The target comes only from the state; ambient Library AZURE_SUBSCRIPTION_ID/AZURE_TENANT_ID are overridden below.
     environment = os.environ.copy()
     environment.update(state["environment"])
     environment.update(
