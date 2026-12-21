@@ -37,6 +37,6 @@ def main():
     ).result()
 
 
-# x-ms-original-file: 2026-11-01/ScopeMapDelete.json
+# x-ms-original-file: 2027-02-01-preview/ScopeMapDelete.json
 if __name__ == "__main__":
     main()
