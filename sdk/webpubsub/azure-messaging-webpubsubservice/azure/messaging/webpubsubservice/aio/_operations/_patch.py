@@ -25,6 +25,7 @@ from azure.core.utils import case_insensitive_dict
 
 from ._operations import _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated, JSON
 from ..._operations._patch import (
+    _validate_path_segment,
     get_token_by_key,
     build_web_pub_sub_service_send_to_all_request,
     build_web_pub_sub_service_send_to_connection_request,
@@ -91,6 +92,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
         client_endpoint = "ws" + endpoint[4:]
         hub = self._config.hub
+        _validate_path_segment("hub", hub)
         path = "/client/hubs/"
         if client_protocol.lower() == "mqtt":
             path = "/clients/mqtt/hubs/"

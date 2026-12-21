@@ -25,13 +25,33 @@ from azure.core.exceptions import (
     map_error,
 )
 from azure.core.utils import case_insensitive_dict
+from . import _operations as _generated_operations
 from ._operations import (
     _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated,
     JSON,
-    _SERIALIZER,
     ClsType,
 )
+from .._utils.serialization import Serializer
 from ..models import GroupMember
+
+
+def _validate_path_segment(name: str, value: Any) -> None:
+    if str(value) in (".", ".."):
+        raise ValueError("{} cannot be '.' or '..'.".format(name))
+
+
+class _PathParameterSerializer(Serializer):
+    """Serializer that rejects path parameter values that are not valid single path segments."""
+
+    def url(self, name, data, data_type, **kwargs):
+        output = super().url(name, data, data_type, **kwargs)
+        if not kwargs.get("skip_quote"):
+            _validate_path_segment(name, output)
+        return output
+
+
+_SERIALIZER = _PathParameterSerializer()
+_SERIALIZER.client_side_validation = False
 
 
 def get_token_by_key(endpoint: str, path: str, hub: str, key: str, **kwargs: Any) -> str:
@@ -544,6 +564,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
         client_endpoint = "ws" + endpoint[4:]
         hub = self._config.hub
+        _validate_path_segment("hub", hub)
         # Example URL for Default Client Type: https://<service-name>.webpubsub.azure.com/client/hubs/<hub>
         #                 MQTT Client Type: https://<service-name>.webpubsub.azure.com/clients/mqtt/hubs/<hub>
         #                 SocketIO Client Type: https://<service-name>.webpubsub.azure.com/clients/socketio/hubs/<hub>
@@ -1316,3 +1337,5 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
+    # The generated request builders (shared by the sync and async clients) look up this module-level serializer.
+    _generated_operations._SERIALIZER = _SERIALIZER  # pylint: disable=protected-access
