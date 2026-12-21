@@ -28,9 +28,10 @@ from urllib.parse import parse_qs, urlsplit
 import aiohttp
 import pytest
 import pytest_asyncio
+from aiohttp.streams import EofStream
 from azure.core.credentials import AccessToken
 from websockets.exceptions import ConnectionClosedError, ConnectionClosedOK
-from websockets.frames import Close
+from websockets.frames import Close, CloseCode
 
 from azure.ai.projects import AIProjectClient, __version__, models, operations
 from azure.ai.projects._live_utils import _server_event_types
@@ -1265,19 +1266,21 @@ async def test_sync_close_error_propagates_and_does_not_repeat_transport_cleanup
 
 
 @pytest.mark.parametrize("protocol", ["live", "realtime"])
-@pytest.mark.parametrize("code", [1000, 1001])
+@pytest.mark.parametrize("code", [1000, 1001, pytest.param(None, id="no-status")])
 async def test_graceful_websocket_closure_ends_iteration_for_both_protocols(live, protocol, code):
     if live.is_async:
         live.transport.socket.closed = True
-        live.transport.socket.close_code = code
+        # aiohttp reports an empty close frame with data=0, even if autoclose changes close_code.
+        live.transport.socket.close_code = code if code is not None else 1006
         live.transport.socket.receive.side_effect = [
             _message(aiohttp.WSMsgType.TEXT, json.dumps(_STARTED if protocol == "live" else {"type": "future.event"})),
-            _message(aiohttp.WSMsgType.CLOSE),
+            _message(aiohttp.WSMsgType.CLOSE, code if code is not None else 0),
         ]
     else:
+        close = Close(CloseCode.NO_STATUS_RCVD, "") if code is None else Close(code, "finished")
         live.transport.socket.recv.side_effect = [
             json.dumps(_STARTED if protocol == "live" else {"type": "future.event"}),
-            ConnectionClosedOK(Close(code, "finished"), None),
+            ConnectionClosedOK(close, close, True),
         ]
     async with live.open(protocol=protocol) as connection:
         events = await live.collect(connection)
@@ -1286,6 +1289,44 @@ async def test_graceful_websocket_closure_ends_iteration_for_both_protocols(live
         assert connection.closed is True
     if live.is_async:
         live.transport.session.close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("is_async", [True], ids=["async"])
+@pytest.mark.parametrize("protocol", ["live", "realtime"])
+@pytest.mark.parametrize("error_type", [EofStream, ConnectionResetError], ids=["eof", "close-reply-error"])
+async def test_async_empty_close_frame_distinguishes_eof_from_close_reply_failure(live, protocol, error_type):
+    error = error_type()
+    socket = live.transport.socket
+    socket.closed = True
+    socket.close_code = 1006
+    socket.receive.return_value = _message(aiohttp.WSMsgType.CLOSE, 0)
+    socket.exception.return_value = error
+
+    async with live.open(protocol=protocol) as connection:
+        if error_type is EofStream:
+            assert await live.collect(connection) == []
+        else:
+            with pytest.raises(ConnectionResetError) as caught:
+                await live.collect(connection)
+            assert caught.value.__cause__ is error
+    live.transport.session.close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("is_async", [False], ids=["sync"])
+@pytest.mark.parametrize("protocol", ["live", "realtime"])
+async def test_sync_empty_close_frame_preserves_close_reply_failure(live, protocol):
+    failure = ConnectionResetError("close reply failed")
+    close = Close(CloseCode.NO_STATUS_RCVD, "")
+    websocket_close = ConnectionClosedOK(close, close, True)
+    websocket_close.__cause__ = failure
+    live.transport.socket.recv.side_effect = websocket_close
+
+    async with live.open(protocol=protocol) as connection:
+        with pytest.raises(ConnectionResetError) as caught:
+            await live.collect(connection)
+        assert caught.value.__cause__ is websocket_close
+        assert websocket_close.__cause__ is failure
+        assert connection.closed
 
 
 @pytest.mark.parametrize("protocol", ["live", "realtime"])

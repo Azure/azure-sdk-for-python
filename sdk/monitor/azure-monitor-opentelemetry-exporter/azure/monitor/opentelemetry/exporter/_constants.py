@@ -4,7 +4,6 @@
 
 from enum import Enum
 from typing import Dict, FrozenSet, Union
-from opentelemetry.semconv.metrics import MetricInstruments
 from opentelemetry.semconv.metrics.http_metrics import (
     HTTP_CLIENT_REQUEST_DURATION,
     HTTP_SERVER_REQUEST_DURATION,
@@ -362,13 +361,14 @@ _INSTRUMENTATIONS_BIT_MAP = {_INSTRUMENTATIONS_LIST[i]: _BASE**i for i in range(
 _AUTOCOLLECTED_INSTRUMENT_NAMES = (
     HTTP_CLIENT_REQUEST_DURATION,
     HTTP_SERVER_REQUEST_DURATION,
-    MetricInstruments.HTTP_SERVER_DURATION,
-    MetricInstruments.HTTP_SERVER_REQUEST_SIZE,
-    MetricInstruments.HTTP_SERVER_RESPONSE_SIZE,
-    MetricInstruments.HTTP_SERVER_ACTIVE_REQUESTS,
-    MetricInstruments.HTTP_CLIENT_DURATION,
-    MetricInstruments.HTTP_CLIENT_REQUEST_SIZE,
-    MetricInstruments.HTTP_CLIENT_RESPONSE_SIZE,
+    # Legacy instrument names remain recognized for older instrumentation.
+    "http.server.duration",
+    "http.server.request.size",
+    "http.server.response.size",
+    "http.server.active_requests",
+    "http.client.duration",
+    "http.client.request.size",
+    "http.client.response.size",
 )
 
 # Temporary solution for checking which instrumentations support metric collection
