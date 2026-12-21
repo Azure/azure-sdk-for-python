@@ -520,6 +520,36 @@ def test_cross_built_wheel_rejects_wrong_revisions(build_backend, monkeypatch, t
 
 
 @pytest.mark.parametrize(
+    "platform, host, explicit_target, expected",
+    [
+        ("linux_x86_64", "x86_64-unknown-linux-musl", None, "x86_64-unknown-linux-musl"),
+        ("linux_aarch64", "aarch64-unknown-linux-musl", None, "aarch64-unknown-linux-musl"),
+        ("linux_x86_64", "x86_64-unknown-linux-gnu", None, "x86_64-unknown-linux-gnu"),
+        ("linux_aarch64", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-musl", "aarch64-unknown-linux-musl"),
+    ],
+)
+def test_linux_inventory_uses_compiler_target_unless_overridden(
+    build_backend, monkeypatch, platform, host, explicit_target, expected
+):
+    monkeypatch.setenv("RUSTC", "custom-rustc")
+    monkeypatch.delenv("CARGO_BUILD_TARGET", raising=False)
+    if explicit_target:
+        monkeypatch.setenv("CARGO_BUILD_TARGET", explicit_target)
+
+    def check_output(command, **_kwargs):
+        if command == ["custom-rustc", "--print", "host-tuple"]:
+            assert not explicit_target
+            return host + "\n"
+        assert command[:2] == ["cargo", "tree"]
+        assert command[command.index("--target") + 1] == expected
+        return "0 binding v1\n"
+
+    monkeypatch.setattr(build_backend.subprocess, "check_output", check_output)
+    target, _ = build_backend._wheel_dependencies(platform, {"maturin.build-args": []})
+    assert target == expected
+
+
+@pytest.mark.parametrize(
     "wheel_name, extension_name, target",
     [
         ("azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl", "_rust.pyd", "x86_64-pc-windows-msvc"),

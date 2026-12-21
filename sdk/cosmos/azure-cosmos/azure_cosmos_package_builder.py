@@ -446,10 +446,12 @@ def _wheel_dependencies(platform: str, config_settings: Optional[Mapping[str, An
             target = "aarch64-pc-windows-msvc" if platform == "win_arm64" else "x86_64-pc-windows-msvc"
         elif platform.startswith("macosx_") and platform.endswith("_arm64"):
             target = "aarch64-apple-darwin"
-        elif platform.startswith(("manylinux", "linux_")) and platform.endswith(("_aarch64", "_x86_64")):
+        elif platform.startswith("manylinux") and platform.endswith(("_aarch64", "_x86_64")):
             target = "aarch64-unknown-linux-gnu" if platform.endswith("_aarch64") else "x86_64-unknown-linux-gnu"
         else:
-            target = subprocess.check_output(["rustc", "--print", "host-tuple"], text=True).strip()
+            # A plain Linux tag identifies the CPU but not whether the build uses glibc or musl.
+            rustc = os.environ.get("RUSTC", "rustc")
+            target = subprocess.check_output([rustc, "--print", "host-tuple"], text=True).strip()
 
     command = [
         "cargo",
