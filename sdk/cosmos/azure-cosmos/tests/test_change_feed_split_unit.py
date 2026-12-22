@@ -3,6 +3,7 @@
 
 import base64
 import json
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -23,7 +24,10 @@ pytestmark = pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
 @pytest.mark.parametrize("use_async", [False, True])
 @pytest.mark.parametrize("parent_etag", [None, '"42"'])
-async def test_partial_hpk_split_and_page_one_resume(use_async, parent_etag):
+@pytest.mark.parametrize(
+    "start_time", ["Beginning", datetime(2026, 12, 22, 7, 0, 0, 123000, tzinfo=timezone(timedelta(hours=-5)))]
+)
+async def test_partial_hpk_split_and_page_one_resume(use_async, parent_etag, start_time):
     key = PartitionKey(path=["/tenant", "/user"], kind="MultiHash")
     prefix = key._get_epk_range_for_partition_key(["tenant-shared"])
     midpoint = prefix.min + "20" + "00" * 15
@@ -32,7 +36,7 @@ async def test_partial_hpk_split_and_page_one_resume(use_async, parent_etag):
         {"id": "2", "minInclusive": midpoint, "maxExclusive": "FF"},
     ]
     state = ChangeFeedStateV2.from_initial_state("link", "rid", {
-        "partitionKey": ["tenant-shared"], "partitionKeyFeedRange": prefix, "startTime": "Beginning",
+        "partitionKey": ["tenant-shared"], "partitionKeyFeedRange": prefix, "startTime": start_time,
     })
     if parent_etag is not None:
         state.apply_server_response_continuation(parent_etag, True)
@@ -53,6 +57,7 @@ async def test_partial_hpk_split_and_page_one_resume(use_async, parent_etag):
     state.apply_server_response_continuation('"43"', True)
     state._continuation._move_to_next_token()
     resumed = ChangeFeedStateV2.from_continuation("link", "rid", json.loads(json.dumps(state.to_dict())), key)
+    assert resumed.to_dict()["startFrom"] == state.to_dict()["startFrom"]
     for child, expected, etag in [(children[1], right, parent_etag), (children[0], left, '"43"')]:
         headers = {}
         provider.get_overlapping_ranges.return_value = [child]
@@ -65,7 +70,41 @@ async def test_partial_hpk_split_and_page_one_resume(use_async, parent_etag):
         assert headers[HttpHeaders.StartEpkString] == expected.min
         assert headers[HttpHeaders.EndEpkString] == expected.max
         assert headers.get(HttpHeaders.IfNoneMatch) == etag
+        if isinstance(start_time, datetime):
+            assert headers[HttpHeaders.IfModified_since] == "Tue, 22 Dec 2026 12:00:00 GMT"
         resumed._continuation._move_to_next_token()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_async", [False, True])
+async def test_idle_read_stops_after_both_original_ranges_split(use_async):
+    state = ChangeFeedStateV2.from_initial_state("link", "rid", {"startTime": "Beginning"})
+    continuation = state._continuation
+
+    async def split_current(boundary):
+        parent = continuation.current_token.feed_range
+        children = [
+            {"minInclusive": parent.min, "maxExclusive": boundary},
+            {"minInclusive": boundary, "maxExclusive": parent.max},
+        ]
+        provider = Mock()
+        if use_async:
+            provider.get_overlapping_ranges = AsyncMock(return_value=children)
+            await state.handle_feed_range_gone_async(provider, "link")
+        else:
+            provider.get_overlapping_ranges.return_value = children
+            state.handle_feed_range_gone(provider, "link")
+
+    def read_empty():
+        state.apply_server_response_continuation('"42"', False)
+        continuation._move_to_next_token()
+        return state.should_retry_on_not_modified_response()
+
+    await split_current("20")
+    assert read_empty()  # A is now the stop marker, and B is next.
+    await split_current("30")  # B splits, moving A back to the head.
+    await split_current("10")  # A splits before it can be revisited.
+    assert [read_empty() for _ in range(4)] == [True, True, True, False]
 
 
 @pytest.mark.asyncio

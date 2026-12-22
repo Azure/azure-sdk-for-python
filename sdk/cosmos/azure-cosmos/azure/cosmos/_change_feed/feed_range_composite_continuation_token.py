@@ -152,6 +152,10 @@ class FeedRangeCompositeContinuation:
         if not children:
             raise ValueError("No physical partition overlaps the current change feed range")
 
+        # Restart the idle scan if its stopping range is leaving the queue.
+        if self._initial_no_result_range is parent.feed_range:
+            self._initial_no_result_range = None
+
         self._continuation.popleft()
         self._continuation.extend(CompositeContinuationToken(child, parent.token) for child in children)
         self._current_token = self._continuation[0]
