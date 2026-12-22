@@ -53,8 +53,9 @@ def capture_read_budget(monkeypatch, *, asynchronous=False, operation="read_item
 def assert_read_budget(budgets):
     assert len(budgets) == 1, "Expected one read request"
     budget = budgets[0]
+    # Subtracting monotonic timestamps can round the remaining time up slightly.
     assert (
-        budget is not None and math.isfinite(budget) and 0 < budget <= OPERATION_TIMEOUT
+        budget is not None and math.isfinite(budget) and 0 < budget <= OPERATION_TIMEOUT + 1e-9
     ), "The read request did not get the remaining operation time"
 
 

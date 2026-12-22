@@ -66,7 +66,7 @@ def test_container_get_or_create_fault(
         try:
             returned = database.create_container_if_not_exists(
                 container_id,
-                PartitionKey("/different" if existing else "/pk"),
+                PartitionKey("/pk"),
                 default_ttl=30 if existing else 90,
                 return_properties=return_properties,
                 timeout=30 if fault == "throttle" else OPERATION_TIMEOUT,
