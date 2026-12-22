@@ -78,8 +78,6 @@ class TestLiveApiCoverage(WebpubsubTest):
         try:
             ws = ws_connect(access_token["url"], open_timeout=30)
 
-            assert client.get_service_status()
-
             connection_id = self._find_connection_id(client, group_1, user_id)
             assert connection_id is not None
 

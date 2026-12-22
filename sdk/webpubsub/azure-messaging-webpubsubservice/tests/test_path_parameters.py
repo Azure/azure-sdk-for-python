@@ -4,12 +4,14 @@
 # license information.
 # -------------------------------------------------------------------------
 import json
+from typing import get_type_hints
 from unittest.mock import Mock, AsyncMock
 from urllib.parse import parse_qs, quote, urlsplit
 
 import jwt
 import pytest
 from azure.core.credentials import AccessToken, AzureKeyCredential
+from azure.core.exceptions import HttpResponseError
 from azure.messaging.webpubsubservice import WebPubSubServiceClient
 from azure.messaging.webpubsubservice.aio import WebPubSubServiceClient as AsyncWebPubSubServiceClient
 
@@ -36,6 +38,7 @@ OPERATIONS = [
         "_add_connections_to_groups",
         "remove_connections_from_groups",
         "_remove_connections_from_groups",
+        "get_service_status",
     ],
 )
 def test_hidden_operations_are_not_public(client_type, operation):
@@ -62,6 +65,70 @@ async def test_has_permission_uses_generated_operation(client_type, mock_type, s
     request = transport.send.call_args.args[0]
     assert urlsplit(request.url).path == "/api/hubs/hub/permissions/sendToGroup/connections/connection"
     assert parse_qs(urlsplit(request.url).query)["targetName"] == ["group"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "client_type,mock_type",
+    [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)],
+    ids=["sync", "async"],
+)
+@pytest.mark.parametrize(
+    "operation,method,status", [("grant_permission", "PUT", 200), ("revoke_permission", "DELETE", 204)]
+)
+async def test_permission_operations_keep_string_parameter(client_type, mock_type, operation, method, status):
+    transport = mock_type()
+    transport.send.return_value = Mock(status_code=status, headers={}, content_type=None)
+    transport.send.return_value.text.return_value = ""
+    client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"), transport=transport)
+
+    assert get_type_hints(getattr(client_type, operation))["permission"] is str
+    result = getattr(client, operation)("sendToGroup", "connection", target_name="group")
+    if client_type is AsyncWebPubSubServiceClient:
+        result = await result
+    assert result is None
+    request = transport.send.call_args.args[0]
+    assert request.method == method
+    assert urlsplit(request.url).path == "/api/hubs/hub/permissions/sendToGroup/connections/connection"
+    assert parse_qs(urlsplit(request.url).query)["targetName"] == ["group"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "client_type,mock_type",
+    [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)],
+    ids=["sync", "async"],
+)
+async def test_permission_error_preserves_service_error(client_type, mock_type):
+    data = {"code": "InvalidPermission", "message": "The requested permission is unsupported."}
+    response = Mock(
+        status_code=400,
+        reason="Bad Request",
+        headers={"content-type": "application/json"},
+        content_type="application/json",
+    )
+    response.text.return_value = json.dumps(data)
+    response.json.return_value = data
+    transport = mock_type()
+    transport.send.return_value = response
+    client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"), transport=transport)
+
+    with pytest.raises(HttpResponseError, match="The requested permission is unsupported") as exc:
+        result = client.grant_permission("unsupported", "connection", target_name="group")
+        if client_type is AsyncWebPubSubServiceClient:
+            await result
+
+    assert exc.value.status_code == 400
+    assert exc.value.error is not None
+    assert exc.value.error.code == "InvalidPermission"
+
+
+@pytest.mark.parametrize("name", ["ErrorDetail", "InnerError", "MessageContentType", "WebPubSubPermission"])
+def test_generated_types_are_not_public(name):
+    from azure.messaging.webpubsubservice import models
+
+    assert not hasattr(models, name)
+    assert name not in models.__all__
 
 
 @pytest.mark.parametrize("value", [".", ".."])

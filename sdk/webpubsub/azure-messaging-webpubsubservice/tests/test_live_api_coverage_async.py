@@ -88,8 +88,6 @@ class TestLiveApiCoverageAsync(WebpubsubAsyncTest):
             try:
                 ws = await ws_connect(access_token["url"])
 
-                assert await client.get_service_status()
-
                 connection_id = await self._find_connection_id(client, group_1, user_id)
                 assert connection_id is not None
 

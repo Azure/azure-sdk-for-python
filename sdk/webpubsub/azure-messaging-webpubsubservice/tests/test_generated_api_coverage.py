@@ -20,12 +20,6 @@ class TestGeneratedApiCoverage(WebpubsubTest):
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy
-    def test_get_service_status(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert client.get_service_status()
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy
     def test_generate_client_token(self, webpubsub_endpoint, **kwargs):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
         token = client.get_client_access_token(

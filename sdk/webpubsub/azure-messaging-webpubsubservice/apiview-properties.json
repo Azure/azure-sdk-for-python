@@ -1,12 +1,6 @@
 {
     "CrossLanguagePackageId": "WebPubSubService",
     "CrossLanguageDefinitionId": {
-        "azure.messaging.webpubsubservice.models.ErrorDetail": "WebPubSubService.ErrorDetail",
-        "azure.messaging.webpubsubservice.models.InnerError": "WebPubSubService.InnerError",
-        "azure.messaging.webpubsubservice.models.MessageContentType": "WebPubSubService.MessageContentType",
-        "azure.messaging.webpubsubservice.models.WebPubSubPermission": "WebPubSubService.WebPubSubPermission",
-        "azure.messaging.webpubsubservice.WebPubSubServiceClient.get_service_status": "WebPubSubService.getServiceStatus",
-        "azure.messaging.webpubsubservice.aio.WebPubSubServiceClient.get_service_status": "WebPubSubService.getServiceStatus",
         "azure.messaging.webpubsubservice.WebPubSubServiceClient.close_all_connections": "WebPubSubService.closeAllConnections",
         "azure.messaging.webpubsubservice.aio.WebPubSubServiceClient.close_all_connections": "WebPubSubService.closeAllConnections",
         "azure.messaging.webpubsubservice.WebPubSubServiceClient.send_to_all": "WebPubSubService.sendToAll",
@@ -46,5 +40,5 @@
         "azure.messaging.webpubsubservice.WebPubSubServiceClient.add_user_to_group": "WebPubSubService.addUserToGroup",
         "azure.messaging.webpubsubservice.aio.WebPubSubServiceClient.add_user_to_group": "WebPubSubService.addUserToGroup"
     },
-    "CrossLanguageVersion": "0878fa1a76e9"
+    "CrossLanguageVersion": "294933f16acb"
 }

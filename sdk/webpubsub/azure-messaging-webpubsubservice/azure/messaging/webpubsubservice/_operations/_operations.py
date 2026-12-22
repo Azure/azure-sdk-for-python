@@ -29,7 +29,7 @@ from azure.core.utils import case_insensitive_dict
 
 from .. import models as _models
 from .._configuration import WebPubSubServiceClientConfiguration
-from .._utils.model_base import _deserialize, _failsafe_deserialize
+from .._utils.model_base import _deserialize
 from .._utils.serialization import Serializer
 from .._utils.utils import ClientMixinABC, raise_if_not_implemented
 
@@ -38,19 +38,6 @@ ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, dic
 
 _SERIALIZER = Serializer()
 _SERIALIZER.client_side_validation = False
-
-
-def build_web_pub_sub_service_get_service_status_request(**kwargs: Any) -> HttpRequest:  # pylint: disable=name-too-long
-    _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
-
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2024-12-01"))
-    # Construct URL
-    _url = "/api/health"
-
-    # Construct parameters
-    _params["api-version"] = _SERIALIZER.query("api_version", api_version, "str")
-
-    return HttpRequest(method="HEAD", url=_url, params=_params, **kwargs)
 
 
 def build_web_pub_sub_service_close_all_connections_request(  # pylint: disable=name-too-long
@@ -317,12 +304,7 @@ def build_web_pub_sub_service_add_connection_to_group_request(  # pylint: disabl
 
 
 def build_web_pub_sub_service_revoke_permission_request(  # pylint: disable=name-too-long
-    permission: Union[str, _models.WebPubSubPermission],
-    connection_id: str,
-    hub: str,
-    *,
-    target_name: Optional[str] = None,
-    **kwargs: Any
+    permission: str, connection_id: str, hub: str, *, target_name: Optional[str] = None, **kwargs: Any
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
@@ -346,12 +328,7 @@ def build_web_pub_sub_service_revoke_permission_request(  # pylint: disable=name
 
 
 def build_web_pub_sub_service_check_permission_request(  # pylint: disable=name-too-long
-    permission: Union[str, _models.WebPubSubPermission],
-    connection_id: str,
-    hub: str,
-    *,
-    target_name: Optional[str] = None,
-    **kwargs: Any
+    permission: str, connection_id: str, hub: str, *, target_name: Optional[str] = None, **kwargs: Any
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
@@ -375,12 +352,7 @@ def build_web_pub_sub_service_check_permission_request(  # pylint: disable=name-
 
 
 def build_web_pub_sub_service_grant_permission_request(  # pylint: disable=name-too-long
-    permission: Union[str, _models.WebPubSubPermission],
-    connection_id: str,
-    hub: str,
-    *,
-    target_name: Optional[str] = None,
-    **kwargs: Any
+    permission: str, connection_id: str, hub: str, *, target_name: Optional[str] = None, **kwargs: Any
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
@@ -530,58 +502,6 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
         )
 
     @distributed_trace
-    def get_service_status(self, **kwargs: Any) -> bool:
-        """Get service health status.
-
-        Get service health status.
-
-        :return: bool
-        :rtype: bool
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = kwargs.pop("headers", {}) or {}
-        _params = kwargs.pop("params", {}) or {}
-
-        cls: ClsType[None] = kwargs.pop("cls", None)
-
-        _request = build_web_pub_sub_service_get_service_status_request(
-            api_version=self._config.api_version,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _stream = False
-        pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
-
-        if cls:
-            return cls(pipeline_response, None, {})  # type: ignore
-        return 200 <= response.status_code <= 299
-
-    @distributed_trace
     def close_all_connections(  # pylint: disable=inconsistent-return-statements
         self, *, excluded: Optional[list[str]] = None, reason: Optional[str] = None, **kwargs: Any
     ) -> None:
@@ -633,11 +553,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -718,11 +634,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
                 except (StreamConsumedError, StreamClosedError):
                     pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         response_headers = {}
         response_headers["content-type"] = self._deserialize("str", response.headers.get("content-type"))
@@ -790,11 +702,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -845,11 +753,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [200, 404]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -903,11 +807,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -959,11 +859,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [200, 404]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1025,11 +921,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1144,11 +1036,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
             if response.status_code not in [200]:
                 map_error(status_code=response.status_code, response=response, error_map=error_map)
-                error = _failsafe_deserialize(
-                    _models.ErrorDetail,
-                    response,
-                )
-                raise HttpResponseError(response=response, model=error)
+                raise HttpResponseError(response=response)
 
             return pipeline_response
 
@@ -1206,11 +1094,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1267,31 +1151,22 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [200]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
 
     @distributed_trace
     def revoke_permission(  # pylint: disable=inconsistent-return-statements
-        self,
-        permission: Union[str, _models.WebPubSubPermission],
-        connection_id: str,
-        *,
-        target_name: Optional[str] = None,
-        **kwargs: Any
+        self, permission: str, connection_id: str, *, target_name: Optional[str] = None, **kwargs: Any
     ) -> None:
         """Revoke permission for the connection.
 
         Revoke permission for the connection.
 
         :param permission: The permission: current supported actions are joinLeaveGroup and
-         sendToGroup. Known values are: "sendToGroup" and "joinLeaveGroup". Required.
-        :type permission: str or ~azure.messaging.webpubsubservice.models.WebPubSubPermission
+         sendToGroup. Required.
+        :type permission: str
         :param connection_id: Target connection Id. Required.
         :type connection_id: str
         :keyword target_name: The meaning of the target depends on the specific permission. For
@@ -1338,31 +1213,22 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
 
     @distributed_trace
     def _check_permission(
-        self,
-        permission: Union[str, _models.WebPubSubPermission],
-        connection_id: str,
-        *,
-        target_name: Optional[str] = None,
-        **kwargs: Any
+        self, permission: str, connection_id: str, *, target_name: Optional[str] = None, **kwargs: Any
     ) -> bool:
         """Check if a connection has permission to the specified action.
 
         Check if a connection has permission to the specified action.
 
         :param permission: The permission: current supported actions are joinLeaveGroup and
-         sendToGroup. Known values are: "sendToGroup" and "joinLeaveGroup". Required.
-        :type permission: str or ~azure.messaging.webpubsubservice.models.WebPubSubPermission
+         sendToGroup. Required.
+        :type permission: str
         :param connection_id: Target connection Id. Required.
         :type connection_id: str
         :keyword target_name: The meaning of the target depends on the specific permission. For
@@ -1409,11 +1275,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [200, 404]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1421,20 +1283,15 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
     @distributed_trace
     def grant_permission(  # pylint: disable=inconsistent-return-statements
-        self,
-        permission: Union[str, _models.WebPubSubPermission],
-        connection_id: str,
-        *,
-        target_name: Optional[str] = None,
-        **kwargs: Any
+        self, permission: str, connection_id: str, *, target_name: Optional[str] = None, **kwargs: Any
     ) -> None:
         """Grant permission to the connection.
 
         Grant permission to the connection.
 
         :param permission: The permission: current supported actions are joinLeaveGroup and
-         sendToGroup. Known values are: "sendToGroup" and "joinLeaveGroup". Required.
-        :type permission: str or ~azure.messaging.webpubsubservice.models.WebPubSubPermission
+         sendToGroup. Required.
+        :type permission: str
         :param connection_id: Target connection Id. Required.
         :type connection_id: str
         :keyword target_name: The meaning of the target depends on the specific permission. For
@@ -1481,11 +1338,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [200]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1536,11 +1389,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [200, 404]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1601,11 +1450,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1658,11 +1503,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1719,11 +1560,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [204]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
@@ -1780,11 +1617,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
 
         if response.status_code not in [200]:
             map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
+            raise HttpResponseError(response=response)
 
         if cls:
             return cls(pipeline_response, None, {})  # type: ignore
