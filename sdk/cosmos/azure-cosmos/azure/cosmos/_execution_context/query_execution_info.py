@@ -33,7 +33,15 @@ def _next_epk(current, value):
 
 
 def _clip_partition_ranges(partitions, ranges):
-    """Intersect sorted physical partitions and disjoint half-open logical ranges."""
+    """Intersect sorted physical partitions and disjoint half-open logical ranges.
+
+    :param partitions: Sorted physical partitions, each with "minInclusive"/"maxExclusive" keys.
+    :type partitions: list[dict]
+    :param ranges: Disjoint half-open logical ranges.
+    :type ranges: list[~azure.cosmos._routing.routing_range.Range]
+    :return: The clipped partition ranges, intersected with the logical ranges.
+    :rtype: list[dict]
+    """
     targets = []
     index = 0
     for partition in partitions:
