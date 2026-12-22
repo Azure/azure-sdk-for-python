@@ -1577,7 +1577,7 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Pipeline]:
         """Applies partial updates to an existing Pipeline resource. This operation supports patch
         semantics and returns the updated Pipeline.
 
@@ -1591,8 +1591,9 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Pipeline. The Pipeline is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Pipeline]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -1605,7 +1606,7 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Pipeline]:
         """Applies partial updates to an existing Pipeline resource. This operation supports patch
         semantics and returns the updated Pipeline.
 
@@ -1619,8 +1620,9 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Pipeline. The Pipeline is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Pipeline]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -1633,7 +1635,7 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Pipeline]:
         """Applies partial updates to an existing Pipeline resource. This operation supports patch
         semantics and returns the updated Pipeline.
 
@@ -1647,8 +1649,9 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Pipeline. The Pipeline is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Pipeline]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -1659,7 +1662,7 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         pipeline_name: str,
         pipeline: Union[_models.PipelinesPatch, _types.PipelinesPatch, IO[bytes]],
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Pipeline]:
         """Applies partial updates to an existing Pipeline resource. This operation supports patch
         semantics and returns the updated Pipeline.
 
@@ -1672,15 +1675,16 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
          PipelinesPatch type or a IO[bytes] type. Required.
         :type pipeline: ~azure.mgmt.datatransfer.models.PipelinesPatch or
          ~azure.mgmt.datatransfer.types.PipelinesPatch or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Pipeline. The Pipeline is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Pipeline]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[None] = kwargs.pop("cls", None)
+        cls: ClsType[_models.Pipeline] = kwargs.pop("cls", None)
         polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
         lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
         cont_token: Optional[str] = kwargs.pop("continuation_token", None)
@@ -1698,9 +1702,12 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
             await raw_result.http_response.read()  # type: ignore
         kwargs.pop("error_map", None)
 
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.Pipeline, response.json())
             if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
 
         path_format_arguments = {
             "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
@@ -1715,13 +1722,15 @@ class PipelinesOperations:  # pylint: disable=docstring-missing-param,too-many-p
         else:
             polling_method = polling
         if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
+            return AsyncLROPoller[_models.Pipeline].from_continuation_token(
                 polling_method=polling_method,
                 continuation_token=cont_token,
                 client=self._client,
                 deserialization_callback=get_long_running_output,
             )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+        return AsyncLROPoller[_models.Pipeline](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
     async def _delete_initial(
         self, resource_group_name: str, pipeline_name: str, **kwargs: Any
@@ -4281,7 +4290,7 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Connection]:
         """Updates the connection resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -4294,8 +4303,9 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Connection. The Connection is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Connection]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -4308,7 +4318,7 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Connection]:
         """Updates the connection resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -4321,8 +4331,9 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Connection. The Connection is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Connection]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -4335,7 +4346,7 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Connection]:
         """Updates the connection resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -4348,8 +4359,9 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Connection. The Connection is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Connection]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -4360,7 +4372,7 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         connection_name: str,
         connection: Union[_models.ConnectionsPatch, _types.ConnectionsPatch, IO[bytes]],
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Connection]:
         """Updates the connection resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -4372,15 +4384,16 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
          Required.
         :type connection: ~azure.mgmt.datatransfer.models.ConnectionsPatch or
          ~azure.mgmt.datatransfer.types.ConnectionsPatch or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Connection. The Connection is compatible
+         with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Connection]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[None] = kwargs.pop("cls", None)
+        cls: ClsType[_models.Connection] = kwargs.pop("cls", None)
         polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
         lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
         cont_token: Optional[str] = kwargs.pop("continuation_token", None)
@@ -4398,9 +4411,12 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
             await raw_result.http_response.read()  # type: ignore
         kwargs.pop("error_map", None)
 
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.Connection, response.json())
             if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
 
         path_format_arguments = {
             "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
@@ -4415,13 +4431,15 @@ class ConnectionsOperations:  # pylint: disable=docstring-missing-param
         else:
             polling_method = polling
         if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
+            return AsyncLROPoller[_models.Connection].from_continuation_token(
                 polling_method=polling_method,
                 continuation_token=cont_token,
                 client=self._client,
                 deserialization_callback=get_long_running_output,
             )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+        return AsyncLROPoller[_models.Connection](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
     async def _delete_initial(
         self, resource_group_name: str, connection_name: str, **kwargs: Any
@@ -5600,7 +5618,7 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Flow]:
         """Updates the flow resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -5615,8 +5633,9 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Flow. The Flow is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Flow]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -5630,7 +5649,7 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Flow]:
         """Updates the flow resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -5645,8 +5664,9 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Flow. The Flow is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Flow]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -5660,7 +5680,7 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         *,
         content_type: str = "application/json",
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Flow]:
         """Updates the flow resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -5675,8 +5695,9 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
          Default value is "application/json".
         :paramtype content_type: str
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Flow. The Flow is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Flow]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
 
@@ -5688,7 +5709,7 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         flow_name: str,
         flow: Union[_models.FlowsPatch, _types.FlowsPatch, IO[bytes]],
         **kwargs: Any
-    ) -> AsyncLROPoller[None]:
+    ) -> AsyncLROPoller[_models.Flow]:
         """Updates the flow resource.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
@@ -5701,15 +5722,16 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         :param flow: Flow body. Is either a FlowsPatch type or a IO[bytes] type. Required.
         :type flow: ~azure.mgmt.datatransfer.models.FlowsPatch or
          ~azure.mgmt.datatransfer.types.FlowsPatch or IO[bytes]
-        :return: An instance of AsyncLROPoller that returns None
-        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :return: An instance of AsyncLROPoller that returns Flow. The Flow is compatible with
+         MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.datatransfer.models.Flow]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[None] = kwargs.pop("cls", None)
+        cls: ClsType[_models.Flow] = kwargs.pop("cls", None)
         polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
         lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
         cont_token: Optional[str] = kwargs.pop("continuation_token", None)
@@ -5728,9 +5750,12 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
             await raw_result.http_response.read()  # type: ignore
         kwargs.pop("error_map", None)
 
-        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.Flow, response.json())
             if cls:
-                return cls(pipeline_response, None, {})  # type: ignore
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
 
         path_format_arguments = {
             "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
@@ -5745,13 +5770,15 @@ class FlowsOperations:  # pylint: disable=docstring-missing-param,too-many-publi
         else:
             polling_method = polling
         if cont_token:
-            return AsyncLROPoller[None].from_continuation_token(
+            return AsyncLROPoller[_models.Flow].from_continuation_token(
                 polling_method=polling_method,
                 continuation_token=cont_token,
                 client=self._client,
                 deserialization_callback=get_long_running_output,
             )
-        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+        return AsyncLROPoller[_models.Flow](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
     async def _delete_initial(
         self, resource_group_name: str, connection_name: str, flow_name: str, **kwargs: Any

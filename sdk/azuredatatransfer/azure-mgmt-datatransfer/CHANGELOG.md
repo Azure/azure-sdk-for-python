@@ -1,6 +1,6 @@
 # Release History
 
-## 1.0.0b3 (2026-11-11)
+## 1.0.0b3 (2026-12-22)
 
 ### Features Added
 
@@ -26,11 +26,20 @@
   - Added model `TransferFlowResponseBody`
   - Added model `TransferFlowSummary`
   - Added enum `TransferRole`
-  - Operation group `PipelinesOperations` added method `begin_approve_transfer_flow`
-  - Operation group `PipelinesOperations` added method `begin_reject_transfer_flow`
-  - Operation group `PipelinesOperations` added method `list_transfer_flows`
+  - Model `PipelinesOperations` added method `begin_approve_transfer_flow`
+  - Model `PipelinesOperations` added method `begin_reject_transfer_flow`
+  - Model `PipelinesOperations` added method `list_transfer_flows`
   - Added operation group `MessagingTransferFlowsOperations`
   - Added operation group `StorageTransferFlowsOperations`
+
+### Breaking Changes
+
+  - Method `ConnectionsOperations.begin_update` changed return type from `AsyncLROPoller[None]` to `AsyncLROPoller[Connection]`
+  - Method `FlowsOperations.begin_update` changed return type from `AsyncLROPoller[None]` to `AsyncLROPoller[Flow]`
+  - Method `PipelinesOperations.begin_update` changed return type from `AsyncLROPoller[None]` to `AsyncLROPoller[Pipeline]`
+  - Method `ConnectionsOperations.begin_update` changed return type from `LROPoller[None]` to `LROPoller[Connection]`
+  - Method `FlowsOperations.begin_update` changed return type from `LROPoller[None]` to `LROPoller[Flow]`
+  - Method `PipelinesOperations.begin_update` changed return type from `LROPoller[None]` to `LROPoller[Pipeline]`
 
 ## 1.0.0b2 (2026-11-10)
 

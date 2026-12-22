@@ -279,7 +279,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Connection]: ...
 
         @overload
         async def begin_update(
@@ -290,7 +290,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Connection]: ...
 
         @overload
         async def begin_update(
@@ -301,7 +301,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Connection]: ...
 
         @distributed_trace_async
         async def get(
@@ -718,7 +718,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Flow]: ...
 
         @overload
         async def begin_update(
@@ -730,7 +730,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Flow]: ...
 
         @overload
         async def begin_update(
@@ -742,7 +742,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Flow]: ...
 
         @distributed_trace_async
         async def get(
@@ -1165,7 +1165,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Pipeline]: ...
 
         @overload
         async def begin_update(
@@ -1176,7 +1176,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Pipeline]: ...
 
         @overload
         async def begin_update(
@@ -1187,7 +1187,7 @@ namespace azure.mgmt.datatransfer.aio.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> AsyncLROPoller[None]: ...
+            ) -> AsyncLROPoller[Pipeline]: ...
 
         @distributed_trace_async
         async def get(
@@ -3533,7 +3533,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Connection]: ...
 
         @overload
         def begin_update(
@@ -3544,7 +3544,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Connection]: ...
 
         @overload
         def begin_update(
@@ -3555,7 +3555,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Connection]: ...
 
         @distributed_trace
         def get(
@@ -3972,7 +3972,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Flow]: ...
 
         @overload
         def begin_update(
@@ -3984,7 +3984,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Flow]: ...
 
         @overload
         def begin_update(
@@ -3996,7 +3996,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Flow]: ...
 
         @distributed_trace
         def get(
@@ -4419,7 +4419,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Pipeline]: ...
 
         @overload
         def begin_update(
@@ -4430,7 +4430,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Pipeline]: ...
 
         @overload
         def begin_update(
@@ -4441,7 +4441,7 @@ namespace azure.mgmt.datatransfer.operations
                 *, 
                 content_type: str = "application/json", 
                 **kwargs: Any
-            ) -> LROPoller[None]: ...
+            ) -> LROPoller[Pipeline]: ...
 
         @distributed_trace
         def get(

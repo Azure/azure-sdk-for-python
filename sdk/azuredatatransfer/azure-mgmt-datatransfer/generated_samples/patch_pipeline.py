@@ -30,7 +30,7 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    client.pipelines.begin_update(
+    response = client.pipelines.begin_update(
         resource_group_name="testRG",
         pipeline_name="testPipeline",
         pipeline={
@@ -44,6 +44,7 @@ def main():
             "tags": {"str": "str"},
         },
     ).result()
+    print(response)
 
 
 # x-ms-original-file: 2026-06-29-preview/patchPipeline.json

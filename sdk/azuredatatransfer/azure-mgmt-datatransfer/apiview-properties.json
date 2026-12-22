@@ -258,5 +258,5 @@
         "azure.mgmt.datatransfer.operations.AzureDataTransferOperations.list_pipeline_metadata": "Microsoft.AzureDataTransfer.AzureDataTransfer.listPipelineMetadata",
         "azure.mgmt.datatransfer.aio.operations.AzureDataTransferOperations.list_pipeline_metadata": "Microsoft.AzureDataTransfer.AzureDataTransfer.listPipelineMetadata"
     },
-    "CrossLanguageVersion": "82efc5e36e7f"
+    "CrossLanguageVersion": "cf5bc5839c21"
 }
