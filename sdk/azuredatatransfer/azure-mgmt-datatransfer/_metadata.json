@@ -3,9 +3,23 @@
   "apiVersions": {
     "Microsoft.AzureDataTransfer": "2026-06-29-preview"
   },
-  "commit": "64457f1a7606a488337f62d48f0b5c3364a5ad29",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-06-29-preview",
+      "providerNamespace": "Microsoft.AzureDataTransfer",
+      "resourceTypes": [
+        "connections",
+        "connections/flows",
+        "messagingTransferFlows",
+        "pipelines",
+        "pipelines/flowProfiles",
+        "storageTransferFlows"
+      ]
+    }
+  ],
+  "commit": "72c5d4e44c8c11b579fc6e952d63beb2b575ec91",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/azuredatatransfer/resource-manager/Microsoft.AzureDataTransfer/AzureDataTransfer",
-  "emitterVersion": "0.63.12",
-  "httpClientPythonVersion": "0.40.1"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

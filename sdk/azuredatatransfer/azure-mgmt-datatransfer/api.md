@@ -4758,7 +4758,7 @@ namespace azure.mgmt.datatransfer.types
         type: Union[str, AuthenticationType]
 
 
-    class azure.mgmt.datatransfer.types.Connection(TrackedResource):
+    class azure.mgmt.datatransfer.types.Connection(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -4833,7 +4833,7 @@ namespace azure.mgmt.datatransfer.types
         minimum: int
 
 
-    class azure.mgmt.datatransfer.types.Flow(TrackedResource):
+    class azure.mgmt.datatransfer.types.Flow(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -4853,7 +4853,7 @@ namespace azure.mgmt.datatransfer.types
         type: str
 
 
-    class azure.mgmt.datatransfer.types.FlowProfile(TrackedResource):
+    class azure.mgmt.datatransfer.types.FlowProfile(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -5067,7 +5067,7 @@ namespace azure.mgmt.datatransfer.types
         performancePriority: Union[str, EnablementStatus]
 
 
-    class azure.mgmt.datatransfer.types.MessagingTransferFlow(TrackedResource):
+    class azure.mgmt.datatransfer.types.MessagingTransferFlow(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -5136,7 +5136,7 @@ namespace azure.mgmt.datatransfer.types
         status: Union[str, OperationStatusEnum]
 
 
-    class azure.mgmt.datatransfer.types.Pipeline(TrackedResource):
+    class azure.mgmt.datatransfer.types.Pipeline(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -5293,7 +5293,7 @@ namespace azure.mgmt.datatransfer.types
         value: str
 
 
-    class azure.mgmt.datatransfer.types.StorageTransferFlow(TrackedResource):
+    class azure.mgmt.datatransfer.types.StorageTransferFlow(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -5376,7 +5376,7 @@ namespace azure.mgmt.datatransfer.types
         text: str
 
 
-    class azure.mgmt.datatransfer.types.TrackedResource(Resource):
+    class azure.mgmt.datatransfer.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str

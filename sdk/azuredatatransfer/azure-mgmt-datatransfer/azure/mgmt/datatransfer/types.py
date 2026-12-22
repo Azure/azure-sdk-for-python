@@ -286,7 +286,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -312,7 +312,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class Connection(TrackedResource):
+class Connection(TrackedResource, total=False):
     """The connection resource definition.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -500,7 +500,7 @@ class DataSizeRuleset(TypedDict, total=False):
      eligible for replication. Any file size less than minimum will be denied replication."""
 
 
-class Flow(TrackedResource):
+class Flow(TrackedResource, total=False):
     """The flow resource definition.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -534,7 +534,7 @@ class Flow(TrackedResource):
     """The managed service identities assigned to this resource."""
 
 
-class FlowProfile(TrackedResource):
+class FlowProfile(TrackedResource, total=False):
     """Represents a FlowProfile Azure resource, which defines a data replication scenario with a
     specific data classification and a set of configurable policy rules.
 
@@ -1061,7 +1061,7 @@ class MessagingOptions(TypedDict, total=False):
      \"Disabled\"."""
 
 
-class MessagingTransferFlow(TrackedResource):
+class MessagingTransferFlow(TrackedResource, total=False):
     """The messaging transfer flow resource definition.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1244,7 +1244,7 @@ class OperationStatusProperties(TypedDict, total=False):
     """Message for the operation for the last patch request for this connection."""
 
 
-class Pipeline(TrackedResource):
+class Pipeline(TrackedResource, total=False):
     """The pipeline resource definition. A Pipeline defines the scope and identity under which data
     replication scenarios are managed.
 
@@ -1591,7 +1591,7 @@ class SetStreamPassphrase(TypedDict, total=False):
     """The passphrase used for SRT streams."""
 
 
-class StorageTransferFlow(TrackedResource):
+class StorageTransferFlow(TrackedResource, total=False):
     """The storage flow resource definition.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

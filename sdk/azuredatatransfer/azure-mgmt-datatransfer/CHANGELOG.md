@@ -4,6 +4,7 @@
 
 ### Features Added
 
+  - Package API versions: Microsoft.AzureDataTransfer: `2026-06-29-preview`.
   - Client `DataTransferMgmtClient` added operation group `messaging_transfer_flows`
   - Client `DataTransferMgmtClient` added operation group `storage_transfer_flows`
   - Model `DirectionSettings` added property `messaging_location_mappings`
@@ -26,9 +27,9 @@
   - Added model `TransferFlowResponseBody`
   - Added model `TransferFlowSummary`
   - Added enum `TransferRole`
-  - Model `PipelinesOperations` added method `begin_approve_transfer_flow`
-  - Model `PipelinesOperations` added method `begin_reject_transfer_flow`
-  - Model `PipelinesOperations` added method `list_transfer_flows`
+  - Operation group `PipelinesOperations` added method `begin_approve_transfer_flow`
+  - Operation group `PipelinesOperations` added method `begin_reject_transfer_flow`
+  - Operation group `PipelinesOperations` added method `list_transfer_flows`
   - Added operation group `MessagingTransferFlowsOperations`
   - Added operation group `StorageTransferFlowsOperations`
 
