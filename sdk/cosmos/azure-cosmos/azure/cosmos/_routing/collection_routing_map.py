@@ -131,11 +131,17 @@ class CollectionRoutingMap(object):
         return self._orderedPartitionKeyRanges[self._range_index(effective_partition_key_value)]
 
     def _range_index(self, epk: str) -> int:
-        """Find the last inclusive physical minimum at or below the EPK."""
+        """Find the last inclusive physical minimum at or below the EPK.
+
+        :param str epk: Effective partition key to locate.
+        :return: Index of the physical range containing the key.
+        :rtype: int
+        """
+        key = _epk_key(epk)
         lo, hi = 0, len(self._orderedRanges)
         while lo < hi:
             mid = (lo + hi) // 2
-            if routing_range.Range._compare_helper(self._orderedRanges[mid].min, epk) <= 0:
+            if _epk_key(self._orderedRanges[mid].min) <= key:
                 lo = mid + 1
             else:
                 hi = mid
@@ -203,13 +209,12 @@ class CollectionRoutingMap(object):
             for i in range(1, len(ordered_partition_key_range_list)):
                 previousRange = ordered_partition_key_range_list[i - 1]
                 currentRange = ordered_partition_key_range_list[i]
-                relation = routing_range.Range._compare_helper(
-                    previousRange[PartitionKeyRange.MaxExclusive], currentRange[PartitionKeyRange.MinInclusive]
-                )
-                isComplete &= relation == 0
+                previous_max = _epk_key(previousRange[PartitionKeyRange.MaxExclusive])
+                current_min = _epk_key(currentRange[PartitionKeyRange.MinInclusive])
+                isComplete &= previous_max == current_min
 
                 if not isComplete:
-                    if relation > 0:
+                    if previous_max > current_min:
                         # Include the offending pair in the message so whoever
                         # investigates the next occurrence has actionable
                         # diagnostics without having to reproduce the failure

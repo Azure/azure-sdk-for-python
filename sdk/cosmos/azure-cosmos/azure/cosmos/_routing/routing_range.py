@@ -126,8 +126,14 @@ class PartitionKeyRange(object):
 
 
 def _epk_key(value: str) -> str:
-    """Canonical ordering and hash key for zero-padded EPKs."""
-    return value.rstrip("0")
+    """Canonical ordering and hash key for zero-padded EPKs.
+
+    :param str value: Effective partition key in hexadecimal.
+    :return: The unpadded key, retaining one zero for a nonempty all-zero key.
+    :rtype: str
+    """
+    # The minimum EPK ("") and its successor ("00") bound the migrated-container empty key.
+    return value.rstrip("0") or value[:1]
 
 
 class Range(object):
@@ -313,7 +319,12 @@ class Range(object):
         return False
 
     def intersect(self, other: 'Range') -> Optional['Range']:
-        """Return the common interval, preserving this range's spelling of equal bounds."""
+        """Intersect two ranges, preserving this range's spelling of equal bounds.
+
+        :param Range other: The range to intersect with this one.
+        :return: The common interval, or None if the ranges are disjoint.
+        :rtype: Optional[Range]
+        """
         if not self.overlaps(self, other):
             return None
         low = self._compare_helper(self.min, other.min)
@@ -349,8 +360,8 @@ class Range(object):
     def is_subset(self, parent_range: 'Range') -> bool:
         normalized_parent_range = parent_range.to_normalized_range()
         normalized_child_range = self.to_normalized_range()
-        return (self._compare_helper(normalized_parent_range.min, normalized_child_range.min) <= 0 and
-                self._compare_helper(normalized_parent_range.max, normalized_child_range.max) >= 0)
+        return (_epk_key(normalized_parent_range.min) <= _epk_key(normalized_child_range.min) and
+                _epk_key(normalized_parent_range.max) >= _epk_key(normalized_child_range.max))
 
 
 def _second_range_is_after_first_range(range1, range2):
@@ -361,8 +372,8 @@ def _second_range_is_after_first_range(range1, range2):
     :return: True if range2 is entirely after range1, False if they overlap.
     :rtype: bool
     """
-    relation = Range._compare_helper(range1.max, range2.min)
-    return relation < 0 or (relation == 0 and not (range1.isMaxInclusive and range2.isMinInclusive))
+    end, start = _epk_key(range1.max), _epk_key(range2.min)
+    return end < start or (end == start and not (range1.isMaxInclusive and range2.isMinInclusive))
 
 
 def _is_sorted_and_non_overlapping(ranges):
@@ -388,7 +399,7 @@ def _subtract_range(r, partition_key_range):
     :rtype: Range
     """
     boundary = partition_key_range[PartitionKeyRange.MaxExclusive]
-    if Range._compare_helper(boundary, r.min) <= 0:
+    if _epk_key(boundary) <= _epk_key(r.min):
         return r
     return Range(boundary, r.max, True, r.isMaxInclusive)
 

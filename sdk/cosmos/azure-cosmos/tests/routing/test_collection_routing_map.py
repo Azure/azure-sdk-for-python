@@ -47,6 +47,16 @@ def test_hpk_prefix_on_padded_physical_boundaries(levels, hybrid):
     assert [(r.min, r.max) for r in derived] == [(lower, upper)]
 
 
+def test_minimum_epk_is_distinct_from_zero_padded_successor():
+    first = {"id": "0", "minInclusive": "", "maxExclusive": "00"}
+    second = {"id": "1", "minInclusive": "00", "maxExclusive": "FF"}
+    routing_map = CollectionRoutingMap.CompleteRoutingMap([(second, None), (first, None)], "collection")
+    assert routing_map.get_range_by_effective_partition_key("") == first
+    assert routing_map.get_range_by_effective_partition_key("00") == second
+    assert routing_map.get_range_by_effective_partition_key("0" * 64) == second
+    assert routing_map.get_overlapping_ranges(routing_range.Range("", "00", True, False)) == [first]
+
+
 def test_mixed_width_neighbors_are_contiguous():
     prefix = "12" * 16
     padded = prefix.ljust(64, "0")

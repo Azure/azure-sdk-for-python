@@ -22,6 +22,7 @@ from .._cosmos_integers import _UInt128
 from .._cosmos_murmurhash3 import murmurhash3_128
 from .._query_aggregate_utils import _AggregatePartialClassification, _classify_aggregate_partial
 from . import routing_range
+from .routing_range import _epk_key
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -379,9 +380,9 @@ def _build_scope_from_overlaps(
     min_inclusive = overlapping[0]["minInclusive"]
     max_exclusive = overlapping[0]["maxExclusive"]
     for overlap_range in overlapping[1:]:
-        if routing_range.Range._compare_helper(overlap_range["minInclusive"], min_inclusive) < 0:
+        if _epk_key(overlap_range["minInclusive"]) < _epk_key(min_inclusive):
             min_inclusive = overlap_range["minInclusive"]
-        if routing_range.Range._compare_helper(overlap_range["maxExclusive"], max_exclusive) > 0:
+        if _epk_key(overlap_range["maxExclusive"]) > _epk_key(max_exclusive):
             max_exclusive = overlap_range["maxExclusive"]
     scope = routing_range.Range(
         range_min=min_inclusive,
@@ -413,7 +414,7 @@ def _derive_initial_feedranges(
         intersection = partition_range.intersect(feed_range_epk)
         if intersection is not None:
             feedranges.append(intersection)
-    feedranges.sort(key=lambda feedrange_range: routing_range._epk_key(feedrange_range.min))
+    feedranges.sort(key=lambda feedrange_range: _epk_key(feedrange_range.min))
     return feedranges
 
 
