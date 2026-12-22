@@ -231,8 +231,7 @@ def test_internal_plan_only_collects_and_plans_without_test_framework_bootstrap(
     planning = next(stage for stage in stages if stage.get("stage") == "Plan")
     steps = planning["jobs"][0]["steps"]
     scripts = [step["pwsh"] for step in steps if "pwsh" in step]
-    assert len(scripts) == 2  # Dependency installation, then shared-resource pull.
-    assert "Get-SharedTestResources.ps1" in scripts[1]
+    assert len(scripts) == 1  # Dependency installation; the shared resources are downloaded.
     plan = steps[-1]
     # The planner makes read-only lookups to resolve the tenant and confirm the identity resource group.
     assert plan["task"] == "AzureCLI@2"
@@ -240,10 +239,10 @@ def test_internal_plan_only_collects_and_plans_without_test_framework_bootstrap(
     assert plan["inputs"]["azureSubscription"] == "${{ variables.azureServiceConnection }}"
     assert plan["inputs"]["workingDirectory"] == "$(packageRoot)"
     scripts.append(plan["inputs"]["inlineScript"])
-    assert "select_samples.py" in scripts[2]
-    assert "New-SampleDeploymentPlan.ps1" in scripts[2]
-    assert "-IdentityResourceGroupId $env:SAMPLE_IDENTITY_RESOURCE_GROUP_ID" in scripts[2]
-    assert "-Location" not in scripts[2]
+    assert "select_samples.py" in scripts[1]
+    assert "New-SampleDeploymentPlan.ps1" in scripts[1]
+    assert "-IdentityResourceGroupId $env:SAMPLE_IDENTITY_RESOURCE_GROUP_ID" in scripts[1]
+    assert "-Location" not in scripts[1]
     assert plan["env"]["SAMPLE_IDENTITY_RESOURCE_GROUP_ID"] == "${{ parameters.identityResourceGroupId }}"
     assert "SAMPLE_IDENTITY_RESOURCE_GROUP" not in plan["env"]
     assert "SAMPLE_MI_NAME_PATTERN" not in plan["env"]
@@ -324,24 +323,63 @@ def test_python_adapters_delegate_to_pulled_shared_scripts():
     assert "function-app.bicep" not in plan
 
 
-def test_every_job_pulls_shared_resources_from_the_selected_branch_before_use(pipeline):
+def test_one_job_fetches_shared_resources_from_the_private_repository_at_the_requested_ref(pipeline):
     parameters = {parameter["name"]: parameter for parameter in pipeline["parameters"]}
-    assert parameters["testResourceBranch"]["type"] == "string"
-    assert parameters["testResourceBranch"]["default"] == "main"
+    assert "testResourceBranch" not in parameters
+    assert parameters["testResourceCommitOrBranch"]["type"] == "string"
+    assert parameters["testResourceCommitOrBranch"]["default"] == "main"
     assert {"TEST_RESOURCE_REPO", "TEST_RESOURCE_REPO_FOLDER"}.isdisjoint(parameters)
+    assert pipeline["resources"]["repositories"] == [
+        {
+            "repository": "TestResources",
+            "type": "github",
+            "name": "Azure/azure-sdk-pr",
+            "endpoint": "Azure",
+            "ref": "refs/heads/main",
+        }
+    ]
+    stages = pipeline["extends"]["parameters"]["stages"]
+    planning = next(stage for stage in stages if stage.get("stage") == "Plan")
+    fetch = next(job for job in planning["jobs"] if job.get("job") == "FetchSharedTestResources")
+    assert fetch["templateContext"]["outputs"][0]["artifactName"] == "shared-test-resources"
+    checkouts = [step for step in fetch["steps"] if "checkout" in step]
+    assert [step["checkout"] for step in checkouts] == ["self", "TestResources"]
+    resources = checkouts[1]
+    assert resources["path"] == "test-resources"
+    assert resources["fetchDepth"] == 1
+    assert resources["persistCredentials"] is True
+    scripts = [step for step in fetch["steps"] if "pwsh" in step]
+    assert len(scripts) == 2
+    copy, remove = scripts
+    assert "./Get-SharedTestResources.ps1 -RepositoryPath '$(Pipeline.Workspace)/test-resources'" in copy["pwsh"]
+    assert "-CommitOrBranch $env:TEST_RESOURCE_COMMIT_OR_BRANCH" in copy["pwsh"]
+    assert "${{" not in copy["pwsh"]
+    assert copy["env"] == {
+        "TEST_RESOURCE_REPO_FOLDER": "$(TEST_RESOURCE_REPO_FOLDER)",
+        "TEST_RESOURCE_COMMIT_OR_BRANCH": "${{ parameters.testResourceCommitOrBranch }}",
+    }
+    assert remove["condition"] == "always()"
+    assert "--unset-all" in remove["pwsh"] and "extraheader" in remove["pwsh"]
+    assert fetch["steps"].index(remove) == len(fetch["steps"]) - 1
+    assert "FetchSharedTestResources" == planning["jobs"][0]["dependsOn"]
+    other_jobs = [job for job in planning["jobs"] if job is not fetch] + live_stages(pipeline)[0]["jobs"]
+    assert "'checkout': 'TestResources'" not in str(other_jobs)
+
+
+def test_every_job_downloads_the_fetched_shared_resources_before_use(pipeline):
     stages = pipeline["extends"]["parameters"]["stages"]
     planning = next(stage for stage in stages if stage.get("stage") == "Plan")["jobs"][0]["steps"]
     admission = next(job for job in live_stages(pipeline)[0]["jobs"] if job.get("job") == "AdmitTestQueues")["steps"]
     for steps in (planning, admission, worker(pipeline)["steps"]):
-        pulls = [index for index, step in enumerate(steps) if "Get-SharedTestResources.ps1" in str(step)]
-        assert len(pulls) == 1
-        pull = steps[pulls[0]]
-        assert pull["pwsh"] == "./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH"
-        assert pull["workingDirectory"] == "$(packageRoot)"
-        assert pull["env"] == {
-            "TEST_RESOURCE_REPO": "$(TEST_RESOURCE_REPO)",
-            "TEST_RESOURCE_REPO_FOLDER": "$(TEST_RESOURCE_REPO_FOLDER)",
-            "TEST_RESOURCE_BRANCH": "${{ parameters.testResourceBranch }}",
-        }
-        users = [index for index, step in enumerate(steps) if ".ps1" in str(step) and index != pulls[0]]
-        assert users and min(users) > pulls[0]
+        assert "Get-SharedTestResources.ps1" not in str(steps)
+        downloads = [
+            index
+            for index, step in enumerate(steps)
+            if step.get("inputs", {}).get("artifactName") == "shared-test-resources"
+        ]
+        assert len(downloads) == 1
+        download = steps[downloads[0]]
+        assert download["task"] == "DownloadPipelineArtifact@2"
+        assert download["inputs"]["targetPath"] == "$(packageRoot)/tests/samples/ci/shared"
+        users = [index for index, step in enumerate(steps) if ".ps1" in str(step)]
+        assert users and min(users) > downloads[0]

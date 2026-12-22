@@ -44,10 +44,19 @@ parameters:
     displayName: 'Sample model capacity units (quota checked before provisioning)'
     type: number
     default: 10
-  - name: testResourceBranch
-    displayName: 'Branch of TEST_RESOURCE_REPO that provides the shared ci/shared test resources'
+  - name: testResourceCommitOrBranch
+    displayName: 'Full commit SHA (preferred) or branch of Azure/azure-sdk-pr that provides the shared ci/shared test resources'
     type: string
     default: main
+
+# The shared test resources live in this private repository; the Azure GitHub service connection authenticates the checkout.
+resources:
+  repositories:
+    - repository: TestResources
+      type: github
+      name: Azure/azure-sdk-pr
+      endpoint: Azure
+      ref: refs/heads/main
 
 variables:
   - group: Foundry SDK Env Vars and Secrets
@@ -67,6 +76,7 @@ extends:
         displayName: 'Select samples and generate deployment plan (no Azure changes)'
         jobs:
           - job: Plan
+            dependsOn: FetchSharedTestResources
             timeoutInMinutes: 45
             pool:
               name: azsdk-pool
@@ -92,13 +102,11 @@ extends:
                   if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
                 workingDirectory: $(packageRoot)
                 displayName: 'Install SDK source and sample harness dependencies'
-              - pwsh: ./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH
-                workingDirectory: $(packageRoot)
-                displayName: 'Pull shared test resources (ci/shared) from the test-resource repository'
-                env:
-                  TEST_RESOURCE_REPO: $(TEST_RESOURCE_REPO)
-                  TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
-                  TEST_RESOURCE_BRANCH: ${{ parameters.testResourceBranch }}
+              - task: DownloadPipelineArtifact@2
+                displayName: 'Download this run''s shared test resources (ci/shared)'
+                inputs:
+                  artifactName: shared-test-resources
+                  targetPath: $(packageRoot)/tests/samples/ci/shared
               # AzureCLI@2: the planner reads the subscription's tenant and confirms the identity resource group (read-only).
               - task: AzureCLI@2
                 name: Plan
@@ -151,6 +159,49 @@ extends:
                   SAMPLE_MODEL_SKU: ${{ parameters.modelSku }}
                   SAMPLE_MODEL_CAPACITY: ${{ parameters.modelCapacity }}
                   SAMPLE_QUEUE_COUNT: ${{ parameters.testQueueCount }}
+          # Fetch ci/shared once so every later job runs the same reviewed commit.
+          - job: FetchSharedTestResources
+            displayName: 'Fetch shared test resources (ci/shared) from Azure/azure-sdk-pr'
+            timeoutInMinutes: 15
+            pool:
+              name: azsdk-pool
+              image: ubuntu-24.04
+              os: linux
+            templateContext:
+              outputs:
+                - output: pipelineArtifact
+                  targetPath: $(Build.ArtifactStagingDirectory)/shared-test-resources
+                  artifactName: shared-test-resources
+                  sbomEnabled: false
+            steps:
+              - checkout: self
+                path: azure-sdk-for-python
+                sparseCheckoutDirectories: sdk/ai/azure-ai-projects/tests/samples/ci
+              # The persisted credential lets the next step fetch the requested commit or branch; it is removed right after.
+              - checkout: TestResources
+                path: test-resources
+                fetchDepth: 1
+                fetchTags: false
+                persistCredentials: true
+              - pwsh: >-
+                  ./Get-SharedTestResources.ps1 -RepositoryPath '$(Pipeline.Workspace)/test-resources'
+                  -CommitOrBranch $env:TEST_RESOURCE_COMMIT_OR_BRANCH
+                  -Destination '$(Build.ArtifactStagingDirectory)/shared-test-resources'
+                workingDirectory: $(Pipeline.Workspace)/azure-sdk-for-python/sdk/ai/azure-ai-projects/tests/samples/ci
+                displayName: 'Copy ci/shared at the requested commit or branch'
+                env:
+                  TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
+                  TEST_RESOURCE_COMMIT_OR_BRANCH: ${{ parameters.testResourceCommitOrBranch }}
+              - pwsh: |
+                  $repository = '$(Pipeline.Workspace)/test-resources'
+                  foreach ($entry in @(git -C $repository config --local --name-only --get-regexp '^http\..*\.extraheader$')) {
+                    git -C $repository config --local --unset-all $entry
+                    if ($LASTEXITCODE -ne 0) { throw "Could not remove $entry." }
+                  }
+                  # get-regexp exits 1 when no credential was persisted.
+                  exit 0
+                displayName: 'Remove the persisted Azure/azure-sdk-pr credential'
+                condition: always()
 
       - stage: RunSamples
         displayName: 'Provision billable resources -> shared Python live tests -> run-owned cleanup'
@@ -176,13 +227,11 @@ extends:
                 inputs:
                   artifactName: sample-plan
                   targetPath: $(Pipeline.Workspace)/sample-plan
-              - pwsh: ./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH
-                workingDirectory: $(packageRoot)
-                displayName: 'Pull shared test resources (ci/shared) from the test-resource repository'
-                env:
-                  TEST_RESOURCE_REPO: $(TEST_RESOURCE_REPO)
-                  TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
-                  TEST_RESOURCE_BRANCH: ${{ parameters.testResourceBranch }}
+              - task: DownloadPipelineArtifact@2
+                displayName: 'Download this run''s shared test resources (ci/shared)'
+                inputs:
+                  artifactName: shared-test-resources
+                  targetPath: $(packageRoot)/tests/samples/ci/shared
               - task: AzureCLI@2
                 displayName: 'Verify shared MI grants, no leftover RGs and batch quota'
                 inputs:
@@ -229,13 +278,11 @@ extends:
                   inputs:
                     artifactName: resolved-sample-plan
                     targetPath: $(Pipeline.Workspace)/sample-plan
-                - pwsh: ./tests/samples/ci/Get-SharedTestResources.ps1 -Branch $env:TEST_RESOURCE_BRANCH
-                  workingDirectory: $(packageRoot)
-                  displayName: 'Pull shared test resources (ci/shared) from the test-resource repository'
-                  env:
-                    TEST_RESOURCE_REPO: $(TEST_RESOURCE_REPO)
-                    TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
-                    TEST_RESOURCE_BRANCH: ${{ parameters.testResourceBranch }}
+                - task: DownloadPipelineArtifact@2
+                  displayName: 'Download this run''s shared test resources (ci/shared)'
+                  inputs:
+                    artifactName: shared-test-resources
+                    targetPath: $(packageRoot)/tests/samples/ci/shared
                 - template: /eng/pipelines/templates/steps/use-python-version.yml
                   parameters:
                     versionSpec: '3.12'
