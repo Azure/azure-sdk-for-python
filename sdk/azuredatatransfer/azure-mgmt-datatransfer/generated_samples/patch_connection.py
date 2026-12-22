@@ -30,7 +30,7 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    client.connections.begin_update(
+    response = client.connections.begin_update(
         resource_group_name="testRG",
         connection_name="testConnection",
         connection={
@@ -43,8 +43,9 @@ def main():
             "tags": {"str": "str"},
         },
     ).result()
+    print(response)
 
 
-# x-ms-original-file: 2026-02-06-preview/patchConnection.json
+# x-ms-original-file: 2026-06-29-preview/patchConnection.json
 if __name__ == "__main__":
     main()

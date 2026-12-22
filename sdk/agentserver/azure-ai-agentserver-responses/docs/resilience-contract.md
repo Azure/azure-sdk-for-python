@@ -136,7 +136,10 @@ re-invocation, no `response.*` stream events, no terminal write) and settle
 the task so the recovery scan does not re-select it. This applies to **both
 `stream=false` and `stream=true`** resilient background recovery — the gate
 runs before the stream-vs-non-stream dispatch. A transient/ambiguous store
-error is NOT a definitive absence and MUST NOT trigger a drop.
+error is NOT a definitive absence and MUST NOT trigger a drop. Likewise, if
+the persisted response is already terminal (`completed`, `failed`,
+`cancelled`, `incomplete`), the framework MUST drop the recovery without
+re-invoking the handler or overwriting the stored terminal.
 
 **Recovered-input parity (recovery == fresh entry).** A recovered handler MUST
 observe the **identical request-scoped inputs** it would on fresh entry:

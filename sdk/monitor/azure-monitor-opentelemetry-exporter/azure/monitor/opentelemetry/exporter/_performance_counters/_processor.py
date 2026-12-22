@@ -1,7 +1,9 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
 
-from opentelemetry.sdk._logs import LogRecordProcessor, ReadWriteLogRecord
+from typing import Any
+
+from opentelemetry.sdk.logs import LogRecordProcessor, ReadWriteLogRecord
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
 
 from azure.monitor.opentelemetry.exporter._performance_counters._manager import _PerformanceCountersManager
@@ -26,7 +28,7 @@ class _PerformanceCountersLogRecordProcessor(LogRecordProcessor):
     def emit(self, log_record: ReadWriteLogRecord) -> None:
         self.on_emit(log_record)
 
-    def shutdown(self):
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
         pass
 
     def force_flush(self, timeout_millis: int = 30000):

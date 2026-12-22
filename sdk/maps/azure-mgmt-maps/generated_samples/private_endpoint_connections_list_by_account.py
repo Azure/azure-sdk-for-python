@@ -38,6 +38,6 @@ def main():
         print(item)
 
 
-# x-ms-original-file: 2025-10-01-preview/PrivateEndpointConnections_ListByAccount.json
+# x-ms-original-file: 2026-12-01/PrivateEndpointConnections_ListByAccount.json
 if __name__ == "__main__":
     main()

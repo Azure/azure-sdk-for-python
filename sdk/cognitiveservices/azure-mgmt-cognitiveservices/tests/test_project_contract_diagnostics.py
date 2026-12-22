@@ -6,6 +6,7 @@
 
 import json
 import logging
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -81,6 +82,7 @@ def _assert_rejected_with_diagnostics(error, diagnostics, caplog):
     assert initial["headers"]["location"] == "<present; URL redacted>"
     assert initial["headers"]["retry-after"] == "1"
     assert initial["headers"]["x-ms-correlation-request-id"] == "<redacted>"
+
     diagnostic_logs = "\n".join(record.getMessage() for record in caplog.records if record.name == LOGGER.name)
     assert REQUEST_ID in diagnostic_logs
     for sensitive in ("secret", "private.example", "sensitive-value", "Authorization", "fake-token"):
@@ -142,6 +144,28 @@ def test_playback_requires_recorded_project_variables():
         configuration(SimpleNamespace(is_live=False), {})
 
 
+def test_project_metadata_sanitizers_cover_ids_operation_uuids_and_edge_trace(monkeypatch):
+    body_sanitizer = MagicMock()
+    regex_sanitizer = MagicMock()
+    header_sanitizer = MagicMock()
+    monkeypatch.setattr(helpers, "add_body_key_sanitizer", body_sanitizer)
+    monkeypatch.setattr(helpers, "add_general_regex_sanitizer", regex_sanitizer)
+    monkeypatch.setattr(helpers, "add_header_regex_sanitizer", header_sanitizer)
+
+    helpers.sanitize_project_metadata()
+
+    body_sanitizer.assert_called_once_with(
+        json_path="$..properties.internalId", value="Sanitized", function_scoped=True
+    )
+    regex_sanitizer.assert_called_once_with(
+        regex=rf"\b{helpers._UUID.pattern}\b",
+        value="00000000-0000-0000-0000-000000000000",
+        function_scoped=True,
+    )
+    assert re.fullmatch(regex_sanitizer.call_args.kwargs["regex"], REQUEST_ID)
+    header_sanitizer.assert_called_once_with(key="X-MSEdge-Ref", value="Sanitized", function_scoped=True)
+
+
 def test_api_version_live_uses_sdk_default_or_override_and_playback_uses_recording(monkeypatch):
     monkeypatch.delenv("AZURE_COGNITIVE_SERVICES_API_VERSION", raising=False)
     live, playback = SimpleNamespace(is_live=True), SimpleNamespace(is_live=False)
@@ -164,19 +188,28 @@ def test_generated_project_name_is_sanitized(monkeypatch):
         monkeypatch.setenv(key, value)
     sanitizer = MagicMock()
     query_sanitizer = MagicMock()
+    body_sanitizer = MagicMock()
+    header_sanitizer = MagicMock()
     monkeypatch.setattr(helpers, "add_general_string_sanitizer", sanitizer)
     monkeypatch.setattr(helpers, "add_general_regex_sanitizer", query_sanitizer)
+    monkeypatch.setattr(helpers, "add_body_key_sanitizer", body_sanitizer)
+    monkeypatch.setattr(helpers, "add_header_regex_sanitizer", header_sanitizer)
     test_case = SimpleNamespace(is_live=True, get_resource_name=lambda _: "sdkproj")
 
     _, _, _, name = configuration(test_case, None)
 
     sanitizer.assert_called_once_with(target=name, value=helpers.SANITIZED_PROJECT_NAME, function_scoped=True)
-    query_sanitizer.assert_called_once_with(
+    query_sanitizer.assert_any_call(
         regex=r'[?&](?:c|s|h)=([^&"]+)',
         value="sanitized",
         group_for_replace="1",
         function_scoped=True,
     )
+    assert query_sanitizer.call_count == 2
+    body_sanitizer.assert_any_call(json_path="$..properties.internalId", value="Sanitized", function_scoped=True)
+    assert body_sanitizer.call_count == 1
+    header_sanitizer.assert_any_call(key="X-MSEdge-Ref", value="Sanitized", function_scoped=True)
+    assert header_sanitizer.call_count == 1
     assert (
         configuration(
             SimpleNamespace(is_live=False), {"project_name": helpers.SANITIZED_PROJECT_NAME, "location": "eastus"}

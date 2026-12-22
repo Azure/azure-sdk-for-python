@@ -28,7 +28,6 @@ from opentelemetry.sdk.metrics.export import (
     Sum,
 )
 from opentelemetry.semconv.metrics.http_metrics import HTTP_SERVER_REQUEST_DURATION
-from opentelemetry.semconv.metrics import MetricInstruments
 
 from azure.core.credentials import AccessToken
 from azure.core.pipeline.transport import HttpResponse, HttpTransport
@@ -1245,7 +1244,7 @@ class TestMultiEndpointRouting(unittest.TestCase):
         exporter._metrics_to_log_analytics = False
         data = self._data(
             self._metric([self._point()], name="custom"),
-            self._metric([self._point()], name=MetricInstruments.HTTP_SERVER_ACTIVE_REQUESTS),
+            self._metric([self._point()], name="http.server.active_requests"),
             self._metric([self._point()], name=HTTP_SERVER_REQUEST_DURATION),
         )
         self.assertEqual(exporter.export(data), MetricExportResult.SUCCESS)
