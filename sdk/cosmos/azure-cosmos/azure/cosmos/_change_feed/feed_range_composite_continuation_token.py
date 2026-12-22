@@ -95,6 +95,7 @@ class FeedRangeCompositeContinuation:
         feed_range: Optional[FeedRangeInternal] = None
         if data.get(FeedRangeInternalEpk.type_property_name):
             feed_range = FeedRangeInternalEpk.from_json(data)
+            continuation = cls._clip_to_scope(continuation, feed_range.get_normalized_range())
         elif data.get(FeedRangeInternalPartitionKey.type_property_name):
             scope = continuation[0].feed_range
             pk_value = data[FeedRangeInternalPartitionKey.type_property_name]
@@ -103,22 +104,27 @@ class FeedRangeCompositeContinuation:
                     raise ValueError("Cannot restore split partition key scope without a partition key definition")
                 key = _get_partition_key_from_partition_key_definition(partition_key_definition)
                 if key._is_prefix_partition_key(pk_value):
-                    # Older SDKs saved full physical children after a split. Keep each child's
-                    # checkpoint and rotation order, but never read outside the saved logical key.
                     scope = key._get_epk_range_for_partition_key(pk_value)
-                    clipped: list[CompositeContinuationToken] = []
-                    for child in continuation:
-                        intersection = child.feed_range.intersect(scope)
-                        if intersection is not None:
-                            clipped.append(CompositeContinuationToken(intersection, child.token))
-                    if not clipped:
-                        raise ValueError("Invalid continuation: no child overlaps the partition key prefix")
-                    continuation = clipped
+                    continuation = cls._clip_to_scope(continuation, scope)
             feed_range = FeedRangeInternalPartitionKey.from_json(data, scope)
         else:
             raise ValueError("Invalid feed range composite continuation token [Missing feed range scope]")
 
         return cls(container_rid=container_rid, feed_range=feed_range, continuation=deque(continuation))
+
+    @staticmethod
+    def _clip_to_scope(
+            continuation: list[CompositeContinuationToken], scope: Range
+    ) -> list[CompositeContinuationToken]:
+        # Older SDKs saved full physical children after a split. Preserve checkpoint order on resume.
+        clipped = []
+        for child in continuation:
+            intersection = child.feed_range.intersect(scope)
+            if intersection is not None:
+                clipped.append(CompositeContinuationToken(intersection, child.token))
+        if not clipped:
+            raise ValueError("Invalid continuation: no child overlaps the requested feed range")
+        return clipped
 
     def handle_feed_range_gone(
             self,

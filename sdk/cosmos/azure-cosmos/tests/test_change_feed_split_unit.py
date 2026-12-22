@@ -109,14 +109,19 @@ async def test_idle_read_stops_after_both_original_ranges_split(use_async):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("use_async", [False, True])
-async def test_resume_legacy_hpk_token_repairs_bounds_and_preserves_child_checkpoints(use_async):
+@pytest.mark.parametrize("scope_type", ["partition_key", "feed_range"])
+async def test_resume_legacy_token_repairs_bounds_and_preserves_child_checkpoints(use_async, scope_type):
     key = PartitionKey(path=["/tenant", "/user"], kind="MultiHash")
-    prefix = key._get_epk_range_for_partition_key(["t1"])
-    midpoint = prefix.min + "20" + "00" * 15
+    if scope_type == "partition_key":
+        scope = key._get_epk_range_for_partition_key(["t1"])
+        midpoint = scope.min + "20" + "00" * 15
+        context = {"partitionKey": ["t1"], "partitionKeyFeedRange": scope}
+    else:
+        scope = Range("40", "60", True, False)
+        midpoint = "50"
+        context = {"feedRange": {"Range": scope.to_dict()}}
     # Older SDKs saved entire physical children, in rotation order rather than EPK order.
-    saved = ChangeFeedStateV2.from_initial_state("link", "rid", {
-        "partitionKey": ["t1"], "partitionKeyFeedRange": prefix, "startTime": "Beginning",
-    }).to_dict()
+    saved = ChangeFeedStateV2.from_initial_state("link", "rid", {**context, "startTime": "Beginning"}).to_dict()
     saved["continuation"]["continuation"] = [
         {"range": Range(midpoint, "FF", True, False).to_dict(), "token": '"17"'},
         {"range": Range("", midpoint, True, False).to_dict(), "token": '"42"'},
@@ -135,8 +140,8 @@ async def test_resume_legacy_hpk_token_repairs_bounds_and_preserves_child_checkp
         iterator._initialize_change_feed_fetcher()
     state = iterator._change_feed_fetcher._change_feed_state
     expected = [
-        {"range": Range(midpoint, prefix.max, True, False).to_dict(), "token": '"17"'},
-        {"range": Range(prefix.min, midpoint, True, False).to_dict(), "token": '"42"'},
+        {"range": Range(midpoint, scope.max, True, False).to_dict(), "token": '"17"'},
+        {"range": Range(scope.min, midpoint, True, False).to_dict(), "token": '"42"'},
     ]
     assert state.to_dict()["continuation"]["continuation"] == expected
     for child, checkpoint in zip(saved["continuation"]["continuation"], expected):
