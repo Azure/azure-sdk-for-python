@@ -23,7 +23,7 @@
 """
 from typing import Tuple, Any
 
-from azure.cosmos._routing.routing_range import Range
+from azure.cosmos._routing.routing_range import Range, _epk_key
 from azure.cosmos._vector_session_token import VectorSessionToken
 from ._change_feed.feed_range_internal import FeedRangeInternalEpk
 
@@ -118,7 +118,8 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
                     feed_range.is_subset(feed_range_cmp):
                 subsets.append(overlapping_ranges[j] + (j,))
 
-        # go through subsets to see if can create current feed range from the subsets
+        # Visit adjacent children in EPK order so a late token can close a gap before we pass it.
+        subsets.sort(key=lambda subset: _epk_key(subset[0].min))
         not_found = True
         j = 0
         while not_found and j < len(subsets):
