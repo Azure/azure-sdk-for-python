@@ -189,7 +189,7 @@ VoiceLiveInstrumentor().instrument()
 VoiceLiveInstrumentor().instrument(enable_content_recording=True)
 ```
 
-When enabled, the JSON payload appears as `gen_ai.event.content` in `gen_ai.input.messages` and `gen_ai.output.messages` span events. MCP tool metadata in spans and captured session events omits authorization values, custom headers, and server URLs, even when content recording is enabled.
+When enabled, the JSON payload appears as `gen_ai.event.content` in `gen_ai.input.messages` and `gen_ai.output.messages` span events. MCP tool metadata in spans and captured session and response events omits authorization values, custom headers, and server URLs, even when content recording is enabled.
 
 > **Warning:** Content recording may capture personal data (user speech transcripts, AI responses). Only enable in development or controlled environments.
 

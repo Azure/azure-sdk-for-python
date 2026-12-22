@@ -368,7 +368,7 @@ class _VoiceLiveInstrumentorPreview:
     def _tools_for_telemetry(tools: Any) -> list[Dict[str, Any]]:
         """Keep only structural MCP tool fields because headers and URLs can carry credentials.
 
-        :param tools: The session's tools.
+        :param tools: The configured tools.
         :type tools: any
         :return: The tools to include in telemetry.
         :rtype: list[dict[str, any]]
@@ -418,12 +418,16 @@ class _VoiceLiveInstrumentorPreview:
             if not _trace_voicelive_content:
                 return None, message_size
 
-            session = payload.get("session")
-            if session is not None and hasattr(session, "as_dict"):
-                session = session.as_dict()
-            if isinstance(session, Mapping) and session.get("tools") is not None:
-                tools = _VoiceLiveInstrumentorPreview._tools_for_telemetry(session["tools"])
-                content_str = json.dumps({**payload, "session": {**session, "tools": tools}}, default=str)
+            sanitized_configs = {}
+            for key in ("session", "response"):
+                config = payload.get(key)
+                if config is not None and hasattr(config, "as_dict"):
+                    config = config.as_dict()
+                if isinstance(config, Mapping) and config.get("tools") is not None:
+                    tools = _VoiceLiveInstrumentorPreview._tools_for_telemetry(config["tools"])
+                    sanitized_configs[key] = {**config, "tools": tools}
+            if sanitized_configs:
+                content_str = json.dumps({**payload, **sanitized_configs}, default=str)
 
             return content_str, message_size
         except (TypeError, ValueError):

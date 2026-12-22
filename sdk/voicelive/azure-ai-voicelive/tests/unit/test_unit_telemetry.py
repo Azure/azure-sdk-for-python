@@ -294,20 +294,26 @@ class TestSendRecvTracing:
         mock_ws.send_str.assert_called_once()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("config_name", ["session", "response"])
     @pytest.mark.parametrize("record_content", [False, True])
     @pytest.mark.parametrize("use_model", [False, True])
     async def test_send_omits_mcp_credentials_from_traces(
-        self, enable_tracing_env, mock_span, record_content, use_model
+        self, enable_tracing_env, mock_span, config_name, record_content, use_model
     ):
         import azure.ai.voicelive.telemetry._voicelive_instrumentor as mod
         from azure.ai.voicelive.aio._patch import VoiceLiveConnection
-        from azure.ai.voicelive.models import ClientEventSessionUpdate
+        from azure.ai.voicelive.models import ClientEventResponseCreate, ClientEventSessionUpdate
 
+        event_type, model = (
+            ("session.update", ClientEventSessionUpdate)
+            if config_name == "session"
+            else ("response.create", ClientEventResponseCreate)
+        )
         mcp_metadata = {"type": "mcp", "server_label": "lookup", "allowed_tools": ["lookup"]}
         function_tool = {"type": "function", "name": "get_weather"}
         event_dict = {
-            "type": "session.update",
-            "session": {
+            "type": event_type,
+            config_name: {
                 "tools": [
                     {
                         **mcp_metadata,
@@ -319,7 +325,7 @@ class TestSendRecvTracing:
                 ]
             },
         }
-        event = ClientEventSessionUpdate(event_dict) if use_model else event_dict
+        event = model(event_dict) if use_model else event_dict
 
         mod.VoiceLiveInstrumentor().instrument(enable_content_recording=record_content)
         conn = VoiceLiveConnection.__new__(VoiceLiveConnection)
@@ -331,12 +337,13 @@ class TestSendRecvTracing:
             await conn.send(event)
 
         expected_tools = [mcp_metadata, function_tool]
-        connect_span.add_attribute.assert_any_call("gen_ai.request.tools", json.dumps(expected_tools))
+        if config_name == "session":
+            connect_span.add_attribute.assert_any_call("gen_ai.request.tools", json.dumps(expected_tools))
         attributes = mock_span.span_instance.add_event.call_args.kwargs["attributes"]
         if record_content:
             assert json.loads(attributes["gen_ai.event.content"]) == {
-                "type": "session.update",
-                "session": {"tools": expected_tools},
+                "type": event_type,
+                config_name: {"tools": expected_tools},
             }
         else:
             assert "gen_ai.event.content" not in attributes
