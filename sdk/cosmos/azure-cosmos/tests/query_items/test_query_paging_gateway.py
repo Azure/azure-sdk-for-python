@@ -4,12 +4,13 @@ import asyncio
 import time
 from contextlib import nullcontext
 from threading import Event
+from uuid import UUID
 
 import pytest
 
 from _failover_test_gateway import failover_gateway
 from azure.core.exceptions import ServiceResponseError
-from azure.cosmos import CosmosClient
+from azure.cosmos import CosmosClient, _rust
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from azure.cosmos.partition_key import NonePartitionKeyValue
@@ -50,6 +51,64 @@ async def _enumerate(container, asynchronous):
 
 async def _next(pages, asynchronous):
     return [row async for row in await anext(pages)] if asynchronous else list(next(pages))
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("strategy,expected", [
+    pytest.param({"threshold_ms": 120}, (True, 120), id="override-client-threshold"),
+    pytest.param(False, (False, None), id="disable-client-hedging"),
+])
+async def test_query_settings_survive_page_and_resume(monkeypatch, asynchronous, strategy, expected):
+    replies = QueryReplies()
+    wire_ids = []
+    received = []
+
+    def reply(operation, headers):
+        wire_ids.append(headers.get("x-ms-cosmos-correlated-activityid"))
+        return replies(operation, headers)
+
+    name = "fetch_page_with_cursor_async" if asynchronous else "fetch_page_with_cursor"
+    fetch = getattr(_rust, name)
+
+    def observe(handle, prepared, cursor, **kwargs):
+        settings = prepared.settings
+        hedge = settings.hedging
+        received.append((settings.correlated_activity_id, (hedge.enabled, hedge.threshold_ms)))
+        return fetch(handle, prepared, cursor, **kwargs)
+
+    monkeypatch.setattr(_rust, name, observe)
+    with failover_gateway(200, regions=("East US",), disable_hedging=False, data_reply=reply) as (options, _, _):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(
+            **options, availability_strategy={"threshold_ms": 600}
+        )
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            query = "SELECT * FROM c"
+            pager = container.query_items(query, partition_key="a", max_item_count=25, availability_strategy=strategy)
+            pages = pager.by_page()
+            first = await _next(pages, asynchronous)
+            token = pages.continuation_token
+            assert token
+            second = await _next(pages, asynchronous)
+            resumed = pager.by_page(continuation_token=token)
+            assert await _next(resumed, asynchronous) == second
+            third = await _next(resumed, asynchronous)
+            assert [page[0]["id"] for page in (first, second, third)] == ["0", "25", "50"]
+            correlation_id = wire_ids[0]
+            assert str(UUID(correlation_id)) == correlation_id
+            assert wire_ids == [correlation_id] * 4
+            assert received == [(correlation_id, expected)] * 4
+
+            other = container.query_items(query, partition_key="a", max_item_count=25, availability_strategy=strategy)
+            assert await _next(other.by_page(), asynchronous) == first
+            assert wire_ids[-1] and wire_ids[-1] != correlation_id
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])

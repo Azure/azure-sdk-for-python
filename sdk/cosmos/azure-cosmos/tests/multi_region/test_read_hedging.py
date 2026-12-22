@@ -96,31 +96,31 @@ async def _regional_read(asynchronous, regions, operation, primary, alternate, *
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("operation", ["ReadItem", "QueryItem"])
 class TestRegionalReadHedging:
-    @pytest.mark.parametrize("client_enabled,request_enabled,exclude_alternate,hedged", [
+    @pytest.mark.parametrize("client_strategy,request_enabled,exclude_alternate,hedged", [
         pytest.param(None, None, False, True, id="default"),
-        pytest.param(True, None, False, True, id="inherit-threshold"),
+        pytest.param({"threshold_ms": 100}, None, False, True, id="inherit-threshold"),
         pytest.param(False, None, False, False, id="client-disabled"),
-        pytest.param(True, False, False, False, id="disable-on-request"),
+        pytest.param({"threshold_ms": 100}, False, False, False, id="disable-on-request"),
         pytest.param(False, True, False, True, id="enable-on-request"),
-        pytest.param(True, None, True, False, id="exclude-alternate"),
+        pytest.param({"threshold_ms": 5000}, True, False, True, id="override-client-threshold"),
+        pytest.param({"threshold_ms": 100}, None, True, False, id="exclude-alternate"),
     ])
     async def test_read_hedging_overrides(
-        self, monkeypatch, asynchronous, readable_regions, operation, client_enabled, request_enabled,
+        self, monkeypatch, asynchronous, readable_regions, operation, client_strategy, request_enabled,
         exclude_alternate, hedged,
     ):
         monkeypatch.delenv("AZURE_COSMOS_HEDGING_ENABLED", raising=False)
-        strategy = {"threshold_ms": 100}
         client_options = {}
-        if client_enabled is not None:
-            client_options["availability_strategy"] = strategy if client_enabled else False
+        if client_strategy is not None:
+            client_options["availability_strategy"] = client_strategy
         options = {}
         if request_enabled is not None:
-            options["availability_strategy"] = strategy if request_enabled else False
+            options["availability_strategy"] = {"threshold_ms": 100} if request_enabled else False
         if exclude_alternate:
             options["excluded_locations"] = readable_regions[1:]
 
         # Both errors are terminal. Only a hedge can beat the slow primary response.
-        primary = dict(status_code=400, delay_ms=4000 if client_enabled is None else 1500)
+        primary = dict(status_code=400, delay_ms=4000 if client_strategy is None else 1500)
         alternate = dict(status_code=409, delay_ms=400)
         async with _regional_read(
             asynchronous, readable_regions, operation, primary, alternate, **client_options

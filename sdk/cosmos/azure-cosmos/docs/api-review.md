@@ -241,6 +241,8 @@ on each client:
 |---|---|---|---|
 | `create_item`, `read_item`, `upsert_item`, `replace_item`, `delete_item` | Accepted the option and could send the query-metrics header, but these calls did not return query metrics. `True` warned on all five; `False` warned on all except `create_item` | `TypeError` | `TypeError` |
 | `patch_item`, `execute_item_batch` | `TypeError` | `TypeError` | `TypeError` |
+| `create_database_if_not_exists` | Accepted `populate_query_metrics` and warned that it didn't apply | `TypeError` | `TypeError`; remove the argument |
+| `create_container_if_not_exists` | When the container already existed, accepted `populate_query_metrics`. `True` triggered a warning; `False` did not. | `TypeError` | `TypeError`; remove the argument |
 | `query_databases`, `query_containers` | Accepted, warned that it doesn't apply, and returned results | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
 | `query_items_change_feed` | Returned a pager; `TypeError` when the app iterated it | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
 
@@ -1168,9 +1170,11 @@ The sync signature is the same.
 ### `DatabaseProxy.create_container_if_not_exists`
 
 Returns the container, creating it first if it doesn't exist. The call reads
-the container and sends a create only if the read says it's missing. An
-existing container's settings aren't checked or changed: with
-`default_ttl=86400`, an existing `orders` keeps its own default TTL.
+the container and sends a create only if the read says it's missing.
+
+If the container already exists, vNext checks that the partition key paths
+and their order match. A mismatch raises `ValueError`. Other settings, such
+as `default_ttl`, aren't checked or changed.
 
 ```python
 container = await database.create_container_if_not_exists("orders", PartitionKey(path="/tenant"))

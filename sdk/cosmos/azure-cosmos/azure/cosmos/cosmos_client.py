@@ -761,7 +761,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             return self._create_database(
                 id,
                 offer_throughput=offer_throughput,
-                return_properties=True,
+                return_properties=return_properties,
                 **kwargs
             )
 

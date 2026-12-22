@@ -248,7 +248,7 @@ def prepare(connection, op, link, body, options, kwargs):
     if settings.excluded_locations is not None:
         record_excluded_locations(settings.excluded_locations)
     if body is not None and op in ("create_database", "create_container", "replace_container"):
-        _validate_resource(body)
+        _validate_resource(body, resource_type="database" if op == "create_database" else "container")
     if op in ("read_database", "delete_database", "create_container", "list_containers", "query_containers"):
         parts = link.split("/")
         if len(parts) != 2 or parts[0] != "dbs" or not parts[1]:

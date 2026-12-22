@@ -33,7 +33,7 @@ from .._utils import id_from_properties
 from .._helpers._resource_conditions import resource_arguments, IF_MATCH, IF_NONE_MATCH
 from .._backend._resource_request import resource_options, request_async as resource_request, nested_options, prepare
 from .._helpers._resource_paging import resource_pager
-from .._helpers._resource_create import create_if_absent_async as create_if_absent
+from .._helpers._resource_create import create_if_absent_async as create_if_absent, partition_key_paths
 from .._helpers._resource_throughput import AsyncThroughputPoller, throughput_operation_async as throughput_operation
 from ._cosmos_client_connection_async import CosmosClientConnection
 from .._base import _set_throughput_options
@@ -460,7 +460,8 @@ class DatabaseProxy(object):
             creates a container. ``None`` counts as not set. ``no_response``
             is not supported, because container writes always return the container's properties.
             ``max_item_count`` is not supported, because this call returns no pages.
-        :raises ValueError: The operation timeout is invalid.
+            ``partition_key`` must be a ``PartitionKey`` object, not a string.
+        :raises ValueError: The operation timeout is invalid, or ``partition_key`` lists no paths.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL. Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -523,6 +524,7 @@ class DatabaseProxy(object):
         return await self._create_container(id, partition_key, return_properties, **kwargs)
 
     async def _create_container(self, id, partition_key, return_properties, **kwargs):
+        partition_key_paths(partition_key)
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         offer_throughput = kwargs.pop('offer_throughput', None)
@@ -609,7 +611,7 @@ class DatabaseProxy(object):
     ) -> ContainerProxy:
         """Create a container if it does not exist already.
 
-        Existing container settings and throughput are neither checked nor updated.
+        Existing partition key paths must match in order. Other settings and throughput are neither checked nor updated.
         For example, requesting ``orders`` with ``default_ttl=86400`` leaves an
         existing default item lifetime of 3600 seconds unchanged.
         Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
@@ -673,8 +675,10 @@ class DatabaseProxy(object):
             False needs no extra read; True reads properties with the remaining timeout, without the create condition.
             Those properties describe the later read, not a guaranteed creation-time snapshot.
             A failed properties read propagates without another create attempt.
-        :raises TypeError: Required arguments or options are unsupported.
-        :raises ValueError: The timeout value is invalid.
+        :raises TypeError: Required arguments or options are unsupported, or ``partition_key`` isn't a
+            ``PartitionKey`` object.
+        :raises ValueError: The timeout is invalid, ``partition_key`` lists no paths, or the existing
+            container's partition key paths differ.
         :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The shared operation timeout expired.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The container read or creation failed.
         :returns: A `ContainerProxy` instance representing the existing or newly created container.
@@ -713,7 +717,7 @@ class DatabaseProxy(object):
     ) -> tuple[ContainerProxy, CosmosDict]:
         """Create a container if it does not exist already.
 
-        Existing container settings and throughput are neither checked nor updated.
+        Existing partition key paths must match in order. Other settings and throughput are neither checked nor updated.
         For example, requesting ``orders`` with ``default_ttl=86400`` leaves an
         existing default item lifetime of 3600 seconds unchanged.
         Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
@@ -777,8 +781,10 @@ class DatabaseProxy(object):
             False needs no extra read; True reads properties with the remaining timeout, without the create condition.
             Those properties describe the later read, not a guaranteed creation-time snapshot.
             A failed properties read propagates without another create attempt.
-        :raises TypeError: Required arguments or options are unsupported.
-        :raises ValueError: The timeout value is invalid.
+        :raises TypeError: Required arguments or options are unsupported, or ``partition_key`` isn't a
+            ``PartitionKey`` object.
+        :raises ValueError: The timeout is invalid, ``partition_key`` lists no paths, or the existing
+            container's partition key paths differ.
         :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The shared operation timeout expired.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The container read or creation failed.
         :returns: A tuple of the `ContainerProxy` and CosmosDict with properties of the existing
@@ -819,7 +825,7 @@ class DatabaseProxy(object):
     ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
         """Create a container if it does not exist already.
 
-        Existing container settings and throughput are neither checked nor updated.
+        Existing partition key paths must match in order. Other settings and throughput are neither checked nor updated.
         For example, requesting ``orders`` with ``default_ttl=86400`` leaves an
         existing default item lifetime of 3600 seconds unchanged.
         Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
@@ -893,8 +899,10 @@ class DatabaseProxy(object):
             locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
             US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
             excluded_location will override existing excluded_locations in client level.
-        :raises TypeError: Required arguments or options are unsupported.
-        :raises ValueError: The timeout value is invalid.
+        :raises TypeError: Required arguments or options are unsupported, or ``partition_key`` isn't a
+            ``PartitionKey`` object.
+        :raises ValueError: The timeout is invalid, ``partition_key`` lists no paths, or the existing
+            container's partition key paths differ.
         :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The shared operation timeout expired.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The container read or creation failed.
         :returns: A `ContainerProxy` for the existing or newly created container, or a tuple of that client
@@ -924,11 +932,13 @@ class DatabaseProxy(object):
                 change_feed_policy=change_feed_policy,
                 full_text_policy=full_text_policy,
                 global_secondary_index=global_secondary_index,
-                return_properties=True,
+                return_properties=return_properties,
                 **kwargs
             )
 
-        return await create_if_absent(proxy, create, kwargs, return_properties, offer_throughput)
+        return await create_if_absent(
+            proxy, create, kwargs, return_properties, offer_throughput, partition_key=partition_key
+        )
 
     def get_container_client(self, container: Union[str, ContainerProxy, Mapping[str, Any]]) -> ContainerProxy:
         """Create a local `ContainerProxy` without reading or creating a container.

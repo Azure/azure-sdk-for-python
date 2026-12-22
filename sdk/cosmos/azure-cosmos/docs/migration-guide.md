@@ -127,7 +127,20 @@ If your sync app passes properties such as `{"id": 123}` to
 You can continue using `create_database_if_not_exists()` and
 `create_container_if_not_exists()` in vNext.
 
-Two behaviors have changed:
+If your synchronous Python v4 app passed `populate_query_metrics` as the
+second argument and throughput as the third argument to
+`create_database_if_not_exists()`, remove `populate_query_metrics` and pass
+throughput by name as `offer_throughput`. In vNext, only the database ID
+can be passed by position. The asynchronous client already followed this rule.
+
+For `create_container_if_not_exists()`, only `id` and `partition_key` can
+be passed by position in vNext. If your synchronous Python v4 app passed
+more arguments by position, pass the remaining settings by name, such as
+`indexing_policy`, `default_ttl`, or `offer_throughput`. Remove
+`populate_query_metrics` entirely. The asynchronous client already required
+named options after `partition_key`.
+
+Two behaviors have changed for both methods:
 
 - vNext validates the arguments before checking whether the resource
   exists. Invalid arguments can now raise an error even when the resource
@@ -135,6 +148,23 @@ Two behaviors have changed:
 - If another instance of your application creates the resource first,
   vNext tries to read and return that resource instead of immediately
   raising `CosmosResourceExistsError`.
+
+For `create_database_if_not_exists()` and `create_container_if_not_exists()`,
+set `timeout` to cover the entire call, including the initial read, the
+create, and any follow-up reads. A timeout doesn't undo a create request
+the service already received.
+
+`create_container()` and `create_container_if_not_exists()` require
+`partition_key` to be a `PartitionKey` object, such as
+`PartitionKey(path="/customerId")`. If you pass a string such as
+`"/customerId"`, vNext raises `TypeError` before sending any request. If
+the partition key lists no paths, vNext raises `ValueError`.
+
+`create_container_if_not_exists()` now checks the partition key of an
+existing container. If the container's partition key paths are different
+from the ones you pass, or are in a different order, the call raises
+`ValueError` and leaves the container unchanged. Other settings, such as
+`default_ttl` and throughput, still aren't checked.
 
 As in Python v4, the settings you supply do not change an existing resource.
 
@@ -519,6 +549,14 @@ print(charge)
 if order.diagnostics is not None:
     print(order.diagnostics.duration_ms)
 ```
+
+For `create_database_if_not_exists()` and `create_container_if_not_exists()`,
+pass `return_properties=True` to get the properties alongside the database
+or container client. For the whole call, use `properties.diagnostics.request_charge`
+when diagnostics are available. This includes the initial read even when the
+database or container didn't exist. The `x-ms-request-charge` header from
+`properties.get_response_headers()` covers only the final request. Don't add
+it to the whole-call charge: it's already included.
 
 `get_throughput()` can succeed and return `None`. In that case, there's no
 result object to read headers from. If you then call `database.get_throughput()`

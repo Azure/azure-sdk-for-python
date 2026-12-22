@@ -15,7 +15,6 @@ from _item_routing import assert_regions, record_item_regions
 from azure.cosmos import PartitionKey
 from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 from azure.cosmos.http_constants import HttpHeaders
-from azure.cosmos.partition_key import _get_partition_key_from_partition_key_definition
 from common.change_feed_samples import load_change_feed_sample
 from config.clients import create_data_client, create_data_client_async, create_setup_client
 from config.resources import wait_for_container_aad_async
@@ -192,10 +191,7 @@ async def test_partition_key_version_1_properties(containers, asynchronous):
     _, create = containers
     container = create(PartitionKey(path="/pk", version=1))
     properties = await result(container.read())
-    definition = dict(properties["partitionKey"])
-    definition.pop("version", None)
-    key = _get_partition_key_from_partition_key_definition(definition)
-    assert key.kind == "Hash" and key.version == 1
+    assert properties["partitionKey"]["version"] == 1
     for value in ("one", "two", "three"):
         await result(container.create_item({"id": value, "pk": value}))
         assert await result(container.feed_range_from_partition_key(value))

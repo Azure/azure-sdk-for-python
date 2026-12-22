@@ -180,7 +180,7 @@ class TestCosmosResponses(unittest.TestCase):
 
         def reject_invalid_id():
             with _no_request_sent():
-                with pytest.raises(ValueError, match="Id contains illegal chars"):
+                with pytest.raises(ValueError, match="The database ID is not valid because it contains '/'"):
                     self.client.create_database_if_not_exists(database_id + "/")
 
         reject_invalid_id()

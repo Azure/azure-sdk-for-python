@@ -5,9 +5,10 @@
 # -------------------------------------------------------------------------
 """Async ``create_container_if_not_exists`` returns an existing container unchanged.
 
-Applications often call this every time they start, so when the container already
-exists the call must just read it and must not change its settings to match the
-ones passed in.
+Applications often call this every time they start. When the container already
+exists, the call reads it and returns it without changing its settings. The
+partition key paths passed in must match the existing ones; other settings that
+differ are ignored.
 """
 from __future__ import annotations
 
@@ -61,12 +62,17 @@ def existing_container_id(database_id):
 
 
 async def test_existing_container_keeps_original_settings_async(database_id, existing_container_id):
-    """Asking for different settings on an existing container returns its original partition key and policy."""
+    """A different partition key raises an error. Other different settings are ignored and the originals are kept."""
     async with AsyncCosmosClient(os.environ["ACCOUNT_HOST"], os.environ["ACCOUNT_KEY"]) as client:
         database = client.get_database_client(database_id)
+        with pytest.raises(ValueError, match=r"/original.* /different"):
+            await run_operation_async(client, lambda: database.create_container_if_not_exists(
+                id=existing_container_id, partition_key=PartitionKey("/different"),
+            ))
+
         container = await run_operation_async(client, lambda: database.create_container_if_not_exists(
             id=existing_container_id,
-            partition_key=PartitionKey(path="/different", kind="Hash"),
+            partition_key=PartitionKey(path="/original", kind="Hash"),
             default_ttl=99,
             indexing_policy={"indexingMode": "none"},
         ))

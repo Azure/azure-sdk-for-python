@@ -71,31 +71,31 @@ class TestDatabaseIdValidation(unittest.TestCase):
             self.key_client.create_database(id="id_with_space ")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual("Id ends with a space or newline.", e.args[0])
+            self.assertEqual("The database ID is not valid because it ends with a space.", e.args[0])
 
         try:
             self.key_client.create_database(id="id_with_illegal/_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual("Id contains illegal chars.", e.args[0])
+            self.assertEqual("The database ID is not valid because it contains '/'.", e.args[0])
 
         try:
             self.key_client.create_database(id="id_with_illegal\\_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual("Id contains illegal chars.", e.args[0])
+            self.assertEqual(r"The database ID is not valid because it contains '\\'.", e.args[0])
 
         try:
             self.key_client.create_database(id="id_with_illegal?_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual("Id contains illegal chars.", e.args[0])
+            self.assertEqual("The database ID is not valid because it contains '?'.", e.args[0])
 
         try:
             self.key_client.create_database(id="id_with_illegal#_char")
             self.assertFalse(True)
         except ValueError as e:
-            self.assertEqual("Id contains illegal chars.", e.args[0])
+            self.assertEqual("The database ID is not valid because it contains '#'.", e.args[0])
 
         # Id can begin with space
         db = self.key_client.create_database(id=" " + unique_database_id("id-begin-space"))

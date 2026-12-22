@@ -58,6 +58,16 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
+def test_invalid_resource_id_identifies_character_before_lookup(case, kind):
+    with pytest.raises(ValueError, match=rf"The {kind} ID is not valid because it contains '/'"):
+        if kind == "database":
+            case.call(case.client.create_database_if_not_exists("sales/"))
+        else:
+            case.call(case.database.create_container_if_not_exists("orders/", PartitionKey("/pk")))
+    assert not case.requests
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
 def test_create_only_settings_do_not_leak_to_lookup(case, kind):
     case.reply(status=404)
     case.reply(DATABASE if kind == "database" else CONTAINER, status=201)
@@ -158,6 +168,57 @@ def test_if_not_exists_reads_existing_resource_on_conflict(case, kind):
     proxy, actual = case.call(op)
     assert proxy.id == properties["id"] and actual == properties
     assert case.operations == ["read_" + kind, "create_" + kind, "read_" + kind]
+
+
+def test_create_container_if_not_exists_rejects_none_partition_key_before_lookup(case):
+    with pytest.raises(TypeError, match="partition_key cannot be None"):
+        case.call(case.database.create_container_if_not_exists("orders", partition_key=None))
+    assert not case.requests
+
+
+@pytest.mark.parametrize("method", ["create_container", "create_container_if_not_exists"])
+@pytest.mark.parametrize("partition_key,error,message", [
+    ("/customerId", TypeError, "partition_key must be a PartitionKey object"),
+    (["/customerId"], TypeError, "partition_key must be a PartitionKey object"),
+    ({"kind": "Hash"}, ValueError, "partition_key must list at least one path"),
+    ({"paths": "/customerId"}, ValueError, "partition_key must list at least one path"),
+    ({"paths": []}, ValueError, "partition_key must list at least one path"),
+], ids=["string", "list", "no-paths", "string-paths", "empty-paths"])
+def test_invalid_partition_key_is_rejected_before_any_request(case, method, partition_key, error, message):
+    with pytest.raises(error, match=message) as caught:
+        case.call(getattr(case.database, method)("orders", partition_key=partition_key))
+    assert 'PartitionKey(path="/customerId")' in str(caught.value)
+    assert not case.requests
+
+
+def test_existing_container_accepts_matching_paths_given_as_tuple(case):
+    paths = ("/customerId", "/branchId")
+    case.reply({**CONTAINER, "partitionKey": PartitionKey(list(paths))})
+    proxy = case.call(case.database.create_container_if_not_exists("orders", PartitionKey(paths)))
+    assert proxy.id == "orders"
+    assert case.operations == ["read_container"]
+
+
+@pytest.mark.parametrize("after_conflict", [False, True])
+def test_existing_container_rejects_different_partition_key(case, after_conflict):
+    if after_conflict:
+        case.reply(status=404)
+        case.reply(status=409)
+    case.reply(CONTAINER)
+    with pytest.raises(ValueError, match=r"orders.* /pk.* /branchId"):
+        case.call(case.database.create_container_if_not_exists(
+            "orders", PartitionKey("/branchId"), return_properties=after_conflict,
+        ))
+    assert case.operations == (
+        ["read_container", "create_container", "read_container"] if after_conflict else ["read_container"]
+    )
+
+
+def test_existing_container_checks_hierarchical_partition_key_order(case):
+    paths = ["/customerId", "/branchId"]
+    case.reply({**CONTAINER, "partitionKey": PartitionKey(paths)})
+    with pytest.raises(ValueError, match=r"orders.*customerId.*branchId.*branchId.*customerId"):
+        case.call(case.database.create_container_if_not_exists("orders", PartitionKey(paths[::-1])))
 
 
 @pytest.mark.parametrize("eventually_ready", [True, False])
@@ -413,6 +474,27 @@ def test_conditional_container_delete_preserves_etag_and_input_options(case):
     assert prepared.settings.item.if_match == '"v1"'
     assert options == {"initialHeaders": {"x-trace": "from-caller"}}
     assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
+
+
+@pytest.mark.parametrize("return_properties", [False, True])
+def test_create_container_if_not_exists_reads_empty_create_only_for_requested_properties(case, return_properties):
+    case.reply(status=404)
+    case.reply(status=201)
+    if return_properties:
+        case.reply(CONTAINER)
+
+    result = case.call(case.database.create_container_if_not_exists(
+        CONTAINER["id"], PartitionKey("/pk"), return_properties=return_properties,
+    ))
+
+    if return_properties:
+        proxy, properties = result
+        assert properties == CONTAINER
+        assert case.operations == ["read_container", "create_container", "read_container"]
+    else:
+        proxy = result
+        assert case.operations == ["read_container", "create_container"]
+    assert proxy.id == CONTAINER["id"]
 
 
 def test_empty_container_create_reads_back_properties_without_resending_create_settings(case, monkeypatch):

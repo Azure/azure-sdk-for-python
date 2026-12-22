@@ -59,11 +59,8 @@ _COMMON_OPTIONS = {
     "availability_strategy": Constants.Kwargs.AVAILABILITY_STRATEGY
 }
 
-# Cosmos resource ID validation regex breakdown:
-# ^ Match start of string.
-# [^/\#?] Match any character that is not /\#?\n\r\t.
-# $ End of string
-_VALID_COSMOS_RESOURCE = re.compile(r"^[^/\\#?\t\r\n]*$")
+# Characters an ID can't contain: /, \, #, ?, tab, carriage return and newline.
+_INVALID_ID_CHARACTER = re.compile(r"[/\\#?\t\r\n]")
 
 
 def _get_match_headers(kwargs: dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
@@ -125,13 +122,18 @@ def validate_cache_staleness_value(max_integrated_cache_staleness: Any) -> None:
                          "integer greater than or equal to zero")
 
 
-def _validate_resource(resource: Mapping[str, Any]) -> None:
+def _validate_resource(resource: Mapping[str, Any], *, resource_type: Optional[str] = None) -> None:
     id_: Optional[str] = resource.get("id")
     if id_:
         try:
-            if _VALID_COSMOS_RESOURCE.match(id_) is None:
+            invalid = _INVALID_ID_CHARACTER.search(id_)
+            if invalid and resource_type:
+                raise ValueError(f"The {resource_type} ID is not valid because it contains {invalid.group()!r}.")
+            if invalid and not (invalid.group() == "\n" and invalid.end() == len(id_)):
                 raise ValueError("Id contains illegal chars.")
             if id_[-1] in [" ", "\n"]:
+                if resource_type:
+                    raise ValueError(f"The {resource_type} ID is not valid because it ends with a space.")
                 raise ValueError("Id ends with a space or newline.")
         except TypeError as e:
             raise TypeError("Id type must be a string.") from e
