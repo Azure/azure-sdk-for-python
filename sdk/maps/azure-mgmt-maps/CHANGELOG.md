@@ -1,5 +1,121 @@
 # Release History
 
+## 3.0.0 (2026-12-10)
+
+### Features Added
+
+  - Package API versions: Microsoft.Maps: `2026-12-01`.
+  - Client `AzureMapsManagementClient` added parameter `cloud_setting` in method `__init__`
+  - Client `AzureMapsManagementClient` added parameter `polling_interval` in method `__init__`
+  - Client `AzureMapsManagementClient` added method `send_request`
+  - Client `AzureMapsManagementClient` added operation group `operation_status`
+  - Client `AzureMapsManagementClient` added operation group `private_endpoint_connections`
+  - Client `AzureMapsManagementClient` added operation group `private_link_resources`
+  - Model `CustomerManagedKeyEncryptionKeyIdentity` added property `federated_client_id`
+  - Model `MapsAccountProperties` added property `locations`
+  - Model `MapsAccountProperties` added property `private_endpoint_connections`
+  - Model `MapsAccountProperties` added property `public_network_access`
+  - Model `Resource` added property `system_data`
+  - Model `TrackedResource` added property `system_data`
+  - Added enum `ActionType`
+  - Added model `LocationsItem`
+  - Added model `OperationStatusResult`
+  - Added enum `Origin`
+  - Added model `PrivateEndpoint`
+  - Added model `PrivateEndpointConnection`
+  - Added model `PrivateEndpointConnectionProperties`
+  - Added enum `PrivateEndpointConnectionProvisioningState`
+  - Added enum `PrivateEndpointServiceConnectionStatus`
+  - Added model `PrivateLinkResource`
+  - Added model `PrivateLinkResourceProperties`
+  - Added model `PrivateLinkServiceConnectionState`
+  - Added model `ProxyResource`
+  - Added enum `PublicNetworkAccess`
+  - Added enum `ResourceProvisioningState`
+  - Added model `SkuUpdate`
+  - Added operation group `OperationStatusOperations`
+  - Added operation group `PrivateEndpointConnectionsOperations`
+  - Added operation group `PrivateLinkResourcesOperations`
+
+### Breaking Changes
+
+  - This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
+  - Deleted or renamed client operation group `AzureMapsManagementClient.creators`
+  - Deleted or renamed enum value `Kind.GEN1`
+  - Deleted or renamed enum value `Name.S0`
+  - Deleted or renamed enum value `Name.S1`
+  - Deleted or renamed model `Creator`
+  - Deleted or renamed model `Dimension`
+  - Deleted or renamed model `MetricSpecification`
+  - Deleted or renamed model `ServiceSpecification`
+  - Renamed model `OperationDetail` to `Operation`
+  - Renamed method `AccountsOperations.create_or_update` to `begin_create_or_update`
+  - Renamed method `AccountsOperations.delete` to `begin_delete`
+  - Renamed method `AccountsOperations.update` to `begin_update`
+  - Deleted or renamed method `MapsOperations.list_subscription_operations`
+  - Deleted or renamed operation group `CreatorsOperations`
+  - Model `AccountSasParameters` changed type of property `regions` from `list[str]` to `Optional[list[str]]`
+  - Model `CorsRules` changed type of property `cors_rules` from `list[CorsRule]` to `Optional[list[CorsRule]]`
+  - Model `CustomerManagedKeyEncryption` changed type of property `key_encryption_key_identity` from `CustomerManagedKeyEncryptionKeyIdentity` to `Optional[CustomerManagedKeyEncryptionKeyIdentity]`
+  - Model `CustomerManagedKeyEncryption` changed type of property `key_encryption_key_url` from `str` to `Optional[str]`
+  - Model `CustomerManagedKeyEncryptionKeyIdentity` changed type of property `delegated_identity_client_id` from `str` to `Optional[str]`
+  - Model `CustomerManagedKeyEncryptionKeyIdentity` changed type of property `identity_type` from `Union[str, IdentityType]` to `Optional[Union[str, IdentityType]]`
+  - Model `CustomerManagedKeyEncryptionKeyIdentity` changed type of property `user_assigned_identity_resource_id` from `str` to `Optional[str]`
+  - Model `Encryption` changed type of property `customer_managed_key_encryption` from `CustomerManagedKeyEncryption` to `Optional[CustomerManagedKeyEncryption]`
+  - Model `Encryption` changed type of property `infrastructure_encryption` from `Union[str, InfrastructureEncryption]` to `Optional[Union[str, InfrastructureEncryption]]`
+  - Model `ErrorAdditionalInfo` changed type of property `info` from `JSON` to `Optional[Any]`
+  - Model `ErrorAdditionalInfo` changed type of property `type` from `str` to `Optional[str]`
+  - Model `ErrorDetail` changed type of property `additional_info` from `list[ErrorAdditionalInfo]` to `Optional[list[ErrorAdditionalInfo]]`
+  - Model `ErrorDetail` changed type of property `code` from `str` to `Optional[str]`
+  - Model `ErrorDetail` changed type of property `details` from `list[ErrorDetail]` to `Optional[list[ErrorDetail]]`
+  - Model `ErrorDetail` changed type of property `message` from `str` to `Optional[str]`
+  - Model `ErrorDetail` changed type of property `target` from `str` to `Optional[str]`
+  - Model `ErrorResponse` changed type of property `error` from `ErrorDetail` to `Optional[ErrorDetail]`
+  - Model `ManagedServiceIdentity` changed type of property `principal_id` from `str` to `Optional[str]`
+  - Model `ManagedServiceIdentity` changed type of property `tenant_id` from `str` to `Optional[str]`
+  - Model `ManagedServiceIdentity` changed type of property `user_assigned_identities` from `dict[str, UserAssignedIdentity]` to `Optional[dict[str, UserAssignedIdentity]]`
+  - Model `MapsAccount` changed type of property `identity` from `ManagedServiceIdentity` to `Optional[ManagedServiceIdentity]`
+  - Model `MapsAccount` changed type of property `kind` from `Union[str, Kind]` to `Optional[Union[str, Kind]]`
+  - Model `MapsAccount` changed type of property `properties` from `MapsAccountProperties` to `Optional[MapsAccountProperties]`
+  - Model `MapsAccountKeys` changed type of property `primary_key` from `str` to `Optional[str]`
+  - Model `MapsAccountKeys` changed type of property `primary_key_last_updated` from `str` to `Optional[str]`
+  - Model `MapsAccountKeys` changed type of property `secondary_key` from `str` to `Optional[str]`
+  - Model `MapsAccountKeys` changed type of property `secondary_key_last_updated` from `str` to `Optional[str]`
+  - Model `MapsAccountProperties` changed type of property `cors` from `CorsRules` to `Optional[CorsRules]`
+  - Model `MapsAccountProperties` changed type of property `disable_local_auth` from `bool` to `Optional[bool]`
+  - Model `MapsAccountProperties` changed type of property `encryption` from `Encryption` to `Optional[Encryption]`
+  - Model `MapsAccountProperties` changed type of property `linked_resources` from `list[LinkedResource]` to `Optional[list[LinkedResource]]`
+  - Model `MapsAccountProperties` changed type of property `provisioning_state` from `str` to `Optional[Union[str, ResourceProvisioningState]]`
+  - Model `MapsAccountProperties` changed type of property `unique_id` from `str` to `Optional[str]`
+  - Model `MapsAccountSasToken` changed type of property `account_sas_token` from `str` to `Optional[str]`
+  - Model `MapsAccountUpdateParameters` moved instance variable `cors`, `disable_local_auth`, `encryption`, `linked_resources`, `provisioning_state` and `unique_id` under property `properties` whose type is `MapsAccountUpdateProperties`
+  - Model `MapsAccountUpdateParameters` changed type of property `identity` from `ManagedServiceIdentity` to `Optional[ManagedServiceIdentity]`
+  - Model `MapsAccountUpdateParameters` changed type of property `kind` from `Union[str, Kind]` to `Optional[Union[str, Kind]]`
+  - Model `MapsAccountUpdateParameters` changed type of property `sku` from `Sku` to `Optional[SkuUpdate]`
+  - Model `MapsAccountUpdateParameters` changed type of property `tags` from `dict[str, str]` to `Optional[dict[str, str]]`
+  - Model `OperationDisplay` changed type of property `description` from `str` to `Optional[str]`
+  - Model `OperationDisplay` changed type of property `operation` from `str` to `Optional[str]`
+  - Model `OperationDisplay` changed type of property `provider` from `str` to `Optional[str]`
+  - Model `OperationDisplay` changed type of property `resource` from `str` to `Optional[str]`
+  - Model `Resource` changed type of property `id` from `str` to `Optional[str]`
+  - Model `Resource` changed type of property `name` from `str` to `Optional[str]`
+  - Model `Resource` changed type of property `type` from `str` to `Optional[str]`
+  - Model `Sku` changed type of property `tier` from `str` to `Optional[str]`
+  - Model `SystemData` changed type of property `created_at` from `datetime` to `Optional[datetime]`
+  - Model `SystemData` changed type of property `created_by` from `str` to `Optional[str]`
+  - Model `SystemData` changed type of property `created_by_type` from `Union[str, CreatedByType]` to `Optional[Union[str, CreatedByType]]`
+  - Model `SystemData` changed type of property `last_modified_at` from `datetime` to `Optional[datetime]`
+  - Model `SystemData` changed type of property `last_modified_by` from `str` to `Optional[str]`
+  - Model `SystemData` changed type of property `last_modified_by_type` from `Union[str, CreatedByType]` to `Optional[Union[str, CreatedByType]]`
+  - Model `TrackedResource` changed type of property `tags` from `dict[str, str]` to `Optional[dict[str, str]]`
+  - Model `UserAssignedIdentity` changed type of property `client_id` from `str` to `Optional[str]`
+  - Model `UserAssignedIdentity` changed type of property `principal_id` from `str` to `Optional[str]`
+  - Method `MapsOperations.list_operations` changed return type from `Iterable[OperationDetail]` to `ItemPaged[Operation]`
+
+### Other Changes
+
+  - Deleted model `CreatorList`/`CreatorProperties`/`CreatorUpdateParameters`/`MapsAccounts`/`MapsOperations` which actually were not used by SDK users
+
 ## 3.0.0b1 (2026-04-03)
 
 ### Features Added

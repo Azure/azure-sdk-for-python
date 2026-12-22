@@ -32,6 +32,7 @@ from ._models import (
 )
 from ._shared.base_client import parse_connection_str, parse_query, TransportWrapper, StorageAccountHostsMixin
 from ._serialize import convert_dfs_url_to_blob_url, get_api_version
+from ._session import _configure_session
 
 if TYPE_CHECKING:
     from azure.core.credentials import AzureNamedKeyCredential, AzureSasCredential, TokenCredential
@@ -77,11 +78,11 @@ class FileSystemClient(StorageAccountHostsMixin):
         a short-lived session credential obtained from the service instead
         of the provided TokenCredential. Only supported with a TokenCredential;
         TypeError is raised otherwise. Defaults to False.
-    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
-        session-based authentication. Supply a shared instance to reuse the session cache across
+    :keyword session_cache: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse its sessions across
         multiple clients; when omitted, one is created and scoped to this client. Only has an
         effect when `use_session` is True.
-    :paramtype session_provider: ~azure.storage.filedatalake.SessionProvider
+    :paramtype session_cache: ~azure.storage.filedatalake._session.SessionCache
     :keyword str session_account_name: The storage account name used to sign session-authenticated
         requests. If omitted, it is derived from the account URL. Required when using a custom
         endpoint, where the account name cannot be determined from the URL.
@@ -132,7 +133,7 @@ class FileSystemClient(StorageAccountHostsMixin):
 
         _, sas_token = parse_query(parsed_url.query)
         self._query_str, self._raw_credential = self._format_query_string(sas_token, credential)
-
+        _configure_session(kwargs)
         super(FileSystemClient, self).__init__(
             parsed_url, service="dfs", credential=self._raw_credential, _hosts=datalake_hosts, **kwargs
         )

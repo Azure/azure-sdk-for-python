@@ -60,7 +60,7 @@ These options are available for all perf tests:
 ### Common Blob command line options
 The options are available for all Blob perf tests:
 - `--size=10240` Size in bytes of data to be transferred in upload or download tests. Default is 10240.
-- `--max-concurrency=1` Number of threads to concurrently upload/download a single operation using the SDK API parameter. Default is 1.
+- `--max-concurrency` Maximum concurrency for a single upload/download operation. Defaults to the SDK default for SDK-backed transfers, or 1 for `DownloadBasicTest`.
 - `--max-put-size` Maximum size of data uploading in single HTTP PUT.
 - `--max-block-size` Maximum size of data in a block within a blob.
 - `--max-get-size` Initial chunk size of a Blob download.
@@ -72,9 +72,17 @@ The options are available for all Blob perf tests:
 This option is only available to the List Blobs test (T1 and T2).
 - `--num-blobs` Number of blobs to list. Defaults to 100.
 
+#### Upload command line options
+This option is only available to the T2 `UploadTest`.
+- `--upload-method=stream` Upload from a stream (default) or use `buffer` to create a single bytes buffer of `size` bytes and reuse it for each upload. Applies to both sync and async runs.
+
+#### Download command line options
+This option is only available to the T2 `DownloadTest`.
+- `--download-method=readinto` Consume the download with `readinto` (default) or use `readall` to read the entire result into bytes. Applies to both sync and async runs.
+
 ### T2 Tests
 The tests currently written for the T2 SDK:
-- `UploadTest` Uploads a stream of `size` bytes to a new Blob.
+- `UploadTest` Uploads a stream or bytes buffer of `size` bytes to a new Blob.
 - `UploadFromFileTest` Uploads a local file of `size` bytes to a new Blob.
 - `UploadBlockTest` Upload a single block of `size` bytes within a Blob.
 - `DownloadTest` Download a stream of `size` bytes. 

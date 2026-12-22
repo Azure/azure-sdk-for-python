@@ -31,7 +31,13 @@ from typing import (
 )
 
 from azure.core import MatchConditions
-from azure.core.exceptions import DecodeError, HttpResponseError, IncompleteReadError, ServiceResponseError
+from azure.core.exceptions import (
+    DecodeError,
+    HttpResponseError,
+    IncompleteReadError,
+    ResourceModifiedError,
+    ServiceResponseError,
+)
 
 from .._shared.request_handlers import validate_and_format_range_headers
 from .._shared.response_handlers import parse_length_from_content_range, process_storage_error
@@ -145,7 +151,7 @@ class _AsyncChunkDownloader(_ChunkDownloader):
             )
 
             retry_active = True
-            retry_total = 3
+            retries_remaining = self.streaming_retry_total
             while retry_active:
                 try:
                     _, response = await cast(
@@ -168,16 +174,22 @@ class _AsyncChunkDownloader(_ChunkDownloader):
                     )
                     retry_active = False
                 except (IncompleteReadError, HttpResponseError, DecodeError, ServiceResponseError) as error:
-                    retry_total -= 1
-                    if retry_total <= 0:
+                    if retries_remaining <= 0:
                         raise HttpResponseError(error, error=error) from error
-                    await asyncio.sleep(1)
+                    retries_remaining -= 1
+                    await asyncio.sleep(self.streaming_retry_backoff)
             content_length = response.content_length
 
-            # This makes sure that if_match is set so that we can validate
-            # that subsequent downloads are to an unmodified blob
-            self.request_options["etag"] = response.properties.etag
-            self.request_options["match_condition"] = MatchConditions.IfNotModified
+            if self.disable_etag_lock and len(chunk_data) != chunk_end - chunk_start + 1:
+                raise ResourceModifiedError(
+                    "The blob has been modified during download and the returned data may be incomplete."
+                )
+
+            if not self.disable_etag_lock:
+                # This makes sure that if_match is set so that we can validate
+                # that subsequent downloads are to an unmodified blob
+                self.request_options["etag"] = response.properties.etag
+                self.request_options["match_condition"] = MatchConditions.IfNotModified
 
         return chunk_data, content_length
 
@@ -267,6 +279,9 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
         container: str = None,  # type: ignore [assignment]
         encoding: Optional[str] = None,
         download_cls: Optional[Callable] = None,
+        disable_etag_lock: bool = False,
+        streaming_retry_total: Optional[int] = None,
+        streaming_retry_backoff: Optional[float] = None,
         **kwargs: Any,
     ) -> None:
         self.name = name
@@ -305,6 +320,13 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
         # Whether the current content is the first chunk of download content or not
         self._first_chunk = True
         self._download_start = self._start_range or 0
+        self._disable_etag_lock = disable_etag_lock
+        if streaming_retry_total is not None and streaming_retry_total < 0:
+            raise ValueError("streaming_retry_total must be 0 or greater.")
+        if streaming_retry_backoff is not None and streaming_retry_backoff < 0:
+            raise ValueError("streaming_retry_backoff must be 0 or greater.")
+        self._streaming_retry_total = 2 if streaming_retry_total is None else streaming_retry_total
+        self._streaming_retry_backoff = 1 if streaming_retry_backoff is None else streaming_retry_backoff
 
         # The cls is passed in via download_cls to avoid conflicting arg name with Generic.__new__
         # but needs to be changed to cls in the request options.
@@ -396,7 +418,7 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
         )
 
         retry_active = True
-        retry_total = 3
+        retries_remaining = self._streaming_retry_total
         while retry_active:
             try:
                 location_mode, response = cast(
@@ -468,10 +490,10 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
                     )
                 retry_active = False
             except (IncompleteReadError, HttpResponseError, DecodeError, ServiceResponseError) as error:
-                retry_total -= 1
-                if retry_total <= 0:
+                if retries_remaining <= 0:
                     raise HttpResponseError(error, error=error) from error
-                await asyncio.sleep(1)
+                retries_remaining -= 1
+                await asyncio.sleep(self._streaming_retry_backoff)
         self._download_offset += len(self._current_content)
         self._raw_download_offset += response.content_length
 
@@ -484,7 +506,7 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
                 pass
 
         self._is_structured_message = response.response.headers.get("x-ms-structured-body") is not None
-        if not self._download_complete:
+        if not self._disable_etag_lock and not self._download_complete:
             self._request_options["etag"] = response.properties.etag
             self._request_options["match_condition"] = MatchConditions.IfNotModified
 
@@ -539,6 +561,9 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
                 encryption_options=self._encryption_options,
                 encryption_data=self._encryption_data,
                 use_location=self._location_mode,
+                disable_etag_lock=self._disable_etag_lock,
+                streaming_retry_total=self._streaming_retry_total,
+                streaming_retry_backoff=self._streaming_retry_backoff,
                 **self._request_options,
             )
 
@@ -649,6 +674,9 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
                 encryption_data=self._encryption_data,
                 use_location=self._location_mode,
                 progress_hook=self._progress_hook,
+                disable_etag_lock=self._disable_etag_lock,
+                streaming_retry_total=self._streaming_retry_total,
+                streaming_retry_backoff=self._streaming_retry_backoff,
                 **self._request_options,
             )
             self._first_chunk = False
@@ -797,6 +825,9 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
             encryption_data=self._encryption_data,
             use_location=self._location_mode,
             progress_hook=self._progress_hook,
+            disable_etag_lock=self._disable_etag_lock,
+            streaming_retry_total=self._streaming_retry_total,
+            streaming_retry_backoff=self._streaming_retry_backoff,
             **self._request_options,
         )
 

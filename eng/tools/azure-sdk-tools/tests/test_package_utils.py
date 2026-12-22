@@ -39,6 +39,27 @@ def _write_mgmt_version_file(package_dir: Path, sdk_version: str):
     version_file.write_text(f'VERSION = "{sdk_version}"\n')
 
 
+def test_extract_client_title_uses_package_path(tmp_path, monkeypatch):
+    package_dir = _create_basic_package(tmp_path, "azure-mgmt-foo", "## 1.0.0b1 (2026-01-01)")
+    other_dir = tmp_path / "other"
+    other_dir.mkdir()
+    monkeypatch.chdir(other_dir)
+
+    assert pu.CheckFile(package_dir).extract_client_title_from_init == "FooClient"
+
+
+def test_check_file_supports_relative_package_path(tmp_path, monkeypatch):
+    package_dir = _create_basic_package(tmp_path, "azure-mgmt-foo", "## 1.0.0b1 (2026-01-01)")
+    monkeypatch.chdir(tmp_path.parent)
+    monkeypatch.setattr(pu, "build_packaging", lambda **kwargs: None)
+
+    pu.check_file(package_dir.relative_to(tmp_path.parent))
+
+    with open(package_dir / "pyproject.toml", "rb") as fd:
+        assert toml.load(fd)["packaging"]["title"] == "FooClient"
+    assert Path.cwd() == tmp_path.parent
+
+
 def test_check_file_populates_pyproject_stable(tmp_path, monkeypatch):
     package_name = "azure-ai-foo"
     package_dir = _create_basic_package(tmp_path, package_name, "## 1.2.3 (2025-01-01)")

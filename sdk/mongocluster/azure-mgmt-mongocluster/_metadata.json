@@ -1,11 +1,11 @@
 {
-  "apiVersion": "2026-06-15-preview",
+  "apiVersion": "2026-10-15-preview",
   "apiVersions": {
-    "Microsoft.DocumentDB": "2026-06-15-preview"
+    "Microsoft.DocumentDB": "2026-10-15-preview"
   },
-  "commit": "358882ad707dcc3b0d1de9df6ba4dfba7e85da1a",
+  "commit": "4cbca15236d131c2566eedc4a076ed458bcfd0d5",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/mongocluster/resource-manager/Microsoft.DocumentDB/MongoCluster",
-  "emitterVersion": "0.63.3",
-  "httpClientPythonVersion": "^0.34.2"
+  "emitterVersion": "0.63.12",
+  "httpClientPythonVersion": "0.40.1"
 }

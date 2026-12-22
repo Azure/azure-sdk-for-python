@@ -38,8 +38,8 @@ from azure.storage.blob.aio import (
     BlobClient,
     BlobServiceClient,
     ContainerClient,
+    TokenCredentialSessionCache,
 )
-from azure.storage.blob._shared.session_async import ContainerSessionProvider
 
 # ------------------------------------------------------------------------------
 TEST_CONTAINER_PREFIX = "acontainer"
@@ -2683,7 +2683,7 @@ class TestStorageContainerAsync(AsyncStorageRecordedTestCase):
             use_session=True,
         ) as service:
             policy = _find_session_policy(service._pipeline, "AsyncStorageSessionPolicy")
-            cache = policy._session_provider._cache._entry
+            cache = policy._session_cache._entries
             container1_name = self.get_resource_name("utcontainer1")
             container1 = service.get_container_client(container1_name)
             try:
@@ -2803,30 +2803,24 @@ class TestStorageContainerAsync(AsyncStorageRecordedTestCase):
         account_url = self.account_url(storage_account_name, "blob")
 
         async with (
-            ContainerSessionProvider(account_url, credential) as session_provider,
+            TokenCredentialSessionCache(account_url, credential) as session_cache,
             BlobServiceClient(
                 account_url,
                 credential=credential,
                 use_session=True,
-                session_provider=session_provider,
+                session_cache=session_cache,
             ) as service1,
             BlobServiceClient(
                 account_url,
                 credential=credential,
                 use_session=True,
-                session_provider=session_provider,
+                session_cache=session_cache,
             ) as service2,
         ):
-            cache = session_provider._cache._entry
+            cache = session_cache._entries
 
-            assert (
-                _find_session_policy(service1._pipeline, "AsyncStorageSessionPolicy")._session_provider
-                is session_provider
-            )
-            assert (
-                _find_session_policy(service2._pipeline, "AsyncStorageSessionPolicy")._session_provider
-                is session_provider
-            )
+            assert _find_session_policy(service1._pipeline, "AsyncStorageSessionPolicy")._session_cache is session_cache
+            assert _find_session_policy(service2._pipeline, "AsyncStorageSessionPolicy")._session_cache is session_cache
 
             container_name = self.get_resource_name("utcontainer")
             container1 = service1.get_container_client(container_name)
@@ -2855,3 +2849,11 @@ class TestStorageContainerAsync(AsyncStorageRecordedTestCase):
             is_session_auth = capture_auth_header["c2_download"].startswith("Session ")
             assert is_session_auth
             assert cache[container_name] is session
+
+    @pytest.mark.asyncio
+    async def test_session_provider_disables_body_logging(self):
+        credential = self.get_credential(BlobServiceClient, is_async=True)
+        async with TokenCredentialSessionCache(
+            "https://account.blob.core.windows.net", credential, logging_enable=True, logging_body=True
+        ) as session_cache:
+            assert session_cache._client._config.logging_policy.logging_body is False

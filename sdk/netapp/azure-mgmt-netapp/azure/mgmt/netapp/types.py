@@ -50,7 +50,6 @@ if TYPE_CHECKING:
         ElasticUnixAccessRule,
         ElasticVolumePolicyEnforcement,
         ElasticVolumeRestorationState,
-        EnableSubvolumes,
         EnableWriteBackState,
         EncryptionKeySource,
         EncryptionState,
@@ -94,6 +93,7 @@ if TYPE_CHECKING:
         VolumeReplicationRelationshipStatus,
         VolumeSize,
         VolumeStorageToNetworkProximity,
+        WorkloadApplicationType,
     )
 
 
@@ -369,7 +369,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -395,7 +395,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class ActiveDirectoryConfig(TrackedResource):
+class ActiveDirectoryConfig(TrackedResource, total=False):
     """Active Directory Configuration resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -756,7 +756,7 @@ class AzureKeyVaultDetails(TypedDict, total=False):
     """Specifies the Azure Key Vault settings for storing the bucket credentials."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -773,7 +773,7 @@ class ProxyResource(Resource):
     """
 
 
-class Backup(ProxyResource):
+class Backup(ProxyResource, total=False):
     """Backup under a Backup Vault.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -817,7 +817,7 @@ class BackupPatchProperties(TypedDict, total=False):
     """Label for backup."""
 
 
-class BackupPolicy(TrackedResource):
+class BackupPolicy(TrackedResource, total=False):
     """Backup policy information.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1024,7 +1024,7 @@ class BackupsMigrationRequest(TypedDict, total=False):
     """The ResourceId of the Backup Vault. Required."""
 
 
-class BackupVault(TrackedResource):
+class BackupVault(TrackedResource, total=False):
     """Backup Vault information.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1147,7 +1147,7 @@ class BreakReplicationRequest(TypedDict, total=False):
      true."""
 
 
-class Bucket(ProxyResource):
+class Bucket(ProxyResource, total=False):
     """Bucket resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1181,7 +1181,7 @@ class BucketCredentialsExpiry(TypedDict, total=False):
     """The number of days from now until the newly generated Access and Secret key pair will expire."""
 
 
-class BucketPatch(ProxyResource):
+class BucketPatch(ProxyResource, total=False):
     """Bucket resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1415,7 +1415,7 @@ class BucketServerProperties(TypedDict, total=False):
      Known values are: \"Update\" and \"Fail\"."""
 
 
-class Cache(TrackedResource):
+class Cache(TrackedResource, total=False):
     """Cache resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1540,7 +1540,7 @@ class CacheProperties(TypedDict, total=False):
      "Disabled" and "Enabled".
     :vartype ldap: Union[str, "LdapState"]
     :ivar ldapServerType: Specifies the type of LDAP server for flexcache volume. Known values are:
-     "ActiveDirectory" and "OpenLDAP".
+     "ActiveDirectory" and "OpenLdap".
     :vartype ldapServerType: Union[str, "LdapServerType"]
     :ivar originClusterInformation: Origin cluster information. Required.
     :vartype originClusterInformation: "OriginClusterInformation"
@@ -1619,7 +1619,7 @@ class CacheProperties(TypedDict, total=False):
      and \"Enabled\"."""
     ldapServerType: Union[str, "LdapServerType"]
     """Specifies the type of LDAP server for flexcache volume. Known values are: \"ActiveDirectory\"
-     and \"OpenLDAP\"."""
+     and \"OpenLdap\"."""
     originClusterInformation: Required["OriginClusterInformation"]
     """Origin cluster information. Required."""
     cifsChangeNotifications: Union[str, "CifsChangeNotifyState"]
@@ -1713,7 +1713,7 @@ class CacheUpdateProperties(TypedDict, total=False):
      \"Enabled\"."""
 
 
-class CapacityPool(TrackedResource):
+class CapacityPool(TrackedResource, total=False):
     """Capacity pool resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1956,7 +1956,7 @@ class DestinationReplication(TypedDict, total=False):
     """The remote zone for the destination volume."""
 
 
-class ElasticAccount(TrackedResource):
+class ElasticAccount(TrackedResource, total=False):
     """NetApp elastic account resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2043,7 +2043,7 @@ class ElasticAccountUpdateProperties(TypedDict, total=False):
     """Encryption settings."""
 
 
-class ElasticBackup(ProxyResource):
+class ElasticBackup(ProxyResource, total=False):
     """NetApp Elastic Backup under an elastic Backup Vault.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2065,7 +2065,7 @@ class ElasticBackup(ProxyResource):
     """The resource-specific properties for this resource."""
 
 
-class ElasticBackupPolicy(TrackedResource):
+class ElasticBackupPolicy(TrackedResource, total=False):
     """NetApp Elastic Backup Policy resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2245,7 +2245,7 @@ class ElasticBackupProperties(TypedDict, total=False):
     """Specifies if the backup is for a large volume. Known values are: \"Large\" and \"Regular\"."""
 
 
-class ElasticBackupVault(TrackedResource):
+class ElasticBackupVault(TrackedResource, total=False):
     """NetApp elastic backup vault resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2305,7 +2305,7 @@ class ElasticBackupVaultUpdate(TypedDict, total=False):
     """Resource tags."""
 
 
-class ElasticCapacityPool(TrackedResource):
+class ElasticCapacityPool(TrackedResource, total=False):
     """NetApp Elastic Capacity Pool resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2639,7 +2639,7 @@ class ElasticSmbProperties(TypedDict, total=False):
      volumes. Known values are: \"Enabled\" and \"Disabled\"."""
 
 
-class ElasticSnapshot(ProxyResource):
+class ElasticSnapshot(ProxyResource, total=False):
     """NetApp Elastic Snapshot under an Elastic Volume.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2661,7 +2661,7 @@ class ElasticSnapshot(ProxyResource):
     """The resource-specific properties for this resource."""
 
 
-class ElasticSnapshotPolicy(TrackedResource):
+class ElasticSnapshotPolicy(TrackedResource, total=False):
     """NetApp Elastic Snapshot Policy under an Elastic Account.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2872,7 +2872,7 @@ class ElasticSnapshotProperties(TypedDict, total=False):
      \"Accepted\", \"Creating\", \"Patching\", \"Updating\", \"Deleting\", and \"Moving\"."""
 
 
-class ElasticVolume(TrackedResource):
+class ElasticVolume(TrackedResource, total=False):
     """NetApp Elastic Volume resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3353,7 +3353,7 @@ class ExportPolicyRule(TypedDict, total=False):
      ownership of files that they own. Known values are: \"Restricted\" and \"Unrestricted\"."""
 
 
-class ExternalCacheConnection(TrackedResource):
+class ExternalCacheConnection(TrackedResource, total=False):
     """External Cache Connection resource, representing a cache connection relationship between
     External and Azure NetApp Files volumes.
 
@@ -3437,7 +3437,7 @@ class ExternalCacheConnectionTagsUpdate(TypedDict, total=False):
     """Resource tags."""
 
 
-class ExternalCluster(TrackedResource):
+class ExternalCluster(TrackedResource, total=False):
     """External Cluster resource, representing a cluster on an external NetApp ONTAP system.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3526,7 +3526,7 @@ class ExternalClusterUpdateProperties(TypedDict, total=False):
     """Key Vault authentication configuration for cluster peering passphrase."""
 
 
-class ExternalSvm(TrackedResource):
+class ExternalSvm(TrackedResource, total=False):
     """External SVM (Storage Virtual Machine, Vserver) resource, representing an SVM on an external
     NetApp ONTAP system.
 
@@ -4037,7 +4037,7 @@ class MountTargetProperties(TypedDict, total=False):
     """The SMB server's Fully Qualified Domain Name, FQDN."""
 
 
-class NetAppAccount(TrackedResource):
+class NetAppAccount(TrackedResource, total=False):
     """NetApp account resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4654,7 +4654,7 @@ class SmbSettings(TypedDict, total=False):
      SMB/DualProtocol cache. Known values are: \"Disabled\" and \"Enabled\"."""
 
 
-class Snapshot(ProxyResource):
+class Snapshot(ProxyResource, total=False):
     """Snapshot of a Volume.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4684,7 +4684,7 @@ class SnapshotPatch(TypedDict, total=False):
     """Snapshot of a Volume."""
 
 
-class SnapshotPolicy(TrackedResource):
+class SnapshotPolicy(TrackedResource, total=False):
     """Snapshot policy information.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4816,78 +4816,6 @@ class SnapshotRestoreFiles(TypedDict, total=False):
     """Destination folder where the files will be restored."""
 
 
-class SubvolumeInfo(ProxyResource):
-    """Subvolume Information properties Deprecated. This resource type will be removed in a future API
-    version.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    :ivar properties: Subvolume Properties.
-    :vartype properties: "SubvolumeProperties"
-    """
-
-    properties: "SubvolumeProperties"
-    """Subvolume Properties."""
-
-
-class SubvolumePatchParams(TypedDict, total=False):
-    """Parameters with which a subvolume can be updated.
-
-    :ivar size: Truncate subvolume to the provided size in bytes.
-    :vartype size: int
-    :ivar path: path to the subvolume.
-    :vartype path: str
-    """
-
-    size: Optional[int]
-    """Truncate subvolume to the provided size in bytes."""
-    path: str
-    """path to the subvolume."""
-
-
-class SubvolumePatchRequest(TypedDict, total=False):
-    """Subvolume Patch Request properties.
-
-    :ivar properties: Subvolume Properties.
-    :vartype properties: "SubvolumePatchParams"
-    """
-
-    properties: "SubvolumePatchParams"
-    """Subvolume Properties."""
-
-
-class SubvolumeProperties(TypedDict, total=False):
-    """This represents path associated with the subvolume.
-
-    :ivar path: Path to the subvolume.
-    :vartype path: str
-    :ivar size: Truncate subvolume to the provided size in bytes.
-    :vartype size: int
-    :ivar parentPath: parent path to the subvolume.
-    :vartype parentPath: str
-    :ivar provisioningState: Azure lifecycle management.
-    :vartype provisioningState: str
-    """
-
-    path: str
-    """Path to the subvolume."""
-    size: Optional[int]
-    """Truncate subvolume to the provided size in bytes."""
-    parentPath: Optional[str]
-    """parent path to the subvolume."""
-    provisioningState: str
-    """Azure lifecycle management."""
-
-
 class SystemData(TypedDict, total=False):
     """Metadata pertaining to creation and last modification of the resource.
 
@@ -4972,7 +4900,7 @@ class UserAssignedIdentity(TypedDict, total=False):
     """The client ID of the assigned identity."""
 
 
-class Volume(TrackedResource):
+class Volume(TrackedResource, total=False):
     """Volume resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5054,7 +4982,7 @@ class VolumeBackups(TypedDict, total=False):
     """Policy enabled."""
 
 
-class VolumeGroupDetails(ProxyResource):
+class VolumeGroupDetails(ProxyResource, total=False):
     """Volume group resource for create.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5085,7 +5013,7 @@ class VolumeGroupMetaData(TypedDict, total=False):
 
     :ivar groupDescription: Group Description.
     :vartype groupDescription: str
-    :ivar applicationType: Application Type. Known values are: "SAP-HANA" and "ORACLE".
+    :ivar applicationType: Application Type. Known values are: "SAP-HANA", "ORACLE", and "CUSTOM".
     :vartype applicationType: Union[str, "ApplicationType"]
     :ivar applicationIdentifier: Application specific identifier.
     :vartype applicationIdentifier: str
@@ -5098,7 +5026,7 @@ class VolumeGroupMetaData(TypedDict, total=False):
     groupDescription: str
     """Group Description."""
     applicationType: Union[str, "ApplicationType"]
-    """Application Type. Known values are: \"SAP-HANA\" and \"ORACLE\"."""
+    """Application Type. Known values are: \"SAP-HANA\", \"ORACLE\", and \"CUSTOM\"."""
     applicationIdentifier: str
     """Application specific identifier."""
     globalPlacementRules: list["PlacementKeyValuePairs"]
@@ -5502,7 +5430,7 @@ class VolumeProperties(TypedDict, total=False):
     :ivar ldapEnabled: Specifies whether LDAP is enabled or not for a given NFS volume.
     :vartype ldapEnabled: bool
     :ivar ldapServerType: Specifies the type of LDAP server for a given NFS volume. Known values
-     are: "ActiveDirectory" and "OpenLDAP".
+     are: "ActiveDirectory" and "OpenLdap".
     :vartype ldapServerType: Union[str, "LdapServerType"]
     :ivar coolAccess: Specifies whether Cool Access(tiering) is enabled for the volume.
     :vartype coolAccess: bool
@@ -5575,10 +5503,6 @@ class VolumeProperties(TypedDict, total=False):
     :vartype encrypted: bool
     :ivar placementRules: Application specific placement rules for the particular volume.
     :vartype placementRules: list["PlacementKeyValuePairs"]
-    :ivar enableSubvolumes: Flag indicating whether subvolume operations are enabled on the volume
-     Deprecated. Subvolume operations and this flag will be removed in a future API version. Known
-     values are: "Enabled" and "Disabled".
-    :vartype enableSubvolumes: Union[str, "EnableSubvolumes"]
     :ivar provisionedAvailabilityZone: The availability zone where the volume is provisioned. This
      refers to the logical availability zone where the volume resides.
     :vartype provisionedAvailabilityZone: str
@@ -5610,6 +5534,11 @@ class VolumeProperties(TypedDict, total=False):
     :vartype breakthroughMode: Union[str, "BreakthroughMode"]
     :ivar geoNamespaceProperties: Geographic namespace properties for this volume.
     :vartype geoNamespaceProperties: "VolumeNamespaceProperties"
+    :ivar workloadApplicationType: Specifies the workload application type. Known values are:
+     "DatabaseSAPHANA", "DatabaseDB2", "DatabaseOracle", "DatabaseOther", "AVDFSLogix", "AVDOther",
+     "CitrixFSLogix", "CitrixOther", "AzureVMwareSolutionDatastore",
+     "AzureVMwareSolutionGuestMount", "AzureRedHatOpenShift", "AzureKubernetesService", and "Other".
+    :vartype workloadApplicationType: Union[str, "WorkloadApplicationType"]
     """
 
     fileSystemId: str
@@ -5710,7 +5639,7 @@ class VolumeProperties(TypedDict, total=False):
     """Specifies whether LDAP is enabled or not for a given NFS volume."""
     ldapServerType: Union[str, "LdapServerType"]
     """Specifies the type of LDAP server for a given NFS volume. Known values are: \"ActiveDirectory\"
-     and \"OpenLDAP\"."""
+     and \"OpenLdap\"."""
     coolAccess: bool
     """Specifies whether Cool Access(tiering) is enabled for the volume."""
     coolnessPeriod: int
@@ -5775,10 +5704,6 @@ class VolumeProperties(TypedDict, total=False):
      2022-01-01."""
     placementRules: list["PlacementKeyValuePairs"]
     """Application specific placement rules for the particular volume."""
-    enableSubvolumes: Union[str, "EnableSubvolumes"]
-    """Flag indicating whether subvolume operations are enabled on the volume Deprecated. Subvolume
-     operations and this flag will be removed in a future API version. Known values are: \"Enabled\"
-     and \"Disabled\"."""
     provisionedAvailabilityZone: Optional[str]
     """The availability zone where the volume is provisioned. This refers to the logical availability
      zone where the volume resides."""
@@ -5811,6 +5736,12 @@ class VolumeProperties(TypedDict, total=False):
      \"Disabled\"."""
     geoNamespaceProperties: "VolumeNamespaceProperties"
     """Geographic namespace properties for this volume."""
+    workloadApplicationType: Union[str, "WorkloadApplicationType"]
+    """Specifies the workload application type. Known values are: \"DatabaseSAPHANA\",
+     \"DatabaseDB2\", \"DatabaseOracle\", \"DatabaseOther\", \"AVDFSLogix\", \"AVDOther\",
+     \"CitrixFSLogix\", \"CitrixOther\", \"AzureVMwareSolutionDatastore\",
+     \"AzureVMwareSolutionGuestMount\", \"AzureRedHatOpenShift\", \"AzureKubernetesService\", and
+     \"Other\"."""
 
 
 class VolumePropertiesDataProtection(TypedDict, total=False):
@@ -5851,7 +5782,7 @@ class VolumePropertiesExportPolicy(TypedDict, total=False):
     """Export policy rule."""
 
 
-class VolumeQuotaRule(TrackedResource):
+class VolumeQuotaRule(TrackedResource, total=False):
     """Quota Rule of a Volume.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

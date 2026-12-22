@@ -12,12 +12,13 @@ import json
 import logging
 import os
 import time
+from collections.abc import Mapping
 from typing import Any, Callable, Dict, Optional, Tuple
 
 from azure.core.settings import settings
 from azure.core.tracing import AbstractSpan
 
-from ..models._enums import ClientEventType, ServerEventType
+from ..models._enums import ClientEventType, ServerEventType, ToolType
 from ._utils import (
     AZ_AI_VOICELIVE_SYSTEM,
     ERROR_MESSAGE,
@@ -364,6 +365,36 @@ class _VoiceLiveInstrumentorPreview:
             span.add_attribute(GEN_AI_CONVERSATION_ID, conv_id)
 
     @staticmethod
+    def _tools_for_telemetry(tools: Any) -> list[Dict[str, Any]]:
+        """Keep only structural MCP tool fields because headers and URLs can carry credentials.
+
+        :param tools: The configured tools.
+        :type tools: any
+        :return: The tools to include in telemetry.
+        :rtype: list[dict[str, any]]
+        """
+        if not isinstance(tools, (list, tuple)):
+            logger.debug("Skipping an unsupported Voice Live tool collection in telemetry.")
+            return []
+
+        sanitized = []
+        for tool in tools:
+            if hasattr(tool, "as_dict"):
+                tool = tool.as_dict()
+            if not isinstance(tool, Mapping):
+                logger.debug("Skipping an unsupported Voice Live tool in telemetry.")
+                continue
+            tool_type = tool.get("type")
+            if isinstance(tool_type, str) and tool_type.lower() == ToolType.MCP:
+                tool = {
+                    field: tool[field]
+                    for field in ("type", "server_label", "allowed_tools", "require_approval")
+                    if field in tool
+                }
+            sanitized.append(dict(tool))
+        return sanitized
+
+    @staticmethod
     def _serialize_content_and_size(payload: Any) -> Tuple[Optional[str], Optional[int]]:
         """Serialize payload content and compute payload size.
 
@@ -375,27 +406,33 @@ class _VoiceLiveInstrumentorPreview:
         :return: A tuple ``(content_str, message_size)``.
         :rtype: tuple[str or None, int or None]
         """
-        content_str = None
-        if _trace_voicelive_content:
-            try:
-                if hasattr(payload, "as_dict"):
-                    content_str = json.dumps(payload.as_dict(), default=str)
-                elif isinstance(payload, dict):
-                    content_str = json.dumps(payload, default=str)
-            except (TypeError, ValueError):
-                pass
+        try:
+            if hasattr(payload, "as_dict"):
+                payload = payload.as_dict()
+            if not isinstance(payload, dict):
+                logger.debug("Skipping an unsupported Voice Live event in telemetry.")
+                return None, None
 
-        message_size = len(content_str) if content_str else None
-        if message_size is None:
-            try:
-                if isinstance(payload, dict):
-                    message_size = len(json.dumps(payload, default=str))
-                elif hasattr(payload, "as_dict"):
-                    message_size = len(json.dumps(payload.as_dict(), default=str))
-            except (TypeError, ValueError):
-                pass
+            content_str = json.dumps(payload, default=str)
+            message_size = len(content_str)
+            if not _trace_voicelive_content:
+                return None, message_size
 
-        return content_str, message_size
+            sanitized_configs = {}
+            for key in ("session", "response"):
+                config = payload.get(key)
+                if config is not None and hasattr(config, "as_dict"):
+                    config = config.as_dict()
+                if isinstance(config, Mapping) and config.get("tools") is not None:
+                    tools = _VoiceLiveInstrumentorPreview._tools_for_telemetry(config["tools"])
+                    sanitized_configs[key] = {**config, "tools": tools}
+            if sanitized_configs:
+                content_str = json.dumps({**payload, **sanitized_configs}, default=str)
+
+            return content_str, message_size
+        except (TypeError, ValueError):
+            logger.debug("Could not serialize a Voice Live event for telemetry.")
+            return None, None
 
     @staticmethod
     def _extract_session_audio_attributes(conn_self: Any, session: Any) -> None:
@@ -1143,20 +1180,12 @@ class _VoiceLiveInstrumentorPreview:
         tools = get(session, "tools")
         if tools and connect_span is not None:
             try:
-                if isinstance(tools, list):
-                    tools_json = json.dumps(
-                        [
-                            t if isinstance(t, dict) else (t.as_dict() if hasattr(t, "as_dict") else str(t))
-                            for t in tools
-                        ],
-                        default=str,
-                        ensure_ascii=False,
-                    )
-                else:
-                    tools_json = str(tools)
+                tools_json = json.dumps(
+                    _VoiceLiveInstrumentorPreview._tools_for_telemetry(tools), default=str, ensure_ascii=False
+                )
                 connect_span.add_attribute(GEN_AI_REQUEST_TOOLS, tools_json)
             except (TypeError, ValueError):
-                pass
+                logger.debug("Could not serialize Voice Live tools for telemetry.")
 
     @staticmethod
     def _get_field(obj: Any, field: str) -> Any:

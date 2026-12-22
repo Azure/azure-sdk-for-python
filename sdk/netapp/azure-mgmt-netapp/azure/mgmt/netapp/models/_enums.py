@@ -62,6 +62,8 @@ class ApplicationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """SAP_HANA."""
     ORACLE = "ORACLE"
     """ORACLE."""
+    CUSTOM = "CUSTOM"
+    """Custom application type allows min 2 and max 12 data volumes in a volume group."""
 
 
 class AsyncDirectoryDeleteStatus(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -498,17 +500,6 @@ class ElasticVolumeRestorationState(str, Enum, metaclass=CaseInsensitiveEnumMeta
     """Value indicating that the volume restore has failed."""
 
 
-class EnableSubvolumes(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Flag indicating whether subvolume operations are enabled on the volume Deprecated. This type
-    will be removed in a future API version.
-    """
-
-    ENABLED = "Enabled"
-    """subvolumes are enabled."""
-    DISABLED = "Disabled"
-    """subvolumes are not enabled."""
-
-
 class EnableWriteBackState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Flag indicating whether writeback is enabled for the cache."""
 
@@ -722,8 +713,8 @@ class LdapServerType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
     ACTIVE_DIRECTORY = "ActiveDirectory"
     """The volume should use Active Directory for LDAP connections."""
-    OPEN_LDAP = "OpenLDAP"
-    """The volume should use OpenLDAP for LDAP connections."""
+    OPEN_LDAP = "OpenLdap"
+    """The volume should use OpenLdap for LDAP connections."""
 
 
 class LdapState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -1296,3 +1287,34 @@ class VolumeStorageToNetworkProximity(str, Enum, metaclass=CaseInsensitiveEnumMe
     """Standard T2 storage to network connectivity."""
     ACROSS_T2 = "AcrossT2"
     """Standard AcrossT2 storage to network connectivity."""
+
+
+class WorkloadApplicationType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The type of workload application for the volume."""
+
+    DATABASE_SAPHANA = "DatabaseSAPHANA"
+    """Database - SAP HANA."""
+    DATABASE_DB2 = "DatabaseDB2"
+    """Database - DB2."""
+    DATABASE_ORACLE = "DatabaseOracle"
+    """Database - Oracle."""
+    DATABASE_OTHER = "DatabaseOther"
+    """Database - Other."""
+    AVDFS_LOGIX = "AVDFSLogix"
+    """AVD - FSLogix."""
+    AVD_OTHER = "AVDOther"
+    """AVD - Other."""
+    CITRIX_FS_LOGIX = "CitrixFSLogix"
+    """Citrix - FSLogix."""
+    CITRIX_OTHER = "CitrixOther"
+    """Citrix - Other."""
+    AZURE_V_MWARE_SOLUTION_DATASTORE = "AzureVMwareSolutionDatastore"
+    """Azure VMware Solution - Datastore."""
+    AZURE_V_MWARE_SOLUTION_GUEST_MOUNT = "AzureVMwareSolutionGuestMount"
+    """Azure VMware Solution - Guest mount."""
+    AZURE_RED_HAT_OPEN_SHIFT = "AzureRedHatOpenShift"
+    """Azure Red Hat OpenShift."""
+    AZURE_KUBERNETES_SERVICE = "AzureKubernetesService"
+    """Azure Kubernetes Service."""
+    OTHER = "Other"
+    """Other workload application."""

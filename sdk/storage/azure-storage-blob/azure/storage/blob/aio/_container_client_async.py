@@ -46,6 +46,7 @@ from ._list_blobs_helper import (
     BlobPrefix,
 )
 from ._models import FilteredBlobPaged
+from ._session_async import _configure_session
 from .._container_client_helpers import (
     _format_url,
     _generate_delete_blobs_options,
@@ -122,11 +123,11 @@ class ContainerClient(  # type: ignore [misc]  # pylint: disable=too-many-public
         https://storage.azure.com/ (default) or https://<account>.blob.core.windows.net.
     :keyword bool use_session: Whether to authenticate eligible requests with a short-lived,
         per-container session credential instead of the bearer token. Requires a TokenCredential.
-    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
-        session-based authentication. Supply a shared instance to reuse the session cache across
+    :keyword session_cache: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse its sessions across
         multiple clients; when omitted, one is created and scoped to this client. Only has an
         effect when `use_session` is True.
-    :paramtype session_provider: ~azure.storage.blob.aio.SessionProvider
+    :paramtype session_cache: ~azure.storage.blob.aio._session_async.SessionCache
     :keyword str session_account_name: The storage account name used to sign session-authenticated
         requests. If omitted, it is derived from the account URL. Required when using a custom
         endpoint, where the account name cannot be determined from the URL.
@@ -164,6 +165,7 @@ class ContainerClient(  # type: ignore [misc]  # pylint: disable=too-many-public
         # This parameter is used for the hierarchy traversal. Give precedence to credential.
         self._raw_credential = credential if credential else sas_token
         self._query_str, credential = self._format_query_string(sas_token, credential)
+        _configure_session(kwargs)
         super(ContainerClient, self).__init__(parsed_url, service="blob", credential=credential, **kwargs)
         self._api_version = get_api_version(kwargs)
         self._client = self._build_generated_client()
@@ -1418,6 +1420,23 @@ class ContainerClient(  # type: ignore [misc]  # pylint: disable=too-many-public
             function(current: int, total: int) where current is the number of bytes transferred
             so far, and total is the total size of the download.
         :paramtype progress_hook: Callable[[int, int], Awaitable[None]]
+        :keyword bool disable_etag_lock:
+            By default, the blob's ETag from the initial request is used to ensure the blob is not
+            modified during the download, and a ResourceModifiedError is raised if it is. Set to
+            True to allow the blob to change during the download, for example, when downloading
+            an append blob that is actively being written to. Default value is False.
+
+            .. warning::
+                When set to True, the downloaded data may be inconsistent if the blob is
+                overwritten or recreated during the download. If the blob becomes smaller
+                during the download, a ResourceModifiedError is raised.
+        :keyword int streaming_retry_total:
+            The number of times to retry reading the body of a download response after a failure,
+            such as an incomplete or interrupted read. This only applies to reading the downloaded
+            data and is separate from the client's retry policy. Set to 0 to disable these retries.
+            Default value is 2.
+        :keyword float streaming_retry_backoff:
+            The number of seconds to wait before each retry of a failed body read. Default value is 1.
         :keyword int timeout:
             Sets the server-side timeout for the operation in seconds. For more details see
             https://learn.microsoft.com/rest/api/storageservices/setting-timeouts-for-blob-service-operations.

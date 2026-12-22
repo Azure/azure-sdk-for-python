@@ -135,6 +135,8 @@ with (
     code_evaluator = project_client.evaluators.create_version(
         name="my_custom_evaluator_code_based",
         evaluator_version=evaluator_version,
+        # Custom code evaluators are still in preview, so the service requires this opt-in header.
+        headers={"Foundry-Features": "Evaluations=V1Preview"},
     )
     pprint(code_evaluator)
 

@@ -4,10 +4,10 @@
 # license information.
 # --------------------------------------------------------------------------
 
-from typing import Optional
+from typing import Any, Optional
 
 from opentelemetry.context import Context
-from opentelemetry.sdk._logs import LogRecordProcessor, ReadWriteLogRecord
+from opentelemetry.sdk.logs import LogRecordProcessor, ReadWriteLogRecord
 from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
 from opentelemetry.trace import get_current_span, Span
 
@@ -175,7 +175,7 @@ class _GenAIMainAgentLogRecordProcessor(LogRecordProcessor):
     def emit(self, log_record: ReadWriteLogRecord) -> None:  # pylint: disable=arguments-renamed
         self.on_emit(log_record)
 
-    def shutdown(self):
+    def shutdown(self, timeout_millis: float = 30_000, **kwargs: Any) -> None:
         pass
 
     def force_flush(self, timeout_millis: int = 30000):

@@ -1,6 +1,48 @@
 # Release History
 
-## 1.0.0b60 (Unreleased)
+## 1.0.0b62 (Unreleased)
+
+### Features Added
+
+### Breaking Changes
+
+### Bugs Fixed
+
+- Preserve trace-based sampling rates on exported logs with OpenTelemetry 1.46.
+  ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
+- Fix a shutdown error with OpenTelemetry 1.46 that could prevent queued logs from being exported or offline storage from closing.
+  ([50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
+
+### Other Changes
+
+- Update the required OpenTelemetry API and SDK versions to `~=1.46.1` and use the public OpenTelemetry logging modules throughout the exporter.
+  ([#50463](https://github.com/Azure/azure-sdk-for-python/pull/50463))
+  ([#50450](https://github.com/Azure/azure-sdk-for-python/pull/50450))
+- Replace deprecated OpenTelemetry semantic convention APIs and prefer current messaging, RPC, GenAI, and user attributes while retaining support for legacy telemetry.
+  ([#50461](https://github.com/Azure/azure-sdk-for-python/pull/50461))
+- Declare support for Python 3.15 to align with [upstream OpenTelemetry](https://github.com/open-telemetry/opentelemetry-python-contrib/pull/5238).
+  ([#50464](https://github.com/Azure/azure-sdk-for-python/pull/50464))
+
+## 1.0.0b61 (2026-12-10)
+
+### Breaking Changes
+
+- On Windows, offline retries no longer work under `%ProgramData%` with its default permissions, even when the cache itself is private. Before upgrading, let pending retries drain and set `storage_directory` to a private path outside `%ProgramData%`. Live export is unaffected.
+  ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
+
+### Bugs Fixed
+- Validate Live Metrics redirect destinations
+  ([#50205](https://github.com/Azure/azure-sdk-for-python/pull/50205))
+- The exporter now checks the full retry storage path and uses the verified directory for disk operations. If the directory is unsafe or replaced, live export continues without disk-backed retries.
+  ([#50206](https://github.com/Azure/azure-sdk-for-python/pull/50206))
+
+### Other Changes
+- Wait for the initial OneSettings response before setting up SDKStats and exporting
+  metrics. Honor remote disablement and destinations, falling back to the built-in
+  destination when the request fails or provides no valid destination.
+  ([#50187](https://github.com/Azure/azure-sdk-for-python/pull/50187))
+
+## 1.0.0b60 (2026-12-01)
 
 ### Features Added
 - Align experimental feature bits with shared bitmap
@@ -12,13 +54,25 @@
   and capacity limits, without including sensitive routing or telemetry values.
   ([#49946](https://github.com/Azure/azure-sdk-for-python/pull/49946))
 
-### Breaking Changes
-
 ### Bugs Fixed
 
+- Fixed undercounting of trace-sampled logs by exporting their sampling percentage without consuming a log attribute slot.
+  ([#50089](https://github.com/Azure/azure-sdk-for-python/pull/50089))
+- Avoid eager multi-endpoint routed-client creation and limit temporary clients to one per
+  exporter, including concurrent exports. Single-endpoint and offline-storage behavior are unchanged.
+  ([#50130](https://github.com/Azure/azure-sdk-for-python/pull/50130))
+- Count retained routed-storage partitions across exporter lifetimes before admitting new ones.
+  Reuse existing partitions at capacity and use non-persisting overflow without deleting pending batches.
+  Coordination is process-local; single-endpoint storage behavior is unchanged.
+  ([#50140](https://github.com/Azure/azure-sdk-for-python/pull/50140))
 - Fixed Statsbeat routing after accepted ingestion redirects so EU SDK statistics use the EU destination, including Germany North, without resetting metric collection. Preserve OneSettings destination overrides and keep collection and export on the same route.
+  ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
 - Allow Statsbeat configurations with an unknown region to apply OneSettings defaults and resume collection after being re-enabled.
+  ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
 - Allowed ingestion redirects across trusted Azure Monitor domain suffixes within the same cloud.
+  ([#49971](https://github.com/Azure/azure-sdk-for-python/pull/49971))
+
+### Other Changes
 - Isolate multi-endpoint Microsoft Entra authentication from the host connection
   string's audience. Configure routed audiences with
   `APPLICATIONINSIGHTS_MULTI_ENDPOINT_AAD_AUDIENCE`; the default is the public cloud.
@@ -26,11 +80,13 @@
   port-changing, or untrusted routed redirects. Preserve the complete path of accepted
   routed redirects. Single-endpoint behavior is unchanged.
   ([#49875](https://github.com/Azure/azure-sdk-for-python/pull/49875))
-
-### Other Changes
-
+- Add offline multi-endpoint routing benchmarks for 1, 3, and 25 endpoints,
+  using the perfstress framework for disabled-feature baselines, warm/cold timing,
+  and separate peak traced memory measurements.
+  ([#50143](https://github.com/Azure/azure-sdk-for-python/pull/50143))
 - Add automated multi-endpoint routing tests for logs, traces, and metrics,
   covering shared feature selection and provider flush through a mocked ingestion transport.
+  ([#50036](https://github.com/Azure/azure-sdk-for-python/pull/50036))
 
 ## 1.0.0b59 (2026-11-05)
 

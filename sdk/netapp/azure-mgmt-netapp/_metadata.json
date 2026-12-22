@@ -1,11 +1,51 @@
 {
-  "apiVersion": "2026-08-15-preview",
+  "apiVersion": "2026-10-15-preview",
   "apiVersions": {
-    "Microsoft.NetApp": "2026-08-15-preview"
+    "Microsoft.NetApp": "2026-10-15-preview"
   },
-  "commit": "2018b22fbcb54e17e2fba877d0e2a5841fd1eb45",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-10-15-preview",
+      "providerNamespace": "Microsoft.NetApp",
+      "resourceTypes": [
+        "activeDirectoryConfigs",
+        "elasticAccounts",
+        "elasticAccounts/elasticBackupPolicies",
+        "elasticAccounts/elasticBackupVaults",
+        "elasticAccounts/elasticBackupVaults/elasticBackups",
+        "elasticAccounts/elasticCapacityPools",
+        "elasticAccounts/elasticCapacityPools/elasticVolumes",
+        "elasticAccounts/elasticCapacityPools/elasticVolumes/elasticSnapshots",
+        "elasticAccounts/elasticSnapshotPolicies",
+        "externalCacheConnections",
+        "externalClusters",
+        "externalClusters/clusterPeers",
+        "externalClusters/clusterPeers/svmPeers",
+        "externalClusters/externalSvms",
+        "externalClusters/externalSvms/externalCaches",
+        "locations",
+        "locations/quotaLimits",
+        "locations/regionInfos",
+        "netAppAccounts",
+        "netAppAccounts/backupPolicies",
+        "netAppAccounts/backupVaults",
+        "netAppAccounts/backupVaults/backups",
+        "netAppAccounts/capacityPools",
+        "netAppAccounts/capacityPools/caches",
+        "netAppAccounts/capacityPools/volumes",
+        "netAppAccounts/capacityPools/volumes/buckets",
+        "netAppAccounts/capacityPools/volumes/ransomwareReports",
+        "netAppAccounts/capacityPools/volumes/snapshots",
+        "netAppAccounts/capacityPools/volumes/volumeQuotaRules",
+        "netAppAccounts/quotaLimits",
+        "netAppAccounts/snapshotPolicies",
+        "netAppAccounts/volumeGroups"
+      ]
+    }
+  ],
+  "commit": "f1449c8b70792c5f44919ec4bb4b22722b3b5385",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/netapp/resource-manager/Microsoft.NetApp/NetApp",
-  "emitterVersion": "0.63.10",
-  "httpClientPythonVersion": "0.39.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

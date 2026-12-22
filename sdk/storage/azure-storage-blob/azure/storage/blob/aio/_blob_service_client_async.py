@@ -20,6 +20,7 @@ from ._blob_client_async import BlobClient
 from ._container_client_async import ContainerClient
 from ._models import ContainerPropertiesPaged, FilteredBlobPaged
 from .._blob_service_client_helpers import _parse_url
+from ._session_async import _configure_session
 from .._deserialize import service_properties_deserialize, service_stats_deserialize
 from .._encryption import StorageEncryptionMixin
 from .._generated.aio import AzureBlobStorage
@@ -97,11 +98,11 @@ class BlobServiceClient(  # type: ignore [misc]
         https://storage.azure.com/ (default) or https://<account>.blob.core.windows.net.
     :keyword bool use_session: Whether to authenticate eligible requests with a short-lived,
         per-container session credential instead of the bearer token. Requires a TokenCredential.
-    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
-        session-based authentication. Supply a shared instance to reuse the session cache across
+    :keyword session_cache: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse its sessions across
         multiple clients; when omitted, one is created and scoped to this client. Only has an
         effect when `use_session` is True.
-    :paramtype session_provider: ~azure.storage.blob.aio.SessionProvider
+    :paramtype session_cache: ~azure.storage.blob.aio._session_async.SessionCache
     :keyword str session_account_name: The storage account name used to sign session-authenticated
         requests. If omitted, it is derived from the account URL. Required when using a custom
         endpoint, where the account name cannot be determined from the URL.
@@ -135,6 +136,7 @@ class BlobServiceClient(  # type: ignore [misc]
         parsed_url, sas_token = _parse_url(account_url=account_url)
         _, sas_token = parse_query(parsed_url.query)
         self._query_str, credential = self._format_query_string(sas_token, credential)
+        _configure_session(kwargs)
         super(BlobServiceClient, self).__init__(parsed_url, service="blob", credential=credential, **kwargs)
         self._client = AzureBlobStorage(self.url, version=get_api_version(kwargs), pipeline=self._pipeline)
         self._configure_encryption(kwargs)

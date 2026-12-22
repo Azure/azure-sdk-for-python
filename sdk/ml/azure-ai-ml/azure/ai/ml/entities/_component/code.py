@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any, Generator, List, Optional, Union
 
 from azure.ai.ml._utils._arm_id_utils import is_ARM_id_for_resource, is_registry_id_for_resource
-from azure.ai.ml._utils._asset_utils import IgnoreFile, get_ignore_file
+from azure.ai.ml._utils._asset_utils import IgnoreFile, _is_dir_wholly_excluded, get_ignore_file
+from azure.ai.ml._utils._path_containment import propagate_spec_root, upload_spec_root
 from azure.ai.ml._utils.utils import is_private_preview_enabled
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY, AzureMLResourceType
 from azure.ai.ml.entities._assets import Code
@@ -41,6 +42,8 @@ class ComponentIgnoreFile(IgnoreFile):
         extra_ignore_list: Optional[List[IgnoreFile]] = None,
     ):
         self._base_path: Union[str, Path] = Path(directory_path)
+        # Upload paths are based on the resolved folder, so keep the resolved form of the base path as well.
+        self._resolved_base_path = Path(directory_path).resolve()
         self._extra_ignore_list: List[IgnoreFile] = extra_ignore_list or []
         # only the additional include file in root directory is ignored
         # additional include files in subdirectories are not processed so keep them
@@ -76,7 +79,31 @@ class ComponentIgnoreFile(IgnoreFile):
         :rtype: ComponentIgnoreFile
         """
         self._base_path = directory_path
+        self._resolved_base_path = Path(directory_path).resolve()
         return self
+
+    def _get_rel_paths(self, file_path: Union[str, os.PathLike]) -> List[Optional[str]]:
+        """Get the paths of file_path relative to the base path and to the resolved base path.
+
+        Uploaded files are enumerated from the resolved folder, so they don't match the base path when it is reached
+        through a symlinked parent folder. The path relative to the resolved base path is only added for files inside
+        it, so the names of folders outside the base path can't match the ignore rules.
+
+        :param file_path: The file path.
+        :type file_path: Union[str, os.PathLike]
+        :return: The relative paths. A path is None if it can't be computed.
+        :rtype: List[Optional[str]]
+        """
+        rel_paths = super(ComponentIgnoreFile, self)._get_rel_paths(file_path)
+        if self._resolved_base_path != Path(self.base_path).absolute():
+            try:
+                resolved_rel_path = os.path.relpath(Path(file_path).absolute(), self._resolved_base_path)
+            except ValueError:
+                # the paths are on different drives
+                return rel_paths
+            if Path(resolved_rel_path).parts[:1] != (os.pardir,):
+                rel_paths.append(resolved_rel_path)
+        return rel_paths
 
     def is_file_excluded(self, file_path: Union[str, Path]) -> bool:
         """Check if a file should be excluded based on the ignore file rules.
@@ -86,13 +113,20 @@ class ComponentIgnoreFile(IgnoreFile):
         :return: True if the file should be excluded, False otherwise.
         :rtype: bool
         """
-        if self._additional_includes_file_name and self._get_rel_path(file_path) == self._additional_includes_file_name:
+        if self._additional_includes_file_name and self._additional_includes_file_name in self._get_rel_paths(
+            file_path
+        ):
             return True
         for ignore_file in self._extra_ignore_list:
             if ignore_file.is_file_excluded(file_path):
                 return True
         res: bool = super(ComponentIgnoreFile, self).is_file_excluded(file_path)
         return res
+
+    def _is_dir_wholly_excluded(self, dir_path: Union[str, Path]) -> bool:
+        if any(_is_dir_wholly_excluded(ignore_file, dir_path) for ignore_file in self._extra_ignore_list):
+            return True
+        return super(ComponentIgnoreFile, self)._is_dir_wholly_excluded(dir_path)
 
     def merge(self, other_path: Path) -> "ComponentIgnoreFile":
         """Merge the ignore list from another ComponentIgnoreFile object.
@@ -284,11 +318,15 @@ class ComponentCodeMixin:
                 origin_code_value if os.path.isabs(origin_code_value) else base_path / origin_code_value
             )
 
-            yield Code(
-                base_path=base_path,
-                path=origin_code_value,
-                ignore_file=ComponentIgnoreFile(absolute_path),
-            )
+            spec_root = getattr(self, "_spec_root", None)
+            # the code is hashed on construction, so symbolic links in it may resolve inside the spec root
+            with upload_spec_root(spec_root):
+                code = Code(
+                    base_path=base_path,
+                    path=origin_code_value,
+                    ignore_file=ComponentIgnoreFile(absolute_path),
+                )
+            yield propagate_spec_root(code, spec_root)
 
     def _with_local_code(self) -> bool:
         # TODO: remove this method after we have a better way to do this judge in cache_utils

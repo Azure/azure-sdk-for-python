@@ -70,11 +70,11 @@ class DataLakeFileClient(PathClient):
         a short-lived session credential obtained from the service instead
         of the provided AsyncTokenCredential. Only supported with an AsyncTokenCredential;
         TypeError is raised otherwise. Defaults to False.
-    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
-        session-based authentication. Supply a shared instance to reuse the session cache across
+    :keyword session_cache: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse its sessions across
         multiple clients; when omitted, one is created and scoped to this client. Only has an
         effect when `use_session` is True.
-    :paramtype session_provider: ~azure.storage.filedatalake.aio.SessionProvider
+    :paramtype session_cache: ~azure.storage.filedatalake.aio._session_async.SessionCache
     :keyword str session_account_name: The storage account name used to sign session-authenticated
         requests. If omitted, it is derived from the account URL. Required when using a custom
         endpoint, where the account name cannot be determined from the URL.
@@ -720,6 +720,23 @@ class DataLakeFileClient(PathClient):
             function(current: int, total: int) where current is the number of bytes transferred
             so far, and total is the total size of the download.
         :paramtype progress_hook: ~typing.Callable[[int, Optional[int]], Awaitable[None]]
+        :keyword bool disable_etag_lock:
+            By default, the file's ETag from the initial request is used to ensure the file is not
+            modified during the download, and a ResourceModifiedError is raised if it is. Set to
+            True to allow the file to change during the download, for example, when downloading
+            a file that is actively being appended to. Default value is False.
+
+            .. warning::
+                When set to True, the downloaded data may be inconsistent if the file is
+                overwritten or recreated during the download. If the file becomes smaller
+                during the download, a ResourceModifiedError is raised.
+        :keyword int streaming_retry_total:
+            The number of times to retry reading the body of a download response after a failure,
+            such as an incomplete or interrupted read. This only applies to reading the downloaded
+            data and is separate from the client's retry policy. Set to 0 to disable these retries.
+            Default value is 2.
+        :keyword float streaming_retry_backoff:
+            The number of seconds to wait before each retry of a failed body read. Default value is 1.
         :keyword bool decompress: If True, any compressed content, identified by the Content-Encoding header, will be
             decompressed automatically before being returned. Default value is True.
         :keyword validate_content:
@@ -765,10 +782,15 @@ class DataLakeFileClient(PathClient):
         :keyword ~azure.storage.filedatalake.ContentSettings content_settings:
             ContentSettings object used to set path properties.
         :keyword source_lease: A lease ID for the source path. If specified,
-            the source path must have an active lease and the lease ID must match.
+            the source path must have an active lease and the lease ID must match. The lease
+            remains on the file after it is renamed. If a DataLakeLeaseClient is provided,
+            it will still point to the original path and cannot be used to release the lease
+            after the rename. To manage the lease after renaming, create a new lease client
+            from the returned client, e.g. ``DataLakeLeaseClient(new_client, lease_id=lease.id)``.
         :paramtype source_lease: ~azure.storage.filedatalake.aio.DataLakeLeaseClient or str
         :keyword lease:
-            Required if the file/directory has an active lease. Value can be a LeaseClient object
+            Required if the destination file/directory has an active lease. This lease will
+            automatically be broken by the rename. Value can be a LeaseClient object
             or the lease ID as a string.
         :paramtype lease: ~azure.storage.filedatalake.aio.DataLakeLeaseClient or str
         :keyword ~datetime.datetime if_modified_since:

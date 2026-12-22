@@ -36,12 +36,9 @@ def main():
         binding_name="serverless-default",
         resource={
             "kind": "ServerlessContainers",
-            "location": "eastus2",
             "properties": {
-                "identityProfile": {
-                    "executionIdentity": {"provisioningMode": "ServiceManaged", "scope": "SandboxGroup"}
-                },
                 "managedProfile": {"provider": "ACI"},
+                "networkProfile": {"egressMode": "ServiceManaged"},
                 "provisioningMode": "Managed",
             },
         },

@@ -168,3 +168,29 @@ class TestEnvironmentEntity:
         assert ipp_environment_dict["intellectual_property"]
         assert ipp_environment_dict["intellectual_property"]["protection_level"] == "all"
         assert ipp_environment_dict["intellectual_property"]["publisher"] == "Contoso"
+
+    def test_conda_file_outside_spec_dir_rejected(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        from azure.ai.ml._utils._path_containment import (
+            ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR,
+            LocalPathContainmentError,
+        )
+
+        monkeypatch.delenv(ALLOW_EXTERNAL_ARTIFACT_PATHS_ENV_VAR, raising=False)
+        project = tmp_path / "project"
+        project.mkdir()
+        conda = "dependencies:\n  - python=3.10\n"
+        (tmp_path / "conda.yml").write_text(conda)
+        (project / "conda.yml").write_text(conda)
+        spec = project / "env.yml"
+        spec.write_text(
+            "name: my-env\nimage: mcr.microsoft.com/azureml/openmpi4.1.0-ubuntu22.04\nconda_file: ../conda.yml\n"
+        )
+
+        with pytest.raises(LocalPathContainmentError, match="'conda_file'"):
+            load_environment(spec)
+        with pytest.raises(LocalPathContainmentError, match="outside of the spec root directory"):
+            load_environment(spec, params_override=[{"conda_file": "./conda.yml"}, {"build.path": ".."}])
+
+        assert load_environment(spec, params_override=[{"conda_file": "./conda.yml"}]).conda_file == {
+            "dependencies": ["python=3.10"]
+        }
