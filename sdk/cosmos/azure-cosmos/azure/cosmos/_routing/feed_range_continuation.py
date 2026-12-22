@@ -379,9 +379,9 @@ def _build_scope_from_overlaps(
     min_inclusive = overlapping[0]["minInclusive"]
     max_exclusive = overlapping[0]["maxExclusive"]
     for overlap_range in overlapping[1:]:
-        if routing_range.Range._compare_helper(overlap_range["minInclusive"], min_inclusive) < 0:
+        if routing_range.Range.compare_epk(overlap_range["minInclusive"], min_inclusive) < 0:
             min_inclusive = overlap_range["minInclusive"]
-        if routing_range.Range._compare_helper(overlap_range["maxExclusive"], max_exclusive) > 0:
+        if routing_range.Range.compare_epk(overlap_range["maxExclusive"], max_exclusive) > 0:
             max_exclusive = overlap_range["maxExclusive"]
     scope = routing_range.Range(
         range_min=min_inclusive,

@@ -126,8 +126,17 @@ class PartitionKeyRange(object):
 
 
 def _epk_key(value: str) -> str:
-    """Canonical ordering and hash key for zero-padded EPKs."""
-    return value.rstrip("0")
+    """Canonical ordering and hash key for zero-padded EPKs.
+
+    :param str value: The effective partition key hex string to canonicalize.
+    :return: The canonical form, with trailing zero padding removed while still
+     distinguishing an all-zero value (e.g. "00") from the truly empty string.
+    :rtype: str
+    """
+    if value == "":
+        return value
+    stripped = value.rstrip("0")
+    return stripped if stripped else "0"
 
 
 class Range(object):
@@ -155,8 +164,8 @@ class Range(object):
         self.isMaxInclusive = isMaxInclusive
 
     def contains(self, value):
-        minToValueRelation = self._compare_helper(self.min, value)
-        maxToValueRelation = self._compare_helper(self.max, value)
+        minToValueRelation = self.compare_epk(self.min, value)
+        maxToValueRelation = self.compare_epk(self.max, value)
         return (
             (self.isMinInclusive and minToValueRelation <= 0) or (not self.isMinInclusive and minToValueRelation < 0)
         ) and (
@@ -261,10 +270,10 @@ class Range(object):
         return base64_bytes.decode('utf-8')
 
     def isSingleValue(self):
-        return self.isMinInclusive and self.isMaxInclusive and self._compare_helper(self.min, self.max) == 0
+        return self.isMinInclusive and self.isMaxInclusive and self.compare_epk(self.min, self.max) == 0
 
     def isEmpty(self):
-        return (not (self.isMinInclusive and self.isMaxInclusive)) and self._compare_helper(self.min, self.max) == 0
+        return (not (self.isMinInclusive and self.isMaxInclusive)) and self.compare_epk(self.min, self.max) == 0
 
     def __hash__(self):
         return hash((_epk_key(self.min), _epk_key(self.max), self.isMinInclusive, self.isMaxInclusive))
@@ -281,14 +290,14 @@ class Range(object):
 
     def __eq__(self, other):
         return (
-            self._compare_helper(self.min, other.min) == 0
-            and self._compare_helper(self.max, other.max) == 0
+            self.compare_epk(self.min, other.min) == 0
+            and self.compare_epk(self.max, other.max) == 0
             and (self.isMinInclusive == other.isMinInclusive)
             and (self.isMaxInclusive == other.isMaxInclusive)
         )
 
     @staticmethod
-    def _compare_helper(a: str, b: str) -> int:
+    def compare_epk(a: str, b: str) -> int:
         # Physical HPK boundaries may be right-padded to the full key width.
         if len(a) != len(b):
             a, b = _epk_key(a), _epk_key(b)
@@ -301,8 +310,8 @@ class Range(object):
         if range1.isEmpty() or range2.isEmpty():
             return False
 
-        cmp1 = Range._compare_helper(range1.min, range2.max)
-        cmp2 = Range._compare_helper(range2.min, range1.max)
+        cmp1 = Range.compare_epk(range1.min, range2.max)
+        cmp2 = Range.compare_epk(range2.min, range1.max)
 
         if cmp1 <= 0 and cmp2 <= 0:
             if (cmp1 == 0 and not (range1.isMinInclusive and range2.isMaxInclusive)) or (
@@ -313,11 +322,16 @@ class Range(object):
         return False
 
     def intersect(self, other: 'Range') -> Optional['Range']:
-        """Return the common interval, preserving this range's spelling of equal bounds."""
+        """Return the common interval, preserving this range's spelling of equal bounds.
+
+        :param Range other: The range to intersect with this range.
+        :return: The overlapping interval, or None if the ranges do not overlap.
+        :rtype: Optional[Range]
+        """
         if not self.overlaps(self, other):
             return None
-        low = self._compare_helper(self.min, other.min)
-        high = self._compare_helper(self.max, other.max)
+        low = self.compare_epk(self.min, other.min)
+        high = self.compare_epk(self.max, other.max)
         start = self if low >= 0 else other
         end = self if high <= 0 else other
         return Range(
@@ -328,16 +342,16 @@ class Range(object):
 
     def can_merge(self, other: 'Range') -> bool:
         return (
-            (self._compare_helper(self.max, other.min) == 0 and (self.isMaxInclusive or other.isMinInclusive))
-            or (self._compare_helper(other.max, self.min) == 0 and (other.isMaxInclusive or self.isMinInclusive))
+            (self.compare_epk(self.max, other.min) == 0 and (self.isMaxInclusive or other.isMinInclusive))
+            or (self.compare_epk(other.max, self.min) == 0 and (other.isMaxInclusive or self.isMinInclusive))
             or self.overlaps(self, other)
         )
 
     def merge(self, other: 'Range') -> 'Range':
         if not self.can_merge(other):
             raise ValueError("Ranges do not overlap")
-        low = self._compare_helper(self.min, other.min)
-        high = self._compare_helper(self.max, other.max)
+        low = self.compare_epk(self.min, other.min)
+        high = self.compare_epk(self.max, other.max)
         start = self if low <= 0 else other
         end = self if high >= 0 else other
         return Range(
@@ -349,12 +363,19 @@ class Range(object):
     def is_subset(self, parent_range: 'Range') -> bool:
         normalized_parent_range = parent_range.to_normalized_range()
         normalized_child_range = self.to_normalized_range()
-        return (self._compare_helper(normalized_parent_range.min, normalized_child_range.min) <= 0 and
-                self._compare_helper(normalized_parent_range.max, normalized_child_range.max) >= 0)
+        low_ok = self.compare_epk(normalized_parent_range.min, normalized_child_range.min) <= 0
+        high_ok = self.compare_epk(normalized_parent_range.max, normalized_child_range.max) >= 0
+        return low_ok and high_ok
 
 
 def _query_replacement_ranges(checkpoint: Range, replacements):
-    """Yield the producer's logical target and any filter needed beyond physical routing."""
+    """Yield the producer's logical target and any filter needed beyond physical routing.
+
+    :param Range checkpoint: The logical range already consumed, used to clip replacements.
+    :param replacements: Iterable of partition-key-range dicts physically replacing a parent range.
+    :return: Pairs of (target, filter) where filter is set only when the target was clipped.
+    :rtype: Iterator[tuple]
+    """
     for target in replacements:
         physical = Range.PartitionKeyRangeToRange(target)
         scope = physical.intersect(checkpoint)
@@ -376,7 +397,7 @@ def _second_range_is_after_first_range(range1, range2):
     :return: True if range2 is entirely after range1, False if they overlap.
     :rtype: bool
     """
-    relation = Range._compare_helper(range1.max, range2.min)
+    relation = Range.compare_epk(range1.max, range2.min)
     return relation < 0 or (relation == 0 and not (range1.isMaxInclusive and range2.isMinInclusive))
 
 
@@ -403,7 +424,7 @@ def _subtract_range(r, partition_key_range):
     :rtype: Range
     """
     boundary = partition_key_range[PartitionKeyRange.MaxExclusive]
-    if Range._compare_helper(boundary, r.min) <= 0:
+    if Range.compare_epk(boundary, r.min) <= 0:
         return r
     return Range(boundary, r.max, True, r.isMaxInclusive)
 

@@ -131,11 +131,16 @@ class CollectionRoutingMap(object):
         return self._orderedPartitionKeyRanges[self._range_index(effective_partition_key_value)]
 
     def _range_index(self, epk: str) -> int:
-        """Find the last inclusive physical minimum at or below the EPK."""
+        """Find the last inclusive physical minimum at or below the EPK.
+
+        :param str epk: The effective partition key to locate.
+        :return: Index of the last ordered range whose minimum is at or below the EPK.
+        :rtype: int
+        """
         lo, hi = 0, len(self._orderedRanges)
         while lo < hi:
             mid = (lo + hi) // 2
-            if routing_range.Range._compare_helper(self._orderedRanges[mid].min, epk) <= 0:
+            if routing_range.Range.compare_epk(self._orderedRanges[mid].min, epk) <= 0:
                 lo = mid + 1
             else:
                 hi = mid
@@ -203,7 +208,7 @@ class CollectionRoutingMap(object):
             for i in range(1, len(ordered_partition_key_range_list)):
                 previousRange = ordered_partition_key_range_list[i - 1]
                 currentRange = ordered_partition_key_range_list[i]
-                relation = routing_range.Range._compare_helper(
+                relation = routing_range.Range.compare_epk(
                     previousRange[PartitionKeyRange.MaxExclusive], currentRange[PartitionKeyRange.MinInclusive]
                 )
                 isComplete &= relation == 0
