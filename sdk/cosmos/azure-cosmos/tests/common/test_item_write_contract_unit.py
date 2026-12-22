@@ -252,6 +252,16 @@ def test_patch_timing_out_after_sending_is_not_retried(writes):
     assert len(writes.sent) == 1
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"etag": None},
+    {"match_condition": None},
+    {"etag": None, "match_condition": None},
+])
+def test_create_treats_none_conditions_as_omitted(writes, kwargs):
+    writes.call("create_item", _item(), **kwargs)
+    assert len(writes.sent) == 1
+
+
 @pytest.mark.parametrize("kwargs,error", [
     ({"populate_query_metrics": True}, TypeError),
     ({"populate_query_metrics": False}, TypeError),
@@ -259,6 +269,8 @@ def test_patch_timing_out_after_sending_is_not_retried(writes):
     ({"match_condition": False}, TypeError),
     ({"match_condition": MatchConditions.IfNotModified}, TypeError),
     ({"etag": '"v1"'}, TypeError),
+    ({"etag": None, "match_condition": MatchConditions.IfMissing}, TypeError),
+    ({"etag": '"v1"', "match_condition": None}, TypeError),
     ({"if_match": '"v1"'}, TypeError),
     ({"if_none_match": "*"}, TypeError),
     ({"access_condition": {"type": "IfMatch", "condition": '"v1"'}}, TypeError),

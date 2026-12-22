@@ -1256,7 +1256,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             throughput_bucket=throughput_bucket, **kwargs,
         )
 
-    @validate_operation_keywords(RESULT_HEADERS)
+    @validate_operation_keywords(RESULT_HEADERS, ignore_if_none=("etag", "match_condition"))
     @distributed_trace
     def create_item(  # pylint: disable=docstring-missing-param, unused-argument
         self,

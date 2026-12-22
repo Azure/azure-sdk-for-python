@@ -89,10 +89,13 @@ PAGER_HEADERS = (
 )
 
 
-def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
+def validate_operation_keywords(
+    replacement: str, *, ignore_if_none: tuple[str, ...] = ()
+) -> Callable[[_Func], _Func]:
     """Validate before tracing and condition decorators can consume undeclared keywords.
 
     :param str replacement: How to read the response headers instead, shown when a removed keyword is passed.
+    :keyword tuple[str, ...] ignore_if_none: Undeclared keywords treated as omitted only when set to None.
     :returns: A decorator that checks the keywords passed to the method.
     :rtype: Callable
     """
@@ -107,6 +110,9 @@ def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
         )
 
         def validate(kwargs: dict[str, Any]) -> None:
+            for name in ignore_if_none:
+                if kwargs.get(name) is None:
+                    kwargs.pop(name, None)
             unknown = kwargs.keys() - parameters.keys()
             if unknown:
                 _check_removed_keywords(kwargs, method.__name__, replacement)

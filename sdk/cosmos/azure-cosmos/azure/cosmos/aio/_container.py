@@ -223,7 +223,7 @@ class ContainerProxy:
         _remaining(deadline)
         return container
 
-    @validate_operation_keywords(RESULT_HEADERS)
+    @validate_operation_keywords(RESULT_HEADERS, ignore_if_none=("etag", "match_condition"))
     @distributed_trace_async
     async def create_item(  # pylint: disable=unused-argument
         self,

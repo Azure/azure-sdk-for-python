@@ -19,7 +19,7 @@ import pytest
 from azure.core.utils import CaseInsensitiveDict
 
 from config import clients, settings
-from azure.cosmos import CosmosClient, PartitionKey
+from azure.cosmos import CosmosClient, PartitionKey, http_constants
 from azure.cosmos._cosmos_responses import CosmosItemPaged
 
 
@@ -179,10 +179,7 @@ class TestQueryResponseHeaders(unittest.TestCase):
             self.assertIsNotNone(response_headers)
 
             # Check for query metrics header
-            metrics_header_name = "x-ms-documentdb-query-metrics"
-            # Query diagnostics and other request options are not sent over Gateway V2.
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing.")
+            metrics_header_name = http_constants.HttpHeaders.QueryMetrics
             self.assertIn(metrics_header_name, response_headers)
 
             # Validate metrics header is well-formed

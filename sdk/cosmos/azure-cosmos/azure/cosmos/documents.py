@@ -144,9 +144,9 @@ class IndexingDirective:
     Default: int = 0
     """Use any pre-defined/pre-configured defaults."""
     Exclude: int = 1
-    """Index the resource."""
-    Include: int = 2
     """Do not index the resource."""
+    Include: int = 2
+    """Index the resource."""
 
 
 class ConnectionMode:

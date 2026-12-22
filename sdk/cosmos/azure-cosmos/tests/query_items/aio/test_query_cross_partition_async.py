@@ -114,13 +114,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         iter_list = [item async for item in query_iterable]
         assert iter_list[0]['id'] == doc_id
 
-        if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "query metrics header is missing"
-                        ". The query ran.")
-        metrics_header_name = 'x-ms-documentdb-query-metrics'
-        assert metrics_header_name in self.created_container.client_connection.last_response_headers
-        metrics_header = self.created_container.client_connection.last_response_headers[metrics_header_name]
+        metrics_header = query_iterable.get_response_headers()[http_constants.HttpHeaders.QueryMetrics]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         assert len(metrics) > 1
