@@ -15,41 +15,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class AddToGroupsRequest(_Model):
-    """Request object to add connections to groups.
-
-    :ivar groups: Target groups. Required.
-    :vartype groups: list[str]
-    :ivar filter: Following OData filter syntax to filter out the subscribers receiving the
-     messages.
-    :vartype filter: str
-    """
-
-    groups: list[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Target groups. Required."""
-    filter: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Following OData filter syntax to filter out the subscribers receiving the messages."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        groups: list[str],
-        filter: Optional[str] = None,  # pylint: disable=redefined-builtin
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class ClientTokenResponse(_Model):
+class ClientTokenResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The response object containing the client access token.
 
     :ivar token: Access token for the client to connect Azure Web PubSub service. Required.
@@ -77,7 +43,7 @@ class ClientTokenResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ErrorDetail(_Model):
+class ErrorDetail(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The error object.
 
     :ivar code: One of a server-defined set of error codes.
@@ -127,7 +93,7 @@ class ErrorDetail(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GroupMember(_Model):
+class GroupMember(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Group member.
 
     :ivar connection_id: Connection Id. Required.
@@ -160,7 +126,7 @@ class GroupMember(_Model):
         super().__init__(*args, **kwargs)
 
 
-class InnerError(_Model):
+class InnerError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Inner error detail.
 
     :ivar code: A more specific error code than was provided by the containing error.
@@ -180,40 +146,6 @@ class InnerError(_Model):
         *,
         code: Optional[str] = None,
         inner: Optional["_models.InnerError"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class RemoveFromGroupsRequest(_Model):
-    """Request object to remove connections from groups.
-
-    :ivar groups: Target groups. Required.
-    :vartype groups: list[str]
-    :ivar filter: Following OData filter syntax to filter out the subscribers receiving the
-     messages.
-    :vartype filter: str
-    """
-
-    groups: list[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Target groups. Required."""
-    filter: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Following OData filter syntax to filter out the subscribers receiving the messages."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        groups: list[str],
-        filter: Optional[str] = None,  # pylint: disable=redefined-builtin
     ) -> None: ...
 
     @overload

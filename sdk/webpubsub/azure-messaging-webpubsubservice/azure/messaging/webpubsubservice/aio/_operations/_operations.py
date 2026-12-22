@@ -7,9 +7,7 @@
 # Changes may cause incorrect behavior and will be lost if the code is regenerated.
 # --------------------------------------------------------------------------
 from collections.abc import MutableMapping
-from io import IOBase
-import json
-from typing import Any, Callable, IO, Optional, TypeVar, Union, overload
+from typing import Any, Callable, Optional, TypeVar, Union
 import urllib.parse
 
 from azure.core import AsyncPipelineClient
@@ -33,7 +31,6 @@ from azure.core.utils import case_insensitive_dict
 from ... import models as _models
 from ..._operations._operations import (
     build_web_pub_sub_service_add_connection_to_group_request,
-    build_web_pub_sub_service_add_connections_to_groups_request,
     build_web_pub_sub_service_add_user_to_group_request,
     build_web_pub_sub_service_check_permission_request,
     build_web_pub_sub_service_close_all_connections_request,
@@ -48,17 +45,15 @@ from ..._operations._operations import (
     build_web_pub_sub_service_list_connections_in_group_request,
     build_web_pub_sub_service_remove_connection_from_all_groups_request,
     build_web_pub_sub_service_remove_connection_from_group_request,
-    build_web_pub_sub_service_remove_connections_from_groups_request,
     build_web_pub_sub_service_remove_user_from_all_groups_request,
     build_web_pub_sub_service_remove_user_from_group_request,
     build_web_pub_sub_service_revoke_permission_request,
     build_web_pub_sub_service_user_exists_request,
 )
-from ..._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
+from ..._utils.model_base import _deserialize, _failsafe_deserialize
 from ..._utils.utils import ClientMixinABC, raise_if_not_implemented
 from .._configuration import WebPubSubServiceClientConfiguration
 
-JSON = MutableMapping[str, Any]
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, AsyncHttpResponse], T, dict[str, Any]], Any]]
 
@@ -130,128 +125,6 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
             return cls(pipeline_response, None, {})  # type: ignore
         return 200 <= response.status_code <= 299
 
-    @overload
-    async def add_connections_to_groups(
-        self, groups_to_add: _models.AddToGroupsRequest, *, content_type: str = "application/json", **kwargs: Any
-    ) -> None:
-        """Add filtered connections to multiple groups.
-
-        Add filtered connections to multiple groups.
-
-        :param groups_to_add: Target groups and connection filter. Required.
-        :type groups_to_add: ~azure.messaging.webpubsubservice.models.AddToGroupsRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def add_connections_to_groups(
-        self, groups_to_add: JSON, *, content_type: str = "application/json", **kwargs: Any
-    ) -> None:
-        """Add filtered connections to multiple groups.
-
-        Add filtered connections to multiple groups.
-
-        :param groups_to_add: Target groups and connection filter. Required.
-        :type groups_to_add: JSON
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def add_connections_to_groups(
-        self, groups_to_add: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
-    ) -> None:
-        """Add filtered connections to multiple groups.
-
-        Add filtered connections to multiple groups.
-
-        :param groups_to_add: Target groups and connection filter. Required.
-        :type groups_to_add: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    async def add_connections_to_groups(
-        self, groups_to_add: Union[_models.AddToGroupsRequest, JSON, IO[bytes]], **kwargs: Any
-    ) -> None:
-        """Add filtered connections to multiple groups.
-
-        Add filtered connections to multiple groups.
-
-        :param groups_to_add: Target groups and connection filter. Is one of the following types:
-         AddToGroupsRequest, JSON, IO[bytes] Required.
-        :type groups_to_add: ~azure.messaging.webpubsubservice.models.AddToGroupsRequest or JSON or
-         IO[bytes]
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[None] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(groups_to_add, (IOBase, bytes)):
-            _content = groups_to_add
-        else:
-            _content = json.dumps(groups_to_add, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_web_pub_sub_service_add_connections_to_groups_request(
-            hub=self._config.hub,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _stream = False
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # type: ignore # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
-
-        if cls:
-            return cls(pipeline_response, None, {})  # type: ignore
-
     @distributed_trace_async
     async def close_all_connections(
         self, *, excluded: Optional[list[str]] = None, reason: Optional[str] = None, **kwargs: Any
@@ -314,16 +187,16 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
             return cls(pipeline_response, None, {})  # type: ignore
 
     @distributed_trace_async
-    async def generate_client_token(
+    async def _generate_client_token(
         self,
         *,
         user_id: Optional[str] = None,
         role: Optional[list[str]] = None,
         minutes_to_expire: Optional[int] = None,
         group: Optional[list[str]] = None,
-        client_type: Optional[Union[str, _models.WebPubSubClientType]] = None,
+        client_type: Optional[Union[str, _models._enums.WebPubSubClientType]] = None,
         **kwargs: Any
-    ) -> _models.ClientTokenResponse:
+    ) -> _models._models.ClientTokenResponse:
         """Generate token for the client to connect Azure Web PubSub service.
 
         Generate token for the client to connect Azure Web PubSub service.
@@ -342,7 +215,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
          'Default' and 'MQTT'. Known values are: "Default" and "MQTT". Default value is None.
         :paramtype client_type: str or ~azure.messaging.webpubsubservice.models.WebPubSubClientType
         :return: ClientTokenResponse. The ClientTokenResponse is compatible with MutableMapping
-        :rtype: ~azure.messaging.webpubsubservice.models.ClientTokenResponse
+        :rtype: ~azure.messaging.webpubsubservice.models._models.ClientTokenResponse
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         error_map: MutableMapping = {
@@ -356,7 +229,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
-        cls: ClsType[_models.ClientTokenResponse] = kwargs.pop("cls", None)
+        cls: ClsType[_models._models.ClientTokenResponse] = kwargs.pop("cls", None)
 
         _request = build_web_pub_sub_service_generate_client_token_request(
             hub=self._config.hub,
@@ -401,138 +274,14 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
         if _stream:
             deserialized = response.iter_bytes() if _decompress else response.iter_raw()
         else:
-            deserialized = _deserialize(_models.ClientTokenResponse, response.json())
+            deserialized = _deserialize(
+                _models._models.ClientTokenResponse, response.json()  # pylint: disable=protected-access
+            )
 
         if cls:
             return cls(pipeline_response, deserialized, response_headers)  # type: ignore
 
         return deserialized  # type: ignore
-
-    @overload
-    async def remove_connections_from_groups(
-        self,
-        groups_to_remove: _models.RemoveFromGroupsRequest,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> None:
-        """Remove filtered connections from multiple groups.
-
-        Remove filtered connections from multiple groups.
-
-        :param groups_to_remove: Target groups and connection filter. Required.
-        :type groups_to_remove: ~azure.messaging.webpubsubservice.models.RemoveFromGroupsRequest
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def remove_connections_from_groups(
-        self, groups_to_remove: JSON, *, content_type: str = "application/json", **kwargs: Any
-    ) -> None:
-        """Remove filtered connections from multiple groups.
-
-        Remove filtered connections from multiple groups.
-
-        :param groups_to_remove: Target groups and connection filter. Required.
-        :type groups_to_remove: JSON
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    async def remove_connections_from_groups(
-        self, groups_to_remove: IO[bytes], *, content_type: str = "application/json", **kwargs: Any
-    ) -> None:
-        """Remove filtered connections from multiple groups.
-
-        Remove filtered connections from multiple groups.
-
-        :param groups_to_remove: Target groups and connection filter. Required.
-        :type groups_to_remove: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace_async
-    async def remove_connections_from_groups(
-        self, groups_to_remove: Union[_models.RemoveFromGroupsRequest, JSON, IO[bytes]], **kwargs: Any
-    ) -> None:
-        """Remove filtered connections from multiple groups.
-
-        Remove filtered connections from multiple groups.
-
-        :param groups_to_remove: Target groups and connection filter. Is one of the following types:
-         RemoveFromGroupsRequest, JSON, IO[bytes] Required.
-        :type groups_to_remove: ~azure.messaging.webpubsubservice.models.RemoveFromGroupsRequest or
-         JSON or IO[bytes]
-        :return: None
-        :rtype: None
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-        error_map: MutableMapping = {
-            401: ClientAuthenticationError,
-            404: ResourceNotFoundError,
-            409: ResourceExistsError,
-            304: ResourceNotModifiedError,
-        }
-        error_map.update(kwargs.pop("error_map", {}) or {})
-
-        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-        _params = kwargs.pop("params", {}) or {}
-
-        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[None] = kwargs.pop("cls", None)
-
-        content_type = content_type or "application/json"
-        _content = None
-        if isinstance(groups_to_remove, (IOBase, bytes)):
-            _content = groups_to_remove
-        else:
-            _content = json.dumps(groups_to_remove, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
-
-        _request = build_web_pub_sub_service_remove_connections_from_groups_request(
-            hub=self._config.hub,
-            content_type=content_type,
-            api_version=self._config.api_version,
-            content=_content,
-            headers=_headers,
-            params=_params,
-        )
-        path_format_arguments = {
-            "endpoint": self._serialize.url("self._config.endpoint", self._config.endpoint, "str", skip_quote=True),
-        }
-        _request.url = self._client.format_url(_request.url, **path_format_arguments)
-
-        _stream = False
-        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # type: ignore # pylint: disable=protected-access
-            _request, stream=_stream, **kwargs
-        )
-
-        response = pipeline_response.http_response
-
-        if response.status_code not in [200]:
-            map_error(status_code=response.status_code, response=response, error_map=error_map)
-            error = _failsafe_deserialize(
-                _models.ErrorDetail,
-                response,
-            )
-            raise HttpResponseError(response=response, model=error)
-
-        if cls:
-            return cls(pipeline_response, None, {})  # type: ignore
 
     @distributed_trace_async
     async def close_connection(self, connection_id: str, *, reason: Optional[str] = None, **kwargs: Any) -> None:
@@ -826,14 +575,14 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
             return cls(pipeline_response, None, {})  # type: ignore
 
     @distributed_trace
-    def list_connections_in_group(
+    def _list_connections_in_group(
         self,
         group: str,
         *,
         top: Optional[int] = None,
         continuation_token_parameter: Optional[str] = None,
         **kwargs: Any
-    ) -> AsyncItemPaged["_models.GroupMember"]:
+    ) -> AsyncItemPaged["_models._models.GroupMember"]:
         """List connections in a group.
 
         List connections in a group.
@@ -852,14 +601,14 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
         :paramtype continuation_token_parameter: str
         :return: An iterator like instance of GroupMember
         :rtype:
-         ~azure.core.async_paging.AsyncItemPaged[~azure.messaging.webpubsubservice.models.GroupMember]
+         ~azure.core.async_paging.AsyncItemPaged[~azure.messaging.webpubsubservice.models._models.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
         """
         _headers = kwargs.pop("headers", {}) or {}
         _params = kwargs.pop("params", {}) or {}
 
         maxpagesize = kwargs.pop("maxpagesize", None)
-        cls: ClsType[list[_models.GroupMember]] = kwargs.pop("cls", None)
+        cls: ClsType[list[_models._models.GroupMember]] = kwargs.pop("cls", None)
 
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
@@ -900,7 +649,10 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -914,7 +666,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
         async def extract_data(pipeline_response):
             deserialized = pipeline_response.http_response.json()
             list_of_elem = _deserialize(
-                list[_models.GroupMember],
+                list[_models._models.GroupMember],
                 deserialized.get("value", []),
             )
             if cls:
@@ -1132,7 +884,7 @@ class _WebPubSubServiceClientOperationsMixin(  # pylint: disable=abstract-class-
             return cls(pipeline_response, None, {})  # type: ignore
 
     @distributed_trace_async
-    async def check_permission(
+    async def _check_permission(
         self,
         permission: Union[str, _models.WebPubSubPermission],
         connection_id: str,

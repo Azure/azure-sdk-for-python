@@ -33,7 +33,9 @@ OPERATIONS = [
         "list_connections_in_group",
         "check_permission",
         "add_connections_to_groups",
+        "_add_connections_to_groups",
         "remove_connections_from_groups",
+        "_remove_connections_from_groups",
     ],
 )
 def test_hidden_operations_are_not_public(client_type, operation):
@@ -152,7 +154,22 @@ async def test_valid_group_pages_lazily(client_type, mock_type):
         result = list(members)
     assert [member.connection_id for member in result] == ["first", "second"]
     assert all(isinstance(member, GroupMember) for member in result)
+    assert len(set(result)) == 2
     assert transport.send.call_count == 2
+
+
+def test_group_member_keeps_released_identity_and_read_only_properties():
+    from azure.messaging.webpubsubservice import GroupMember, models
+
+    first = GroupMember(connection_id="first", user_id="user")
+    second = GroupMember(connection_id="first", user_id="user")
+    assert not hasattr(models, "GroupMember")
+    assert first != second
+    assert len({first, second}) == 2
+    with pytest.raises(AttributeError):
+        first.connection_id = "other"
+    with pytest.raises(AttributeError):
+        first.user_id = "other"
 
 
 @pytest.mark.asyncio

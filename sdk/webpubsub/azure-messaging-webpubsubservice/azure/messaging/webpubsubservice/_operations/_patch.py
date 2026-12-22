@@ -8,6 +8,7 @@
 
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
+
 from typing import Any, List, IO, Optional, Union, overload, MutableMapping
 from datetime import datetime, timedelta, timezone
 import jwt
@@ -28,11 +29,12 @@ from azure.core.utils import case_insensitive_dict
 from . import _operations
 from ._operations import (
     _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated,
-    JSON,
     ClsType,
 )
 from .._utils.serialization import Serializer
 from .._models import GroupMember
+
+JSON = MutableMapping[str, Any]
 
 
 def _validate_path_parameter(name: str, value: str) -> None:
@@ -94,7 +96,7 @@ def build_web_pub_sub_service_send_to_all_request(  # pylint: disable=name-too-l
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
@@ -171,7 +173,7 @@ def build_web_pub_sub_service_send_to_user_request(  # pylint: disable=name-too-
     content: IO[bytes],
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
@@ -214,7 +216,7 @@ def build_web_pub_sub_service_send_to_group_request(  # pylint: disable=name-too
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
@@ -259,7 +261,7 @@ def send_to_all(  # pylint: disable=inconsistent-return-statements
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> None:
     """Broadcast content inside request body to all the connected client connections.
     Broadcast content inside request body to all the connected client connections.
@@ -386,7 +388,7 @@ def send_to_group(  # pylint: disable=inconsistent-return-statements
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> None:
     """Send content inside request body to a group of connections.
     Send content inside request body to a group of connections.
@@ -458,7 +460,7 @@ def send_to_user(  # pylint: disable=inconsistent-return-statements
     *,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> None:
     """Send content inside request body to the specific user.
     Send content inside request body to the specific user.
@@ -519,12 +521,6 @@ def send_to_user(  # pylint: disable=inconsistent-return-statements
 
 
 class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixinGenerated):
-    _generate_client_token = WebPubSubServiceClientOperationsMixinGenerated.generate_client_token
-    _list_connections_in_group = WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group
-    _check_permission = WebPubSubServiceClientOperationsMixinGenerated.check_permission
-    _add_connections_to_groups = WebPubSubServiceClientOperationsMixinGenerated.add_connections_to_groups
-    _remove_connections_from_groups = WebPubSubServiceClientOperationsMixinGenerated.remove_connections_from_groups
-
     @distributed_trace
     def get_client_access_token(self, *, client_protocol: Optional[str] = "Default", **kwargs: Any) -> JSON:
         """Build an authentication token.
@@ -586,17 +582,14 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
             roles = kwargs.pop("roles", None)
             minutes_to_expire = kwargs.pop("minutes_to_expire", None)
             groups = kwargs.pop("groups", None)
-            token = (
-                self._generate_client_token(
-                    user_id=user_id,
-                    role=roles,
-                    minutes_to_expire=minutes_to_expire,
-                    group=groups,
-                    client_type=client_protocol,
-                    **kwargs
-                )
-                .get("token")
-            )
+            token = self._generate_client_token(
+                user_id=user_id,
+                role=roles,
+                minutes_to_expire=minutes_to_expire,
+                group=groups,
+                client_type=client_protocol,
+                **kwargs,
+            ).get("token")
         return {
             "baseUrl": client_url,
             "token": token,
@@ -658,7 +651,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -686,7 +679,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "text/plain",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -714,7 +707,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -742,7 +735,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -823,7 +816,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -851,7 +844,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "text/plain",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -879,7 +872,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -907,7 +900,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -989,7 +982,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1021,7 +1014,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "text/plain",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1053,7 +1046,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1085,7 +1078,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1169,7 +1162,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         message: Union[str, JSON],
         *,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific connection.
 
@@ -1212,7 +1205,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         message: IO,
         *,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific connection.
 
@@ -1338,15 +1331,5 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
-    # Keep these generated operations off the public client surface.
-    for name in (
-        "generate_client_token",
-        "list_connections_in_group",
-        "check_permission",
-        "add_connections_to_groups",
-        "remove_connections_from_groups",
-    ):
-        if name in vars(WebPubSubServiceClientOperationsMixinGenerated):
-            delattr(WebPubSubServiceClientOperationsMixinGenerated, name)
     # The generated request builders are shared by sync and async clients and use a module-level serializer.
     _operations._SERIALIZER = _SERIALIZER  # pylint: disable=protected-access

@@ -44,7 +44,6 @@ class TestLiveApiCoverage(WebpubsubTest):
         user_id = "live-user-1"
         group_1 = "group-live-1"
         group_2 = "group-live-2"
-        group_3 = "group-live-3"
         group_4 = "group-live-4"
 
         access_token = client.get_client_access_token(
@@ -133,10 +132,6 @@ class TestLiveApiCoverage(WebpubsubTest):
             members_group_2 = list(client.list_connections(group=group_2, top=20))
             assert any(member.connection_id == connection_id for member in members_group_2)
 
-            client._add_connections_to_groups(groups_to_add={"filter": f"userId eq '{user_id}'", "groups": [group_3]})
-            members_group_3 = list(client.list_connections(group=group_3, top=20))
-            assert any(member.connection_id == connection_id for member in members_group_3)
-
             client.grant_permission(
                 permission="sendToGroup",
                 connection_id=connection_id,
@@ -156,9 +151,6 @@ class TestLiveApiCoverage(WebpubsubTest):
             client.add_user_to_group(group=group_4, user_id=user_id)
             client.remove_user_from_group(group=group_4, user_id=user_id)
 
-            client._remove_connections_from_groups(
-                groups_to_remove={"filter": f"userId eq '{user_id}'", "groups": [group_3]}
-            )
             client.remove_connection_from_group(group=group_2, connection_id=connection_id)
             client.remove_connection_from_all_groups(connection_id=connection_id)
             client.remove_user_from_all_groups(user_id=user_id)

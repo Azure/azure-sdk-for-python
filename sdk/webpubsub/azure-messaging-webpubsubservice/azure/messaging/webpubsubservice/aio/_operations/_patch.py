@@ -8,6 +8,7 @@
 
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
+
 from typing import Any, Union, Optional, Dict, List, IO, overload
 from azure.core.credentials import AzureKeyCredential
 from azure.core.async_paging import AsyncItemPaged
@@ -23,8 +24,9 @@ from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async
 from azure.core.utils import case_insensitive_dict
 
-from ._operations import _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated, JSON
+from ._operations import _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated
 from ..._operations._patch import (
+    JSON,
     _validate_path_parameter,
     get_token_by_key,
     build_web_pub_sub_service_send_to_all_request,
@@ -36,12 +38,6 @@ from ..._models import GroupMember
 
 
 class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixinGenerated):
-    _generate_client_token = WebPubSubServiceClientOperationsMixinGenerated.generate_client_token
-    _list_connections_in_group = WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group
-    _check_permission = WebPubSubServiceClientOperationsMixinGenerated.check_permission
-    _add_connections_to_groups = WebPubSubServiceClientOperationsMixinGenerated.add_connections_to_groups
-    _remove_connections_from_groups = WebPubSubServiceClientOperationsMixinGenerated.remove_connections_from_groups
-
     @distributed_trace_async
     async def get_client_access_token(  # pylint: disable=arguments-differ
         self,
@@ -885,12 +881,3 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
-    for name in (
-        "generate_client_token",
-        "list_connections_in_group",
-        "check_permission",
-        "add_connections_to_groups",
-        "remove_connections_from_groups",
-    ):
-        if name in vars(WebPubSubServiceClientOperationsMixinGenerated):
-            delattr(WebPubSubServiceClientOperationsMixinGenerated, name)
