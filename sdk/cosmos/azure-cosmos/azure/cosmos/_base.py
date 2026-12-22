@@ -254,7 +254,17 @@ def _raise_query_merge_value_error(merge_error: ValueError) -> None:
 def _set_hpk_prefix_headers(
     headers: dict[str, Any], prefix: _SequentialPartitionKeyType, resource_type: str, is_query_plan: bool
 ) -> None:
-    """Set the logical prefix after validating and computing its EPK range."""
+    """Set the logical prefix after validating and computing its EPK range.
+
+    :param headers: The request headers to update in place.
+    :type headers: dict[str, Any]
+    :param prefix: The partial hierarchical partition key prefix.
+    :type prefix: _SequentialPartitionKeyType
+    :param resource_type: The resource type of the request.
+    :type resource_type: str
+    :param is_query_plan: Whether the request is a query plan request.
+    :type is_query_plan: bool
+    """
     headers.pop(http_constants.HttpHeaders.PartitionKey, None)
     if resource_type != http_constants.ResourceType.Document or is_query_plan or not prefix:
         return
