@@ -92,7 +92,7 @@ resource aiSearch 'Microsoft.Search/searchServices@2024-06-01-preview' = {
     }
   }
   sku: {
-    name: 'standard'
+    name: 'basic'
   }
   properties: {
     disableLocalAuth: false
@@ -158,7 +158,7 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-04-01-preview' = {
       ipRules: []
     }
     publicNetworkAccess: 'Enabled'
-    disableLocalAuth: false
+    disableLocalAuth: true
   }
   dependsOn: [
     storage

@@ -888,3 +888,62 @@ class TestPersistCrashFailedRecovery:
         provider.create_response.assert_awaited_once()
         # The read is retried once before giving up on the unknown error.
         assert provider.get_response.await_count == 2
+
+
+class TestRecoveryTerminalStatusGuard:
+    """A recovered ``re-invoke`` entry whose persisted response is already
+    terminal is dropped before the handler runs, whatever shape the provider
+    returns (dict wire payload, or a model object with a str/enum status)."""
+
+    @staticmethod
+    def _status_shapes(status: str) -> list[Any]:
+        from enum import Enum
+        from types import SimpleNamespace
+
+        class _Status(Enum):
+            VALUE = status
+
+        return [
+            {"id": "resp_t", "status": status},
+            SimpleNamespace(status=status),
+            SimpleNamespace(status=_Status.VALUE),
+        ]
+
+    async def _flatten(self, persisted: Any) -> tuple[bool, Any]:
+        from azure.ai.agentserver.responses._response_context import PlatformContext, ResponseContext
+        from azure.ai.agentserver.responses.models.runtime import ResponseModeFlags
+
+        provider = MagicMock()
+        provider.get_response = AsyncMock(return_value=persisted)
+        orch = ResilientResponseOrchestrator(
+            create_fn=AsyncMock(),
+            provider=provider,
+            options=MagicMock(steerable_conversations=False),
+        )
+        context = ResponseContext(
+            response_id="resp_t",
+            mode_flags=ResponseModeFlags(stream=False, store=True, background=True),
+            request=None,
+            platform_context=PlatformContext(user_id_key="u", call_id="call"),
+        )
+        ctx = MagicMock()
+        ctx.shutdown = asyncio.Event()
+        dropped = await orch._flatten_recovery_context(ctx, context, True)
+        assert provider.get_response.call_args.kwargs["context"] is context.platform_context
+        return dropped, provider
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", ["completed", "failed", "cancelled", "incomplete"])
+    async def test_terminal_persisted_response_drops(self, status: str) -> None:
+        for persisted in self._status_shapes(status):
+            dropped, provider = await self._flatten(persisted)
+            assert dropped is True
+            provider.update_response.assert_not_called()
+            provider.create_response.assert_not_called()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", ["queued", "in_progress"])
+    async def test_non_terminal_persisted_response_proceeds(self, status: str) -> None:
+        for persisted in self._status_shapes(status):
+            dropped, _ = await self._flatten(persisted)
+            assert dropped is False

@@ -2,23 +2,56 @@ import os
 import unittest
 from unittest import mock
 
-from opentelemetry.sdk import _logs
-from opentelemetry._logs import LogRecord
+from opentelemetry.sdk import logs
+from opentelemetry.logs import LogRecord
 from opentelemetry.context import Context
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, InMemoryLogRecordExporter
+from opentelemetry.sdk.logs.export import BatchLogRecordProcessor, InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
-from opentelemetry._logs.severity import SeverityNumber
+from opentelemetry.logs import SeverityNumber
 from opentelemetry.trace import TraceFlags, set_span_in_context, SpanContext, NonRecordingSpan
 
 from azure.monitor.opentelemetry.exporter import ApplicationInsightsSampler
-from azure.monitor.opentelemetry.exporter._constants import _SAMPLE_RATE_KEY
+from azure.monitor.opentelemetry.exporter._constants import _LOG_SAMPLE_RATE_ATTR, _SAMPLE_RATE_KEY
+from azure.monitor.opentelemetry.exporter._gen_ai._processor import _GenAIMainAgentLogRecordProcessor
+from azure.monitor.opentelemetry.exporter._performance_counters._processor import _PerformanceCountersLogRecordProcessor
+from azure.monitor.opentelemetry.exporter._quickpulse._processor import _QuickpulseLogRecordProcessor
 from azure.monitor.opentelemetry.exporter.export.logs._exporter import (
     AzureMonitorLogExporter,
 )
 from azure.monitor.opentelemetry.exporter.export.logs._processor import (
     _AzureBatchLogRecordProcessor,
 )
+
+
+class TestLogRecordProcessorShutdown(unittest.TestCase):
+    def test_provider_shutdown_drains_pending_logs(self):
+        exporter = InMemoryLogRecordExporter()
+        with mock.patch.dict(os.environ, {"OTEL_BLRP_SCHEDULE_DELAY": "60000"}):
+            batch_processor = _AzureBatchLogRecordProcessor(exporter)
+        provider = logs.LoggerProvider(shutdown_on_exit=False)
+        provider.add_log_record_processor(_GenAIMainAgentLogRecordProcessor())
+        provider.add_log_record_processor(_QuickpulseLogRecordProcessor())
+        provider.add_log_record_processor(_PerformanceCountersLogRecordProcessor())
+        provider.add_log_record_processor(batch_processor)
+        self.addCleanup(batch_processor.shutdown)
+
+        provider.get_logger(__name__).emit(body="pending log")
+        self.assertFalse(exporter.get_finished_logs())
+
+        provider.shutdown()
+
+        self.assertEqual([record.log_record.body for record in exporter.get_finished_logs()], ["pending log"])
+
+    def test_simple_processor_shutdown_closes_exporter_storage(self):
+        with mock.patch.dict(os.environ, {"APPLICATIONINSIGHTS_STATSBEAT_DISABLED_ALL": "true"}):
+            exporter = AzureMonitorLogExporter(
+                connection_string="InstrumentationKey=1234abcd-5678-4efa-8abc-1234567890ab",
+                disable_offline_storage=True,
+            )
+        with mock.patch.object(exporter, "storage") as storage:
+            SimpleLogRecordProcessor(exporter).shutdown(timeout_millis=1000)
+            storage.close.assert_called_once_with()
 
 
 # pylint: disable=protected-access, line-too-long
@@ -70,7 +103,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
 
-        log_record = _logs.ReadWriteLogRecord(
+        log_record = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -82,7 +115,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         )
 
         # Mock the parent class's on_emit method through super
-        with mock.patch("opentelemetry.sdk._logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
+        with mock.patch("opentelemetry.sdk.logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
             processor.on_emit(log_record)
             # Parent on_emit should be called because trace-based sampling is disabled
             parent_on_emit_mock.assert_called_once()
@@ -109,7 +142,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
 
-        log_record = _logs.ReadWriteLogRecord(
+        log_record = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -124,7 +157,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
             "azure.monitor.opentelemetry.exporter.export.logs._processor.get_current_span", return_value=mock_span
         ):
             # Mock only the parent class's on_emit method
-            with mock.patch("opentelemetry.sdk._logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
+            with mock.patch("opentelemetry.sdk.logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
                 processor.on_emit(log_record)
                 # Parent on_emit should NOT be called because trace is unsampled and filtering is enabled # cspell:disable-line
                 parent_on_emit_mock.assert_not_called()
@@ -151,7 +184,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
 
-        log_record = _logs.ReadWriteLogRecord(
+        log_record = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -165,7 +198,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         with mock.patch(
             "azure.monitor.opentelemetry.exporter.export.logs._processor.get_current_span", return_value=mock_span
         ):
-            with mock.patch("opentelemetry.sdk._logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
+            with mock.patch("opentelemetry.sdk.logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
                 processor.on_emit(log_record)
                 # Parent on_emit should be called because trace is sampled
                 parent_on_emit_mock.assert_called_once()
@@ -185,7 +218,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
 
-        log_record = _logs.ReadWriteLogRecord(
+        log_record = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -196,7 +229,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
             InstrumentationScope("test_name"),
         )
 
-        with mock.patch("opentelemetry.sdk._logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
+        with mock.patch("opentelemetry.sdk.logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
             processor.on_emit(log_record)
             parent_on_emit_mock.assert_called_once()
 
@@ -205,12 +238,14 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         processor = _AzureBatchLogRecordProcessor(exporter, options={"enable_trace_based_sampling_for_logs": True})
         self.addCleanup(processor.shutdown)
 
-        processor.on_emit(_logs.ReadWriteLogRecord(LogRecord(trace_id=1, span_id=2, body="kept")))
+        record = LogRecord(body="kept")
+        record.trace_id = 1
+        record.span_id = 2
+        processor.on_emit(logs.ReadWriteLogRecord(record))
         unsampled = NonRecordingSpan(SpanContext(1, 2, is_remote=True, trace_flags=TraceFlags(0)))
-        record = LogRecord(
-            context=set_span_in_context(unsampled), trace_flags=TraceFlags(TraceFlags.SAMPLED), body="dropped"
-        )
-        processor.on_emit(_logs.ReadWriteLogRecord(record))
+        record = LogRecord(context=set_span_in_context(unsampled), body="dropped")
+        record.trace_flags = TraceFlags(TraceFlags.SAMPLED)
+        processor.on_emit(logs.ReadWriteLogRecord(record))
 
         self.assertTrue(processor.force_flush())
         (kept,) = exporter.get_finished_logs()
@@ -229,16 +264,38 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
             mock.patch.object(provider.id_generator, "generate_trace_id", return_value=1),
             tracer.start_as_current_span("sampled") as span,
         ):
-            record = _logs.ReadWriteLogRecord(
-                LogRecord(body="full record", attributes={"customer": "preserved"}),
-                limits=_logs.LogRecordLimits(max_log_record_attributes=1),
+            record = logs.ReadWriteLogRecord(
+                LogRecord(
+                    timestamp=1646865018558419456,
+                    observed_timestamp=1646865018558419457,
+                    severity_text="INFO",
+                    severity_number=SeverityNumber.INFO,
+                    body="full record",
+                    attributes={"customer": "preserved"},
+                    event_name="sampled event",
+                ),
+                limits=logs.LogRecordLimits(max_log_record_attributes=1),
             )
+            record.log_record.trace_flags = TraceFlags(TraceFlags.DEFAULT)
             processor.on_emit(record)
             # The batch must reflect the rate at emission, not a later change to the span.
             span.set_attribute(_SAMPLE_RATE_KEY, 50)
 
         self.assertTrue(processor.force_flush())
         (log,) = exporter.get_finished_logs()
+        self.assertIsNot(log.log_record, record.log_record)
+        self.assertFalse(hasattr(record.log_record, _LOG_SAMPLE_RATE_ATTR))
+        self.assertIsNotNone(record.log_record.context)
+        self.assertEqual(log.log_record.timestamp, record.log_record.timestamp)
+        self.assertEqual(log.log_record.observed_timestamp, record.log_record.observed_timestamp)
+        self.assertEqual(log.log_record.severity_text, "INFO")
+        self.assertEqual(log.log_record.severity_number, SeverityNumber.INFO)
+        self.assertEqual(log.log_record.body, "full record")
+        self.assertEqual(log.log_record.event_name, "sampled event")
+        self.assertEqual(log.log_record.trace_id, record.log_record.trace_id)
+        self.assertEqual(log.log_record.span_id, record.log_record.span_id)
+        self.assertEqual(log.log_record.trace_flags, TraceFlags.DEFAULT)
+        self.assertEqual(log.dropped_attributes, 0)
         envelope = self._exporter._log_to_envelope(log).as_dict()
         self.assertEqual(envelope["sampleRate"], 5)
         self.assertEqual(envelope["data"]["baseData"]["properties"], {"customer": "preserved"})
@@ -257,12 +314,12 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         span.set_attribute(_SAMPLE_RATE_KEY, 50)
         mismatched = LogRecord(context=context)
         mismatched.span_id = 1 if mismatched.span_id != 1 else 2
-        processor.on_emit(_logs.ReadWriteLogRecord(mismatched))
+        processor.on_emit(logs.ReadWriteLogRecord(mismatched))
         for ctx in (propagated, Context()):
-            processor.on_emit(_logs.ReadWriteLogRecord(LogRecord(context=ctx)))
+            processor.on_emit(logs.ReadWriteLogRecord(LogRecord(context=ctx)))
         for rate in (0, 100, 101, True, "invalid", "0.5"):
             span.set_attribute(_SAMPLE_RATE_KEY, rate)
-            processor.on_emit(_logs.ReadWriteLogRecord(LogRecord(context=context)))
+            processor.on_emit(logs.ReadWriteLogRecord(LogRecord(context=context)))
         self.assertTrue(processor.force_flush())
         rates = [self._exporter._log_to_envelope(log).sample_rate for log in exporter.get_finished_logs()]
         self.assertEqual(rates, [None] * 8 + [0.5])
@@ -273,7 +330,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         tracer = tracer_provider.get_tracer(__name__)
         for filtered_first in (True, False):
             with self.subTest(filtered_first=filtered_first):
-                provider = _logs.LoggerProvider()
+                provider = logs.LoggerProvider()
                 self.addCleanup(provider.shutdown)
                 filtered, unfiltered = InMemoryLogRecordExporter(), InMemoryLogRecordExporter()
                 processors = (
@@ -301,7 +358,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
             self._exporter, options={"enable_trace_based_sampling_for_logs": True}
         )
 
-        log_record = _logs.ReadWriteLogRecord(
+        log_record = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=None,
@@ -312,7 +369,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
             InstrumentationScope("test_name"),
         )
 
-        with mock.patch("opentelemetry.sdk._logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
+        with mock.patch("opentelemetry.sdk.logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
             processor.on_emit(log_record)
             # Parent on_emit should be called because there's no context
             parent_on_emit_mock.assert_called_once()
@@ -348,7 +405,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
 
-        log_record_unsampled = _logs.ReadWriteLogRecord(  # cspell:disable-line
+        log_record_unsampled = logs.ReadWriteLogRecord(  # cspell:disable-line
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -368,7 +425,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
 
-        log_record_sampled = _logs.ReadWriteLogRecord(
+        log_record_sampled = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419457,
                 context=ctx,
@@ -382,7 +439,7 @@ class TestAzureBatchLogRecordProcessor(unittest.TestCase):
         with mock.patch(
             "azure.monitor.opentelemetry.exporter.export.logs._processor.get_current_span"
         ) as get_span_mock:
-            with mock.patch("opentelemetry.sdk._logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
+            with mock.patch("opentelemetry.sdk.logs.export.BatchLogRecordProcessor.on_emit") as parent_on_emit_mock:
                 # Test unsampled log is filtered # cspell:disable-line
                 get_span_mock.return_value = mock_span_unsampled  # cspell:disable-line
                 processor.on_emit(log_record_unsampled)  # cspell:disable-line

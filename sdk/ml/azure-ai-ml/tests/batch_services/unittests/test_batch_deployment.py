@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Callable
 from unittest.mock import Mock, patch
@@ -9,6 +10,7 @@ from azure.ai.ml import load_batch_deployment
 from azure.ai.ml._scope_dependent_operations import OperationConfig, OperationScope
 from azure.ai.ml.constants._common import AzureMLResourceType
 from azure.ai.ml.entities._deployment.batch_deployment import BatchDeployment
+from azure.ai.ml.exceptions import ValidationException
 from azure.ai.ml.operations import BatchDeploymentOperations, WorkspaceOperations
 from azure.core.polling import LROPoller
 
@@ -123,6 +125,29 @@ class TestBatchDeploymentOperations:
 
         mock_batch_deployment_operations.list_jobs(endpoint_name="batch-ept", name="testdeployment")
         mock_batch_deployment_operations._requests_pipeline.get.assert_called_once()
+
+    def test_list_deployment_jobs_only_follows_next_links_on_the_first_page_host(
+        self, mock_batch_deployment_operations: BatchDeploymentOperations, mocker: MockFixture
+    ) -> None:
+        mocker.patch(
+            "azure.ai.ml.operations._batch_deployment_operations._get_mfe_base_url_from_discovery_service",
+            return_value="https://eastus.api.azureml.ms/mferp/managementfrontend",
+        )
+        trusted_next_link = "https://eastus.api.azureml.ms/jobs?page=2"
+        pages = [
+            Mock(status_code=200, text=Mock(return_value=json.dumps({"value": [], "nextLink": trusted_next_link}))),
+            Mock(
+                status_code=200,
+                text=Mock(return_value=json.dumps({"value": [], "nextLink": "https://untrusted.invalid/jobs?page=3"})),
+            ),
+        ]
+        get = mocker.patch.object(mock_batch_deployment_operations._requests_pipeline, "get", side_effect=pages)
+
+        with pytest.raises(ValidationException, match="next page link of the list is not trusted"):
+            mock_batch_deployment_operations.list_jobs(endpoint_name="batch-ept", name="testdeployment")
+
+        assert get.call_count == 2
+        assert get.call_args_list[1].args[0] == trusted_next_link
 
     def test_delete_batch_endpoint(
         self,

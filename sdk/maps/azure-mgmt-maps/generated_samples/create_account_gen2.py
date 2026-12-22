@@ -30,7 +30,7 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.accounts.create_or_update(
+    response = client.accounts.begin_create_or_update(
         resource_group_name="myResourceGroup",
         account_name="myMapsAccount",
         maps_account={
@@ -42,12 +42,12 @@ def main():
                 "locations": [{"locationName": "northeurope"}],
             },
             "sku": {"name": "G2"},
-            "tags": {"test": "true"},
+            "tags": {"environment": "production"},
         },
-    )
+    ).result()
     print(response)
 
 
-# x-ms-original-file: 2025-10-01-preview/CreateAccountGen2.json
+# x-ms-original-file: 2026-12-01/CreateAccountGen2.json
 if __name__ == "__main__":
     main()
