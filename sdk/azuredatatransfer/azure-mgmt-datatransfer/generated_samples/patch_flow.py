@@ -30,7 +30,7 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    client.flows.begin_update(
+    response = client.flows.begin_update(
         resource_group_name="testRG",
         connection_name="testConnection",
         flow_name="testFlow",
@@ -45,8 +45,9 @@ def main():
             "tags": {"str": "str"},
         },
     ).result()
+    print(response)
 
 
-# x-ms-original-file: 2026-02-06-preview/patchFlow.json
+# x-ms-original-file: 2026-06-29-preview/patchFlow.json
 if __name__ == "__main__":
     main()
