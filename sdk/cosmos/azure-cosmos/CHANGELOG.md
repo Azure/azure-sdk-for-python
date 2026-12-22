@@ -10,6 +10,8 @@
 
 #### Bugs Fixed
 
+* Fixed sync and async item queries that could return results outside the requested feed range or hierarchical partition key prefix when falling back to a gateway query plan.
+
 #### Other Changes
 
 ### 4.17.2 (2026-12-15)
