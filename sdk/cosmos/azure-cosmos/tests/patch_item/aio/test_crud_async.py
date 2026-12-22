@@ -6,14 +6,17 @@ The tests use the shared ``/pk`` multi-partition container created at session st
 through the data client (Microsoft Entra ID in Entra ID runs). Each test uses its own item id.
 """
 
-import pytest
+import asyncio
 import unittest
 import uuid
+
+import pytest
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
 from config.clients import create_data_client_async
 from config.settings import TestSettings
+from routing.regional_seed import wait_for_regional_seed
 
 
 class _PatchSetup(unittest.IsolatedAsyncioTestCase):
@@ -63,6 +66,13 @@ class TestCRUDOperationsAsync(_PatchSetup):
             "company": "Microsoft",
             "number": 3}
         await created_container.create_item(item)
+        if self.configs.WRITE_LOCATION:
+            regions = [self.configs.WRITE_LOCATION, self.configs.READ_LOCATION]
+            for target in regions:
+                await asyncio.to_thread(
+                    wait_for_regional_seed, self.configs.TEST_DATABASE_ID, created_container.id,
+                    item_id, item["pk"], regions=regions, target=target,
+                )
         # Define and run patch operations
         operations = [
             {"op": "add", "path": "/color", "value": "yellow"},

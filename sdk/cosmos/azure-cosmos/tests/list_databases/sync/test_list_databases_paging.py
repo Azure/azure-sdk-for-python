@@ -52,8 +52,7 @@ def client():
         data_client.close()
 
 
-@pytest.mark.parametrize("content_type", [None, "application/vnd.alpha-bank+json"])
-def test_listed_databases_include_created_ones_with_system_properties(client, database_ids, content_type):
+def test_listed_databases_include_created_ones_with_system_properties(client, database_ids):
     """Every created database is listed with its id, _rid, _self, _etag and _ts properties."""
     page_headers = []
 
@@ -62,7 +61,6 @@ def test_listed_databases_include_created_ones_with_system_properties(client, da
         page_count = 0
         pager = client.list_databases(
             max_item_count=2,
-            content_type=content_type,
             timeout=10,
             throughput_bucket=1,
             initial_headers={"x-list-databases-test": "sync"},

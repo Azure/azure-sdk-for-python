@@ -693,6 +693,8 @@ async def run_fixed_rate(container, excluded_locations, stats, ops, rate, max_in
                         break
                     except asyncio.TimeoutError:
                         pass
+                # Event-loop timers can wake early. Recheck the clock before launching this slot.
+                continue
             if deadline_ns is not None and (scheduled_ns >= deadline_ns or time.perf_counter_ns() >= deadline_ns):
                 break
             op = (random.choices(op_list, weights=weights, k=1)[0]
