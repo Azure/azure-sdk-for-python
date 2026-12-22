@@ -1,5 +1,4 @@
 import re
-import time
 import sys
 import argparse
 import logging
@@ -7,6 +6,7 @@ from pathlib import Path
 from typing import Optional
 from datetime import datetime
 from .package_utils import (
+    CURRENT_RELEASE_STATUS,
     modify_file,
 )
 from .sdk_changelog import get_changelog_content, is_valid_changelog_content, is_arm_sdk, log_failed_message
@@ -35,19 +35,25 @@ def is_valid_date_format(date_string: str) -> bool:
         return False
 
 
+def is_valid_release_date(release_date: str) -> bool:
+    """
+    Validate if a release date/status string is 'Current' or has the format 'YYYY-MM-DD'.
+
+    Args:
+        release_date: The release date/status string to validate
+
+    Returns:
+        True if the string is 'Current' or matches 'YYYY-MM-DD' format, False otherwise
+    """
+    return release_date == CURRENT_RELEASE_STATUS or is_valid_date_format(release_date)
+
+
 def is_valid_version_format(version_string: str) -> bool:
     """
     Validate if a version string has the format 'X.Y.Z' or 'X.Y.ZbN'.
     """
     pattern = r"^\d+\.\d+\.\d+(b\d+)?$"
     return re.match(pattern, version_string) is not None
-
-
-def current_date_str() -> str:
-    """Get the current date as a string in 'YYYY-MM-DD' format."""
-    result = time.strftime("%Y-%m-%d", time.localtime())
-    _LOGGER.info(f"Using current date '{result}' as release date")
-    return result
 
 
 def preview_version_plus(preview_label: str, last_version: str) -> str:
@@ -106,7 +112,13 @@ def main(
         changelog_content = package_result.get("changelog", {}).get("content", "")
         last_version = package_result.get("version", "")
         tag_is_stable = package_result.get("tagIsStable", False)
-        release_date = package_result.get("targetReleaseDate") or current_date_str()
+        release_date = package_result.get("targetReleaseDate") or CURRENT_RELEASE_STATUS
+        if not is_valid_release_date(release_date):
+            _LOGGER.warning(
+                f"Invalid release date format: '{release_date}'. "
+                f"Expected '{CURRENT_RELEASE_STATUS}' or 'YYYY-MM-DD'"
+            )
+            release_date = CURRENT_RELEASE_STATUS
     else:
         # validate version format
         if version and not is_valid_version_format(version):
@@ -114,8 +126,11 @@ def main(
             version = None
 
         # Validate release_date format if provided
-        if release_date and not is_valid_date_format(release_date):
-            _LOGGER.warning(f"Invalid release date format: '{release_date}'. Expected format: 'YYYY-MM-DD'")
+        if release_date and not is_valid_release_date(release_date):
+            _LOGGER.warning(
+                f"Invalid release date format: '{release_date}'. "
+                f"Expected '{CURRENT_RELEASE_STATUS}' or 'YYYY-MM-DD'"
+            )
             release_date = None
 
         # validate release_type
@@ -123,8 +138,8 @@ def main(
             _LOGGER.warning(f"Invalid release type: '{release_type}'. Expected 'stable' or 'beta'")
             release_type = None
 
-        if release_date is None:
-            release_date = current_date_str()
+        if not release_date:
+            release_date = CURRENT_RELEASE_STATUS
 
         if release_type is None:
             release_type = "beta"
@@ -242,7 +257,10 @@ def generate_main():
     )
 
     parser.add_argument(
-        "--release-date", dest="release_date", default=None, help="Release date string (e.g. '2025-05-01') (optional)"
+        "--release-date",
+        dest="release_date",
+        default=None,
+        help="Release date string (e.g. '2025-05-01' or 'Current'; defaults to 'Current') (optional)",
     )
 
     parser.add_argument("--debug", dest="debug", action="store_true", help="Verbosity in DEBUG mode")
