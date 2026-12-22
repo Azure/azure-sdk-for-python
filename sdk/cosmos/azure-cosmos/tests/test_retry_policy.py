@@ -155,6 +155,8 @@ class TestRetryPolicy(unittest.TestCase):
             _retry_utility.ExecuteFunction = self.original_execute_function
 
     def test_resource_throttle_retry_policy_query(self):
+        # Exercise callback-only throttling before an HTTP request is made.
+        # Transport-level query throttling is covered in test_retry_headers.
         connection_policy = TestRetryPolicy.connectionPolicy
         connection_policy.RetryOptions = retry_options.RetryOptions(5)
 
@@ -169,7 +171,7 @@ class TestRetryPolicy(unittest.TestCase):
         try:
             _retry_utility.ExecuteFunction = self._MockExecuteFunction
 
-            try:
+            with self.assertRaises(exceptions.CosmosHttpResponseError) as raised:
                 list(self.created_collection.query_items(
                     {
                         'query': 'SELECT * FROM root r WHERE r.id=@id',
@@ -177,14 +179,15 @@ class TestRetryPolicy(unittest.TestCase):
                             {'name': '@id', 'value': document_definition['id']}
                         ]
                     }))
-            except exceptions.CosmosHttpResponseError as e:
-                self.assertEqual(e.status_code, StatusCodes.TOO_MANY_REQUESTS)
-                self.assertEqual(connection_policy.RetryOptions.MaxRetryAttemptCount,
-                                 self.created_collection.client_connection.last_response_headers[
-                                     HttpHeaders.ThrottleRetryCount])
-                self.assertGreaterEqual(self.created_collection.client_connection.last_response_headers[
-                                            HttpHeaders.ThrottleRetryWaitTimeInMs],
-                                        connection_policy.RetryOptions.MaxRetryAttemptCount * self.retry_after_in_milliseconds)
+            self.assertEqual(raised.exception.status_code, StatusCodes.TOO_MANY_REQUESTS)
+            self.assertEqual(raised.exception.headers[HttpHeaders.ThrottleRetryCount],
+                             connection_policy.RetryOptions.MaxRetryAttemptCount)
+            self.assertEqual(connection_policy.RetryOptions.MaxRetryAttemptCount,
+                             self.created_collection.client_connection.last_response_headers[
+                                 HttpHeaders.ThrottleRetryCount])
+            self.assertGreaterEqual(self.created_collection.client_connection.last_response_headers[
+                                        HttpHeaders.ThrottleRetryWaitTimeInMs],
+                                    connection_policy.RetryOptions.MaxRetryAttemptCount * self.retry_after_in_milliseconds)
         finally:
             _retry_utility.ExecuteFunction = self.original_execute_function
 

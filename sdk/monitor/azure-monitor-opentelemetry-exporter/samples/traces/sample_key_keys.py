@@ -50,10 +50,8 @@ key_client = KeyClient(vault_url=vault_url, credential=credential)
 with tracer.start_as_current_span(name="KeyVaultSecret"):
     # Create an RSA key
     rsa_key = key_client.create_rsa_key("rsa-key-name", size=2048)
-    print(rsa_key.name)
     print(rsa_key.key_type)
 
     # Create an elliptic curve key
     ec_key = key_client.create_ec_key("ec-key-name", curve="P-256")
-    print(ec_key.name)
     print(ec_key.key_type)

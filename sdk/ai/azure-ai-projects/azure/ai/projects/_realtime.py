@@ -14,6 +14,7 @@ Install ``azure-ai-projects[voice]`` for the optional WebSocket dependencies.
 from __future__ import annotations
 
 import base64
+import functools
 import json
 import logging
 from urllib.parse import quote, urlencode, urlparse
@@ -325,6 +326,35 @@ def _assert_trusted_connection_url(connection_url: str, endpoint: str) -> None:
         )
 
 
+@functools.lru_cache(maxsize=None)
+def _redirect_rejecting_connection_class() -> Type["ClientConnection"]:
+    """Return a WebSocket connection class that fails the handshake on an HTTP redirect.
+
+    Starting with ``websockets`` 17.1, ``connect`` follows redirects, and a redirect could move the
+    handshake and its headers off the validated ``wss://`` URL.
+
+    :return: The connection class to pass to ``connect`` as ``create_connection``.
+    :rtype: type[~websockets.sync.client.ClientConnection]
+    """
+    from websockets.exceptions import InvalidStatus, SecurityError  # pylint: disable=import-outside-toplevel
+    from websockets.sync.client import (  # pylint: disable=import-outside-toplevel
+        ClientConnection as _ClientConnection,
+    )
+
+    class _RedirectRejectingClientConnection(_ClientConnection):
+        def handshake(self, *args: Any, **kwargs: Any) -> None:
+            try:
+                super().handshake(*args, **kwargs)
+            except InvalidStatus as exc:
+                status = exc.response.status_code
+                if 300 <= status < 400:
+                    # websockets follows only InvalidStatus redirects, so raise a different error.
+                    raise SecurityError(f"WebSocket redirects are not supported (HTTP {status}).") from exc
+                raise
+
+    return _RedirectRejectingClientConnection
+
+
 class _BaseResource:  # pylint: disable=too-few-public-methods
     """Base helper that forwards typed helpers to the parent connection."""
 
@@ -612,11 +642,15 @@ class _BaseWebSocketConnection(Generic[_ServerEventT, _ClientEventT]):
             ConnectionClosed,
             ConnectionClosedOK,
         )  # pylint: disable=import-outside-toplevel
+        from websockets.frames import CloseCode  # pylint: disable=import-outside-toplevel
 
         try:
             raw = self._connection.recv(timeout=timeout)
-        except ConnectionClosedOK:
+        except ConnectionClosedOK as exc:
             self._closed = True
+            # websockets can report ConnectionClosedOK even if writing the close reply failed.
+            if exc.rcvd is not None and exc.rcvd.code == CloseCode.NO_STATUS_RCVD and exc.__cause__ is not None:
+                raise ConnectionResetError(f"The {self._protocol_name} connection failed while closing.") from exc
             raise ConnectionResetError(f"The {self._protocol_name} connection was closed.") from None
         except ConnectionClosed as exc:
             self._closed = True
@@ -753,6 +787,8 @@ class RealtimeConnection(
         :type event: ~azure.ai.projects.ClientEvent or str
         :raises ValueError: If ``event`` is a ``str`` that is not valid JSON.
         """
+        if not isinstance(event, (dict, _Model)) and isinstance(event, Mapping):
+            event = dict(event)
         super().send(event)
 
 
@@ -882,11 +918,14 @@ class _BaseWebSocketConnectionManager(Generic[_ConnectionT]):  # pylint: disable
         try:
             ws_connect_kwargs = dict(self._kwargs)
             ws_connect_kwargs.pop("subprotocols", None)
+            # The transport owns the connection class, which rejects handshake redirects.
+            ws_connect_kwargs.pop("create_connection", None)
             connection = _ws_connect(
                 full_url,
                 additional_headers=headers,
                 subprotocols=[Subprotocol(self._subprotocol)] if self._subprotocol else None,
                 user_agent_header=None,
+                create_connection=_redirect_rejecting_connection_class(),
                 **ws_connect_kwargs,
             )
         except BaseException as exc:
@@ -908,7 +947,7 @@ class _BaseWebSocketConnectionManager(Generic[_ConnectionT]):  # pylint: disable
         if self._agent_session_id is not None:
             params["agent_session_id"] = self._agent_session_id
         if self._structured_inputs is not None:
-            params["structured_inputs"] = json.dumps(self._structured_inputs, cls=SdkJSONEncoder)
+            params["structured_inputs"] = json.dumps(dict(self._structured_inputs), cls=SdkJSONEncoder)
         params.update(self._extra_query)
         if self._transport is not None:
             params["transport"] = self._transport
