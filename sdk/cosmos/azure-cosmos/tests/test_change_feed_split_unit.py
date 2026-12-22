@@ -1,12 +1,16 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
+import base64
 import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-from azure.cosmos import PartitionKey
+from azure.cosmos import ContainerProxy, PartitionKey
+from azure.cosmos.aio import ContainerProxy as AsyncContainerProxy
+from azure.cosmos._change_feed.aio.change_feed_iterable import ChangeFeedIterable as AsyncChangeFeedIterable
+from azure.cosmos._change_feed.change_feed_iterable import ChangeFeedIterable
 from azure.cosmos._change_feed.change_feed_state import ChangeFeedStateV2
 from azure.cosmos._change_feed.composite_continuation_token import CompositeContinuationToken
 from azure.cosmos._routing.routing_range import Range
@@ -48,7 +52,7 @@ async def test_partial_hpk_split_and_page_one_resume(use_async, parent_etag):
     ]
     state.apply_server_response_continuation('"43"', True)
     state._continuation._move_to_next_token()
-    resumed = ChangeFeedStateV2.from_continuation("link", "rid", json.loads(json.dumps(state.to_dict())))
+    resumed = ChangeFeedStateV2.from_continuation("link", "rid", json.loads(json.dumps(state.to_dict())), key)
     for child, expected, etag in [(children[1], right, parent_etag), (children[0], left, '"43"')]:
         headers = {}
         provider.get_overlapping_ranges.return_value = [child]
@@ -62,6 +66,72 @@ async def test_partial_hpk_split_and_page_one_resume(use_async, parent_etag):
         assert headers[HttpHeaders.EndEpkString] == expected.max
         assert headers.get(HttpHeaders.IfNoneMatch) == etag
         resumed._continuation._move_to_next_token()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("use_async", [False, True])
+async def test_resume_legacy_hpk_token_repairs_bounds_and_preserves_child_checkpoints(use_async):
+    key = PartitionKey(path=["/tenant", "/user"], kind="MultiHash")
+    prefix = key._get_epk_range_for_partition_key(["t1"])
+    midpoint = prefix.min + "20" + "00" * 15
+    # Older SDKs saved entire physical children, in rotation order rather than EPK order.
+    saved = ChangeFeedStateV2.from_initial_state("link", "rid", {
+        "partitionKey": ["t1"], "partitionKeyFeedRange": prefix, "startTime": "Beginning",
+    }).to_dict()
+    saved["continuation"]["continuation"] = [
+        {"range": Range(midpoint, "FF", True, False).to_dict(), "token": '"17"'},
+        {"range": Range("", midpoint, True, False).to_dict(), "token": '"42"'},
+    ]
+    token = base64.b64encode(json.dumps(saved).encode()).decode()
+    client = Mock()
+    container = (AsyncContainerProxy if use_async else ContainerProxy)(client, "dbs/db", "coll")
+    client._container_properties_cache = {container.container_link: {"_rid": "rid", "partitionKey": dict(key)}}
+    container.query_items_change_feed(continuation=token)
+    options = client.QueryItemsChangeFeed.call_args.kwargs["options"]
+    iterator = (AsyncChangeFeedIterable if use_async else ChangeFeedIterable)(
+        client, options, collection_link=container.container_link, continuation_token=None)
+    if use_async:
+        await iterator._initialize_change_feed_fetcher()
+    else:
+        iterator._initialize_change_feed_fetcher()
+    state = iterator._change_feed_fetcher._change_feed_state
+    expected = [
+        {"range": Range(midpoint, prefix.max, True, False).to_dict(), "token": '"17"'},
+        {"range": Range(prefix.min, midpoint, True, False).to_dict(), "token": '"42"'},
+    ]
+    assert state.to_dict()["continuation"]["continuation"] == expected
+    for child, checkpoint in zip(saved["continuation"]["continuation"], expected):
+        physical = {"id": "child", "minInclusive": child["range"]["min"], "maxExclusive": child["range"]["max"]}
+        headers = {}
+        state.set_pk_range_id_request_headers([physical], headers)
+        state.set_start_from_request_headers(headers)
+        assert headers[HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
+        assert headers[HttpHeaders.StartEpkString] == checkpoint["range"]["min"]
+        assert headers[HttpHeaders.EndEpkString] == checkpoint["range"]["max"]
+        assert headers[HttpHeaders.IfNoneMatch] == checkpoint["token"]
+        state._continuation._move_to_next_token()
+
+
+def test_legacy_hpk_resume_discards_disjoint_children_after_further_splits():
+    key = PartitionKey(path=["/tenant", "/user"], kind="MultiHash")
+    prefix = key._get_epk_range_for_partition_key(["t1"])
+    saved = ChangeFeedStateV2.from_initial_state("link", "rid", {
+        "partitionKey": ["t1"], "partitionKeyFeedRange": prefix, "startTime": "Beginning",
+    }).to_dict()
+    entries = [
+        {"range": Range("", prefix.min + "00" * 16, True, False).to_dict(), "token": '"1"'},
+        {"range": prefix.to_dict(), "token": '"2"'},
+        {"range": Range(prefix.max, "FF", True, False).to_dict(), "token": '"3"'},
+    ]
+    saved["continuation"]["continuation"] = entries
+    resumed = ChangeFeedStateV2.from_continuation("link", "rid", saved, key)
+    assert resumed.to_dict()["continuation"]["continuation"] == [entries[1]]
+
+    with pytest.raises(ValueError, match="without a partition key definition"):
+        ChangeFeedStateV2.from_continuation("link", "rid", saved)
+    del entries[1]
+    with pytest.raises(ValueError, match="no child overlaps"):
+        ChangeFeedStateV2.from_continuation("link", "rid", saved, key)
 
 
 def test_split_excludes_child_ending_at_padded_prefix():

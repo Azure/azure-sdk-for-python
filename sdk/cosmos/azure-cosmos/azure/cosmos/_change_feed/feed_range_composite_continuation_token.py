@@ -32,6 +32,7 @@ from azure.cosmos._routing.feed_range_continuation import _derive_initial_feedra
 from azure.cosmos._routing.routing_map_provider import SmartRoutingMapProvider
 from azure.cosmos._routing.aio.routing_map_provider import SmartRoutingMapProvider as AsyncSmartRoutingMapProvider
 from azure.cosmos._routing.routing_range import Range
+from azure.cosmos.partition_key import _get_partition_key_from_partition_key_definition
 
 class FeedRangeCompositeContinuation:
     _version_property_name = "v"
@@ -66,7 +67,9 @@ class FeedRangeCompositeContinuation:
         return json_data
 
     @classmethod
-    def from_json(cls, data) -> 'FeedRangeCompositeContinuation':
+    def from_json(
+            cls, data, partition_key_definition: Optional[dict[str, Any]] = None
+    ) -> 'FeedRangeCompositeContinuation':
         version = data.get(cls._version_property_name)
         if version is None:
             raise ValueError(f"Invalid feed range composite continuation token [Missing {cls._version_property_name}]")
@@ -93,7 +96,25 @@ class FeedRangeCompositeContinuation:
         if data.get(FeedRangeInternalEpk.type_property_name):
             feed_range = FeedRangeInternalEpk.from_json(data)
         elif data.get(FeedRangeInternalPartitionKey.type_property_name):
-            feed_range = FeedRangeInternalPartitionKey.from_json(data, continuation[0].feed_range)
+            scope = continuation[0].feed_range
+            pk_value = data[FeedRangeInternalPartitionKey.type_property_name]
+            if isinstance(pk_value, list) and len(continuation) > 1:
+                if partition_key_definition is None:
+                    raise ValueError("Cannot restore split partition key scope without a partition key definition")
+                key = _get_partition_key_from_partition_key_definition(partition_key_definition)
+                if key._is_prefix_partition_key(pk_value):
+                    # Older SDKs saved full physical children after a split. Keep each child's
+                    # checkpoint and rotation order, but never read outside the saved logical key.
+                    scope = key._get_epk_range_for_partition_key(pk_value)
+                    clipped: list[CompositeContinuationToken] = []
+                    for child in continuation:
+                        intersection = child.feed_range.intersect(scope)
+                        if intersection is not None:
+                            clipped.append(CompositeContinuationToken(intersection, child.token))
+                    if not clipped:
+                        raise ValueError("Invalid continuation: no child overlaps the partition key prefix")
+                    continuation = clipped
+            feed_range = FeedRangeInternalPartitionKey.from_json(data, scope)
         else:
             raise ValueError("Invalid feed range composite continuation token [Missing feed range scope]")
 

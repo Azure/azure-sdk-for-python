@@ -100,7 +100,10 @@ class ChangeFeedState(ABC):
                 raise ValueError("Invalid base64 encoded continuation string [Missing version]")
 
             if version == ChangeFeedStateVersion.V2.value:
-                return ChangeFeedStateV2.from_continuation(container_link, container_rid, continuation_json)
+                return ChangeFeedStateV2.from_continuation(
+                    container_link, container_rid, continuation_json,
+                    change_feed_state_context.get("partitionKeyDefinition")
+                )
 
             raise ValueError("Invalid base64 encoded continuation string [Invalid version]")
 
@@ -358,7 +361,8 @@ class ChangeFeedStateV2(ChangeFeedState):
             cls,
             container_link: str,
             container_rid: str,
-            continuation_json: dict[str, Any]) -> 'ChangeFeedStateV2':
+            continuation_json: dict[str, Any],
+            partition_key_definition: Optional[dict[str, Any]] = None) -> 'ChangeFeedStateV2':
 
         container_rid_from_continuation = continuation_json.get(ChangeFeedStateV2.container_rid_property_name)
         if container_rid_from_continuation is None:
@@ -375,7 +379,7 @@ class ChangeFeedStateV2(ChangeFeedState):
         continuation_data = continuation_json.get(ChangeFeedStateV2.continuation_property_name)
         if continuation_data is None:
             raise ValueError(f"Invalid continuation: [Missing {ChangeFeedStateV2.continuation_property_name}]")
-        continuation = FeedRangeCompositeContinuation.from_json(continuation_data)
+        continuation = FeedRangeCompositeContinuation.from_json(continuation_data, partition_key_definition)
 
         mode = continuation_json.get(ChangeFeedStateV2.mode_property_name)
         # All 'continuation_json' from ChangeFeedStateV2 must contain 'mode' property. For the 'continuation_json'
