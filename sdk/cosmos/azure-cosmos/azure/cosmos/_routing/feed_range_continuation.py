@@ -10,6 +10,11 @@ Pagination reads and updates the queue head, then advances when the head
 is drained.
 """
 
+# pylint: disable=protected-access
+# This module reaches into Range._compare_helper / routing_range._epk_key to get
+# EPK comparisons/ordering aware of zero-padded physical boundaries; there is no
+# public accessor.
+
 import base64
 import binascii
 import json

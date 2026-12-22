@@ -27,6 +27,10 @@ Extracting them here eliminates code duplication and ensures bug-fixes apply
 to both code paths simultaneously.
 """
 
+# pylint: disable=protected-access
+# This module reaches into Range._compare_helper to get EPK comparisons that
+# are aware of zero-padded physical boundaries; there is no public accessor.
+
 import logging
 import random
 from typing import Any, Dict, List, Optional, Tuple

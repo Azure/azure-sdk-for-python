@@ -126,7 +126,12 @@ class PartitionKeyRange(object):
 
 
 def _epk_key(value: str) -> str:
-    """Canonical ordering and hash key for zero-padded EPKs."""
+    """Canonical ordering and hash key for zero-padded EPKs.
+
+    :param str value: The effective partition key (hex string) to canonicalize.
+    :return: ``value`` with trailing zero padding stripped.
+    :rtype: str
+    """
     return value.rstrip("0")
 
 
@@ -289,8 +294,12 @@ class Range(object):
 
     @staticmethod
     def _compare_helper(a: str, b: str) -> int:
-        # Physical HPK boundaries may be right-padded to the full key width.
-        if len(a) != len(b):
+        # Physical HPK boundaries may be right-padded to the full key width, so
+        # strip trailing zero padding before comparing. The empty-string sentinel
+        # denotes the absolute minimum key rather than a zero-padded value and
+        # must stay excluded, otherwise it would compare equal to an all-zero
+        # encoding (e.g. "00") instead of sorting strictly below it.
+        if len(a) != len(b) and a and b:
             a, b = _epk_key(a), _epk_key(b)
         return (a > b) - (a < b)
 
@@ -313,7 +322,13 @@ class Range(object):
         return False
 
     def intersect(self, other: 'Range') -> Optional['Range']:
-        """Return the common interval, preserving this range's spelling of equal bounds."""
+        """Return the common interval, preserving this range's spelling of equal bounds.
+
+        :param other: The range to intersect with this one.
+        :type other: ~azure.cosmos._routing.routing_range.Range
+        :return: The overlapping sub-range, or ``None`` if the two ranges do not overlap.
+        :rtype: ~azure.cosmos._routing.routing_range.Range or None
+        """
         if not self.overlaps(self, other):
             return None
         low = self._compare_helper(self.min, other.min)
@@ -349,8 +364,8 @@ class Range(object):
     def is_subset(self, parent_range: 'Range') -> bool:
         normalized_parent_range = parent_range.to_normalized_range()
         normalized_child_range = self.to_normalized_range()
-        return (self._compare_helper(normalized_parent_range.min, normalized_child_range.min) <= 0 and
-                self._compare_helper(normalized_parent_range.max, normalized_child_range.max) >= 0)
+        return (self._compare_helper(normalized_parent_range.min, normalized_child_range.min) <= 0 <=
+                self._compare_helper(normalized_parent_range.max, normalized_child_range.max))
 
 
 def _second_range_is_after_first_range(range1, range2):

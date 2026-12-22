@@ -23,6 +23,10 @@
 database service.
 """
 
+# pylint: disable=protected-access
+# This module reaches into Range._compare_helper to get EPK comparisons that
+# are aware of zero-padded physical boundaries; there is no public accessor.
+
 from typing import Optional, Union
 
 from azure.cosmos._routing import routing_range
@@ -131,7 +135,13 @@ class CollectionRoutingMap(object):
         return self._orderedPartitionKeyRanges[self._range_index(effective_partition_key_value)]
 
     def _range_index(self, epk: str) -> int:
-        """Find the last inclusive physical minimum at or below the EPK."""
+        """Find the last inclusive physical minimum at or below the EPK.
+
+        :param str epk: The effective partition key to locate.
+        :return: Index into ``self._orderedRanges``/``self._orderedPartitionKeyRanges``
+            of the last range whose physical minimum is at or below ``epk``.
+        :rtype: int
+        """
         lo, hi = 0, len(self._orderedRanges)
         while lo < hi:
             mid = (lo + hi) // 2
