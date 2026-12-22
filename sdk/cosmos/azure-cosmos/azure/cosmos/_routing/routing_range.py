@@ -353,6 +353,21 @@ class Range(object):
                 self._compare_helper(normalized_parent_range.max, normalized_child_range.max) >= 0)
 
 
+def _query_replacement_ranges(checkpoint: Range, replacements):
+    """Yield the producer's logical target and any filter needed beyond physical routing."""
+    for target in replacements:
+        physical = Range.PartitionKeyRangeToRange(target)
+        scope = physical.intersect(checkpoint)
+        if scope is None:
+            continue
+        if scope == physical:
+            yield target, None
+        else:
+            # Retain the clipped bounds for both the request and any subsequent recovery.
+            clipped = dict(target.items(), minInclusive=scope.min, maxExclusive=scope.max)
+            yield clipped, clipped
+
+
 def _second_range_is_after_first_range(range1, range2):
     """Checks if range2 starts strictly after range1 ends (no overlap).
 

@@ -8,13 +8,15 @@ import pytest
 from azure.cosmos import PartitionKey, _base, documents
 from azure.cosmos._cosmos_client_connection import CosmosClientConnection
 from azure.cosmos.aio._cosmos_client_connection_async import CosmosClientConnection as AsyncConnection
+from azure.cosmos._execution_context.multi_execution_aggregator import _MultiExecutionContextAggregator
+from azure.cosmos._execution_context.aio.multi_execution_aggregator import (
+    _MultiExecutionContextAggregator as AsyncAggregator,
+)
 from azure.cosmos.http_constants import HttpHeaders, ResourceType
 from azure.cosmos.partition_key import NonePartitionKeyValue, _Undefined
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("async_client", [False, True])
-async def test_partial_key_survives_split_and_resume(monkeypatch, async_client):
+def _query_client(monkeypatch, async_client):
     connection = AsyncConnection if async_client else CosmosClientConnection
     client = connection.__new__(connection)
     client.default_headers = {}
@@ -28,6 +30,72 @@ async def test_partial_key_survives_split_and_resume(monkeypatch, async_client):
     client._routing_map_provider = Mock()
     mock = AsyncMock if async_client else Mock
     monkeypatch.setattr(_base, "set_session_token_header_async" if async_client else "set_session_token_header", mock())
+    return client, mock
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("async_client", [False, True])
+async def test_order_by_filters_only_narrowed_replacements(monkeypatch, async_client):
+    client, mock = _query_client(monkeypatch, async_client)
+    plan = Mock()
+    plan.get_order_by.return_value = ["Ascending"]
+    plan.get_rewritten_query.return_value = None
+    aggregator = (AsyncAggregator if async_client else _MultiExecutionContextAggregator)(
+        client, "dbs/db/colls/c1", "SELECT * FROM c ORDER BY c.id", {}, plan, None, None
+    )
+    client._CosmosClientConnection__Post = mock(
+        return_value=({"Documents": [{"id": "item"}]}, {HttpHeaders.Continuation: "checkpoint"})
+    )
+
+    async def fetch(producer):
+        context = producer._ex_context
+        result = context._fetch_items_helper_no_retries(context._fetch_function)
+        if async_client:
+            await result
+        return client._CosmosClientConnection__Post.call_args.args[3]
+
+    async def replacements(producer, targets):
+        client._routing_map_provider.get_overlapping_ranges = mock(return_value=targets)
+        result = aggregator._get_replacement_producers(producer)
+        return await result if async_client else result
+
+    epk_headers = {HttpHeaders.StartEpkString, HttpHeaders.EndEpkString, HttpHeaders.ReadFeedKeyType}
+    producers = [
+        aggregator._createTargetPartitionQueryExecutionContext({"id": "0", "minInclusive": "", "maxExclusive": "55"}),
+        aggregator._createTargetPartitionQueryExecutionContext({"id": "1", "minInclusive": "55", "maxExclusive": "FF"}),
+    ]
+    for rid, producer in enumerate(producers):
+        headers = await fetch(producer)
+        assert headers[HttpHeaders.PartitionKeyRangeID] == str(rid)
+        assert epk_headers.isdisjoint(headers)
+
+    # The second producer's checkpoint must not expand to the entire merged partition.
+    (merged,) = await replacements(producers[1], [{"id": "2", "minInclusive": "", "maxExclusive": "FF"}])
+    headers = await fetch(merged)
+    assert headers[HttpHeaders.PartitionKeyRangeID] == "2"
+    assert headers[HttpHeaders.Continuation] == "checkpoint"
+    assert headers[HttpHeaders.StartEpkString] == "55"
+    assert headers[HttpHeaders.EndEpkString] == "FF"
+    assert headers[HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
+
+    # Splitting again must use the clipped checkpoint, not the merged physical range.
+    left, right = await replacements(merged, [
+        {"id": "3", "minInclusive": "", "maxExclusive": "77"},
+        {"id": "4", "minInclusive": "77", "maxExclusive": "FF00"},
+    ])
+    headers = await fetch(left)
+    assert headers[HttpHeaders.Continuation] == "checkpoint"
+    assert headers[HttpHeaders.StartEpkString] == "55"
+    assert headers[HttpHeaders.EndEpkString] == "77"
+    headers = await fetch(right)
+    assert headers[HttpHeaders.Continuation] == "checkpoint"
+    assert epk_headers.isdisjoint(headers)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("async_client", [False, True])
+async def test_partial_key_survives_split_and_resume(monkeypatch, async_client):
+    client, mock = _query_client(monkeypatch, async_client)
 
     key = PartitionKey(path=["/tenant", "/user", "/session"], kind="MultiHash")
     prefix = ('a"b', 0)

@@ -154,13 +154,7 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
 
     async def _get_replacement_producers(self, failed_query_ex_context):
         self._routing_provider = self._client._routing_map_provider
-        failed_target_range = failed_query_ex_context.get_target_range()
-        failed_range = routing_range.Range(
-            failed_target_range["minInclusive"],
-            failed_target_range["maxExclusive"],
-            True,
-            False,
-        )
+        failed_range = routing_range.Range.PartitionKeyRangeToRange(failed_query_ex_context.get_target_range())
         repaired_ranges = await self._routing_provider.get_overlapping_ranges(
             self._resource_link,
             [failed_range],
@@ -172,15 +166,8 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
         # a merge, or a later split at a different boundary, must not widen it.
         continuation = failed_query_ex_context.get_continuation()
         return [
-            self._createTargetPartitionQueryExecutionContext(
-                dict(
-                    partitionTargetRange.items(),
-                    minInclusive=max(failed_range.min, partitionTargetRange["minInclusive"]),
-                    maxExclusive=min(failed_range.max, partitionTargetRange["maxExclusive"]),
-                ),
-                continuation=continuation,
-            )
-            for partitionTargetRange in repaired_ranges
+            self._createTargetPartitionQueryExecutionContext(target, continuation=continuation, query_range=query_range)
+            for target, query_range in routing_range._query_replacement_ranges(failed_range, repaired_ranges)
         ]
 
     async def _rebuild_priority_queue(self, query_contexts, split_retry_count=0):
@@ -222,7 +209,9 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
             except StopAsyncIteration:
                 continue
 
-    def _createTargetPartitionQueryExecutionContext(self, partition_key_target_range, continuation=None):
+    def _createTargetPartitionQueryExecutionContext(
+        self, partition_key_target_range, continuation=None, *, query_range=None
+    ):
 
         rewritten_query = self._partitioned_query_ex_info.get_rewritten_query()
         if rewritten_query:
@@ -244,7 +233,7 @@ class _MultiExecutionContextAggregator(_QueryExecutionContextBase):
             self._options,
             self._response_hook,
             self._raw_response_hook,
-            query_range=partition_key_target_range,
+            query_range=query_range,
             continuation=continuation,
         )
 
