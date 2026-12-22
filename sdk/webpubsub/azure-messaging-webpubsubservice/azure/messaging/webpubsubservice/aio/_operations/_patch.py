@@ -114,6 +114,9 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
                 **kwargs
             )
         else:
+            headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+            headers.setdefault("Accept", "*/*")
+            kwargs["headers"] = headers
             access_token = await self._generate_client_token(
                 user_id=user_id,
                 role=roles,
@@ -244,7 +247,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     @overload
     async def send_to_all(  # pylint: disable=inconsistent-return-statements
         self,
-        message: IO,
+        message: IO[Any],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -272,7 +275,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     @distributed_trace_async
     async def send_to_all(  # pylint: disable=inconsistent-return-statements
         self,
-        message: Union[IO, str, JSON],
+        message: Union[IO[Any], str, JSON],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -420,7 +423,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     async def send_to_group(  # pylint: disable=inconsistent-return-statements
         self,
         group: str,
-        message: IO,
+        message: IO[Any],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -452,7 +455,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     async def send_to_group(  # pylint: disable=inconsistent-return-statements
         self,
         group: str,
-        message: Union[IO, str, JSON],
+        message: Union[IO[Any], str, JSON],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -583,7 +586,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     async def send_to_connection(  # pylint: disable=inconsistent-return-statements
         self,
         connection_id: str,
-        message: IO,
+        message: IO[Any],
         *,
         content_type: Optional[str] = "application/octet-stream",
         **kwargs: Any
@@ -605,7 +608,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
     @distributed_trace_async
     async def send_to_connection(  # pylint: disable=inconsistent-return-statements
-        self, connection_id: str, message: Union[IO, str, JSON], *, content_type: Optional[str] = None, **kwargs: Any
+        self, connection_id: str, message: Union[IO[Any], str, JSON], *, content_type: Optional[str] = None, **kwargs: Any
     ) -> None:
         """Send content inside request body to the specific connection.
 
@@ -736,7 +739,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     async def send_to_user(  # pylint: disable=inconsistent-return-statements
         self,
         user_id: str,
-        message: IO,
+        message: IO[Any],
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
@@ -764,7 +767,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     async def send_to_user(  # pylint: disable=inconsistent-return-statements
         self,
         user_id: str,
-        message: Union[IO, str, JSON],
+        message: Union[IO[Any], str, JSON],
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = None,

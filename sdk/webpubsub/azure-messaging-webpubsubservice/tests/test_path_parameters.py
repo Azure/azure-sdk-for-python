@@ -199,7 +199,12 @@ async def test_client_url_and_audience_use_one_hub_segment(protocol, prefix, hub
 
 
 @pytest.mark.asyncio
-async def test_service_issued_token_uses_same_hub_segment_as_client_url():
+@pytest.mark.parametrize(
+    "headers,expected_accept",
+    [(None, "*/*"), ({"accept": "application/json"}, "application/json")],
+    ids=["default-accept", "caller-accept"],
+)
+async def test_service_issued_token_uses_same_hub_segment_as_client_url(headers, expected_accept):
     response = Mock(status_code=200, headers={"content-type": "application/json"}, content_type="application/json")
     response.text.return_value = '{"token":"test-token"}'
     response.json.return_value = {"token": "test-token"}
@@ -210,11 +215,12 @@ async def test_service_issued_token_uses_same_hub_segment_as_client_url():
         transport.send.return_value = response
         client = client_type("https://example.test", "team/42", credential, transport=transport)
         result = client.get_client_access_token(
-            user_id="alice", roles=["webpubsub.sendToGroup"], groups=["team"], minutes_to_expire=10
+            user_id="alice", roles=["webpubsub.sendToGroup"], groups=["team"], minutes_to_expire=10, headers=headers
         )
         if client_type is AsyncWebPubSubServiceClient:
             result = await result
         assert urlsplit(transport.send.call_args.args[0].url).path == "/api/hubs/team%2F42/:generateToken"
+        assert transport.send.call_args.args[0].headers["Accept"] == expected_accept
         query = parse_qs(urlsplit(transport.send.call_args.args[0].url).query)
         assert query["userId"] == ["alice"]
         assert query["role"] == ["webpubsub.sendToGroup"]
