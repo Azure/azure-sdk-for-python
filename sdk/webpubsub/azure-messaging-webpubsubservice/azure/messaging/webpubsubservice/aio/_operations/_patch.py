@@ -9,6 +9,7 @@
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
 from typing import Any, Union, Optional, Dict, List, IO, overload
+from functools import wraps
 from azure.core.credentials import AzureKeyCredential
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.exceptions import (
@@ -25,6 +26,7 @@ from azure.core.utils import case_insensitive_dict
 
 from ._operations import _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated, JSON
 from ..._operations._patch import (
+    _validate_path_parameter,
     get_token_by_key,
     build_web_pub_sub_service_send_to_all_request,
     build_web_pub_sub_service_send_to_connection_request,
@@ -90,7 +92,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         # Switch from http(s) to ws(s) scheme
 
         client_endpoint = "ws" + endpoint[4:]
-        hub = self._config.hub
+        hub = self._serialize.url("hub", self._config.hub, "str")
         path = "/client/hubs/"
         if client_protocol.lower() == "mqtt":
             path = "/clients/mqtt/hubs/"
@@ -128,6 +130,11 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
     get_client_access_token.metadata = {"url": "/api/hubs/{hub}/:generateToken"}  # type: ignore
 
+    @wraps(WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group)
+    def list_connections_in_group(self, group: str, **kwargs: Any) -> AsyncItemPaged[GroupMember]:
+        _validate_path_parameter("group", group)
+        return super().list_connections_in_group(group, **kwargs)
+
     @distributed_trace
     def list_connections(self, *, group: str, top: Optional[int] = None, **kwargs: Any) -> AsyncItemPaged[GroupMember]:
         """List connections in a group.
@@ -157,7 +164,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
 
         """
-        paged_json = super().list_connections_in_group(group=group, top=top, **kwargs)
+        paged_json = self.list_connections_in_group(group=group, top=top, **kwargs)
 
         class GroupMemberPaged(AsyncItemPaged):
             def __aiter__(self_inner):
