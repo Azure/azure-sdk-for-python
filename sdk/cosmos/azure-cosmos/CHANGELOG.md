@@ -10,6 +10,8 @@
 
 #### Bugs Fixed
 
+* Fixed hierarchical partition key prefixes being routed to the wrong partition when they match a zero-padded partition boundary. See [PR 50497](https://github.com/Azure/azure-sdk-for-python/pull/50497).
+
 #### Other Changes
 
 ### 4.17.2 (2026-12-15)
