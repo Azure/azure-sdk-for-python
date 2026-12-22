@@ -118,6 +118,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
         get_async_sample_paths(
             "agents",
             samples_to_skip=[
+                "sample_agent_connection_authorization_async.py",  # Requires interactive OAuth sign-in and an Agent Blueprint token, so it can't be recorded.
                 "sample_workflow_multi_agent_async.py",
             ],
         ),
