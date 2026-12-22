@@ -28,12 +28,12 @@ from .config import PROXY_URL
 from .fake_credentials import SANITIZED
 from .helpers import get_http_client, is_live_and_not_recording
 from .sanitizers import (
+    COMMON_MATCHER_EXCLUDED_HEADERS,
     add_batch_sanitizers,
     Sanitizer,
     set_custom_default_matcher,
     remove_batch_sanitizers,
 )
-
 
 load_dotenv(find_dotenv())
 
@@ -327,9 +327,8 @@ def set_common_sanitizers() -> None:
 
     # Remove headers from recordings if we don't need them, and ignore them if present
     # Authorization, for example, can contain sensitive info and can cause matching failures during challenge auth
-    headers_to_ignore = "Authorization, x-ms-client-request-id, x-ms-request-id, Accept-Encoding"
-    set_custom_default_matcher(excluded_headers=headers_to_ignore)
-    batch_sanitizers[Sanitizer.REMOVE_HEADER] = [{"headers": headers_to_ignore}]
+    set_custom_default_matcher(excluded_headers=COMMON_MATCHER_EXCLUDED_HEADERS)
+    batch_sanitizers[Sanitizer.REMOVE_HEADER] = [{"headers": COMMON_MATCHER_EXCLUDED_HEADERS}]
 
     # Remove OAuth interactions, which can contain client secrets and aren't necessary for playback testing
     # TODO: Determine why this breaks some test playbacks. Since sensitive info in OAuth responses is sanitized
