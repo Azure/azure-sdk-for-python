@@ -54,8 +54,9 @@ def upload_data_chunks(
 ):
 
     parallel = max_concurrency > 1
-    if parallel:
-        # Access conditions do not work with parallelism
+    # Access conditions do not work with parallelism. Append blobs are excluded because, unlike
+    # block and page blobs, there is no other request that enforces the conditions.
+    if parallel and uploader_class is not AppendBlobChunkUploader:
         kwargs.pop("etag", None)
         kwargs.pop("match_condition", None)
         kwargs.pop("if_modified_since", None)
