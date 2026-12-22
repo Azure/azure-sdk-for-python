@@ -11,7 +11,7 @@
 #### Bugs Fixed
 
 * Improved query efficiency for partial hierarchical partition keys by sending the logical prefix alongside EPK routing in both sync and async clients.
-* Removed redundant EPK filters from streaming cross-partition queries while preserving narrower ranges during partition recovery.
+* Removed redundant EPK filters from streaming cross-partition queries while preserving narrower ranges during partition recovery. See [PR 50500](https://github.com/Azure/azure-sdk-for-python/pull/50500).
 
 #### Other Changes
 
