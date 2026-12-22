@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -15,7 +16,7 @@ from azure.mgmt.containerservice import ContainerServiceClient
     pip install azure-identity
     pip install azure-mgmt-containerservice
 # USAGE
-    python mesh_memberships_list_by_managed_cluster.py
+    python agent_pools_create_crg.py
 
     Before run the sample, please set the values of the client ID, tenant ID and client secret
     of the AAD application as environment variables: AZURE_CLIENT_ID, AZURE_TENANT_ID,
@@ -30,14 +31,23 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.mesh_memberships.list_by_managed_cluster(
+    response = client.agent_pools.begin_create_or_update(
         resource_group_name="rg1",
         resource_name="clustername1",
-    )
-    for item in response:
-        print(item)
+        agent_pool_name="agentpool1",
+        parameters={
+            "properties": {
+                "capacityReservationGroupID": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1/providers/Microsoft.Compute/CapacityReservationGroups/crg1",
+                "count": 3,
+                "orchestratorVersion": "",
+                "osType": "Linux",
+                "vmSize": "Standard_DS2_v2",
+            }
+        },
+    ).result()
+    print(response)
 
 
-# x-ms-original-file: 2026-09-02-preview/MeshMemberships_ListByManagedCluster.json
+# x-ms-original-file: 2026-10-01/AgentPoolsCreate_CRG.json
 if __name__ == "__main__":
     main()

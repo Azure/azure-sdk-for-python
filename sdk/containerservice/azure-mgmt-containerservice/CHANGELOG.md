@@ -1,5 +1,15 @@
 # Release History
 
+## 41.10.0 (2026-12-22)
+
+### Features Added
+
+  - Package API versions: Microsoft.ContainerService: `2026-10-01`.
+  - Model `ManagedClusterProperties` added property `control_plane_scaling_profile`
+  - Enum `OSSKU` added member `UBUNTU2604`
+  - Added enum `ControlPlaneScalingSize`
+  - Added model `ManagedClusterControlPlaneScalingProfile`
+
 ## 41.10.0b1 (2026-11-13)
 
 ### Features Added
