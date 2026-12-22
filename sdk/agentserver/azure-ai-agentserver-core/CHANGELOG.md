@@ -1,5 +1,29 @@
 # Release History
 
+## 2.4.0 (2026-12-14)
+
+### Features Added
+
+- Defer enabled resilient tasks during memory snapshot capture when
+  `FOUNDRY_MEMORY_SNAPSHOT_ENABLED=true`. Allow submissions from
+  `after_restore_handler` and start automatic recovery after the callback.
+  Cold startup and protocol-specific opt-out are unchanged.
+
+### Bugs Fixed
+
+- Report the platform's public session name in HTTP and WebSocket telemetry.
+  Preserve it across resumed and recovered durable tasks without changing
+  handler-visible session IDs, response headers, or durable task keys.
+- Preserve recoverable work across restore retries and shutdown, and prevent
+  duplicate task execution during concurrent recovery and submission.
+- Omit exception details from invocation telemetry when sensitive-data capture
+  is disabled, and preserve explicit Agent Card identity on A2A spans.
+
+### Other Changes
+
+- Stable release of the 2.4.0 preview series. See the preview entries below
+  for more details on the memory snapshot and task recovery changes.
+
 ## 2.4.0b1 (2026-12-02)
 
 ### Features Added

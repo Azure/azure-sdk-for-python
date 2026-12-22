@@ -1,5 +1,70 @@
 # Release History
 
+## 5.0.0b3 (2026-12-03)
+
+### Features Added
+
+  - Package API versions: Microsoft.Sql: `2026-11-01-preview`.
+  - Client `SqlManagementClient` added operation group `distributed_availability_groups_database_operations`
+  - Client `SqlManagementClient` added operation group `managed_database_from_dropped_managed_instance_backup_short_term_retention_policies`
+  - Client `SqlManagementClient` added operation group `managed_instance_long_term_retention_backups`
+  - Client `SqlManagementClient` added operation group `managed_instance_server_protection_settings`
+  - Client `SqlManagementClient` added operation group `reader_endpoints`
+  - Client `SqlManagementClient` added operation group `reader_endpoints_list`
+  - Client `SqlManagementClient` added operation group `restorable_dropped_managed_databases_from_dropped_managed_instance`
+  - Client `SqlManagementClient` added operation group `restorable_dropped_managed_instances_by_location`
+  - Client `SqlManagementClient` added operation group `server_protection_settings`
+  - Client `SqlManagementClient` added operation group `top_queries`
+  - Client `SqlManagementClient` added operation group `top_queries_query_text`
+  - Client `SqlManagementClient` added operation group `top_query_statistics`
+  - Model `AdministratorProperties` added property `status`
+  - Model `RestorableDroppedManagedDatabaseProperties` added property `resource_group_name`
+  - Model `ServerExternalAdministrator` added property `status`
+  - Added enum `BlockDropWhenImmutablePitrBackupInRetention`
+  - Added enum `DatabaseOperationType`
+  - Added model `DistributedAvailabilityGroupDatabaseOperation`
+  - Added model `DistributedAvailabilityGroupDatabaseOperationProperties`
+  - Added enum `ExecutionType`
+  - Added enum `ExternalAdminStatus`
+  - Added model `ManagedInstanceServerProtectionSettings`
+  - Added model `MetricQuery`
+  - Added model `QueryMetric`
+  - Added model `QueryMetricIntervalDetails`
+  - Added model `QueryMetrics`
+  - Added model `QueryStatisticsDatabase`
+  - Added model `QueryTextDatabase`
+  - Added model `ReaderEndpoint`
+  - Added model `ReaderEndpointPrimaryInfo`
+  - Added model `ReaderEndpointProperties`
+  - Added enum `ReaderEndpointProvisioningState`
+  - Added model `ReaderEndpointUpdate`
+  - Added model `ReaderEndpointUpdateProperties`
+  - Added model `RestorableDroppedManagedDatabaseFromDroppedManagedInstance`
+  - Added model `RestorableDroppedManagedInstanceByLocation`
+  - Added model `RestorableDroppedManagedInstanceProperties`
+  - Added model `ServerProtectionSettings`
+  - Added enum `ServerProtectionSettingsName`
+  - Added model `ServerProtectionSettingsProperties`
+  - Added model `TopQueriesDatabase`
+  - Operation group `LongTermRetentionManagedInstanceBackupsOperations` added method `begin_lock_time_based_immutability_by_resource_group`
+  - Operation group `LongTermRetentionManagedInstanceBackupsOperations` added method `begin_remove_legal_hold_immutability_by_resource_group`
+  - Operation group `LongTermRetentionManagedInstanceBackupsOperations` added method `begin_remove_time_based_immutability_by_resource_group`
+  - Operation group `LongTermRetentionManagedInstanceBackupsOperations` added method `begin_set_legal_hold_immutability_by_resource_group`
+  - Operation group `ServerAzureADAdministratorsOperations` added method `begin_disable`
+  - Operation group `ServerAzureADAdministratorsOperations` added method `begin_enable`
+  - Added operation group `DistributedAvailabilityGroupsDatabaseOperationsOperations`
+  - Added operation group `ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations`
+  - Added operation group `ManagedInstanceLongTermRetentionBackupsOperations`
+  - Added operation group `ManagedInstanceServerProtectionSettingsOperations`
+  - Added operation group `ReaderEndpointsListOperations`
+  - Added operation group `ReaderEndpointsOperations`
+  - Added operation group `RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations`
+  - Added operation group `RestorableDroppedManagedInstancesByLocationOperations`
+  - Added operation group `ServerProtectionSettingsOperations`
+  - Added operation group `TopQueriesOperations`
+  - Added operation group `TopQueriesQueryTextOperations`
+  - Added operation group `TopQueryStatisticsOperations`
+
 ## 5.0.0b2 (2026-10-09)
 
 ### Features Added

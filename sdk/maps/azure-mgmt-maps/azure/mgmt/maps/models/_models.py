@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class AccountSasParameters(_Model):
+class AccountSasParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Parameters used to create an account Shared Access Signature (SAS) token. The REST API access
     control is provided by Azure Maps Role Based Access (RBAC) identity and access.
 
@@ -101,7 +101,7 @@ class AccountSasParameters(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CorsRule(_Model):
+class CorsRule(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Specifies a CORS rule for the Map Account.
 
     :ivar allowed_origins: Required if CorsRule element is present. A list of origin domains that
@@ -133,7 +133,7 @@ class CorsRule(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CorsRules(_Model):
+class CorsRules(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Sets the CORS rules. You can include up to five CorsRule elements in the request.
 
     :ivar cors_rules: The list of CORS rules. You can include up to five CorsRule elements in the
@@ -164,241 +164,7 @@ class CorsRules(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Resource(_Model):
-    """Resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.maps.models.SystemData
-    """
-
-    id: Optional[str] = rest_field(visibility=["read"])
-    """Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
-    name: Optional[str] = rest_field(visibility=["read"])
-    """The name of the resource."""
-    type: Optional[str] = rest_field(visibility=["read"])
-    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
-     \"Microsoft.Storage/storageAccounts\"."""
-    system_data: Optional["_models.SystemData"] = rest_field(name="systemData", visibility=["read"])
-    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
-
-
-class TrackedResource(Resource):
-    """Tracked Resource.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.maps.models.SystemData
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    """
-
-    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Resource tags."""
-    location: str = rest_field(visibility=["read", "create"])
-    """The geo-location where the resource lives. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        location: str,
-        tags: Optional[dict[str, str]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class Creator(TrackedResource):
-    """An Azure resource which represents Maps Creator product and provides ability to manage private
-    location data.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.maps.models.SystemData
-    :ivar tags: Resource tags.
-    :vartype tags: dict[str, str]
-    :ivar location: The geo-location where the resource lives. Required.
-    :vartype location: str
-    :ivar properties: The Creator resource properties. Required.
-    :vartype properties: ~azure.mgmt.maps.models.CreatorProperties
-    """
-
-    properties: "_models.CreatorProperties" = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The Creator resource properties. Required."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        location: str,
-        properties: "_models.CreatorProperties",
-        tags: Optional[dict[str, str]] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class CreatorProperties(_Model):
-    """Creator resource properties.
-
-    :ivar provisioning_state: The state of the resource provisioning, terminal states: Succeeded,
-     Failed, Canceled.
-    :vartype provisioning_state: str
-    :ivar storage_units: The storage units to be allocated. Integer values from 1 to 100,
-     inclusive. Required.
-    :vartype storage_units: int
-    :ivar total_storage_unit_size_in_bytes: The total allocated storage unit size in bytes for the
-     creator resource.
-    :vartype total_storage_unit_size_in_bytes: int
-    :ivar consumed_storage_unit_size_in_bytes: The consumed storage unit size in bytes for the
-     creator resource.
-    :vartype consumed_storage_unit_size_in_bytes: int
-    """
-
-    provisioning_state: Optional[str] = rest_field(name="provisioningState", visibility=["read"])
-    """The state of the resource provisioning, terminal states: Succeeded, Failed, Canceled."""
-    storage_units: int = rest_field(name="storageUnits", visibility=["read", "create", "update", "delete", "query"])
-    """The storage units to be allocated. Integer values from 1 to 100, inclusive. Required."""
-    total_storage_unit_size_in_bytes: Optional[int] = rest_field(
-        name="totalStorageUnitSizeInBytes", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The total allocated storage unit size in bytes for the creator resource."""
-    consumed_storage_unit_size_in_bytes: Optional[int] = rest_field(
-        name="consumedStorageUnitSizeInBytes", visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The consumed storage unit size in bytes for the creator resource."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        storage_units: int,
-        total_storage_unit_size_in_bytes: Optional[int] = None,
-        consumed_storage_unit_size_in_bytes: Optional[int] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
-class CreatorUpdateParameters(_Model):
-    """Parameters used to update an existing Creator resource.
-
-    :ivar tags: Gets or sets a list of key value pairs that describe the resource. These tags can
-     be used in viewing and grouping this resource (across resource groups). A maximum of 15 tags
-     can be provided for a resource. Each tag must have a key no greater than 128 characters and
-     value no greater than 256 characters.
-    :vartype tags: dict[str, str]
-    :ivar properties: Creator resource properties.
-    :vartype properties: ~azure.mgmt.maps.models.CreatorProperties
-    """
-
-    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Gets or sets a list of key value pairs that describe the resource. These tags can be used in
-     viewing and grouping this resource (across resource groups). A maximum of 15 tags can be
-     provided for a resource. Each tag must have a key no greater than 128 characters and value no
-     greater than 256 characters."""
-    properties: Optional["_models.CreatorProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """Creator resource properties."""
-
-    __flattened_items = [
-        "provisioning_state",
-        "storage_units",
-        "total_storage_unit_size_in_bytes",
-        "consumed_storage_unit_size_in_bytes",
-    ]
-
-    @overload
-    def __init__(
-        self,
-        *,
-        tags: Optional[dict[str, str]] = None,
-        properties: Optional["_models.CreatorProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
-        super().__init__(*args, **kwargs)
-        for k, v in _flattened_input.items():
-            setattr(self, k, v)
-
-    def __getattr__(self, name: str) -> Any:
-        if name in self.__flattened_items:
-            if self.properties is None:
-                return None
-            return getattr(self.properties, name)
-        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
-
-    def __setattr__(self, key: str, value: Any) -> None:
-        if key in self.__flattened_items:
-            if self.properties is None:
-                self.properties = self._attr_to_rest_field["properties"]._class_type()
-            setattr(self.properties, key, value)
-        else:
-            super().__setattr__(key, value)
-
-
-class CustomerManagedKeyEncryption(_Model):
+class CustomerManagedKeyEncryption(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Customer-managed key encryption properties for the resource.
 
     :ivar key_encryption_key_identity: All identity configuration for Customer-managed key settings
@@ -446,7 +212,7 @@ class CustomerManagedKeyEncryption(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CustomerManagedKeyEncryptionKeyIdentity(_Model):
+class CustomerManagedKeyEncryptionKeyIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """All identity configuration for Customer-managed key settings defining which identity should be
     used to auth to Key Vault.
 
@@ -517,7 +283,7 @@ class CustomerManagedKeyEncryptionKeyIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Encryption(_Model):
+class Encryption(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """(Optional) Discouraged to include in resource definition. Only needed where it is possible to
     disable platform (AKA infrastructure) encryption. Azure SQL TDE is an example of this. Values
     are enabled and disabled.
@@ -602,7 +368,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -630,7 +396,7 @@ class ErrorResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LinkedResource(_Model):
+class LinkedResource(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Linked resource is reference to a resource deployed in an Azure subscription, add the linked
     resource ``uniqueName`` value as an optional parameter for operations on Azure Maps Geospatial
     REST APIs.
@@ -669,7 +435,7 @@ class LinkedResource(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LocationsItem(_Model):
+class LocationsItem(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Data processing location.
 
     :ivar location_name: The location name. Required.
@@ -697,7 +463,7 @@ class LocationsItem(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ManagedServiceIdentity(_Model):
+class ManagedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed service identity (system assigned and/or user assigned identities).
 
     :ivar principal_id: The service principal ID of the system assigned identity. This property
@@ -748,7 +514,79 @@ class ManagedServiceIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class MapsAccount(TrackedResource):
+class Resource(_Model):
+    """Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.maps.models.SystemData
+    """
+
+    id: Optional[str] = rest_field(visibility=["read"])
+    """Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}."""
+    name: Optional[str] = rest_field(visibility=["read"])
+    """The name of the resource."""
+    type: Optional[str] = rest_field(visibility=["read"])
+    """The type of the resource. E.g. \"Microsoft.Compute/virtualMachines\" or
+     \"Microsoft.Storage/storageAccounts\"."""
+    system_data: Optional["_models.SystemData"] = rest_field(name="systemData", visibility=["read"])
+    """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
+
+
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Tracked Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.maps.models.SystemData
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: The geo-location where the resource lives. Required.
+    :vartype location: str
+    """
+
+    tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Resource tags."""
+    location: str = rest_field(visibility=["read", "create"])
+    """The geo-location where the resource lives. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        location: str,
+        tags: Optional[dict[str, str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class MapsAccount(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An Azure resource which represents access to a suite of Maps REST APIs.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -836,7 +674,7 @@ class MapsAccountKeys(_Model):
     """The last updated date and time of the secondary key."""
 
 
-class MapsAccountProperties(_Model):
+class MapsAccountProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Additional Maps account properties.
 
     :ivar unique_id: A unique identifier for the Maps Account.
@@ -846,8 +684,9 @@ class MapsAccountProperties(_Model):
      authentication from any usage.
     :vartype disable_local_auth: bool
     :ivar provisioning_state: The provisioning state of the Maps account resource, Account updates
-     can only be performed on terminal states. Terminal states: ``Succeeded`` and ``Failed``.
-    :vartype provisioning_state: str
+     can only be performed on terminal states. Terminal states: ``Succeeded`` and ``Failed``. Known
+     values are: "Succeeded", "Failed", and "Canceled".
+    :vartype provisioning_state: str or ~azure.mgmt.maps.models.ResourceProvisioningState
     :ivar linked_resources: The array of associated resources to the Maps account. Linked resource
      in the array cannot individually update, you must update all linked resources in the array
      together. These resources may be used on operations on the Azure Maps REST API. Access is
@@ -882,9 +721,12 @@ class MapsAccountProperties(_Model):
     )
     """Allows toggle functionality on Azure Policy to disable Azure Maps local authentication support.
      This will disable Shared Keys and Shared Access Signature Token authentication from any usage."""
-    provisioning_state: Optional[str] = rest_field(name="provisioningState", visibility=["read"])
+    provisioning_state: Optional[Union[str, "_models.ResourceProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
     """The provisioning state of the Maps account resource, Account updates can only be performed on
-     terminal states. Terminal states: ``Succeeded`` and ``Failed``."""
+     terminal states. Terminal states: ``Succeeded`` and ``Failed``. Known values are:
+     \"Succeeded\", \"Failed\", and \"Canceled\"."""
     linked_resources: Optional[list["_models.LinkedResource"]] = rest_field(
         name="linkedResources", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -951,38 +793,34 @@ class MapsAccountSasToken(_Model):
     """The shared access signature access token."""
 
 
-class MapsAccountUpdateParameters(_Model):
+class MapsAccountUpdateParameters(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Parameters used to update an existing Maps Account.
 
     :ivar tags: Gets or sets a list of key value pairs that describe the resource. These tags can
-     be used in viewing and grouping this resource (across resource groups). A maximum of 15 tags
-     can be provided for a resource. Each tag must have a key no greater than 128 characters and
-     value no greater than 256 characters.
+     be used in viewing and grouping this resource across resource groups.
     :vartype tags: dict[str, str]
     :ivar kind: Get or Set Kind property. "Gen2"
     :vartype kind: str or ~azure.mgmt.maps.models.Kind
     :ivar sku: The SKU of this account.
-    :vartype sku: ~azure.mgmt.maps.models.Sku
+    :vartype sku: ~azure.mgmt.maps.models.SkuUpdate
     :ivar identity: Managed service identity (system assigned and/or user assigned identities).
     :vartype identity: ~azure.mgmt.maps.models.ManagedServiceIdentity
     :ivar properties: The map account properties.
-    :vartype properties: ~azure.mgmt.maps.models.MapsAccountProperties
+    :vartype properties: ~azure.mgmt.maps.models.MapsAccountUpdateProperties
     """
 
     tags: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Gets or sets a list of key value pairs that describe the resource. These tags can be used in
-     viewing and grouping this resource (across resource groups). A maximum of 15 tags can be
-     provided for a resource. Each tag must have a key no greater than 128 characters and value no
-     greater than 256 characters."""
+     viewing and grouping this resource across resource groups."""
     kind: Optional[Union[str, "_models.Kind"]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Get or Set Kind property. \"Gen2\""""
-    sku: Optional["_models.Sku"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    sku: Optional["_models.SkuUpdate"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The SKU of this account."""
     identity: Optional["_models.ManagedServiceIdentity"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """Managed service identity (system assigned and/or user assigned identities)."""
-    properties: Optional["_models.MapsAccountProperties"] = rest_field(
+    properties: Optional["_models.MapsAccountUpdateProperties"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
     """The map account properties."""
@@ -1005,9 +843,9 @@ class MapsAccountUpdateParameters(_Model):
         *,
         tags: Optional[dict[str, str]] = None,
         kind: Optional[Union[str, "_models.Kind"]] = None,
-        sku: Optional["_models.Sku"] = None,
+        sku: Optional["_models.SkuUpdate"] = None,
         identity: Optional["_models.ManagedServiceIdentity"] = None,
-        properties: Optional["_models.MapsAccountProperties"] = None,
+        properties: Optional["_models.MapsAccountUpdateProperties"] = None,
     ) -> None: ...
 
     @overload
@@ -1039,7 +877,114 @@ class MapsAccountUpdateParameters(_Model):
             super().__setattr__(key, value)
 
 
-class MapsKeySpecification(_Model):
+class MapsAccountUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Maps account properties that can be updated without applying creation defaults.
+
+    :ivar unique_id: A unique identifier for the Maps Account.
+    :vartype unique_id: str
+    :ivar disable_local_auth: Allows toggle functionality on Azure Policy to disable Azure Maps
+     local authentication support. This will disable Shared Keys and Shared Access Signature Token
+     authentication from any usage.
+    :vartype disable_local_auth: bool
+    :ivar provisioning_state: The provisioning state of the Maps account resource, Account updates
+     can only be performed on terminal states. Terminal states: ``Succeeded`` and ``Failed``. Known
+     values are: "Succeeded", "Failed", and "Canceled".
+    :vartype provisioning_state: str or ~azure.mgmt.maps.models.ResourceProvisioningState
+    :ivar linked_resources: The array of associated resources to the Maps account. Linked resource
+     in the array cannot individually update, you must update all linked resources in the array
+     together. These resources may be used on operations on the Azure Maps REST API. Access is
+     controlled by the Maps Account Managed Identity(s) permissions to those resource(s).
+    :vartype linked_resources: list[~azure.mgmt.maps.models.LinkedResource]
+    :ivar cors: Specifies CORS rules for the Blob service. You can include up to five CorsRule
+     elements in the request. If no CorsRule elements are included in the request body, all CORS
+     rules will be deleted, and CORS will be disabled for the Blob service.
+    :vartype cors: ~azure.mgmt.maps.models.CorsRules
+    :ivar encryption: All encryption configuration for a resource.
+    :vartype encryption: ~azure.mgmt.maps.models.Encryption
+    :ivar locations: List of additional data processing regions for the Maps Account, which may
+     result in requests being processed in another geography. Some features or results may be
+     restricted to specific regions. By default, Maps REST APIs process requests according to the
+     account location or the `geographic scope
+     <https://learn.microsoft.com/azure/azure-maps/geographic-scope>`_.
+    :vartype locations: list[~azure.mgmt.maps.models.LocationsItem]
+    :ivar private_endpoint_connections: List of private endpoint connections associated with the
+     Maps Account.
+    :vartype private_endpoint_connections: list[~azure.mgmt.maps.models.PrivateEndpointConnection]
+    :ivar public_network_access: Property to specify whether the Maps Account will accept traffic
+     from public internet. If set to 'disabled' all traffic except private endpoint traffic and that
+     that originates from trusted services will be blocked. Known values are: "enabled" and
+     "disabled".
+    :vartype public_network_access: str or ~azure.mgmt.maps.models.PublicNetworkAccess
+    """
+
+    unique_id: Optional[str] = rest_field(name="uniqueId", visibility=["read"])
+    """A unique identifier for the Maps Account."""
+    disable_local_auth: Optional[bool] = rest_field(
+        name="disableLocalAuth", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Allows toggle functionality on Azure Policy to disable Azure Maps local authentication support.
+     This will disable Shared Keys and Shared Access Signature Token authentication from any usage."""
+    provisioning_state: Optional[Union[str, "_models.ResourceProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The provisioning state of the Maps account resource, Account updates can only be performed on
+     terminal states. Terminal states: ``Succeeded`` and ``Failed``. Known values are:
+     \"Succeeded\", \"Failed\", and \"Canceled\"."""
+    linked_resources: Optional[list["_models.LinkedResource"]] = rest_field(
+        name="linkedResources", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The array of associated resources to the Maps account. Linked resource in the array cannot
+     individually update, you must update all linked resources in the array together. These
+     resources may be used on operations on the Azure Maps REST API. Access is controlled by the
+     Maps Account Managed Identity(s) permissions to those resource(s)."""
+    cors: Optional["_models.CorsRules"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Specifies CORS rules for the Blob service. You can include up to five CorsRule elements in the
+     request. If no CorsRule elements are included in the request body, all CORS rules will be
+     deleted, and CORS will be disabled for the Blob service."""
+    encryption: Optional["_models.Encryption"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """All encryption configuration for a resource."""
+    locations: Optional[list["_models.LocationsItem"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """List of additional data processing regions for the Maps Account, which may result in requests
+     being processed in another geography. Some features or results may be restricted to specific
+     regions. By default, Maps REST APIs process requests according to the account location or the
+     `geographic scope <https://learn.microsoft.com/azure/azure-maps/geographic-scope>`_."""
+    private_endpoint_connections: Optional[list["_models.PrivateEndpointConnection"]] = rest_field(
+        name="privateEndpointConnections", visibility=["read"]
+    )
+    """List of private endpoint connections associated with the Maps Account."""
+    public_network_access: Optional[Union[str, "_models.PublicNetworkAccess"]] = rest_field(
+        name="publicNetworkAccess", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Property to specify whether the Maps Account will accept traffic from public internet. If set
+     to 'disabled' all traffic except private endpoint traffic and that that originates from trusted
+     services will be blocked. Known values are: \"enabled\" and \"disabled\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        disable_local_auth: Optional[bool] = None,
+        linked_resources: Optional[list["_models.LinkedResource"]] = None,
+        cors: Optional["_models.CorsRules"] = None,
+        encryption: Optional["_models.Encryption"] = None,
+        locations: Optional[list["_models.LocationsItem"]] = None,
+        public_network_access: Optional[Union[str, "_models.PublicNetworkAccess"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class MapsKeySpecification(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Whether the operation refers to the primary or secondary key.
 
     :ivar key_type: Whether the operation refers to the primary or secondary key. Required. Known
@@ -1071,7 +1016,7 @@ class MapsKeySpecification(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Operation(_Model):
+class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """REST API Operation.
 
     :ivar name: The name of the operation, as per Resource-Based Access Control (RBAC). Examples:
@@ -1159,7 +1104,7 @@ class OperationDisplay(_Model):
      views."""
 
 
-class OperationStatusResult(_Model):
+class OperationStatusResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The current status of an async operation.
 
     :ivar id: Fully qualified ID for the async operation.
@@ -1246,7 +1191,7 @@ class PrivateEndpoint(_Model):
     """The resource identifier of the private endpoint."""
 
 
-class PrivateEndpointConnection(Resource):
+class PrivateEndpointConnection(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The private endpoint connection resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1307,7 +1252,7 @@ class PrivateEndpointConnection(Resource):
             super().__setattr__(key, value)
 
 
-class PrivateEndpointConnectionProperties(_Model):
+class PrivateEndpointConnectionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of the private endpoint connection.
 
     :ivar group_ids: The group ids for the private endpoint resource.
@@ -1377,7 +1322,7 @@ class ProxyResource(Resource):
     """
 
 
-class PrivateLinkResource(ProxyResource):
+class PrivateLinkResource(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A private link resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1438,7 +1383,7 @@ class PrivateLinkResource(ProxyResource):
             super().__setattr__(key, value)
 
 
-class PrivateLinkResourceProperties(_Model):
+class PrivateLinkResourceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a private link resource.
 
     :ivar group_id: The private link resource group id.
@@ -1476,7 +1421,7 @@ class PrivateLinkResourceProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PrivateLinkServiceConnectionState(_Model):
+class PrivateLinkServiceConnectionState(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A collection of information about the state of the connection between service consumer and
     provider.
 
@@ -1522,7 +1467,7 @@ class PrivateLinkServiceConnectionState(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Sku(_Model):
+class Sku(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The SKU of the Maps Account.
 
     :ivar name: The name of the SKU, in standard format (such as G2). Required. "G2"
@@ -1554,7 +1499,35 @@ class Sku(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SystemData(_Model):
+class SkuUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """SKU properties that can be updated on a Maps account.
+
+    :ivar name: The name of the SKU, in standard format (such as G2). "G2"
+    :vartype name: str or ~azure.mgmt.maps.models.Name
+    """
+
+    name: Optional[Union[str, "_models.Name"]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The name of the SKU, in standard format (such as G2). \"G2\""""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: Optional[Union[str, "_models.Name"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.

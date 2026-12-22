@@ -34,3 +34,5 @@ extends:
       safeName: azuremgmtmarketplace
     - name: azure-mgmt-marketplacesaas
       safeName: azuremgmtmarketplacesaas
+    - name: azure-mgmt-marketplaceprofessionalservice
+      safeName: azuremgmtmarketplaceprofessionalservice

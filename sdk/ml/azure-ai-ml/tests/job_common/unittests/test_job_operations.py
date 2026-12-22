@@ -8,12 +8,20 @@ import pytest
 from pytest_mock import MockFixture
 
 from azure.ai.ml import load_job
-from azure.ai.ml._azure_environments import _get_aml_resource_id_from_metadata, _resource_to_scopes
+from azure.ai.ml._azure_environments import AzureEnvironments, _get_aml_resource_id_from_metadata, _resource_to_scopes
 from azure.ai.ml._restclient.arm_ml_service import models
 from azure.ai.ml._scope_dependent_operations import OperationConfig, OperationScope
-from azure.ai.ml.constants._common import AZUREML_PRIVATE_FEATURES_ENV_VAR, AzureMLResourceType, GitProperties
+from azure.ai.ml.constants._common import (
+    AZUREML_CLOUD_ENV_NAME,
+    AZUREML_PRIVATE_FEATURES_ENV_VAR,
+    AzureMLResourceType,
+    GitProperties,
+    WorkspaceDiscoveryUrlKey,
+)
 from azure.ai.ml.entities._builders import Command
 from azure.ai.ml.entities._job.job import Job
+from azure.ai.ml.entities._job.to_rest_functions import to_rest_job_object
+from azure.ai.ml.exceptions import ValidationException
 from azure.ai.ml.operations import DatastoreOperations, EnvironmentOperations, JobOperations, WorkspaceOperations
 from azure.ai.ml.operations._code_operations import CodeOperations
 from azure.ai.ml.operations._job_ops_helper import get_git_properties
@@ -206,6 +214,24 @@ class TestJobOperations:
         mock_job_operation._stream_logs_until_completion.assert_called_once()
         assert mock_job_operation._runs_operations_client._operation._client._base_url == "TheWorkSpaceUrl"
 
+    def test_get_workspace_url_rejects_untrusted_discovery_url(self) -> None:
+        workspace_operations = Mock()
+        workspace_operations.get.return_value.discovery_url = "http://untrusted.invalid/discovery"
+        discovery_response = Mock(status_code=200)
+        discovery_response.text.return_value = '{"api": "https://untrusted.invalid"}'
+        requests_pipeline = Mock()
+        requests_pipeline.with_policies.return_value.get.return_value = discovery_response
+        job_operations = Mock(
+            _all_operations=Mock(all_operations={AzureMLResourceType.WORKSPACE: workspace_operations}),
+            _requests_pipeline=requests_pipeline,
+            _cloud=AzureEnvironments.ENV_DEFAULT,
+        )
+
+        with pytest.raises(ValidationException):
+            JobOperations._get_workspace_url(job_operations, WorkspaceDiscoveryUrlKey.API)
+
+        requests_pipeline.with_policies.return_value.get.assert_not_called()
+
     @pytest.mark.skip(reason="Mock Job missing properties to complete full test in Feb API")
     @patch.object(Job, "_from_rest_object")
     def test_submit_command_job(self, mock_method, mock_job_operation: JobOperations) -> None:
@@ -216,6 +242,27 @@ class TestJobOperations:
         assert git_props.items() <= job.properties.items()
         mock_job_operation._operation_2023_02_preview.create_or_update.assert_called_once()
         mock_job_operation._credential.get_token.assert_called_once_with("https://ml.azure.com/.default")
+
+    def test_submit_local_job_uses_client_cloud(self, mock_job_operation: JobOperations, mocker: MockFixture) -> None:
+        job = load_job(
+            source="./tests/test_configs/command_job/local_job.yaml", params_override=[{"name": "local-job"}]
+        )
+        result = to_rest_job_object(job)
+        result.properties.services = {
+            "Local": models.JobService(endpoint="https://chinaeast2.api.ml.azure.cn/execution/v1.0&fake=%7B%7D")
+        }
+        mocker.patch.dict(os.environ, {AZUREML_CLOUD_ENV_NAME: AzureEnvironments.ENV_DEFAULT})
+        mocker.patch.object(mock_job_operation, "_cloud", AzureEnvironments.ENV_CHINA)
+        mocker.patch.object(mock_job_operation, "_resolve_arm_id_or_upload_dependencies")
+        mocker.patch.object(mock_job_operation, "_create_or_update_with_different_version_api", return_value=result)
+        mocker.patch.object(mock_job_operation, "_get_job", return_value=result)
+        mocker.patch.object(mock_job_operation, "_resolve_azureml_id")
+        start_run = mocker.patch("azure.ai.ml.operations._job_operations.start_run_if_local", return_value=None)
+
+        mock_job_operation.create_or_update(job)
+
+        start_run.assert_called_once()
+        assert start_run.call_args.kwargs["cloud_name"] == AzureEnvironments.ENV_CHINA
 
     @patch.object(Job, "_from_rest_object")
     def test_user_identity_get_aml_token(self, mock_method, mock_job_operation: JobOperations) -> None:

@@ -495,6 +495,9 @@ class ConnectivityProfile(_Model):  # pylint: disable=docstring-keyword-should-m
     :vartype private_connect: ~azure.mgmt.appnetwork.models.PrivateConnectProfile
     :ivar network: The network name for an Azure Kubernetes Application Network member.
     :vartype network: str
+    :ivar control_plane_fqdn: Fully qualified hostname of the member's managed control plane.
+     Available after its DNS record is assigned; doesn't include a scheme, port, or path.
+    :vartype control_plane_fqdn: str
     """
 
     east_west_gateway: Optional["_models.EastWestGatewayProfile"] = rest_field(
@@ -507,6 +510,9 @@ class ConnectivityProfile(_Model):  # pylint: disable=docstring-keyword-should-m
     """Private connect profile."""
     network: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The network name for an Azure Kubernetes Application Network member."""
+    control_plane_fqdn: Optional[str] = rest_field(name="controlPlaneFqdn", visibility=["read"])
+    """Fully qualified hostname of the member's managed control plane. Available after its DNS record
+     is assigned; doesn't include a scheme, port, or path."""
 
     @overload
     def __init__(

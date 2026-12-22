@@ -8,6 +8,10 @@ jobs:
 
     permissions:
       contents: read
+      # Read the session's pull request and the issue it closes to find an azure-ai-projects
+      # regeneration's TypeSpec commit.
+      issues: read
+      pull-requests: read
 
     steps:
       - name: Checkout code
@@ -110,3 +114,15 @@ jobs:
         uses: github/gh-aw-actions/setup-cli@5e508589e03a7757a7e05b26e834292f5445bfb6 # v0.88.8
         with:
           version: v0.80.9
+
+      # The agent must not clone other repositories, so an azure-ai-projects regeneration gets its
+      # TypeSpec sources here. Sessions whose pull request names no TypeSpec commit exit without
+      # changes. Keep this step last: a failed setup step skips the steps after it.
+      - name: Stage TypeSpec input for azure-ai-projects regeneration
+        if: steps.branch_check.outputs.azure_ai_projects == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $script = './sdk/ai/azure-ai-projects/.github/skills/azure-ai-projects-run-issue-regeneration/scripts/StageSpecInput.ps1'
+          if (Test-Path $script) { & $script } else { Write-Host "$script is not on this branch; skipping." }

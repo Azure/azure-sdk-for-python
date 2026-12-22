@@ -78,6 +78,21 @@ For routine review, focus on the bot comment and current CI:
 4. Once the findings and outstanding human comments are resolved, use Step 3
    to approve. Do not repeat completed bot checks or inspect every generated file.
 
+**First release after TypeSpec migration:** For the first beta or stable SDK
+release after migrating from Swagger to TypeSpec,
+check that the package's `CHANGELOG.md` includes the following migration notes
+under `### Breaking Changes` for the version being released. Ask the service team
+to add missing notes before approval so users can adapt their code:
+
+```md
+- This version introduces new hybrid models which have dual dictionary and model nature. Please follow https://aka.ms/azsdk/python/migrate/hybrid-models for migration.
+- For operation method breaking changes, please refer to https://aka.ms/azsdk/python/migrate/operations for migration.
+```
+
+Keep the package-specific breaking-change entries alongside these notes; the
+migration links supplement them rather than replace them. These notes do not
+authorize unintended migration breaks; route those to the Python owner as above.
+
 Leaving `mgmt-review-needed` on the PR does not request another review after a push.
 Do not request another run while one is active.
 To check quickly, use the PR triage skill's **Automated review active** queue,

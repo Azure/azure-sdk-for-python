@@ -64,6 +64,7 @@ setup(
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
         "Programming Language :: Python :: 3.14",
+        "Programming Language :: Python :: 3.15",
         "License :: OSI Approved :: MIT License",
     ],
     zip_safe=False,
@@ -86,9 +87,10 @@ setup(
         "azure-core<2.0.0,>=1.38.0",
         "azure-identity~=1.17",
         "msrest>=0.6.10",
-        "opentelemetry-api~=1.45.2",
-        "opentelemetry-sdk~=1.45.2",
+        "opentelemetry-api~=1.46.1",
+        "opentelemetry-sdk~=1.46.1",
         "psutil>=5.9,<8",
+        "pywin32>=306; sys_platform == 'win32'",
     ],
     entry_points={
         "opentelemetry_traces_exporter": [

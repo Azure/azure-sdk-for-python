@@ -16,14 +16,30 @@ class DownloadTest(_BlobTest):
     async def setup(self):
         await super().setup()
         data = RandomStream(self.args.size)
-        await self.async_blob_client.upload_blob(data)
+        await self.async_blob_client.upload_blob(data, max_concurrency=8)
 
     def run_sync(self):
-        self.download_stream.reset()
         stream = self.blob_client.download_blob(max_concurrency=self.args.max_concurrency)
-        stream.readinto(self.download_stream)
+        if self.args.download_method == "readinto":
+            self.download_stream.reset()
+            stream.readinto(self.download_stream)
+        else:
+            stream.readall()
 
     async def run_async(self):
-        self.download_stream.reset()
         stream = await self.async_blob_client.download_blob(max_concurrency=self.args.max_concurrency)
-        await stream.readinto(self.download_stream)
+        if self.args.download_method == "readinto":
+            self.download_stream.reset()
+            await stream.readinto(self.download_stream)
+        else:
+            await stream.readall()
+
+    @staticmethod
+    def add_arguments(parser):
+        super(DownloadTest, DownloadTest).add_arguments(parser)
+        parser.add_argument(
+            "--download-method",
+            choices=["readinto", "readall"],
+            default="readinto",
+            help="Consume the download using readinto or readall. Defaults to readinto.",
+        )

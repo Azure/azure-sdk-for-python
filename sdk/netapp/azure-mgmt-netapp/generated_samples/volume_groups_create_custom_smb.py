@@ -291,6 +291,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-09-15-preview/VolumeGroups_Create_Custom_SMB.json
+# x-ms-original-file: 2026-10-15-preview/VolumeGroups_Create_Custom_SMB.json
 if __name__ == "__main__":
     main()

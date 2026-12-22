@@ -37,7 +37,6 @@ def main():
         binding_name="customer-aks",
         resource={
             "kind": "Kubernetes",
-            "location": "eastus2",
             "properties": {
                 "provisioningMode": "Referenced",
                 "resourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/aks-rg/providers/Microsoft.ContainerService/managedClusters/aks-prod",
