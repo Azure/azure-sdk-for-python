@@ -10,6 +10,8 @@
 
 #### Bugs Fixed
 
+* Fixed sync and async change feeds returning changes outside the requested hierarchical partition key prefix or feed range after a partition split, including when resuming from older continuation tokens. See [PR 50501](https://github.com/Azure/azure-sdk-for-python/pull/50501).
+
 #### Other Changes
 
 ### 4.17.2 (2026-12-15)
