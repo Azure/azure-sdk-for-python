@@ -436,6 +436,20 @@ def test_setup_cleanup_closes_client_even_after_partial_failure(monkeypatch, set
     client.close.assert_called_once_with()
 
 
+@pytest.mark.parametrize("host, expected", [
+    ("https://localhost:8081", True),
+    ("https://127.0.0.1:8181/", True),
+    ("https://localhost.example.org:8081/", False),
+    ("https://localhost:8081/dbs", False),
+])
+def test_account_host_selects_emulator_setup(monkeypatch, host, expected):
+    monkeypatch.setenv("ACCOUNT_HOST", host)
+    spec = importlib.util.spec_from_file_location("_test_settings", ROOT / "tests" / "config" / "settings.py")
+    settings = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(settings)
+    assert settings.TestSettings.is_emulator is expected
+
+
 def test_settings_import_does_not_load_sdk_or_create_credentials(tmp_path):
     """Importing the shared test settings does not import the SDK."""
     code = """

@@ -150,8 +150,9 @@ def test_regional_routing_rejects_non_emulator_endpoint_before_provisioning(endp
 
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
-def test_regional_routing_uses_two_aliases_on_the_configured_emulator_port(host):
-    assert emulator_endpoints(f"https://{host}:8181/") == (
+@pytest.mark.parametrize("path", ["", "/"])
+def test_regional_routing_uses_two_aliases_on_the_configured_emulator_port(host, path):
+    assert emulator_endpoints(f"https://{host}:8181{path}") == (
         "https://127.0.0.1:8181/", "https://localhost:8181/")
 
 

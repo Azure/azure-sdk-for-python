@@ -31,6 +31,7 @@ from azure.cosmos import exceptions
 from _fault_evidence import driver_handle
 from fault_injection._delayed_create import emit
 from config.diagnostics import fault_rule_hit_count, fault_rule_hit_count_async
+from config.settings import emulator_port
 
 
 WRITE_REGION = "East US"
@@ -46,14 +47,11 @@ REGIONAL_ROUTING_CASES = [
 
 
 def emulator_endpoints(endpoint):
-    parsed = urlsplit(endpoint)
-    if (parsed.scheme != "https" or parsed.hostname not in ("localhost", "127.0.0.1")
-            or parsed.username or parsed.password or parsed.path not in ("", "/")
-            or parsed.query or parsed.fragment):
+    port = emulator_port(endpoint)
+    if port is None:
         raise ValueError(
             "Regional routing tests require an HTTPS localhost/127.0.0.1 emulator endpoint, not a cloud account"
         )
-    port = parsed.port or 443
     return f"https://127.0.0.1:{port}/", f"https://localhost:{port}/"
 
 
@@ -166,15 +164,18 @@ def wait_topology(client, rule_id, target_guard, *, multi_write=False):
         time.sleep(0.05)
 
 
-async def wait_topology_async(client, rule_id, target_guard, *, multi_write=False):
+async def wait_topology_async(client, rule_id, target_guard, *, multi_write=False, readable_regions=None):
     from azure.cosmos import _rust
 
     handle = driver_handle(client)
+    expected = expected_regions(target_guard, multi_write)
+    if readable_regions is not None:
+        expected = (expected[0], [region.replace(" ", "").lower() for region in readable_regions])
     deadline = time.monotonic() + TIMEOUT
     while True:
         cached = await asyncio.to_thread(_rust._debug_cached_account_regions, handle)
         hits = await fault_rule_hit_count_async(client, rule_id + "-topology")
-        if cached == expected_regions(target_guard, multi_write) and hits > 0:
+        if cached == expected and hits > 0:
             emit("regional_topology", writable=cached[0], readable=cached[1], hits=hits)
             return
         assert time.monotonic() < deadline, f"The SDK did not pick up the test regions: {cached!r}; hits={hits}"

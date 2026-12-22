@@ -7,17 +7,152 @@ Point reads and queries with a complete partition key are hedged. Queries across
 partitions and read_items calls that read several items from one physical partition
 are not hedged, so those cases expect no second request.
 """
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, asynccontextmanager
 from time import monotonic
 
 import pytest
 
 from azure.cosmos import CosmosRuntime, _rust, exceptions
-from config import clients
-from config.settings import TestSettings
+from config import clients, resources
+from config.diagnostics import _client_handle
+from config.settings import TestSettings, emulator_port
+from fault_injection._regional_routing import (
+    READ_REGION, WRITE_REGION, emulator_endpoints, mock_account, rules, topology, wait_topology_async,
+)
 from routing.partition_failover import _partition_keys
 
 pytestmark = [pytest.mark.cosmosMultiRegion, pytest.mark.cosmosSdkFaultInjection]
+
+
+@pytest.fixture(scope="module")
+def readable_regions():
+    if TestSettings.is_emulator:
+        return [WRITE_REGION, READ_REGION, "Central US"]
+    _, reads = resources.account_regions()
+    regions = list(dict.fromkeys(reads))
+    assert len(regions) >= 2, "Hedging needs two readable regions"
+    return regions
+
+
+@asynccontextmanager
+async def _read_client(asynchronous, endpoint, **options):
+    async with AsyncExitStack() as stack:
+        if asynchronous:
+            client = await stack.enter_async_context(clients.create_data_client_async_for_endpoint(
+                endpoint, runtime=await CosmosRuntime.create_async(), **options))
+        else:
+            client = stack.enter_context(clients.create_data_client_for_endpoint(
+                endpoint, runtime=CosmosRuntime.create(), **options))
+        yield client
+
+
+@asynccontextmanager
+async def _regional_read(asynchronous, regions, operation, primary, alternate, **options):
+    """Use live read regions or simulate one writable and three readable regions on the emulator."""
+    endpoint = TestSettings.host
+    container_id = TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
+    target = dict(operation_type=operation, container_id=container_id)
+    faults = [
+        dict(target, id="primary", region=regions[0], **primary),
+        dict(target, id="alternate", region=regions[1], **alternate),
+    ]
+    if len(regions) >= 3:
+        faults.append(dict(target, id="third", region=regions[2], status_code=412))
+    if len(regions) > 3:
+        options["excluded_locations"] = regions[3:]
+    if TestSettings.is_emulator:
+        endpoint, west = emulator_endpoints(endpoint)
+        account = topology(mock_account(), endpoint, west, False)
+        account["readableLocations"].append({
+            "name": regions[2], "databaseAccountEndpoint": f"https://[::1]:{emulator_port(endpoint)}/",
+        })
+        faults.append(rules("reads", container_id, account)[0])
+    async with _read_client(
+        asynchronous, endpoint, preferred_locations=regions[:3], fault_rules=faults, **options
+    ) as client:
+        container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(container_id)
+        if asynchronous:
+            await container.read()
+        else:
+            container.read()
+        if TestSettings.is_emulator:
+            await wait_topology_async(client, "reads", False, readable_regions=regions)
+
+        async def read(**kwargs):
+            if operation == "ReadItem":
+                result = container.read_item("a", partition_key="a", **kwargs)
+                return await result if asynchronous else result
+            rows = container.query_items("SELECT * FROM c", partition_key="a", **kwargs)
+            items = [item async for item in rows] if asynchronous else list(rows)
+            item, = items
+            return item
+
+        yield read, _client_handle(client)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADMultiRegion
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("operation", ["ReadItem", "QueryItem"])
+class TestRegionalReadHedging:
+    @pytest.mark.parametrize("client_enabled,request_enabled,exclude_alternate,hedged", [
+        pytest.param(None, None, False, True, id="default"),
+        pytest.param(True, None, False, True, id="inherit-threshold"),
+        pytest.param(False, None, False, False, id="client-disabled"),
+        pytest.param(True, False, False, False, id="disable-on-request"),
+        pytest.param(False, True, False, True, id="enable-on-request"),
+        pytest.param(True, None, True, False, id="exclude-alternate"),
+    ])
+    async def test_read_hedging_overrides(
+        self, monkeypatch, asynchronous, readable_regions, operation, client_enabled, request_enabled,
+        exclude_alternate, hedged,
+    ):
+        monkeypatch.delenv("AZURE_COSMOS_HEDGING_ENABLED", raising=False)
+        strategy = {"threshold_ms": 100}
+        client_options = {}
+        if client_enabled is not None:
+            client_options["availability_strategy"] = strategy if client_enabled else False
+        options = {}
+        if request_enabled is not None:
+            options["availability_strategy"] = strategy if request_enabled else False
+        if exclude_alternate:
+            options["excluded_locations"] = readable_regions[1:]
+
+        # Both errors are terminal. Only a hedge can beat the slow primary response.
+        primary = dict(status_code=400, delay_ms=4000 if client_enabled is None else 1500)
+        alternate = dict(status_code=409, delay_ms=400)
+        async with _regional_read(
+            asynchronous, readable_regions, operation, primary, alternate, **client_options
+        ) as (read, handle):
+            with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+                await read(**options)
+            assert caught.value.status_code == (409 if hedged else 400)
+            assert _rust._debug_fault_injection_rule_hit_count(handle, "primary") == 1
+            assert _rust._debug_fault_injection_rule_hit_count(handle, "alternate") == int(hedged)
+            if len(readable_regions) >= 3:
+                assert _rust._debug_fault_injection_rule_hit_count(handle, "third") == 0
+                # Make the third region the only eligible destination to prove its counter works.
+                with pytest.raises(exceptions.CosmosHttpResponseError) as control:
+                    await read(excluded_locations=readable_regions[:2] + readable_regions[3:])
+                assert control.value.status_code == 412
+                assert _rust._debug_fault_injection_rule_hit_count(handle, "third") == 1
+
+    async def test_primary_success_survives_transient_hedge_failure(
+        self, monkeypatch, asynchronous, readable_regions, operation
+    ):
+        monkeypatch.delenv("AZURE_COSMOS_HEDGING_ENABLED", raising=False)
+        body = b'{"id":"a"}' if operation == "ReadItem" else b'{"Documents":[{"id":"a"}],"_count":1}'
+        primary = dict(status_code=200, delay_ms=1500, response_body=body)
+        alternate = dict(status_code=503)
+        async with _regional_read(
+            asynchronous, readable_regions, operation, primary, alternate, availability_strategy={"threshold_ms": 100}
+        ) as (read, handle):
+            assert (await read())["id"] == "a"
+            assert _rust._debug_fault_injection_rule_hit_count(handle, "primary") == 1
+            assert _rust._debug_fault_injection_rule_hit_count(handle, "alternate") == 1
+            if len(readable_regions) >= 3:
+                assert _rust._debug_fault_injection_rule_hit_count(handle, "third") == 0
 
 
 @pytest.fixture(scope="module")
@@ -62,12 +197,7 @@ async def test_per_call_read_hedging(read_targets, asynchronous, case):
     options = dict(preferred_locations=regions, fault_rules=[primary, alternate])
     strategy = {"threshold_ms": 100}
 
-    async with AsyncExitStack() as stack:
-        if asynchronous:
-            client = await stack.enter_async_context(clients.create_data_client_async(
-                runtime=await CosmosRuntime.create_async(), **options))
-        else:
-            client = stack.enter_context(clients.create_data_client(runtime=CosmosRuntime.create(), **options))
+    async with _read_client(asynchronous, TestSettings.host, **options) as client:
         container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(container_id)
         ranges = container.read_feed_ranges()
         assert len([feed_range async for feed_range in ranges] if asynchronous else list(ranges)) >= 2

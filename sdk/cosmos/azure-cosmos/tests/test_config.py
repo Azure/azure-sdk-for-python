@@ -158,7 +158,7 @@ class TestConfig(object):
     connection_str = os.getenv('ACCOUNT_CONNECTION_STR', 'AccountEndpoint={};AccountKey={};'.format(host, masterKey))
 
     connectionPolicy = documents.ConnectionPolicy()
-    is_emulator = host == local_host
+    is_emulator = _SharedSettings.is_emulator
     is_live._cache = True if not is_emulator else False
     credential = masterKey if is_emulator else get_credential()
     credential_async = masterKey if is_emulator else get_credential(is_async=True)

@@ -558,6 +558,7 @@ def test_query_body_scope_options_and_client_defaults_are_preserved(query):
         ({"continuation_token_limit": True}, TypeError),
         ({"continuation_token_limit": 0.5}, TypeError),
         ({"availability_strategy": "True"}, TypeError),
+        ({"availability_strategy": {"threshold_ms": 100, "threshold_steps_ms": 50}}, TypeError),
         ({"initial_headers": {"X-MS-Start-EPK": "00"}}, TypeError),
         ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
         ({"unknown_option": 1}, TypeError),

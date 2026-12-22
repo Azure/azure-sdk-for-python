@@ -52,10 +52,11 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
         finally:
             await self.client.close()
 
+    @pytest.mark.cosmosSdkFaultInjection
     @pytest.mark.skip(reason="driver-gap: query responses do not expose throttle retry totals.")
     async def test_resource_throttle_retry_policy_query_async(self):
-        container = await self._query_with_throttling()
-        headers = container.client_connection.last_response_headers
+        error = await self._query_with_throttling(retry_limit=5)
+        headers = error.headers
         self.assertEqual(int(headers[HttpHeaders.ThrottleRetryCount]), 5)
         self.assertGreaterEqual(int(headers[HttpHeaders.ThrottleRetryWaitTimeInMs]), 5 * self.retry_after_in_milliseconds)
 
@@ -64,7 +65,7 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
         # A query surfaces a persistent 429.
         await self._query_with_throttling()
 
-    async def _query_with_throttling(self):
+    async def _query_with_throttling(self, *, retry_limit=None):
         document_definition = {'id': str(uuid.uuid4()),
                                'pk': 'pk',
                                'name': 'sample document',
@@ -73,13 +74,18 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
         await self.created_collection.create_item(body=document_definition)
 
         rule_id = "query-429-" + uuid.uuid4().hex
-        client = create_test_client(CosmosClient, _host(), _key(), fault_rules=[{
+        rule = {
             "id": rule_id,
             "operation_type": "QueryItem",
             "container_id": self.TEST_CONTAINER_SINGLE_PARTITION_ID,
             "status_code": 429,
             "hit_limit": None,
-        }])
+        }
+        options = {}
+        if retry_limit is not None:
+            options["retry_throttle_total"] = retry_limit
+            rule["response_headers"] = {HttpHeaders.RetryAfterInMilliseconds: str(self.retry_after_in_milliseconds)}
+        client = create_test_client(CosmosClient, _host(), _key(), fault_rules=[rule], **options)
         await client.__aenter__()
         self._clients.append(client)
         container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(
@@ -96,7 +102,7 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
             async for item in query_results:
                 pass
         self.assertEqual(caught.exception.status_code, StatusCodes.TOO_MANY_REQUESTS)
-        return container
+        return caught.exception
 
 if __name__ == '__main__':
     unittest.main()
