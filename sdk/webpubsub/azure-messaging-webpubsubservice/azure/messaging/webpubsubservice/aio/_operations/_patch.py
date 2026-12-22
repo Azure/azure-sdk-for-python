@@ -9,7 +9,7 @@
 
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
-from typing import Any, Union, Optional, Dict, List, IO, overload
+from typing import Any, Union, Optional, Dict, List, overload
 
 from azure.core.credentials import AzureKeyCredential
 from azure.core.async_paging import AsyncItemPaged
@@ -34,7 +34,7 @@ from ._operations import (
     build_web_pub_sub_service_send_to_user_request,
     build_web_pub_sub_service_send_to_group_request,
 )
-from ..._operations._patch import _validate_path_parameter, get_token_by_key
+from ..._operations._patch import IO, _validate_path_parameter, get_token_by_key
 from ..._models import GroupMember
 
 class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixinGenerated):
@@ -257,7 +257,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     @overload
     async def send_to_all(  # pylint: disable=inconsistent-return-statements
         self,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -433,7 +433,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     async def send_to_group(  # pylint: disable=inconsistent-return-statements
         self,
         group: str,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -596,7 +596,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     async def send_to_connection(  # pylint: disable=inconsistent-return-statements
         self,
         connection_id: str,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         content_type: Optional[str] = "application/octet-stream",
         **kwargs: Any
@@ -749,7 +749,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     async def send_to_user(  # pylint: disable=inconsistent-return-statements
         self,
         user_id: str,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",

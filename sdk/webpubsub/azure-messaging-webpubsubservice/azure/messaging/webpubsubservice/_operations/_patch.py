@@ -8,7 +8,7 @@
 
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
-from typing import Any, List, IO, Optional, Union, overload
+from typing import IO as _IO, TYPE_CHECKING, Any, List, Optional, Union, overload
 from datetime import datetime, timedelta, tzinfo
 import jwt
 from azure.core.credentials import AzureKeyCredential
@@ -34,6 +34,14 @@ from ._operations import (
 )
 from .._models import GroupMember
 from .._utils.serialization import Serializer
+
+
+# Preserve the 1.3.0 IO annotation at runtime and spell out its implicit
+# type argument for type checkers. Both text and binary streams are supported.
+if TYPE_CHECKING:
+    IO = _IO[Any]
+else:
+    IO = _IO
 
 
 def _validate_path_parameter(name: str, value: str) -> None:
@@ -290,7 +298,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     @overload
     def send_to_all(  # pylint: disable=inconsistent-return-statements
         self,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -456,7 +464,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     def send_to_user(  # pylint: disable=inconsistent-return-statements
         self,
         user_id: str,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
@@ -629,7 +637,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     def send_to_group(  # pylint: disable=inconsistent-return-statements
         self,
         group: str,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
@@ -790,7 +798,7 @@ class WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMixi
     def send_to_connection(  # pylint: disable=inconsistent-return-statements
         self,
         connection_id: str,
-        message: Union[IO[bytes], IO[str]],
+        message: IO,
         *,
         content_type: Optional[str] = "application/octet-stream",
         **kwargs: Any
