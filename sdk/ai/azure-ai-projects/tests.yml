@@ -52,6 +52,14 @@ parameters:
 # The shared test resources live in this private repository; the Azure GitHub service connection authenticates the checkout.
 resources:
   repositories:
+    - repository: 1ESPipelineTemplates
+      type: git
+      name: 1ESPipelineTemplates/1ESPipelineTemplates
+      ref: refs/tags/release
+    - repository: azure-sdk-build-tools
+      type: git
+      name: internal/azure-sdk-build-tools
+      ref: refs/tags/azure-sdk-build-tools_20260702.2
     - repository: TestResources
       type: github
       name: Azure/azure-sdk-pr
@@ -69,8 +77,40 @@ variables:
     value: 'true'
 
 extends:
-  template: /eng/pipelines/templates/stages/1es-redirect.yml
+  template: v1/1ES.Official.PipelineTemplate.yml@1ESPipelineTemplates
   parameters:
+    settings:
+      skipBuildTagsForGitHubPullRequests: true
+      networkIsolationPolicy: Permissive, CFSClean, CFSClean2, AzureStorage
+    featureFlags:
+      autoBaseline: false
+    sdl:
+      sourceAnalysisPool:
+        name: azsdk-pool
+        image: windows-2022
+        os: windows
+      sourceRepositoriesToScan:
+        include:
+          - repository: TestResources
+        exclude:
+          - repository: azure-sdk-build-tools
+      createAdoIssuesForJustificationsForDisablement: false
+      eslint:
+        enabled: false
+        justificationForDisabling: "ESLint injected task has failures because it uses an old version of mkdirp. We should not fail for tools not controlled by the repo."
+      codeql:
+        compiled:
+          enabled: false
+          justificationForDisabling: "To reduce redundant CG runs across all our pipeline jobs we are disabling and only running in our main build job."
+      componentgovernance:
+        enabled: false
+        justificationForDisabling: "To reduce redundant CG runs across all our pipeline jobs."
+      credscan:
+        suppressionsFile: '$(Build.SourcesDirectory)/eng/CredScanSuppression.json'
+      psscriptanalyzer:
+        compiled: true
+        break: true
+      policy: M365
     stages:
       - stage: Plan
         displayName: 'Select samples and generate deployment plan (no Azure changes)'
@@ -90,10 +130,10 @@ extends:
                   sbomEnabled: false
             steps:
               - checkout: self
-              - template: /eng/pipelines/templates/steps/use-python-version.yml
+              - template: /eng/pipelines/templates/steps/use-python-version.yml@self
                 parameters:
                   versionSpec: '3.12'
-              - template: /eng/pipelines/templates/steps/auth-dev-feed.yml
+              - template: /eng/pipelines/templates/steps/auth-dev-feed.yml@self
                 parameters:
                   EnableTwineAuth: false
                   EnableUvAuth: false
@@ -242,7 +282,7 @@ extends:
                     & '$(packageRoot)/tests/samples/ci/Invoke-SampleProvisioning.ps1' `
                       -BatchPlanDirectory '$(Pipeline.Workspace)/sample-plan' `
                       -ResolvedPlanDirectory '$(Build.ArtifactStagingDirectory)/resolved-sample-plan'
-          - template: /eng/pipelines/templates/jobs/live.tests.yml
+          - template: /eng/pipelines/templates/jobs/live.tests.yml@self
             parameters:
               ServiceDirectory: ai
               BuildTargetingString: azure-ai-projects
@@ -283,10 +323,10 @@ extends:
                   inputs:
                     artifactName: shared-test-resources
                     targetPath: $(packageRoot)/tests/samples/ci/shared
-                - template: /eng/pipelines/templates/steps/use-python-version.yml
+                - template: /eng/pipelines/templates/steps/use-python-version.yml@self
                   parameters:
                     versionSpec: '3.12'
-                - template: /eng/pipelines/templates/steps/auth-dev-feed.yml
+                - template: /eng/pipelines/templates/steps/auth-dev-feed.yml@self
                   parameters:
                     EnableTwineAuth: false
                     EnableUvAuth: false

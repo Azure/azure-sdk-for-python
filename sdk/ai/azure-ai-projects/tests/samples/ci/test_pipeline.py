@@ -24,7 +24,7 @@ def worker(pipeline):
     template = next(
         job
         for job in live_stages(pipeline)[0]["jobs"]
-        if job.get("template") == "/eng/pipelines/templates/jobs/live.tests.yml"
+        if job.get("template") == "/eng/pipelines/templates/jobs/live.tests.yml@self"
     )
     parameters = template["parameters"]
     return {
@@ -329,15 +329,32 @@ def test_one_job_fetches_shared_resources_from_the_private_repository_at_the_req
     assert parameters["testResourceCommitOrBranch"]["type"] == "string"
     assert parameters["testResourceCommitOrBranch"]["default"] == "main"
     assert {"TEST_RESOURCE_REPO", "TEST_RESOURCE_REPO_FOLDER"}.isdisjoint(parameters)
-    assert pipeline["resources"]["repositories"] == [
+    repositories = pipeline["resources"]["repositories"]
+    assert repositories == [
+        {
+            "repository": "1ESPipelineTemplates",
+            "type": "git",
+            "name": "1ESPipelineTemplates/1ESPipelineTemplates",
+            "ref": "refs/tags/release",
+        },
+        {
+            "repository": "azure-sdk-build-tools",
+            "type": "git",
+            "name": "internal/azure-sdk-build-tools",
+            "ref": "refs/tags/azure-sdk-build-tools_20260702.2",
+        },
         {
             "repository": "TestResources",
             "type": "github",
             "name": "Azure/azure-sdk-pr",
             "endpoint": "Azure",
             "ref": "refs/heads/main",
-        }
+        },
     ]
+    assert pipeline["extends"]["template"] == "v1/1ES.Official.PipelineTemplate.yml@1ESPipelineTemplates"
+    sdl_repositories = pipeline["extends"]["parameters"]["sdl"]["sourceRepositoriesToScan"]
+    assert sdl_repositories["include"] == [{"repository": "TestResources"}]
+    assert sdl_repositories["exclude"] == [{"repository": "azure-sdk-build-tools"}]
     stages = pipeline["extends"]["parameters"]["stages"]
     planning = next(stage for stage in stages if stage.get("stage") == "Plan")
     fetch = next(job for job in planning["jobs"] if job.get("job") == "FetchSharedTestResources")
