@@ -1479,6 +1479,23 @@ The sync signature is the same.
 
 ## Item operations and queries
 
+**Passing an item dictionary**
+
+In v4, an item dictionary without `_self` raised `KeyError`, even if it
+contained `id`. In vNext, `read_item`, `replace_item`, `patch_item`, and
+`delete_item` use a nonempty string `id` when `_self` is absent. If both
+fields are present, `_self` still wins. A non-string `_self` raises
+`TypeError` rather than v4's `AttributeError`. If neither field is present,
+both versions raise `KeyError`.
+
+Without `_self`, an empty `id` raises `ValueError` and a non-string `id`
+raises `TypeError` in vNext.
+
+When the client uses `id`, it doesn't take the partition key from the dictionary.
+For example, if the dictionary says tenant A but you pass `partition_key="B"`,
+`delete_item` deletes tenant B's order with that ID. If you omit `partition_key`
+on `replace_item`, the client takes it from the replacement body.
+
 <a id="containerproxycreate_item"></a>
 
 ### `ContainerProxy.create_item`
@@ -1538,7 +1555,7 @@ exist, both versions raise `CosmosResourceNotFoundError` (404).
 |---|---|
 | On v4 sync, `read_item(id, pk, False)` set [`populate_query_metrics`](#populate-query-metrics-on-writes) to `False`. | Use `read_item(id, pk)`. |
 | **`If-None-Match` is now honored in `initial_headers`.** When the supplied ETag matched, v4 ignored the header and returned the item; vNext returns an empty result (304 Not Modified). Passing `etag` with `MatchConditions.IfModified` already worked in v4. | Keep the cached item when the result is empty. Do not use `If-Match` on a read: v4 returned the item even for a stale value; vNext raises `TypeError`. See [conditional requests](#conditional-requests). |
-| **Invalid item addresses produce different errors.** An empty string ID produced HTTP 401 in v4; vNext returns HTTP 400. If the item is a dictionary and its `_self` value is not a string, vNext raises `TypeError` instead of v4's `AttributeError`. | Pass a non-empty ID or an item dictionary with a valid `_self` link. An empty ID is not a credential error. |
+| **An empty string passed as `item` produced HTTP 401 in v4; vNext returns HTTP 400.** | Pass a nonempty ID. An empty ID is not a credential error. |
 | **Hedging is on by default for eligible point reads.** vNext can try one additional region. It rejects `threshold_steps_ms`, which v4 accepted. | Use `threshold_ms` to change the delay, not to enable hedging. Use `False` to turn it off. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 
 <a id="partitionless-containers"></a>
@@ -1874,7 +1891,6 @@ order and returns 404 rather than overwriting its successor.
 | **The body must be a mapping.** A list, `None`, `str`, `bytes` or `bytearray` raises `TypeError` instead of v4's `AttributeError`. | Pass a `dict` to both standalone and batch replacements. If you have a JSON object as text, use `json.loads` first. |
 | **When the SDK reads the partition key from the body, `NaN` or infinity raises `ValueError`.** v4 returned HTTP 400. | Supply finite numbers. If you supply the partition key separately, invalid JSON can still produce HTTP 400. |
 | **Only `item` and `body` can be positional.** On v4 sync, the third argument in `replace_item(id, body, False)` was `populate_query_metrics`. v4 async already rejected it. | Use `replace_item(id, body)`. Drop the metrics option rather than passing it by name. |
-| **A non-string `_self` in the target mapping now raises `TypeError`** instead of v4's `AttributeError`. A missing `_self` still raises `KeyError`. | If you have only an ID, pass the ID string, not `{"id": id}`. |
 
 **Method signature for sync and async clients**
 
@@ -1925,7 +1941,6 @@ See [lost write responses](#lost-write-response) for why a delete can return 404
 | **vNext checks `If-Match` in `initial_headers`.** v4 ignored the header and deleted the order. If the order exists but the ETag is stale, the service rejects that delete attempt with 412. | Use `etag` with `MatchConditions.IfNotModified` if the same code must protect the order on both versions. |
 | **`If-None-Match` in `initial_headers` is rejected.** v4 deleted the order even when the header matched its current ETag. vNext raises `TypeError` and keeps the order. | Remove the header for an unconditional delete. To delete only the version you read, use `If-Match`, not `If-None-Match`. |
 | **Only `item` and `partition_key` can be positional.** On v4 sync, the third argument in `delete_item(id, pk, False)` was `populate_query_metrics`. v4 async already rejected it. | Use `delete_item(id, pk)`. Drop the metrics option rather than passing it by name. |
-| **A non-string `_self` in the target mapping now raises `TypeError`** instead of v4's `AttributeError`. A missing `_self` still raises `KeyError`. | Pass the previously read order, or pass its ID string. A mapping containing only `id` is not a substitute for the ID string. |
 
 **Method signature for sync and async clients**
 
@@ -2047,7 +2062,6 @@ If other apps can change the quantity, reading 2 doesn't prove who changed it.
 | **v4 rejected a patch with more than 10 operations (HTTP 400).** In vNext, the default strategy can apply more than 10 client-side when no `filter_predicate` is set. | Keep filtered patches and explicit `ServerSide` patches to 10 operations or fewer. Do not remove a filter just to exceed the limit: that also removes the condition protecting the update. |
 | **`patch_operations` must be a non-empty list of dictionaries.** v4 treated an empty list as a successful no-op and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a non-list input or a non-dictionary entry. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
 | **Invalid values now raise Python exceptions instead of HTTP 400.** `NaN` or infinity in a patch value raises `ValueError`; a non-string `filter_predicate` raises `TypeError`. | Use finite numbers and pass the predicate as a SQL string. |
-| **A non-string `_self` in the target dictionary now raises `TypeError`** instead of v4's `AttributeError`. | Pass the item returned by a read, or pass its ID string. |
 
 **Sync signature** (on the async client, await the call with the same arguments)
 

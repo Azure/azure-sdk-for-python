@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Check which reads are hedged.
+"""Check read hedging and query failover when hedging is disabled.
 
 A hedged read sends a second request to another region when the first region is slow.
 Point reads and queries with a complete partition key are hedged. Queries across
@@ -12,6 +12,7 @@ from time import monotonic
 
 import pytest
 
+from azure.core.exceptions import ServiceRequestError
 from azure.cosmos import CosmosRuntime, _rust, exceptions
 from config import clients, resources
 from config.diagnostics import _client_handle
@@ -153,6 +154,38 @@ class TestRegionalReadHedging:
             assert _rust._debug_fault_injection_rule_hit_count(handle, "alternate") == 1
             if len(readable_regions) >= 3:
                 assert _rust._debug_fault_injection_rule_hit_count(handle, "third") == 0
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosAADMultiRegion
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("all_down", [False, True], ids=["alternate-available", "all-eligible-down"])
+async def test_query_failover_before_send(asynchronous, readable_regions, all_down):
+    """With hedging off, a query that can't connect to the first region moves to the next eligible region.
+
+    If every eligible region fails to connect, the query raises ServiceRequestError.
+    Excluded regions are never tried.
+    """
+    primary = dict(error_type="ConnectionError")
+    alternate = primary if all_down else dict(
+        status_code=200, response_body=b'{"Documents":[{"id":"alternate"}],"_count":1}'
+    )
+    async with _regional_read(
+        asynchronous, readable_regions, "QueryItem", primary, alternate, availability_strategy=False
+    ) as (read, handle):
+        excluded = readable_regions[2:]
+        if all_down:
+            with pytest.raises(ServiceRequestError) as caught:
+                await read(excluded_locations=excluded)
+            assert isinstance(caught.value.__cause__, _rust._DriverTransportError)
+        else:
+            assert await read(excluded_locations=excluded) == {"id": "alternate"}
+
+        assert _rust._debug_fault_injection_rule_hit_count(handle, "primary") > 0
+        assert _rust._debug_fault_injection_rule_hit_count(handle, "alternate") > 0
+        if excluded:
+            assert _rust._debug_fault_injection_rule_hit_count(handle, "third") == 0
 
 
 @pytest.fixture(scope="module")

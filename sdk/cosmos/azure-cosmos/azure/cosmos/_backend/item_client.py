@@ -34,7 +34,7 @@ from ._batch import check_batch_results, prepare_batch
 from .credentials import is_async_credential
 from ._item_request import (
     HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, item_settings, operation_timeout,
-    normalized_key,
+    normalized_key, resolve_item_target,
 )
 from ._read_many import ReadManyRequest
 from ._write_request import DELETE_ALL, prepare_write
@@ -533,10 +533,7 @@ class ItemOperationClient:
             kwargs, connection.default_headers, client_headers=self._config["headers"],
             client_strategy=getattr(connection, "availability_strategy", None),
         )
-        item_id = item if isinstance(item, str) else None
-        link = None if item_id is not None else item["_self"]
-        if item_id is None and not isinstance(link, str):
-            raise TypeError("An item's _self link must be a string.")
+        item_id, link = resolve_item_target(item)
         return connection, headers, settings, deadline, item_id, link
 
     def read(self, container, item, partition_key, **kwargs):

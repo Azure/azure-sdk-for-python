@@ -34,6 +34,41 @@ class PreparedRead:
     headers: dict[str, str]
 
 
+def resolve_item_target(item: str | Mapping[str, Any]) -> tuple[Optional[str], Optional[str]]:
+    """Return the item ID or the saved item's self link, never both.
+
+    :param item: The item ID, or an item dictionary. A dictionary's ``_self`` link is used when
+        present; otherwise its ``id`` is used.
+    :type item: str or Mapping[str, Any]
+    :return: The item ID and the self link. Exactly one of them is set.
+    :rtype: tuple[Optional[str], Optional[str]]
+    :raises KeyError: The dictionary has neither ``_self`` nor ``id``.
+    :raises TypeError: ``item`` is not a string or a dictionary, or ``_self`` or ``id`` is not a string.
+    :raises ValueError: ``id`` is an empty string.
+    """
+    if isinstance(item, str):
+        return item, None
+    if not isinstance(item, Mapping):
+        raise TypeError("Pass an item ID or an item dictionary.")
+    missing = object()
+    link = item.get("_self", missing)
+    if link is not missing:
+        if not isinstance(link, str):
+            raise TypeError("An item's _self link must be a string.")
+        return None, link
+    item_id = item.get("id", missing)
+    if item_id is missing:
+        raise KeyError(
+            "The item has no '_self' link or 'id'. Pass the item ID, or call create_item() "
+            "with no_response=False to get the saved item back."
+        )
+    if not isinstance(item_id, str):
+        raise TypeError("The item 'id' must be a string.")
+    if not item_id:
+        raise ValueError("The item 'id' must not be empty.")
+    return item_id, None
+
+
 def normalize_key_component(value):
     if value is NonePartitionKeyValue or isinstance(value, _Undefined) or (isinstance(value, Mapping) and not value):
         return UNDEFINED_PARTITION_KEY

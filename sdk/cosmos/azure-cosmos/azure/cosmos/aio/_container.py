@@ -327,7 +327,9 @@ class ContainerProxy:
     ) -> CosmosDict:
         """Get the item identified by `item`.
 
-        :param item: The ID (name) or dict representing item to retrieve.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
         :param partition_key: Partition key for the item to retrieve. If the partition key is set to None, it will try
             to fetch an item with a partition key of null. To learn more about using partition keys, see `here
@@ -1399,7 +1401,10 @@ class ContainerProxy:
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be replaced.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. If you omit ``partition_key``, the client takes it
+            from the replacement body, not the target dictionary.
         :type item: Union[str, dict[str, Any]]
         :param body: A mapping representing the replacement item.
         :type body: Mapping[str, Any]
@@ -1481,7 +1486,9 @@ class ContainerProxy:
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be patched.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
         :param partition_key: Partition key of the item to patch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
@@ -1592,7 +1599,9 @@ class ContainerProxy:
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be deleted.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
         :param partition_key: Partition key of the item to delete. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType

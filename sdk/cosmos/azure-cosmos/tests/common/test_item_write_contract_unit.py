@@ -844,10 +844,29 @@ def test_item_given_as_an_id_is_sent_by_id(writes, operation):
 
 
 @pytest.mark.parametrize("operation", _TARGETED)
+def test_item_mapping_without_self_link_uses_id(writes, operation):
+    """A dictionary without ``_self`` targets the item by its ``id``."""
+    writes.call(operation, *_with_target(operation, {"id": "item1"}))
+    [(prepared, _)] = writes.sent
+    assert prepared.item_id == "item1"
+    assert prepared.item_self_link is None
+
+
+@pytest.mark.parametrize("operation", _TARGETED)
+def test_empty_item_mapping_is_rejected_before_sending(writes, operation):
+    """A dictionary with neither ``_self`` nor ``id`` raises KeyError that says how to fix the call."""
+    with pytest.raises(KeyError, match="Pass the item ID.*no_response=False"):
+        writes.call(operation, *_with_target(operation, {}))
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("operation", _TARGETED)
 @pytest.mark.parametrize("target,error", [
-    ({"id": "item1"}, KeyError), ({"id": "item1", "_self": None}, TypeError), ({"_self": 42}, TypeError),
+    ({"id": ""}, ValueError), ({"id": None}, TypeError), ({"id": 42}, TypeError),
+    ({"id": "item1", "_self": None}, TypeError), ({"_self": 42}, TypeError),
 ])
-def test_item_mapping_without_a_valid_self_link_is_rejected(writes, operation, target, error):
+def test_invalid_item_mapping_is_rejected(writes, operation, target, error):
+    """An empty ``id``, or an ``id`` or ``_self`` that is not a string, is rejected before sending."""
     with pytest.raises(error):
         writes.call(operation, *_with_target(operation, target))
     assert writes.nothing_sent

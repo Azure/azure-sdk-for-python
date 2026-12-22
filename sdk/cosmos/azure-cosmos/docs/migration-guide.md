@@ -267,13 +267,19 @@ Supply a nonempty string `id` when creating an item. Remove
 retrying the same create.
 
 `create_item`, `upsert_item`, and `replace_item` return an empty result by
-default. If your app reads fields from the saved item, request the body:
+default. In v4, you could pass the default result of `create_item()` to
+`read_item()`. In vNext, that result contains neither `_self` nor `id`, so
+`read_item()` raises `KeyError`. Pass the original ID and partition key
+instead. This works in both versions.
 
 ```python
 order = {"id": "order-42", "customerId": "customer-17", "status": "new", "quantity": 2}
-saved = orders.upsert_item(body=order, no_response=False)
-print(saved["id"])
+orders.create_item(order)
+saved = orders.read_item(order["id"], partition_key=order["customerId"])
 ```
+
+If you need the saved item immediately, use
+`orders.create_item(order, no_response=False)` instead of making a separate read.
 
 To request bodies by default, pass `no_response_on_write=False` when creating
 the client. `patch_item` returns the updated item by default.

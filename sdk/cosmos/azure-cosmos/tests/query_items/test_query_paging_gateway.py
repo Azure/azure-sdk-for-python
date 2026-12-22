@@ -61,10 +61,12 @@ async def _next(pages, asynchronous):
 async def test_query_settings_survive_page_and_resume(monkeypatch, asynchronous, strategy, expected):
     replies = QueryReplies()
     wire_ids = []
+    priorities = []
     received = []
 
     def reply(operation, headers):
         wire_ids.append(headers.get("x-ms-cosmos-correlated-activityid"))
+        priorities.append(headers.get("x-ms-cosmos-priority-level"))
         return replies(operation, headers)
 
     name = "fetch_page_with_cursor_async" if asynchronous else "fetch_page_with_cursor"
@@ -79,14 +81,16 @@ async def test_query_settings_survive_page_and_resume(monkeypatch, asynchronous,
     monkeypatch.setattr(_rust, name, observe)
     with failover_gateway(200, regions=("East US",), disable_hedging=False, data_reply=reply) as (options, _, _):
         client = (AsyncCosmosClient if asynchronous else CosmosClient)(
-            **options, availability_strategy={"threshold_ms": 600}
+            **options, availability_strategy={"threshold_ms": 600}, priority="Low"
         )
         if asynchronous:
             await client.__aenter__()
         try:
             container = client.get_database_client("db").get_container_client("coll")
             query = "SELECT * FROM c"
-            pager = container.query_items(query, partition_key="a", max_item_count=25, availability_strategy=strategy)
+            pager = container.query_items(
+                query, partition_key="a", max_item_count=25, availability_strategy=strategy, priority="High"
+            )
             pages = pager.by_page()
             first = await _next(pages, asynchronous)
             token = pages.continuation_token
@@ -104,6 +108,7 @@ async def test_query_settings_survive_page_and_resume(monkeypatch, asynchronous,
             other = container.query_items(query, partition_key="a", max_item_count=25, availability_strategy=strategy)
             assert await _next(other.by_page(), asynchronous) == first
             assert wire_ids[-1] and wire_ids[-1] != correlation_id
+            assert priorities == ["High"] * 4 + ["Low"]
         finally:
             if asynchronous:
                 await client.close()

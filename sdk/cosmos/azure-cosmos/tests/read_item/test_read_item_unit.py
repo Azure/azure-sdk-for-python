@@ -629,10 +629,26 @@ def test_item_dictionary_is_read_by_its_self_link(point_read, id_fields):
     assert point_read.prepared.item_self_link == _SELF_LINK
 
 
-def test_item_dictionary_without_self_link_fails_before_sending(point_read):
-    """A dictionary without ``_self`` raises ``KeyError``; the read does not fall back to its ``id``."""
-    with pytest.raises(KeyError, match="_self"):
-        point_read.call({"id": "item"}, "pk")
+def test_item_dictionary_without_self_link_uses_id(point_read):
+    """A dictionary without ``_self`` is read by its ``id`` and the partition key passed with it."""
+    point_read.call({"id": "item"}, "pk")
+    assert point_read.prepared.item_id == "item"
+    assert point_read.prepared.item_self_link is None
+    assert _key(point_read.prepared) == ("components", ("pk",))
+
+
+def test_empty_item_dictionary_fails_before_sending(point_read):
+    """A dictionary with neither ``_self`` nor ``id`` raises KeyError that says how to fix the call."""
+    with pytest.raises(KeyError, match="Pass the item ID.*no_response=False"):
+        point_read.call({}, "pk")
+    point_read.assert_nothing_sent()
+
+
+@pytest.mark.parametrize("item_id,error", [("", ValueError), (None, TypeError), (42, TypeError)])
+def test_item_dictionary_with_invalid_id_fails_before_sending(point_read, item_id, error):
+    """Without ``_self``, an empty ``id`` or an ``id`` that is not a string is rejected before sending."""
+    with pytest.raises(error, match="id"):
+        point_read.call({"id": item_id}, "pk")
     point_read.assert_nothing_sent()
 
 
