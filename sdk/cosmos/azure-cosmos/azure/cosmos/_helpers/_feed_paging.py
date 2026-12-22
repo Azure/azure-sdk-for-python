@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from threading import Lock
 import time
 
-from azure.core.exceptions import AzureError
+from azure.core.exceptions import AzureError, DecodeError
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.utils import CaseInsensitiveDict
 
@@ -109,7 +109,8 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
                 with self.config.logging.fetch():
                     yield None if self.config.timeout is None else time.monotonic() + self.config.timeout
             except BaseException as error:
-                if self.is_query and isinstance(error, AzureError) and not error.continuation_token:
+                if (isinstance(error, AzureError) and not error.continuation_token
+                        and (self.is_query or isinstance(error, DecodeError))):
                     error.continuation_token = self.delivered
                 if not (isinstance(error, AzureError) and not isinstance(error, CosmosClientTimeoutError)
                         and self.cursor is not None and self.cursor.can_retry_setup):
@@ -149,7 +150,7 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         token = headers.get("x-ms-continuation")
         if not isinstance(more, bool):
             raise RuntimeError(f"The {self.config.operation} response contained invalid paging information.")
-        body = response.json(feed_operation=self.config.operation)
+        body = response.json()
         rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list):
             raise ValueError(f"{self.config.operation} received an invalid Documents response envelope.")

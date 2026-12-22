@@ -1004,6 +1004,7 @@ class DatabaseProxy(object):
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
         timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
@@ -1016,6 +1017,8 @@ class DatabaseProxy(object):
         """List the containers in the database.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch by default, not for reading
             the whole iterator. Must be a finite number of seconds from 0 up to, but not including, 2**64;
@@ -1065,6 +1068,7 @@ class DatabaseProxy(object):
                 :name: list_containers
         """
         kwargs = resource_arguments("list_containers",
+            utf8_decoding_mode=utf8_decoding_mode,
             initial_headers=initial_headers, continuation=continuation,
             timeout_scope=timeout_scope, priority=priority, throughput_bucket=throughput_bucket,
             excluded_locations=excluded_locations, timeout=timeout, tracing_options=tracing_options,

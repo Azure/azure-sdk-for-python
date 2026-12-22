@@ -24,7 +24,6 @@ from azure.core.utils import CaseInsensitiveDict
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict, CosmosList
 from .._diagnostic_logging import capture_log_diagnostics, record_response, record_transport_failure
-from .._response_decoding import decode_response_body
 from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
@@ -183,14 +182,15 @@ class _Response:
     def body(self):
         return self._body
 
-    def json(self, *, feed_operation=None):
+    def json(self):
         try:
-            # Only feed pages use the configurable fallback for malformed UTF-8.
-            data = (decode_response_body(self._body, operation_context=feed_operation)
-                    if feed_operation is not None else self._body.decode("utf-8"))
+            # The driver already replaces invalid bytes when the effective mode is Lossy.
+            data = self._body.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise DecodeError(
-                message=f"Failed to decode response body as UTF-8: {exc.reason}", response=self, error=exc
+                message=f"Failed to decode response body as UTF-8: {exc.reason}. "
+                        "Set utf8_decoding_mode='Lossy' to replace invalid bytes.",
+                response=self, error=exc,
             ) from exc
         try:
             return json.loads(data)

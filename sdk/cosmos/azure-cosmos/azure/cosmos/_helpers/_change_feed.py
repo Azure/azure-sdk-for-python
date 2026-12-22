@@ -316,7 +316,7 @@ class ChangeFeedPageState(FeedPageState):
             raise ValueError("The change-feed response did not include a continuation token.")
         body, rows = {}, []
         if response.status_code != 304:
-            body = response.json(feed_operation=OPERATION)
+            body = response.json()
             rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
             raise ValueError("The change feed response did not contain a valid list of items.")

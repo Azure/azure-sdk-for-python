@@ -122,7 +122,7 @@ def resource_options(kwargs, *, feed_operation=None):
             if kwargs[key] is not None and not isinstance(kwargs[key], Mapping):
                 raise TypeError(f"{key} must be a mapping.")
             kwargs[key] = deepcopy(dict(kwargs[key] or {}))
-    extras = {key: kwargs.pop(key) for key in ("read_consistency_strategy",) if key in kwargs}
+    extras = {key: kwargs.pop(key) for key in ("read_consistency_strategy", "utf8_decoding_mode") if key in kwargs}
     return {**build_options(kwargs), **extras}
 
 
@@ -136,7 +136,7 @@ _RESOURCE_FIELDS = {
 _QUERY_FIELDS = {"maxItemCount": "max_item_count", "continuation": "continuation"}
 _COMMON_FIELDS = {"priorityLevel": "priority", "throughputBucket": "throughput_bucket",
                   "excludedLocations": "excluded_locations", "correlatedActivityId": "correlated_activity_id",
-                  "read_consistency_strategy": "read_consistency_strategy"}
+                  "read_consistency_strategy": "read_consistency_strategy", "utf8_decoding_mode": "utf8_decoding_mode"}
 
 
 def _request_headers(options):

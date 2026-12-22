@@ -715,6 +715,9 @@ class TestFeedRangeMultiPartitionShared:
         page_1 = list(next(pager_pre))
         ct_after_page_1 = pager_pre.continuation_token
         page_1_ids = [item["id"] for item in page_1]
+        assert page_1_ids, "Need a delivered item to identify the partition that must split"
+        key_range = container.feed_range_from_partition_key(page_1[0][REPRO_PARTITION_KEY])
+        parent = next(bounds for bounds in chosen if bounds[0] <= key_range["Range"]["min"] < bounds[1])
         assert ct_after_page_1, (
             "expected a non-empty continuation token after page 1; the "
             "feed_range overlaps two partitions and the first page should "
@@ -731,6 +734,9 @@ class TestFeedRangeMultiPartitionShared:
         # completes, then force a refresh so the SDK sees the new layout.
         time.sleep(10)
         list(container.read_feed_ranges(force_refresh=True))
+        partitions_after = _sorted_partition_ranges(container)
+        if not any(parent[0] < mn < parent[1] for mn, _ in partitions_after):
+            pytest.skip("environment-gap: The partition serving page one did not split")
 
         # Step 3 — resume with the saved continuation, same feed_range.
         pager_post = container.query_items(
@@ -742,12 +748,7 @@ class TestFeedRangeMultiPartitionShared:
 
         combined_ids = page_1_ids + post_ids
         unique = set(combined_ids)
-        duplicate_count = len(combined_ids) - len(unique)
-        assert duplicate_count <= PAGE_SIZE, (
-            f"unexpected duplicate count across the split boundary: "
-            f"{len(combined_ids)} ids returned across page 1 + "
-            f"{len(post_pages)} post-split page(s), {len(unique)} distinct, "
-            f"{duplicate_count} duplicate(s) (max allowed: {PAGE_SIZE}).")
+        assert len(combined_ids) == len(unique), "Duplicate items after resuming across a split"
 
         oversized = [(i, len(p)) for i, p in enumerate(post_pages) if len(p) > PAGE_SIZE]
         assert not oversized, (
@@ -755,7 +756,6 @@ class TestFeedRangeMultiPartitionShared:
             f"{[len(p) for p in post_pages]}; oversized={oversized}.")
 
         # Re-derive ground truth against the post-split routing map.
-        partitions_after = _sorted_partition_ranges(container)
         post_split_overlaps = [(mn, mx) for (mn, mx) in partitions_after
                                if min(p1_max, mx) > max(p0_min, mn)]
         ground_truth = _ids_via_per_partition_scan(container, post_split_overlaps)

@@ -796,6 +796,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
         timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
@@ -807,6 +808,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """List the databases in a Cosmos DB SQL database account.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
             Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
         :keyword float timeout: Time limit in seconds for each page fetch by default. With an
@@ -846,6 +849,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         ``max_item_count`` takes precedence over the header.
         """
         kwargs = resource_arguments("list_databases",
+            utf8_decoding_mode=utf8_decoding_mode,
             initial_headers=initial_headers, continuation=continuation,
             timeout_scope=timeout_scope, priority=priority, excluded_locations=excluded_locations, timeout=timeout,
             tracing_options=tracing_options, tracing_attributes=tracing_attributes,

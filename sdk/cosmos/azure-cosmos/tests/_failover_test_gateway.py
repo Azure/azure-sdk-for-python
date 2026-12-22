@@ -40,7 +40,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
     A None fault closes the connection after receiving the request, without a reply.
     read_headers and write_headers, when given, collect the headers of each item read and item write.
     container_reads, when given, gets one entry for each request that reads the container.
-    data_reply can supply a status, body and response headers for item reads and queries.
+    data_reply can supply a status, JSON or raw bytes, and headers for reads, queries and feeds.
 
     Hedging is turned off with a client option, not an environment variable. The SDK reads environment
     settings once per process, so a variable set by one test would be ignored or would leak into others.
@@ -99,6 +99,11 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                     "userConsistencyPolicy": {"defaultConsistencyLevel": "Session"},
                     "queryEngineConfiguration": "{}",
                 }
+            elif data_reply and path in ("/dbs", "/dbs/db/colls", "/dbs/db/colls/coll/docs"):
+                operation = {"/dbs": "databases", "/dbs/db/colls": "containers"}.get(path, "change_feed")
+                status, body, headers = data_reply(operation, self.headers)
+                self._reply(status, body, headers=headers)
+                return
             elif path.endswith("/colls/coll"):
                 if container_headers is not None:
                     container_headers.append(self.headers)
@@ -162,7 +167,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             self._reply(status, body)
 
         def _reply(self, status, body, etag=False, headers=None):
-            payload = json.dumps(body).encode()
+            payload = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(status)
             if etag:
                 self.send_header("ETag", '"1"')

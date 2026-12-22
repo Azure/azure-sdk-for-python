@@ -13,7 +13,8 @@ import pytest_asyncio
 
 from _item_routing import assert_regions, record_item_regions
 from azure.cosmos import PartitionKey
-from azure.cosmos.exceptions import CosmosHttpResponseError
+from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
+from azure.cosmos.http_constants import HttpHeaders
 from azure.cosmos.partition_key import _get_partition_key_from_partition_key_definition
 from common.change_feed_samples import load_change_feed_sample
 from config.clients import create_data_client, create_data_client_async, create_setup_client
@@ -92,6 +93,55 @@ async def test_feed_range_sample_resumes_after_empty_page(containers, asynchrono
     output = capsys.readouterr().out
     assert "Processed 3 new changes (skipped the 1 already-processed items)" in output
     assert output.count("New change: resume-demo-") == 3
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("feed", ["partition-query", "unrestricted-query", "change-feed"])
+async def test_page_checkpoint_survives_competing_failure(containers, asynchronous, feed):
+    _, create = containers
+    orders = create()
+    for order_id in ("1", "2", "3"):
+        await result(orders.create_item({"id": order_id, "pk": "customer"}))
+
+    def make_pager(continuation=None):
+        if feed == "change-feed":
+            start = {"start_time": "Beginning"} if continuation is None else {"continuation": continuation}
+            return orders.query_items_change_feed(partition_key="customer", max_item_count=1, **start)
+        scope = {"partition_key": "customer"} if feed == "partition-query" else {}
+        return orders.query_items("SELECT * FROM c", max_item_count=1, continuation=continuation, **scope)
+
+    pager = make_pager()
+    pages = pager.by_page()
+    first = [row async for row in await anext(pages)] if asynchronous else list(next(pages))
+    assert len(first) == 1
+    before = pager.get_response_headers()
+    activity_id = before[HttpHeaders.ActivityId]
+    charge = before[HttpHeaders.RequestCharge]
+    assert activity_id and float(charge) > 0
+
+    # Replace the shared headers before asking the page iterator for its checkpoint.
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
+        await result(orders.read_item("missing", partition_key="customer"))
+    failed_id = caught.value.headers[HttpHeaders.ActivityId]
+    assert failed_id and failed_id != activity_id
+    assert orders.client_connection.last_response_headers[HttpHeaders.ActivityId] == failed_id
+
+    token = pages.continuation_token
+    assert token
+    after = pager.get_response_headers()
+    assert after[HttpHeaders.ActivityId] == activity_id
+    assert after[HttpHeaders.RequestCharge] == charge
+    assert after[HttpHeaders.Continuation] == token
+    assert orders.client_connection.last_response_headers[HttpHeaders.ActivityId] == failed_id
+
+    resumed = make_pager(token)
+    remaining = [row async for row in resumed] if asynchronous else list(resumed)
+    rows = first + remaining
+    if feed == "change-feed":
+        rows = [row["current"] for row in rows]
+    assert sorted(row["id"] for row in rows) == ["1", "2", "3"]
 
 
 @pytest.mark.cosmosEmulator

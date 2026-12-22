@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[cfg(feature = "test-probes")]
+use azure_data_cosmos_driver::in_memory_emulator::InMemoryEmulatorHttpClient;
 use azure_data_cosmos_driver::{driver::CosmosDriverRuntime, options::ConnectionPoolOptions};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use tokio::sync::OnceCell;
@@ -33,17 +35,51 @@ static FAIL_NEXT_RUNTIME_BUILD: AtomicBool = AtomicBool::new(false);
 pub(crate) struct RuntimeHandle {
     /// The driver runtime. Copies of this handle share it.
     pub(crate) driver_runtime: Arc<CosmosDriverRuntime>,
+    #[cfg(feature = "test-probes")]
+    emulator: Option<Arc<InMemoryEmulatorHttpClient>>,
 }
 
 impl RuntimeHandle {
     /// Wraps a driver runtime.
     pub(crate) fn new(driver_runtime: Arc<CosmosDriverRuntime>) -> Self {
-        Self { driver_runtime }
+        Self {
+            driver_runtime,
+            #[cfg(feature = "test-probes")]
+            emulator: None,
+        }
     }
 }
 
 #[pymethods]
 impl RuntimeHandle {
+    #[cfg(feature = "test-probes")]
+    fn _split_partition(
+        &self,
+        py: Python<'_>,
+        database: &str,
+        container: &str,
+        parent: u32,
+    ) -> PyResult<()> {
+        let emulator = self.emulator.as_ref().ok_or_else(|| {
+            PyValueError::new_err("Splitting a partition requires an in-memory emulator runtime")
+        })?;
+        let store = emulator.store();
+        py.detach(|| {
+            runtime_context().tokio_rt.block_on(async {
+                store.split_partition(database, container, parent, Duration::ZERO);
+                store.drain_pending_control_plane().await;
+            });
+        });
+        if store
+            .child_partition_ids(database, container, &[parent])
+            .len()
+            != 2
+        {
+            return Err(PyValueError::new_err("Expected two child partitions"));
+        }
+        Ok(())
+    }
+
     /// The connect, data request, and metadata request timeouts, in seconds.
     #[getter]
     fn timeouts(&self) -> (f64, f64, f64) {
@@ -178,9 +214,7 @@ pub(crate) fn create_in_memory_emulator_runtime(
     py: Python<'_>,
     endpoint: &str,
 ) -> PyResult<RuntimeHandle> {
-    use azure_data_cosmos_driver::in_memory_emulator::{
-        InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion,
-    };
+    use azure_data_cosmos_driver::in_memory_emulator::{VirtualAccountConfig, VirtualRegion};
     let url = url::Url::parse(endpoint)
         .map_err(|error| PyValueError::new_err(format!("Invalid endpoint: {error}")))?;
     let config = VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url)])
@@ -198,7 +232,10 @@ pub(crate) fn create_in_memory_emulator_runtime(
                 "The SDK could not create the emulator runtime: {error}"
             ))
         })?;
-    Ok(RuntimeHandle::new(driver_runtime))
+    Ok(RuntimeHandle {
+        driver_runtime,
+        emulator: Some(emulator),
+    })
 }
 
 #[cfg(test)]
