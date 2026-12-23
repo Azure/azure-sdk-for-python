@@ -211,7 +211,7 @@ class EventHubConsumer(ConsumerProducerMixin):  # pylint:disable=too-many-instan
     def receive(self, batch=False, max_batch_size=300, max_wait_time=None):
         retried_times = 0
         max_retries = self._client._config.max_retries  # pylint:disable=protected-access
-        self._receive_start_time = self._receive_start_time or time.time()
+        self._receive_start_time = self._receive_start_time or time.monotonic()
         deadline = self._receive_start_time + (max_wait_time or 0)
         if len(self._message_buffer) < max_batch_size:
             # TODO: the retry here is a bit tricky as we are using low-level api from the amqp client.
@@ -245,7 +245,7 @@ class EventHubConsumer(ConsumerProducerMixin):  # pylint:disable=too-many-instan
         if (
             len(self._message_buffer) >= max_batch_size
             or (self._message_buffer and not max_wait_time)
-            or (deadline <= time.time() and max_wait_time)
+            or (deadline <= time.monotonic() and max_wait_time)
         ):
             if batch:
                 events_for_callback = []
