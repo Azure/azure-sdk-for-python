@@ -835,8 +835,14 @@ def test_no_offer_is_not_a_missing_resource(case, kind):
     assert case.call(owner.get_throughput()) is None
     case.reply({"Offers": []})
     case.reply(properties)
-    with pytest.raises(CosmosResourceNotFoundError, match="No throughput offer") as caught:
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
         case.call(owner.begin_replace_throughput(900))
+    if kind == "container":
+        assert "no dedicated throughput" in str(caught.value)
+        assert "database.begin_replace_throughput()" in str(caught.value)
+    else:
+        assert "no shared throughput" in str(caught.value)
+        assert "container.begin_replace_throughput()" in str(caught.value)
     assert (caught.value.status_code, caught.value.sub_status) == (404, 20301)
     assert caught.value.diagnostics.sub_status_code == 20301
     assert "replace_throughput" not in case.operations

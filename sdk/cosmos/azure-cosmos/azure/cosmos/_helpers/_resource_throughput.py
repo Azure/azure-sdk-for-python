@@ -246,9 +246,19 @@ class OfferOperation:
     def missing(self):
         if not self.replace:
             return None
+        if self.container:
+            message = (
+                "This container has no dedicated throughput. If it shares its database's throughput, "
+                "call database.begin_replace_throughput() to change the shared throughput."
+            )
+        else:
+            message = (
+                "This database has no shared throughput. To change a container's dedicated throughput, "
+                "call container.begin_replace_throughput()."
+            )
         raise CosmosResourceNotFoundError(
             status_code=404, sub_status=SubStatusCodes.CLIENT_NO_THROUGHPUT_OFFER_FOR_RESOURCE,
-            message=f"No throughput offer to replace for {self.link}.",
+            message=message,
         )
 
 
