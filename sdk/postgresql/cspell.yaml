@@ -4,6 +4,10 @@ import:
   - ../../.vscode/cspell.json
 words:
   - cargs
+  - gssencmode
+  - libpq
   - mirid
+  - PGSSLMODE
+  - PGSSLROOTCERT
   - testdb
   - undoc
