@@ -212,9 +212,7 @@ class ServiceBusSender(BaseHandler, SenderMixin):
             client_name=self._name,
         )
 
-    async def _open(self, timeout: Optional[float] = None):
-        if self._running:
-            return
+    async def _open_handler(self, timeout: Optional[float] = None):
         deadline = get_link_ready_deadline(timeout)
         if self._handler:
             await close_handler_with_deadline(self._handler, deadline)
