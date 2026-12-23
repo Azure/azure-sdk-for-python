@@ -69,11 +69,6 @@ class _QueryTestCase(unittest.IsolatedAsyncioTestCase):
         await self.key_db.create_container(id=container_id, partition_key=partition_key, **kwargs)
         return self.database.get_container_client(container_id)
 
-    async def _create_container_if_not_exists_for_test(self, container_id, partition_key, **kwargs):
-        await self.key_db.create_container_if_not_exists(
-            id=container_id, partition_key=partition_key, **kwargs)
-        return self.database.get_container_client(container_id)
-
     async def _delete_container_for_test(self, container_id):
         await self.key_db.delete_container(container_id)
 
@@ -600,7 +595,7 @@ class TestQueryAsync(_QueryTestCase):
 
     async def test_partitioned_query_response_headers_async(self):
         container_id = "query_response_headers_test" + str(uuid.uuid4())
-        created_collection = await self._create_container_if_not_exists_for_test(
+        created_collection = await self._create_container_for_test(
             container_id, PartitionKey(path="/pk"))
         items = [
             {'id': str(uuid.uuid4()), 'pk': '0', 'val': 5},

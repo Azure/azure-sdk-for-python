@@ -26,14 +26,12 @@ what changes for apps migrating to vNext.
   - [`CosmosClient.get_database_client`](#cosmosclientget_database_client) - Getting a database client from properties
 - [Account and database operations](#account-and-database-operations)
   - [`CosmosClient.create_database`](#cosmosclientcreate_database) - Creating a database
-  - [`CosmosClient.create_database_if_not_exists`](#cosmosclientcreate_database_if_not_exists) - Creating a database if it does not exist
   - [`CosmosClient.list_databases`](#cosmosclientlist_databases) - Listing databases
   - [`CosmosClient.query_databases`](#cosmosclientquery_databases) - Querying databases
   - [`CosmosClient.delete_database`](#cosmosclientdelete_database) - Deleting a database
   - [`DatabaseProxy.read`](#databaseproxyread) - Reading database properties
 - [Container operations](#container-operations)
   - [`DatabaseProxy.create_container`](#databaseproxycreate_container) - Creating a container
-  - [`DatabaseProxy.create_container_if_not_exists`](#databaseproxycreate_container_if_not_exists) - Creating a container if it does not exist
   - [`DatabaseProxy.delete_container`](#databaseproxydelete_container) - Deleting a container
   - [`DatabaseProxy.get_container_client`](#databaseproxyget_container_client) - Using a string container name from properties
   - [`DatabaseProxy.list_containers`](#databaseproxylist_containers) - Listing containers
@@ -63,6 +61,7 @@ what changes for apps migrating to vNext.
   - [`ContainerProxy.feed_range_from_partition_key`](#containerproxyfeed_range_from_partition_key) - Getting a feed range for one customer's orders
   - [`ContainerProxy.is_feed_range_subset`](#containerproxyis_feed_range_subset) - Checking which worker owns a key
 - [APIs not available in vNext](#apis-not-available-in-vnext)
+  - [Creating a database or container if it doesn't exist](#create-if-not-exists)
   - [`CosmosClient.get_database_account`](#cosmosclientget_database_account) - Removed; use `azure-mgmt-cosmosdb`
   - [`read_offer` (database and container)](#databaseproxyread_offer) - Removed throughput alias
   - [`ContainerProxy.scripts`](#containerproxyscripts) - Removed script navigation
@@ -109,6 +108,7 @@ The table covers changes across APIs. For client settings, see
 
 | Change | Who is affected | What to do instead |
 |---|---|---|
+| [`create_database_if_not_exists()` and `create_container_if_not_exists()`](#create-if-not-exists) are removed from both clients. | Apps that create databases or containers only if they don't already exist. | Create the resources before starting your app. Use `get_database_client()` and `get_container_client()` to access them. |
 | An unsupported option raises `TypeError` before the request, even when set to `None` or `False`; v4 accepted many such options | Apps that pass options a call ignored | Remove the option. See the [table of options by API](#options-only-some-calls-accept). |
 | A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=-1` raises `ValueError`. Fix the argument, or catch both. |
 | `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
@@ -213,12 +213,21 @@ order. On the async client, pass everything after `query` by name.
 
 #### `session_token` and `populate_query_metrics`
 
-A session token records how far a client has seen changes in a partition.
-For a point read with `read_item` and Session consistency, vNext uses the
-saved session token for the partition when one is available. If you pass a
-token that applies to that partition, the read uses it instead. With
-`read_consistency_strategy="Eventual"`, the point read sends neither the
-saved token nor one you pass explicitly.
+A session token records progress in one or more partition ranges. With
+Session consistency, `read_item` uses the client's saved token for the
+target range when one is available. A token you pass overrides the saved
+token for that read, even if the saved one is newer.
+
+A token that covers only a different range doesn't protect the read. The
+call can succeed and return an older version of the item without warning.
+
+If one app writes an order and another reads it, send the order ID,
+partition key and session token from that same write together. With that
+token, a successful Session read returns a version at least as recent as
+the write, not necessarily the latest version.
+
+With `read_consistency_strategy="Eventual"`, the point read sends neither
+the saved token nor one you pass explicitly.
 
 When the replica can't serve a valid token yet, the call raises
 `CosmosHttpResponseError` with status 503 and
@@ -244,8 +253,6 @@ on each client:
 | `create_database`, `DatabaseProxy.read`, `delete_database` | Accepted the option | `TypeError` | `TypeError`; remove the argument |
 | `create_container`, `ContainerProxy.read`, `replace_container`, `delete_container` | Accepted the option | `TypeError` | `TypeError`; remove the argument |
 | `list_databases`, `list_containers` | Accepted the option | `TypeError` when the app iterated the pager | `TypeError` when the method is called |
-| `create_database_if_not_exists` | Accepted `populate_query_metrics` and warned that it didn't apply | `TypeError` | `TypeError`; remove the argument |
-| `create_container_if_not_exists` | When the container already existed, accepted `populate_query_metrics`. `True` triggered a warning; `False` did not. | `TypeError` | `TypeError`; remove the argument |
 | `query_databases`, `query_containers` | Accepted, warned that it doesn't apply, and returned results | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
 | `query_items_change_feed` | Returned a pager; `TypeError` when the app iterated it | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
 
@@ -306,7 +313,7 @@ for all settings.
 |---|---|
 | On the client or an individual call, `timeout=0` and positive values below one second give the operation one second. Negative values raise `ValueError`. | The minimum applies when the call starts. If only half a second remains before a retry, the retry does not get a fresh second. |
 | `timeout=True` or `timeout=False` raises `TypeError`. v4 accepted `True`, and treated `False` as zero, so the call failed at once with `CosmosClientTimeoutError` | A timeout is a number of seconds |
-| When one call sends more than one request, `timeout` covers all of them together. Examples: `create_container_if_not_exists` (read, create, any reread) and `create_container` with a global secondary index (GSI) whose source container is given by id (source read, create). A timeout doesn't undo a create the service already received: the container may exist. Calling `create_container_if_not_exists` again returns it | v4 gave the get-or-create read and create their own `timeout` each, and didn't apply it to the GSI source read at all. A v4 call could take longer than asked, and could succeed where vNext now times out |
+| When one call sends more than one request, `timeout` covers all of them together. Example: `create_container` with a global secondary index (GSI) whose source container is given by id (source read, create). A timeout doesn't undo a create the service already received: the container may exist. | v4 didn't apply `timeout` to the GSI source read at all. A v4 call could take longer than asked, and could succeed where vNext now times out |
 | `database.read(request_options={"timeout": 2})` raises `TypeError` in vNext. In v4 the read ran without applying the two-second limit | To limit the read to two seconds, use `database.read(timeout=2)` |
 
 <a id="response-headers-and-diagnostics"></a>
@@ -852,68 +859,6 @@ def create_database(
     ...
 ```
 
-### Why keep the create-if-not-exists methods?
-
-Go v2 and Rust expose separate operations to read and create resources.
-vNext retains `create_database_if_not_exists()` and
-`create_container_if_not_exists()` from v4.
-
-If two instances of an app try to create `orders` at the same time, vNext
-handles the conflict for the second instance by retrying the read, not the
-creation, within the original operation timeout.
-
-These methods do not ensure that an existing resource has the requested
-settings. Applications that need to verify those settings must read and
-compare them separately.
-
-<a id="cosmosclientcreate_database_if_not_exists"></a>
-
-### `CosmosClient.create_database_if_not_exists`
-
-Returns the database if it exists, and creates it if it doesn't. Either way
-the call returns a `DatabaseProxy`.
-
-The [`create_database` argument and throughput rules](#cosmosclientcreate_database) apply here too.
-
-**What changed for callers**
-
-| What changed | Why |
-|---|---|
-| Invalid arguments raise an error even when the database already exists | v4 checked some arguments only when it had to create the database, so the same bad code passed or failed depending on the account |
-| If another instance of the application creates the database first, vNext tries to read and return that database. The read can still fail or time out | v4 raised `CosmosResourceExistsError`, although the database already existed |
-
-For example, each of these returned an existing `sales` database in v4,
-and raised an error only when `sales` was missing. vNext raises the error
-in both cases, before sending a request:
-
-```python
-client.create_database_if_not_exists("sales/")                     # ValueError
-client.create_database_if_not_exists("sales", offer_throughput="4000")  # TypeError
-```
-
-**Signature**
-
-```python
-def create_database_if_not_exists(
-    self,
-    id: str,
-    *,
-    offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
-    initial_headers: Optional[dict[str, str]] = None,
-    throughput_bucket: Optional[int] = None,
-    return_properties: bool = False,
-    content_type: Optional[str] = None,
-    priority: Optional[Literal['High', 'Low']] = None,
-    excluded_locations: Optional[Sequence[str]] = None,
-    offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-    disable_ru_per_minute_usage: Optional[bool] = None,
-    timeout: Optional[float] = None,
-    tracing_options: Optional[Mapping[str, Any]] = None,
-    tracing_attributes: Optional[Mapping[str, Any]] = None,
-) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
-    ...
-```
-
 <a id="cosmosclientlist_databases"></a>
 
 ### `CosmosClient.list_databases`
@@ -1174,70 +1119,6 @@ async def create_container(
 
 With `return_properties=True` it returns `tuple[ContainerProxy, CosmosDict]`.
 The sync signature is the same.
-
-<a id="databaseproxycreate_container_if_not_exists"></a>
-
-### `DatabaseProxy.create_container_if_not_exists`
-
-Returns the container, creating it first if it doesn't exist. The call reads
-the container and sends a create only if the read says it's missing.
-
-If the container already exists, vNext checks that the partition key paths
-and their order match. A mismatch raises `ValueError`. Other settings, such
-as `default_ttl`, aren't checked or changed.
-
-```python
-container = await database.create_container_if_not_exists("orders", PartitionKey(path="/tenant"))
-```
-
-**What changed for callers**
-
-The [`create_container` argument rules](#container-create-arguments)
-apply here too. They're checked before the first
-read, so a bad argument raises even when the container already exists.
-For example, v4 returned the existing container if `partition_key` was `None`
-or a string. vNext raises `TypeError`.
-
-| What changed | Why |
-|---|---|
-| If another caller creates the container first, vNext tries to read and return that container rather than create it again. The read can still fail or time out | v4 raised `CosmosResourceExistsError`, so two copies of an app starting together could fail setup even though the container existed |
-
-**Signature** (the sync client takes the same arguments)
-
-```python
-async def create_container_if_not_exists(
-    self,
-    id: str,
-    partition_key: PartitionKey,
-    *,
-    indexing_policy: Optional[dict[str, Any]] = None,
-    default_ttl: Optional[int] = None,
-    offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-    unique_key_policy: Optional[dict[str, Any]] = None,
-    conflict_resolution_policy: Optional[dict[str, Any]] = None,
-    initial_headers: Optional[dict[str, str]] = None,
-    computed_properties: Optional[list[dict[str, str]]] = None,
-    analytical_storage_ttl: Optional[int] = None,
-    vector_embedding_policy: Optional[dict[str, Any]] = None,
-    change_feed_policy: Optional[dict[str, Any]] = None,
-    full_text_policy: Optional[dict[str, Any]] = None,
-    global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
-    return_properties: bool = False,
-    content_type: Optional[str] = None,
-    priority: Optional[Literal['High', 'Low']] = None,
-    throughput_bucket: Optional[int] = None,
-    excluded_locations: Optional[Sequence[str]] = None,
-    offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-    disable_ru_per_minute_usage: Optional[bool] = None,
-    timeout: Optional[float] = None,
-    tracing_options: Optional[Mapping[str, Any]] = None,
-    tracing_attributes: Optional[Mapping[str, Any]] = None,
-) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
-    ...
-```
-
-With `return_properties=True` it returns `tuple[ContainerProxy, CosmosDict]`,
-with the properties of the existing or new container.
 
 <a id="databaseproxydelete_container"></a>
 
@@ -1727,7 +1608,8 @@ Azure Cosmos DB gateway, the service endpoint that receives client requests.
 
 | What changed from v4 | Why it matters for callers |
 |---|---|
-| **`enable_cross_partition_query` was removed.** v4 sync accepted it as the fourth positional argument and required `True` for a cross-partition query. A fourth positional argument now raises `TypeError`. | Omit the flag on both clients. If you previously passed `False` to prevent a wider query, pass `partition_key` or `feed_range` to restrict the read. See [which arguments can be passed by position](#keyword-only-options). |
+| **`partition_key=None` leaves the query unrestricted by partition key.** If the query needed to cross partitions, v4 sync returned HTTP 400 unless you passed `enable_cross_partition_query=True`. v4 async already ran it. Both vNext clients run it. | If your app requires a customer ID, reject `None` before querying. To query only the JSON `null` key, pass `NullPartitionKeyValue`. |
+| **`enable_cross_partition_query` was removed.** v4 sync accepted it as the fourth positional argument. A fourth positional argument now raises `TypeError`. | Omit the flag on both clients. If you previously passed `False` to prevent a wider query, pass `partition_key` or `feed_range` to restrict the read. See [which arguments can be passed by position](#keyword-only-options). |
 | **An empty partition key list or tuple raises `ValueError`.** | Pass at least one component. To query across partitions, omit `partition_key` instead of passing `[]` or `()`. |
 | **A new query can read up to 100 physical partitions by default.** A query that needs more fails with HTTP 400 before reading items. | To allow a query to read up to 150 partitions, pass `max_fan_out=150`. `None` and `0` both use 100. This does not limit how many requests run at once. |
 | **`max_buffered_query_window` defaults to 1,000.** For cross-partition vector and hybrid searches and unordered `DISTINCT`, the limit counts rows skipped plus rows requested. For cross-partition `GROUP BY`, it counts groups, not input rows. v4 allowed 50,000 rows by default for vector search. | `TOP 1001` and `OFFSET 1000 LIMIT 1` both exceed the default row limit and raise `ValueError`. Pass `max_buffered_query_window=1001` to allow either. `max_item_count` changes only the page size. Omit `max_buffered_query_window` or pass `None` for the default; `0` sets the limit to zero. |
@@ -1840,7 +1722,7 @@ once. `None` and `0` use the default. Resuming from a continuation token skips t
 | What changed from v4 | Why it matters for callers |
 |---|---|
 | **A v4 continuation token cannot resume a vNext change feed.** Passing it or a raw service ETag as `continuation` raises `ValueError`; the SDK does not silently restart. | Choose a starting point at migration. For `LatestVersion`, `"Beginning"` can replay changes and `"Now"` can skip changes since the last v4 poll. A fresh `AllVersionsAndDeletes` feed must start at `"Now"`. |
-| **Explicit partition-key values select that key.** In v4, `partition_key=None`, `""`, `0`, and `False` each returned changes from the whole container. In vNext, each returned changes only for the specified key. | Omit `partition_key` if you mean no key filter. Passing `None` selects the JSON `null` key. |
+| **Explicit partition-key values select that key.** When starting a new feed in v4, passing `None`, `NullPartitionKeyValue`, `""`, `0`, or `False` as `partition_key` returned changes from the whole container. In vNext, each selects only the specified key. | Omit `partition_key` for all keys. Both `None` and `NullPartitionKeyValue` select the JSON `null` key. |
 | **A feed range whose two ends are equal selects one partition key.** In v4, that range with its upper end excluded raised `IndexError`. vNext returns the changes for that key whether or not the upper end is included. | Pass the range unchanged. A range with equal ends that excludes its lower end contains no keys and raises `ValueError`. |
 | **`by_page()` returns an empty page with a continuation token.** v4 ended the poll without that page. | Save the continuation token even when the page contains no items. Don't stop at the first empty page. |
 | **All arguments are keyword-only.** v4 sync accepted `partition_key_range_id`, `is_start_from_beginning`, `continuation`, and `max_item_count` by position. v4 async already required keywords. | Use named arguments on both clients. Prefer `feed_range` to the deprecated range ID. If you still pass an ID, an empty string or integer fails at the call; an unknown string ID raises `ValueError` when the first page is read. |
@@ -2211,10 +2093,9 @@ If you need the item, pass `no_response=False`. This also returns write bodies.
 | **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | For a version-checked delete, use `if_match_etag`. |
 | **Batch item bodies are validated before the write.** `create`, `upsert`, and `replace` require a mapping. A list or JSON string raises `TypeError`; `NaN` or infinity raises `ValueError` instead of v4's HTTP 400. | Pass the item itself, not its serialized JSON. |
 
-**Why vNext rejects unsupported batch conditions.** Go v2 and Rust SDK 1.1.2
-forward `If-None-Match` on a batch `upsert`, but even `If-None-Match: *` can
-overwrite an existing item. They also forward conditions on batch reads. A
-condition can change the read's result without stopping other writes in the
+**Why vNext rejects unsupported batch conditions.** In v4, a batch `upsert`
+could overwrite an existing item even with `If-None-Match: *`. A condition
+on a batch read can change the read's result without stopping other writes in the
 batch. vNext raises `TypeError` before sending the batch so your app doesn't
 mistake either condition for a safeguard against unintended writes.
 
@@ -2510,6 +2391,63 @@ client, `await` the call.
 ## APIs not available in vNext
 
 These v4 APIs are not available in vNext. Each entry says what the customer app should do instead.
+
+<a id="create-if-not-exists"></a>
+<a id="cosmosclientcreate_database_if_not_exists"></a>
+<a id="databaseproxycreate_container_if_not_exists"></a>
+
+### `create_database_if_not_exists()` and `create_container_if_not_exists()`
+
+**Removed from both the sync and async clients.** In v4, these methods let
+an app create a database or container if it didn't already exist, or return
+the existing one.
+
+Azure Cosmos DB doesn't provide a single REST operation that guarantees
+this behavior. The client has to combine separate read and create requests.
+This approach isn't reliable across regions.
+
+For example, suppose two instances of an app start at the same time:
+
+1. Both check whether the `orders` container exists. Neither finds it.
+2. The first instance creates the container.
+3. The second instance tries to create it and receives HTTP 409 (Conflict).
+4. The second instance reads the container again. If the creation hasn't yet
+   reached the region serving that read, the service can return HTTP 404
+   (Not Found).
+
+The container exists, but the second instance can't reliably retrieve it.
+vNext removes these methods until the service provides a reliable way to
+support them.
+
+**What to use instead**
+
+Create databases and containers as part of your deployment. Once they exist,
+your app can access them without sending a create request:
+
+```python
+database = client.get_database_client("sales")
+orders = database.get_container_client("orders")
+```
+
+Neither call contacts the service. Call `read()` if you need to check
+whether the resource exists or inspect its settings.
+
+If your app needs to create a resource at runtime, use `create_database()`
+or `create_container()`. An existing resource causes `CosmosResourceExistsError`
+(HTTP 409). In a multi-region account, a subsequent read might not immediately
+see the resource. See [Create a database or container](migration-guide.md#create-a-database-or-container).
+
+#### Managing databases and containers with Microsoft Entra ID
+
+The same limitation applies to v4 and vNext. Creating, modifying or deleting
+databases and containers through `azure-cosmos` requires an account key.
+Microsoft Entra ID credentials don't support these operations through the
+data plane.
+
+If your app uses Microsoft Entra ID, use the Azure management package
+(`azure-mgmt-cosmosdb`) with the appropriate Azure permissions to manage
+databases and containers. Your app can continue using `azure-cosmos` with
+Microsoft Entra ID to read and write items.
 
 <a id="cosmosclientget_database_account"></a>
 

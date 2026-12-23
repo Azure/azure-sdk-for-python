@@ -62,8 +62,8 @@ class TestResourceIdsAsync(unittest.IsolatedAsyncioTestCase):
             u'\u0939\u0948'
         )
         resource_id2 = self._unique_database_id("special-chars", "!@$%^&*()-~`'_[]{}|;:,.<>")
-        created_db1 = await self.key_client.create_database_if_not_exists(resource_id1)
-        created_db2 = await self.key_client.create_database_if_not_exists(resource_id2)
+        created_db1 = await self.key_client.create_database(resource_id1)
+        created_db2 = await self.key_client.create_database(resource_id2)
 
         assert resource_id1 == created_db1.id
         assert resource_id2 == created_db2.id

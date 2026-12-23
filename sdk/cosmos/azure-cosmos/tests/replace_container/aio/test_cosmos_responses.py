@@ -24,7 +24,7 @@ class TestCosmosResponsesAsync(AsyncReplacementCase):
         half of the returned pair carries the response headers a customer reads
         the request unit charge from, and it must not be empty.
         """
-        first_response = await self.test_database.create_container_if_not_exists(id="responses_test" + str(uuid.uuid4()),
+        first_response = await self.test_database.create_container(id="responses_test" + str(uuid.uuid4()),
                                                         partition_key=PartitionKey(path="/company"))
         second_response = await self.test_database.replace_container(first_response.id,
                                                                partition_key=PartitionKey(path="/company"), return_properties=True)

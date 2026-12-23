@@ -27,8 +27,8 @@ class TestSemanticReranker(unittest.TestCase):
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("semantic_rerank")
         cls.key_client = clients.create_setup_client()
-        cls.key_db = cls.key_client.create_database_if_not_exists(id=cls.TEST_DATABASE_ID)
-        cls.key_db.create_container_if_not_exists(
+        cls.key_db = cls.key_client.create_database(id=cls.TEST_DATABASE_ID)
+        cls.key_db.create_container(
             id=cls.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path='/' + cls.TEST_CONTAINER_PARTITION_KEY, kind='Hash')
         )

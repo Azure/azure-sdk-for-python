@@ -64,6 +64,10 @@ _OFFER = "It was removed in this version of the SDK. Use get_throughput() instea
 _REPLACE_THROUGHPUT = "Use begin_replace_throughput() and call result() on the returned poller."
 _CONFLICTS = "Conflict APIs are not available in the preview."
 REMOVED_MEMBERS = [
+    ("client", "create_database_if_not_exists",
+     "Use create_database() to create a database or get_database_client() to access an existing one."),
+    ("database", "create_container_if_not_exists",
+     "Use create_container() to create a container or get_container_client() to access an existing one."),
     ("client", "get_database_account",
      "Account settings are not part of this client. Read them through the Azure management API, "
      "for example with the azure-mgmt-cosmosdb package."),
@@ -216,12 +220,10 @@ CLIENT_KEY = "a2V5"
 # Every public method that sends a request, with arguments that let it start, and the guidance it gives.
 OPERATIONS = [
     ("client", "create_database", ("sales",), {}, PROPERTIES_HEADERS),
-    ("client", "create_database_if_not_exists", ("sales",), {}, PROPERTIES_HEADERS),
     ("client", "delete_database", ("sales",), {}, DELETE_HEADERS),
     ("client", "list_databases", (), {}, PAGER_HEADERS),
     ("client", "query_databases", ("SELECT * FROM r",), {}, PAGER_HEADERS),
     ("database", "create_container", ("orders",), {}, PROPERTIES_HEADERS),
-    ("database", "create_container_if_not_exists", ("orders",), {}, PROPERTIES_HEADERS),
     ("database", "replace_container", ("orders",), {}, PROPERTIES_HEADERS),
     ("database", "delete_container", ("orders",), {}, DELETE_HEADERS),
     ("database", "list_containers", (), {}, PAGER_HEADERS),

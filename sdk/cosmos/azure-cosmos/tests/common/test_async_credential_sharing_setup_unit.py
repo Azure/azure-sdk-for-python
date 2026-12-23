@@ -62,7 +62,7 @@ def test_live_sharing_tests_use_account_key_client_for_setup(monkeypatch, shared
         async def __aexit__(self, *args):
             self.closed = True
 
-        async def create_database_if_not_exists(self, name):
+        async def create_database(self, name):
             assert self.key_auth, "Token clients must not create databases"
             operations.append(("create_database", self, name))
             return self.get_database_client(name)

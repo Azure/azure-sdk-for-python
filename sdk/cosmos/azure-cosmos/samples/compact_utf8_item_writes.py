@@ -53,7 +53,7 @@ DATABASE_ID = config.settings['database_id']
 # A dedicated container for this sample. The shared container id from config is created by other
 # samples with a '/id' partition key path, so this sample uses its own container to stay
 # independent of the order in which the samples are run. The id is made unique per run and the
-# container is created with `create_container` (not `create_container_if_not_exists`) so this
+# container is created with `create_container` so this
 # sample can never take over - and then delete - a container it did not create.
 CONTAINER_ID_PREFIX = 'compact-utf8-item-writes-'
 PARTITION_KEY_VALUE = 'compact-utf8-sample'
@@ -106,7 +106,10 @@ def run_sample():
         container = None
         try:
             # setup database for this sample
-            db = client.create_database_if_not_exists(id=DATABASE_ID)
+            try:
+                db = client.create_database(id=DATABASE_ID)
+            except exceptions.CosmosResourceExistsError:
+                db = client.get_database_client(DATABASE_ID)
             # setup container for this sample - a uniquely named container created by this run only,
             # so the cleanup below can never delete a pre-existing container or its data
             container = db.create_container(

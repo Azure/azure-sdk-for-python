@@ -104,7 +104,7 @@ def run_sample():
     with CosmosClient(HOST, CREDENTIAL) as client:
         db = client.create_database(id=DATABASE_ID)
         try:
-            container = db.create_container_if_not_exists(id=CONTAINER_ID, partition_key=PartitionKey('/pk'))
+            container = db.create_container(id=CONTAINER_ID, partition_key=PartitionKey('/pk'))
 
             # example of storing session tokens in cache by feed range from the partition key
             storing_session_tokens_pk(container)

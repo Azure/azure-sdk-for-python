@@ -33,8 +33,7 @@ use super::response::{
     tuple_from_container_feed_result, tuple_from_query_containers_result, tuple_from_result,
 };
 
-/// Create a container. Used by `DatabaseProxy.create_container` and
-/// `DatabaseProxy.create_container_if_not_exists`.
+/// Create a container. Used by `DatabaseProxy.create_container`.
 pub(crate) fn run_create_container_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -87,8 +86,7 @@ pub(crate) fn run_create_container_operation_async<'py>(
     )
 }
 
-/// Read a container. Used by `ContainerProxy.read` and
-/// `DatabaseProxy.create_container_if_not_exists`.
+/// Read a container. Used by `ContainerProxy.read`.
 pub(crate) fn run_read_container_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,

@@ -66,7 +66,7 @@ def setup():
         print(f"\nOwned feed-range query database: {database_id}")
         try:
             for container_id, offer_throughput in zip(TEST_CONTAINERS_IDS, TEST_OFFER_THROUGHPUTS):
-                database.create_container_if_not_exists(
+                database.create_container(
                     id=container_id,
                     partition_key=PartitionKey(path='/' + PARTITION_KEY, kind='Hash'),
                     offer_throughput=offer_throughput)

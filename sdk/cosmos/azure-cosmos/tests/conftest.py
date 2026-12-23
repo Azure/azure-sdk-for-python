@@ -113,11 +113,11 @@ def pytest_collection_finish(session):
     config = test_config.TestConfig
     cosmos_sync_client = CosmosSyncClient(config.host, config.masterKey)
     config.get_account_info()
-    config.create_database_if_not_exist(cosmos_sync_client)
-    config.create_single_partition_container_if_not_exist(cosmos_sync_client)
-    config.create_multi_partition_container_if_not_exist(cosmos_sync_client)
-    config.create_single_partition_prefix_pk_container_if_not_exist(cosmos_sync_client)
-    config.create_multi_partition_prefix_pk_container_if_not_exist(cosmos_sync_client)
+    database = config.create_database_if_not_exist(cosmos_sync_client)
+    config.create_single_partition_container_if_not_exist(database)
+    config.create_multi_partition_container_if_not_exist(database)
+    config.create_single_partition_prefix_pk_container_if_not_exist(database)
+    config.create_multi_partition_prefix_pk_container_if_not_exist(database)
     resources.wait_for_shared_containers_in_regions()
     if config.data_auth_mode == "aad" and not config.is_emulator:
         marker = session.config.option.markexpr

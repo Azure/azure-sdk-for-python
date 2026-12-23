@@ -55,9 +55,7 @@ pub(crate) fn create_database_async<'py>(
 }
 
 /// Read the database named in `item_id`. The response body is
-/// the database record. The SDK also calls this inside
-/// `create_database_if_not_exists` to check whether the database exists; this
-/// function only reads.
+/// the database record.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn read_database<'py>(

@@ -7,7 +7,7 @@ import random
 import time
 
 from azure.cosmos import CosmosRuntime, PartitionKey, exceptions
-from azure.cosmos.http_constants import HttpHeaders, StatusCodes
+from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 
 from config.account_discovery import read_account
 from config.settings import TestSettings
@@ -206,52 +206,64 @@ async def retry_control_plane_async(operation, *args, **kwargs):
 
 
 def create_database_if_not_exist(client, *, settings=TestSettings):
-    return retry_control_plane(
-        client.create_database_if_not_exists,
-        settings.TEST_DATABASE_ID,
-        offer_throughput=settings.THROUGHPUT_FOR_1_PARTITION,
-    )
+    try:
+        return retry_control_plane(
+            client.create_database, settings.TEST_DATABASE_ID,
+            offer_throughput=settings.THROUGHPUT_FOR_1_PARTITION,
+        )
+    except exceptions.CosmosResourceExistsError:
+        return client.get_database_client(settings.TEST_DATABASE_ID)
 
 
-def _create_container(client, identifier, partition_key, throughput, settings):
-    database = create_database_if_not_exist(client, settings=settings)
-    return retry_control_plane(
-        database.create_container_if_not_exists,
-        id=identifier,
-        partition_key=partition_key,
-        offer_throughput=throughput,
-    )
+def _create_container(database, identifier, partition_key, throughput):
+    try:
+        return retry_control_plane(
+            database.create_container, id=identifier, partition_key=partition_key, offer_throughput=throughput,
+        )
+    except exceptions.CosmosResourceExistsError:
+        container = database.get_container_client(identifier)
+        for attempt in range(10):
+            try:
+                properties = retry_control_plane(container.read)
+                break
+            except exceptions.CosmosResourceNotFoundError as error:
+                if error.sub_status != SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS or attempt == 9:
+                    raise
+                time.sleep(min(0.1 * 2**attempt, 1))
+        if properties["partitionKey"]["paths"] != partition_key["paths"]:
+            raise ValueError(f"Unexpected partition key for shared container {identifier}")
+        return container
 
 
-def create_single_partition_container_if_not_exist(client, *, settings=TestSettings):
+def create_single_partition_container_if_not_exist(database, *, settings=TestSettings):
     return _create_container(
-        client, settings.TEST_SINGLE_PARTITION_CONTAINER_ID,
+        database, settings.TEST_SINGLE_PARTITION_CONTAINER_ID,
         PartitionKey(path="/" + settings.TEST_CONTAINER_PARTITION_KEY, kind="Hash"),
-        settings.THROUGHPUT_FOR_1_PARTITION, settings,
+        settings.THROUGHPUT_FOR_1_PARTITION,
     )
 
 
-def create_multi_partition_container_if_not_exist(client, *, settings=TestSettings):
+def create_multi_partition_container_if_not_exist(database, *, settings=TestSettings):
     return _create_container(
-        client, settings.TEST_MULTI_PARTITION_CONTAINER_ID,
+        database, settings.TEST_MULTI_PARTITION_CONTAINER_ID,
         PartitionKey(path="/" + settings.TEST_CONTAINER_PARTITION_KEY, kind="Hash"),
-        settings.THROUGHPUT_FOR_5_PARTITIONS, settings,
+        settings.THROUGHPUT_FOR_5_PARTITIONS,
     )
 
 
-def create_single_partition_prefix_pk_container_if_not_exist(client, *, settings=TestSettings):
+def create_single_partition_prefix_pk_container_if_not_exist(database, *, settings=TestSettings):
     return _create_container(
-        client, settings.TEST_SINGLE_PARTITION_PREFIX_PK_CONTAINER_ID,
+        database, settings.TEST_SINGLE_PARTITION_PREFIX_PK_CONTAINER_ID,
         PartitionKey(path=settings.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH, kind="MultiHash"),
-        settings.THROUGHPUT_FOR_1_PARTITION, settings,
+        settings.THROUGHPUT_FOR_1_PARTITION,
     )
 
 
-def create_multi_partition_prefix_pk_container_if_not_exist(client, *, settings=TestSettings):
+def create_multi_partition_prefix_pk_container_if_not_exist(database, *, settings=TestSettings):
     return _create_container(
-        client, settings.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID,
+        database, settings.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID,
         PartitionKey(path=settings.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH, kind="MultiHash"),
-        settings.THROUGHPUT_FOR_5_PARTITIONS, settings,
+        settings.THROUGHPUT_FOR_5_PARTITIONS,
     )
 
 

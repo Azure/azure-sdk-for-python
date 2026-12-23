@@ -313,8 +313,8 @@ async def patch_item(container, doc_id):
 
 async def execute_item_batch(database, *, file_path=None):
     print('\n1.11 Executing Batch Item operations\n')
-    container = await database.create_container_if_not_exists(id="batch_container",
-                                                              partition_key=PartitionKey(path='/account_number'))
+    container = await database.create_container(id="batch_container",
+                                                partition_key=PartitionKey(path='/account_number'))
     # We create three items to use for the sample.
     await container.create_item(get_sales_order("read_item"))
     await container.create_item(get_sales_order("delete_item"))
@@ -548,8 +548,8 @@ async def run_sample():
         db = await client.create_database(id=DATABASE_ID)
         try:
             # setup container for this sample
-            container = await db.create_container_if_not_exists(id=CONTAINER_ID,
-                                                                partition_key=PartitionKey(path='/id', kind='Hash'))
+            container = await db.create_container(id=CONTAINER_ID,
+                                                  partition_key=PartitionKey(path='/id', kind='Hash'))
             print('Container with id \'{0}\' created'.format(CONTAINER_ID))
 
             await create_items(container)
@@ -570,11 +570,11 @@ async def run_sample():
             await query_items_with_continuation_token_size_limit(container, 'SalesOrder1')
 
             # setup MultiHash samples
-            container_multi_hash = await db.create_container_if_not_exists(id=CONTAINER_MH_ID,
-                                                                           partition_key=PartitionKey(
-                                                                               path=['/account_number',
-                                                                                     '/purchase_order_number'],
-                                                                               kind="MultiHash"))
+            container_multi_hash = await db.create_container(id=CONTAINER_MH_ID,
+                                                             partition_key=PartitionKey(
+                                                                 path=['/account_number',
+                                                                       '/purchase_order_number'],
+                                                                 kind="MultiHash"))
 
             await create_mh_items(container_multi_hash)
             await read_mh_item(container_multi_hash, 'SalesOrder1', ['Account1', 'PO18009186470'])

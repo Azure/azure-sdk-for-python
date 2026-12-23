@@ -30,8 +30,8 @@ class TestSemanticRerankerAsync(unittest.IsolatedAsyncioTestCase):
         self.client = clients.create_data_client_async()
         await self.key_client.__aenter__()
         await self.client.__aenter__()
-        self.key_db = await self.key_client.create_database_if_not_exists(id=self.TEST_DATABASE_ID)
-        await self.key_db.create_container_if_not_exists(
+        self.key_db = await self.key_client.create_database(id=self.TEST_DATABASE_ID)
+        await self.key_db.create_container(
             id=self.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path='/' + self.TEST_CONTAINER_PARTITION_KEY, kind='Hash')
         )

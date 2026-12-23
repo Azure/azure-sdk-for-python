@@ -630,63 +630,6 @@ namespace azure.cosmos
                 tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-        @overload
-        def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[False] = False, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> DatabaseProxy: ...
-
-        @overload
-        def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[True], 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> tuple[DatabaseProxy, CosmosDict]: ...
-
-        @overload
-        def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: bool, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
-
         @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_database(
@@ -887,66 +830,6 @@ namespace azure.cosmos
 
         @overload
         def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
-                content_type: Optional[str] = ..., 
-                default_ttl: Optional[int] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, Any]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[True], 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ..., 
-                unique_key_policy: Optional[dict[str, Any]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ...
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @overload
-        def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
-                content_type: Optional[str] = ..., 
-                default_ttl: Optional[int] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, Any]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[False] = False, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ..., 
-                unique_key_policy: Optional[dict[str, Any]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ...
-            ) -> ContainerProxy: ...
-
-        @overload
-        def create_container_if_not_exists(
                 self, 
                 id: str, 
                 partition_key: PartitionKey, 
@@ -1881,63 +1764,6 @@ namespace azure.cosmos.aio
                 tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-        @overload
-        async def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[False] = False, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> DatabaseProxy: ...
-
-        @overload
-        async def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[True], 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> tuple[DatabaseProxy, CosmosDict]: ...
-
-        @overload
-        async def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: bool, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
-
         @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace_async
         async def delete_database(
@@ -2060,66 +1886,6 @@ namespace azure.cosmos.aio
 
         @overload
         async def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
-                content_type: Optional[str] = ..., 
-                default_ttl: Optional[int] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, Any]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[True], 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ..., 
-                unique_key_policy: Optional[dict[str, Any]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ...
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @overload
-        async def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
-                content_type: Optional[str] = ..., 
-                default_ttl: Optional[int] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, Any]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[False] = False, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ..., 
-                unique_key_policy: Optional[dict[str, Any]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ...
-            ) -> ContainerProxy: ...
-
-        @overload
-        async def create_container_if_not_exists(
                 self, 
                 id: str, 
                 partition_key: PartitionKey, 
@@ -2906,63 +2672,6 @@ namespace azure.cosmos.cosmos_client
                 tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
 
-        @overload
-        def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[False] = False, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> DatabaseProxy: ...
-
-        @overload
-        def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[True], 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> tuple[DatabaseProxy, CosmosDict]: ...
-
-        @overload
-        def create_database_if_not_exists(
-                self, 
-                id: str, 
-                *, 
-                content_type: Optional[str] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: bool, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
-            ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
-
         @validate_operation_keywords(DELETE_HEADERS)
         @distributed_trace
         def delete_database(
@@ -3087,66 +2796,6 @@ namespace azure.cosmos.database
 
         @overload
         def create_container(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
-                content_type: Optional[str] = ..., 
-                default_ttl: Optional[int] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, Any]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[True], 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ..., 
-                unique_key_policy: Optional[dict[str, Any]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ...
-            ) -> tuple[ContainerProxy, CosmosDict]: ...
-
-        @overload
-        def create_container_if_not_exists(
-                self, 
-                id: str, 
-                partition_key: PartitionKey, 
-                *, 
-                analytical_storage_ttl: Optional[int] = ..., 
-                change_feed_policy: Optional[dict[str, Any]] = ..., 
-                computed_properties: Optional[list[dict[str, str]]] = ..., 
-                conflict_resolution_policy: Optional[dict[str, Any]] = ..., 
-                content_type: Optional[str] = ..., 
-                default_ttl: Optional[int] = ..., 
-                disable_ru_per_minute_usage: Optional[bool] = ..., 
-                excluded_locations: Optional[Sequence[str]] = ..., 
-                full_text_policy: Optional[dict[str, Any]] = ..., 
-                global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = ..., 
-                indexing_policy: Optional[dict[str, Any]] = ..., 
-                initial_headers: Optional[dict[str, str]] = ..., 
-                offer_enable_ru_per_minute_throughput: Optional[bool] = ..., 
-                offer_throughput: Optional[Union[int, ThroughputProperties]] = ..., 
-                priority: Optional[Literal[High, Low]] = ..., 
-                return_properties: Literal[False] = False, 
-                throughput_bucket: Optional[int] = ..., 
-                timeout: Optional[float] = ..., 
-                tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ..., 
-                unique_key_policy: Optional[dict[str, Any]] = ..., 
-                vector_embedding_policy: Optional[dict[str, Any]] = ...
-            ) -> ContainerProxy: ...
-
-        @overload
-        def create_container_if_not_exists(
                 self, 
                 id: str, 
                 partition_key: PartitionKey, 

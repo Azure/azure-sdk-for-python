@@ -76,7 +76,7 @@ def run_sample():
 
             # Create a container with /id as the partition key
             partition_key = PartitionKey(path="/id")
-            container = db.create_container_if_not_exists(
+            container = db.create_container(
                 id=CONTAINER_ID,
                 partition_key=partition_key
             )

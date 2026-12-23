@@ -16,11 +16,11 @@ from azure.core.exceptions import ServiceResponseError
 from azure.cosmos.cosmos_client import CosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.http_constants import StatusCodes, HttpHeaders
-from azure.cosmos.partition_key import PartitionKey
 from azure.cosmos import ContainerProxy, DatabaseProxy, documents, exceptions
 from devtools_testutils.azure_recorded_testcase import get_credential
 from devtools_testutils.helpers import is_live
 
+from config import resources
 from config.account_discovery import read_account
 
 try:
@@ -312,54 +312,27 @@ class TestConfig(object):
     @classmethod
     def create_database_if_not_exist(cls, client):
         # type: (CosmosClient) -> DatabaseProxy
-        test_database = retry_control_plane(client.create_database_if_not_exists,
-                                            cls.TEST_DATABASE_ID,
-                                            offer_throughput=cls.THROUGHPUT_FOR_1_PARTITION)
-        return test_database
+        return resources.create_database_if_not_exist(client, settings=cls)
 
     @classmethod
-    def create_single_partition_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_SINGLE_PARTITION_CONTAINER_ID,
-            partition_key=PartitionKey(path='/' + cls.TEST_CONTAINER_PARTITION_KEY, kind='Hash'),
-            offer_throughput=cls.THROUGHPUT_FOR_1_PARTITION)
-        return document_collection
+    def create_single_partition_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_single_partition_container_if_not_exist(database, settings=cls)
 
     @classmethod
-    def create_multi_partition_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_MULTI_PARTITION_CONTAINER_ID,
-            partition_key=PartitionKey(path='/' + cls.TEST_CONTAINER_PARTITION_KEY, kind='Hash'),
-            offer_throughput=cls.THROUGHPUT_FOR_5_PARTITIONS)
-        return document_collection
+    def create_multi_partition_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_multi_partition_container_if_not_exist(database, settings=cls)
 
     @classmethod
-    def create_single_partition_prefix_pk_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_SINGLE_PARTITION_PREFIX_PK_CONTAINER_ID,
-            partition_key=PartitionKey(path=cls.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH, kind='MultiHash'),
-            offer_throughput=cls.THROUGHPUT_FOR_1_PARTITION)
-        return document_collection
+    def create_single_partition_prefix_pk_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_single_partition_prefix_pk_container_if_not_exist(database, settings=cls)
 
     @classmethod
-    def create_multi_partition_prefix_pk_container_if_not_exist(cls, client):
-        # type: (CosmosClient) -> ContainerProxy
-        database = cls.create_database_if_not_exist(client)
-        document_collection = retry_control_plane(
-            database.create_container_if_not_exists,
-            id=cls.TEST_MULTI_PARTITION_PREFIX_PK_CONTAINER_ID,
-            partition_key=PartitionKey(path=cls.TEST_CONTAINER_PREFIX_PARTITION_KEY_PATH, kind='MultiHash'),
-            offer_throughput=cls.THROUGHPUT_FOR_5_PARTITIONS)
-        return document_collection
+    def create_multi_partition_prefix_pk_container_if_not_exist(cls, database):
+        # type: (DatabaseProxy) -> ContainerProxy
+        return resources.create_multi_partition_prefix_pk_container_if_not_exist(database, settings=cls)
 
     @classmethod
     def try_delete_database(cls, client):

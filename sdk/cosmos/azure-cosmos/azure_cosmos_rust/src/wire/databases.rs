@@ -25,8 +25,7 @@ use super::response::{
     tuple_from_database_feed_result, tuple_from_query_databases_result, tuple_from_result,
 };
 
-/// Create a database. Used by `CosmosClient.create_database` and
-/// `CosmosClient.create_database_if_not_exists`.
+/// Create a database. Used by `CosmosClient.create_database`.
 pub(crate) fn run_create_database_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
@@ -77,8 +76,7 @@ pub(crate) fn run_create_database_operation_async<'py>(
     )
 }
 
-/// Read a database. Used by `DatabaseProxy.read` and
-/// `CosmosClient.create_database_if_not_exists`.
+/// Read a database. Used by `DatabaseProxy.read`.
 pub(crate) fn run_read_database_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,

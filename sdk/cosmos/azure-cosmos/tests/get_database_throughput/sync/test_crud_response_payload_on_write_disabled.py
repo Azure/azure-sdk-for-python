@@ -47,10 +47,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.key_client.delete_database(created_db.id)
         read_db = self.key_client.get_database_client(created_db.id)
         self.__AssertHTTPFailureWithStatus(StatusCodes.NOT_FOUND, read_db.read)
-        database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=5000)
-        self.assertEqual(database_id, database_proxy.id)
-        self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
-        database_proxy = self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=6000)
+        database_proxy = self.key_client.create_database(id=database_id, offer_throughput=5000)
         self.assertEqual(database_id, database_proxy.id)
         self.assertEqual(5000, database_proxy.get_throughput().offer_throughput)
 

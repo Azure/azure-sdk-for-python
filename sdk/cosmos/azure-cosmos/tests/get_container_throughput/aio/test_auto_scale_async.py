@@ -42,7 +42,7 @@ class TestAutoScaleAsync(unittest.IsolatedAsyncioTestCase):
                 offer_throughput=ThroughputProperties(auto_scale_max_throughput=-200, auto_scale_increment_percent=0),
             )
         assert "Requested throughput -200 is less than required minimum throughput 1000" in str(e.exception)
-        container = await self.database.create_container_if_not_exists(
+        container = await self.database.create_container(
             id="container_with_auto_scale_settings", partition_key=PartitionKey(path="/id"),
             offer_throughput=ThroughputProperties(auto_scale_max_throughput=1000, auto_scale_increment_percent=3),
         )

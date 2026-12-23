@@ -12,9 +12,8 @@ covers the fixed-number shape, so without this file the autoscale shape of the
 read would be untested, and the SDK could report a fixed number where the
 customer configured a ceiling.
 
-It creates a database with a 5000 RU/s ceiling growing in 2% steps, reads the setting back
-and checks both values, then does the same through ``create_database_if_not_exists`` with a
-9000 ceiling and 11% steps.
+The first database has a maximum throughput of 5000 RU/s and a 2% increment.
+The second has a maximum of 9000 RU/s and an 11% increment.
 
 Self-contained: it creates and deletes its own databases.
 
@@ -48,17 +47,10 @@ class TestAutoScale(unittest.TestCase):
         self.key_client.close()
 
     def test_autoscale_create_database(self):
-        """``get_throughput`` reports back the autoscale settings a database was created with.
+        """Check that ``get_throughput`` returns each database's autoscale settings.
 
-        Two databases, one at a 5000 request unit ceiling with a 2 percent
-        increment, one created through ``create_database_if_not_exists`` at
-        9000 and 11 percent.
-
-        Kept here for the read: autoscale is a pair of numbers that must travel
-        together, and the increment percent is the one more easily dropped
-        because it is rarely looked at. Two different pairs mean a result
-        carrying defaults, or values left over from the first database, cannot
-        pass.
+        Using different values catches a read that returns defaults or reuses
+        the first database's settings for the second.
         """
         database_id = "db_auto_scale_" + str(uuid.uuid4())
         try:
@@ -74,12 +66,11 @@ class TestAutoScale(unittest.TestCase):
 
             self.key_client.delete_database(created_database.id)
 
-            # Testing auto_scale_settings for the create_database_if_not_exists method
             database_id = "db_auto_scale_2_" + str(uuid.uuid4())
-            created_database = self.key_client.create_database_if_not_exists(database_id,
-                                                                             offer_throughput=ThroughputProperties(
-                                                                                 auto_scale_max_throughput=9000,
-                                                                                 auto_scale_increment_percent=11))
+            created_database = self.key_client.create_database(database_id,
+                                                               offer_throughput=ThroughputProperties(
+                                                                   auto_scale_max_throughput=9000,
+                                                                   auto_scale_increment_percent=11))
             created_db_properties = created_database.get_throughput()
             # Testing the input value of the max_throughput
             assert created_db_properties.auto_scale_max_throughput == 9000

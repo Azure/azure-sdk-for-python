@@ -157,15 +157,50 @@ def test_invalid_authentication_mode_is_not_silently_key_auth():
 def test_resource_helpers_use_supplied_client_and_shared_settings(helper, id_name, throughput_name, paths):
     """Each container helper uses the given client and the shared ids and throughput."""
     client = Mock()
-    result = getattr(resources, helper)(client)
-    client.create_database_if_not_exists.assert_called_once_with(
+    database = resources.create_database_if_not_exist(client)
+    result = getattr(resources, helper)(database)
+    client.create_database.assert_called_once_with(
         TestSettings.TEST_DATABASE_ID, offer_throughput=TestSettings.THROUGHPUT_FOR_1_PARTITION
     )
-    create = client.create_database_if_not_exists.return_value.create_container_if_not_exists
+    create = database.create_container
     assert create.call_args.kwargs["id"] == getattr(TestSettings, id_name)
     assert create.call_args.kwargs["offer_throughput"] == getattr(TestSettings, throughput_name)
     assert create.call_args.kwargs["partition_key"]["paths"] == paths
     assert result is create.return_value
+
+
+def test_shared_container_setup_checks_existing_partition_key():
+    client = Mock()
+    database = client.get_database_client.return_value
+    container = database.get_container_client.return_value
+    client.create_database.side_effect = exceptions.CosmosResourceExistsError(message="database exists")
+    database.create_container.side_effect = exceptions.CosmosResourceExistsError(message="container exists")
+    container.read.return_value = {"partitionKey": {"paths": ["/" + TestSettings.TEST_CONTAINER_PARTITION_KEY]}}
+    assert resources.create_database_if_not_exist(client) is database
+    assert resources.create_single_partition_container_if_not_exist(database) is container
+    container.read.return_value = {"partitionKey": {"paths": ["/other"]}}
+    with pytest.raises(ValueError, match="Unexpected partition key"):
+        resources.create_single_partition_container_if_not_exist(database)
+
+
+@pytest.mark.parametrize("sub_status,ready,reads", [(1013, True, 2), (1013, False, 10), (0, False, 1)])
+def test_shared_container_conflict_retries_only_in_progress_reads(monkeypatch, sub_status, ready, reads):
+    database = Mock()
+    database.create_container.side_effect = exceptions.CosmosResourceExistsError(status_code=409, message="exists")
+    container = database.get_container_client.return_value
+    error = exceptions.CosmosResourceNotFoundError(status_code=404, sub_status=sub_status, message="not ready")
+    container.read.side_effect = [error, {"partitionKey": {"paths": ["/pk"]}}] if ready else error
+    sleep = Mock()
+    monkeypatch.setattr(resources.time, "sleep", sleep)
+    if ready:
+        assert resources.create_single_partition_container_if_not_exist(database) is container
+    else:
+        with pytest.raises(exceptions.CosmosResourceNotFoundError) as caught:
+            resources.create_single_partition_container_if_not_exist(database)
+        assert caught.value is error
+    database.create_container.assert_called_once()
+    assert container.read.call_count == reads
+    assert sleep.call_count == reads - 1
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409])

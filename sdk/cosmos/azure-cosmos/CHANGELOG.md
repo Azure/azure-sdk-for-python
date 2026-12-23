@@ -12,13 +12,14 @@
   The report includes up to 16 request attempts and 16 regions and indicates when details are missing or truncated.
   Use `CosmosDiagnostics` properties rather than parsing the report.
   Timeouts, transport failures and cancellations carry diagnostics too.
-  Default database and container creation returns a proxy without `.diagnostics`, including the `if_not_exists`
-  variants. With `return_properties=True`, the properties carry diagnostics.
+  Default database and container creation returns a proxy without `.diagnostics`. With `return_properties=True`, the properties carry diagnostics.
 * Pass `diagnostics_handler` to either client or its `from_connection_string` factory to inspect each
   completed operation or page fetch independently of logging.
 * Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
 
 #### Breaking Changes
+* Removed `create_database_if_not_exists()` and `create_container_if_not_exists()`
+  from both clients. See [Create a database or container](docs/migration-guide.md#create-a-database-or-container).
 * On the client and individual calls, `timeout=0` and positive values below one second give the operation one second. Retries share the remaining time.
 * Remove `content_type` from `list_databases`, `query_databases`, `list_containers` and `query_containers`. Passing it raises `TypeError`, even when the value is `None`.
 * Pass a mapping such as a `dict` to `create_item`, `upsert_item` and `replace_item` and their batch equivalents. Passing JSON text or bytes raises `TypeError`.

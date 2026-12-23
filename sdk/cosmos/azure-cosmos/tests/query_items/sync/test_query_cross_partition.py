@@ -355,7 +355,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
     def test_cross_partition_query_response_headers(self):
-        created_collection_ref = self.key_db.create_container_if_not_exists(
+        created_collection_ref = self.key_db.create_container(
             id="query_response_headers_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=12000

@@ -300,7 +300,7 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
         print("Test done")
 
     async def test_cross_partition_query_response_headers_async(self):
-        created_collection_ref = await self.key_db.create_container_if_not_exists(
+        created_collection_ref = await self.key_db.create_container(
             id="query_response_headers_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=12000

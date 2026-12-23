@@ -8,8 +8,7 @@ import sys
 import time
 import warnings
 from collections import UserDict
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, Event, Lock
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -43,10 +42,10 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
     client, db, container = case.client, case.database, case.container
     definition = (container.id, PartitionKey("/pk"))
     for operation, args in (
-        (client.create_database, (db.id,)), (client.create_database_if_not_exists, (db.id,)),
+        (client.create_database, (db.id,)),
         (db.read, ()), (client.delete_database, (db.id,)),
         (client.list_databases, ()), (client.query_databases, ("SELECT * FROM c",)),
-        (db.create_container, definition), (db.create_container_if_not_exists, definition),
+        (db.create_container, definition),
         (container.read, ()), (db.replace_container, definition), (db.delete_container, (container.id,)),
         (db.list_containers, ()), (db.query_containers, ("SELECT * FROM c",)),
         (db.get_throughput, ()), (db.begin_replace_throughput, (800,)),
@@ -58,27 +57,24 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
-def test_invalid_resource_id_identifies_character_before_lookup(case, kind):
+def test_invalid_resource_id_identifies_character_before_create(case, kind):
     with pytest.raises(ValueError, match=rf"The {kind} ID is not valid because it contains '/'"):
         if kind == "database":
-            case.call(case.client.create_database_if_not_exists("sales/"))
+            case.call(case.client.create_database("sales/"))
         else:
-            case.call(case.database.create_container_if_not_exists("orders/", PartitionKey("/pk")))
+            case.call(case.database.create_container("orders/", PartitionKey("/pk")))
     assert not case.requests
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
-def test_create_only_settings_do_not_leak_to_lookup(case, kind):
-    case.reply(status=404)
+def test_create_sends_ru_per_minute_settings(case, kind):
     case.reply(DATABASE if kind == "database" else CONTAINER, status=201)
     options = {"offer_enable_ru_per_minute_throughput": True, "disable_ru_per_minute_usage": False}
     if kind == "database":
-        case.call(case.client.create_database_if_not_exists(DATABASE["id"], **options))
+        case.call(case.client.create_database(DATABASE["id"], **options))
     else:
-        case.call(case.database.create_container_if_not_exists(CONTAINER["id"], PartitionKey("/pk"), **options))
-    (read, _), (create, _) = case.requests
-    assert read.settings.resource.enable_ru_per_minute is None
-    assert read.settings.resource.disable_ru_per_minute is None
+        case.call(case.database.create_container(CONTAINER["id"], PartitionKey("/pk"), **options))
+    (create, _), = case.requests
     assert create.settings.resource.enable_ru_per_minute is True
     assert create.settings.resource.disable_ru_per_minute is False
 
@@ -153,23 +149,6 @@ def test_zero_throughput_bucket_overrides_client_default_and_initial_header(case
     assert header not in prepared.headers
 
 
-@pytest.mark.parametrize("kind", ["database", "container"])
-def test_if_not_exists_reads_existing_resource_on_conflict(case, kind):
-    case.reply({"message": "not found"}, status=404)
-    case.reply({"message": "already exists"}, status=409)
-    properties = DATABASE if kind == "database" else CONTAINER
-    case.reply(properties)
-    if kind == "database":
-        op = case.client.create_database_if_not_exists(properties["id"], return_properties=True)
-    else:
-        op = case.database.create_container_if_not_exists(
-            properties["id"], partition_key=PartitionKey("/pk"), return_properties=True,
-        )
-    proxy, actual = case.call(op)
-    assert proxy.id == properties["id"] and actual == properties
-    assert case.operations == ["read_" + kind, "create_" + kind, "read_" + kind]
-
-
 def test_replace_container_preserves_system_partition_key_from_read(case):
     key = {"paths": ["/_partitionKey"], "kind": "Hash", "systemKey": True}
     case.reply({**CONTAINER, "partitionKey": key})
@@ -179,7 +158,7 @@ def test_replace_container_preserves_system_partition_key_from_read(case):
     assert json.loads(case.requests[-1][0].body_bytes)["partitionKey"] == key
 
 
-@pytest.mark.parametrize("method", ["create_container", "create_container_if_not_exists", "replace_container"])
+@pytest.mark.parametrize("method", ["create_container", "replace_container"])
 @pytest.mark.parametrize("partition_key,error,message", [
     (None, TypeError, "partition_key cannot be None"),
     ("/customerId", TypeError, "partition_key must be a PartitionKey object"),
@@ -195,65 +174,12 @@ def test_invalid_partition_key_is_rejected_before_any_request(case, method, part
     assert not case.requests
 
 
-def test_existing_container_accepts_matching_paths_given_as_tuple(case):
+def test_create_container_accepts_paths_given_as_tuple(case):
     paths = ("/customerId", "/branchId")
-    case.reply({**CONTAINER, "partitionKey": PartitionKey(list(paths))})
-    proxy = case.call(case.database.create_container_if_not_exists("orders", PartitionKey(paths)))
+    case.reply({**CONTAINER, "partitionKey": PartitionKey(list(paths))}, status=201)
+    proxy = case.call(case.database.create_container("orders", PartitionKey(paths)))
     assert proxy.id == "orders"
-    assert case.operations == ["read_container"]
-
-
-@pytest.mark.parametrize("after_conflict", [False, True])
-def test_existing_container_rejects_different_partition_key(case, after_conflict):
-    if after_conflict:
-        case.reply(status=404)
-        case.reply(status=409)
-    case.reply(CONTAINER)
-    with pytest.raises(ValueError, match=r"orders.* /pk.* /branchId"):
-        case.call(case.database.create_container_if_not_exists(
-            "orders", PartitionKey("/branchId"), return_properties=after_conflict,
-        ))
-    assert case.operations == (
-        ["read_container", "create_container", "read_container"] if after_conflict else ["read_container"]
-    )
-
-
-def test_existing_container_checks_hierarchical_partition_key_order(case):
-    paths = ["/customerId", "/branchId"]
-    case.reply({**CONTAINER, "partitionKey": PartitionKey(paths)})
-    with pytest.raises(ValueError, match=r"orders.*customerId.*branchId.*branchId.*customerId"):
-        case.call(case.database.create_container_if_not_exists("orders", PartitionKey(paths[::-1])))
-
-
-@pytest.mark.parametrize("eventually_ready", [True, False])
-def test_container_create_in_progress_rereads_only_within_retry_limit(case, monkeypatch, eventually_ready):
-    sleeper = AsyncMock() if case.asynchronous else Mock()
-    monkeypatch.setattr(asyncio if case.asynchronous else time, "sleep", sleeper)
-    case.reply(status=404)
-    case.reply(status=409)
-    code = SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS
-    for _ in range(1 if eventually_ready else 10):
-        case.reply(status=404, substatus=code, headers={"x-ms-substatus": str(code)})
-    if eventually_ready:
-        case.reply(CONTAINER)
-        proxy = case.call(case.database.create_container_if_not_exists("orders", PartitionKey("/pk")))
-        assert proxy.id == "orders"
-        assert sleeper.call_count == 1
-    else:
-        with pytest.raises(CosmosResourceNotFoundError) as caught:
-            case.call(case.database.create_container_if_not_exists("orders", PartitionKey("/pk")))
-        assert caught.value.sub_status == code
-        assert sleeper.call_count == 9
-    assert case.operations.count("create_container") == 1 and not case.replies
-
-
-def test_missing_database_race_winner_raises_final_error_without_another_create(case):
-    for status in (404, 409, 404):
-        case.reply(status=status, headers={"x-ms-activity-id": f"step-{len(case.replies)}"})
-    with pytest.raises(CosmosResourceNotFoundError) as caught:
-        case.call(case.client.create_database_if_not_exists("sales"))
-    assert caught.value.headers["x-ms-activity-id"] == "step-2"
-    assert case.operations == ["read_database", "create_database", "read_database"]
+    assert case.operations == ["create_container"]
 
 
 def _advance_on_setup(case, monkeypatch):
@@ -266,15 +192,6 @@ def _advance_on_setup(case, monkeypatch):
         return acquired
 
     case.backend._acquire.side_effect = acquire
-
-
-def test_if_not_exists_limits_each_attempt_to_time_left(case, monkeypatch):
-    _advance_on_setup(case, monkeypatch)
-    case.reply(status=404)
-    case.reply(status=409)
-    case.reply(DATABASE)
-    assert case.call(case.client.create_database_if_not_exists("sales", timeout=5)).id == "sales"
-    assert [remaining for _, remaining in case.requests] == [4, 3, 2]
 
 
 @pytest.mark.parametrize("operation", ["create_database", "read_database"])
@@ -329,23 +246,6 @@ def test_acknowledged_resource_write_returns_result_after_the_time_limit(
     assert result.get_response_headers()["etag"] == '"v1"'
     assert case.operations == [operation]
     assert 0 < case.requests[0][1] <= 1
-
-
-@pytest.mark.parametrize("kind", ["database", "container"])
-def test_create_if_not_exists_keeps_acknowledged_create_after_the_time_limit(case, monkeypatch, kind):
-    _delay_reply(case, "create_" + kind, monkeypatch)
-    case.reply(status=404)
-    if kind == "database":
-        case.reply(DATABASE, status=201)
-        result = case.call(case.client.create_database_if_not_exists(DATABASE["id"], timeout=1))
-        assert result.id == DATABASE["id"]
-    else:
-        case.reply(CONTAINER, status=201)
-        result = case.call(case.database.create_container_if_not_exists(
-            CONTAINER["id"], PartitionKey("/pk"), timeout=1,
-        ))
-        assert result.id == CONTAINER["id"]
-    assert case.operations == ["read_" + kind, "create_" + kind]
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
@@ -480,27 +380,6 @@ def test_conditional_container_delete_preserves_etag_and_input_options(case):
     assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
 
 
-@pytest.mark.parametrize("return_properties", [False, True])
-def test_create_container_if_not_exists_reads_empty_create_only_for_requested_properties(case, return_properties):
-    case.reply(status=404)
-    case.reply(status=201)
-    if return_properties:
-        case.reply(CONTAINER)
-
-    result = case.call(case.database.create_container_if_not_exists(
-        CONTAINER["id"], PartitionKey("/pk"), return_properties=return_properties,
-    ))
-
-    if return_properties:
-        proxy, properties = result
-        assert properties == CONTAINER
-        assert case.operations == ["read_container", "create_container", "read_container"]
-    else:
-        proxy = result
-        assert case.operations == ["read_container", "create_container"]
-    assert proxy.id == CONTAINER["id"]
-
-
 def test_empty_container_create_reads_back_properties_without_resending_create_settings(case, monkeypatch):
     _advance_on_setup(case, monkeypatch)
     case.reply(status=201)
@@ -518,7 +397,7 @@ def test_empty_container_create_reads_back_properties_without_resending_create_s
 
 
 @pytest.mark.parametrize("operation", ["read_database", "delete_database", "read_container", "create_container",
-                                       "create_container_if_not_exists", "replace_container", "delete_container"])
+                                       "replace_container", "delete_container"])
 @pytest.mark.parametrize("options,expected", [
     ({"timeout": 12}, 12),
 ])
@@ -1521,63 +1400,6 @@ def test_management_listing_opens_driver_with_configured_credential_and_regions(
     binding.release_driver_handle.assert_called_once_with(handle)
     if auth == "token-credential":
         credential.get_token.assert_called_once_with(scope)
-
-
-def test_concurrent_create_if_absent_has_one_winner_and_each_caller_gets_its_final_headers(case):
-    workers = 8
-    counts = {"read_container": 0, "create_container": 0}
-    lock, thread_gate = Lock(), Barrier(workers)
-    binding, _ = case.backend._acquire.return_value
-
-    def arrive(op):
-        with lock:
-            counts[op] += 1
-            return counts[op]
-
-    def response(op, ix):
-        status = (404 if ix <= workers else 200) if op == "read_container" else (201 if ix == 1 else 409)
-        body = CONTAINER if status < 400 else {"message": "missing" if status == 404 else "already created"}
-        return status, 0, {"x-ms-activity-id": f"{op}-{ix}"}, json.dumps(body).encode(), None
-
-    def invoke(_):
-        return case.database.create_container_if_not_exists(
-            "orders", PartitionKey("/pk"), return_properties=True,
-        )
-
-    async def concurrent_async():
-        gate = asyncio.Event()
-
-        async def send(handle, prepared, **kwargs):
-            op, ix = prepared.op, arrive(prepared.op)
-            if op == "read_container" and ix <= workers:
-                if ix == workers:
-                    gate.set()
-                await asyncio.wait_for(gate.wait(), 5)
-            return response(op, ix)
-
-        binding.read_container_async.side_effect = binding.create_container_async.side_effect = send
-        return await asyncio.gather(*(invoke(ix) for ix in range(workers)))
-
-    def send_sync(handle, prepared, **kwargs):
-        op, ix = prepared.op, arrive(prepared.op)
-        if op == "read_container" and ix <= workers:
-            thread_gate.wait(5)
-        return response(op, ix)
-
-    if case.asynchronous:
-        results = asyncio.run(concurrent_async())
-    else:
-        binding.read_container.side_effect = binding.create_container.side_effect = send_sync
-        with ThreadPoolExecutor(workers) as pool:
-            results = list(pool.map(invoke, range(workers)))
-    assert counts == {"read_container": 2 * workers - 1, "create_container": workers}
-    activity_ids = []
-    for proxy, properties in results:
-        assert proxy.id == properties["id"] == "orders"
-        assert properties["_rid"] == CONTAINER["_rid"] and properties["partitionKey"]["paths"] == ["/pk"]
-        activity_ids.append(properties.get_response_headers()["x-ms-activity-id"])
-    expected = ["create_container-1"] + [f"read_container-{ix}" for ix in range(workers + 1, 2 * workers)]
-    assert sorted(activity_ids) == sorted(expected)
 
 
 def test_stale_rid_error_after_offer_write_is_never_replayed(case):

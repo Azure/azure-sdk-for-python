@@ -330,8 +330,11 @@ The following sections provide several code snippets covering some of the most c
 
 ### Create a database
 
-If your application needs a database that might already exist, use
-`create_database_if_not_exists()`.
+The following examples use an account key to create a database and a
+container. If you use Microsoft Entra ID, create these resources as part of
+your deployment using `azure-mgmt-cosmosdb` with the appropriate Azure
+permissions. You can use `azure-cosmos` with Microsoft Entra ID to read and
+write items.
 
 ```python
 from azure.cosmos import CosmosClient
@@ -340,17 +343,16 @@ import os
 URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY)
-database = client.create_database_if_not_exists("testDatabase")
+database = client.create_database("testDatabase")
 ```
 
-The method reads the database first. If the database exists, it returns it
-without changing its settings. Otherwise, it creates it.
+If `testDatabase` already exists, [`create_database()`][ref_cosmosclient_create_database]
+raises `CosmosResourceExistsError` (HTTP 409). To use the existing database,
+replace the last line with:
 
-If you already know the database exists, use `get_database_client()`. It returns
-a database client without sending a request to the service.
-
-Use [`create_database()`][ref_cosmosclient_create_database] when an existing
-database should be an error.
+```python
+database = client.get_database_client("testDatabase")
+```
 
 ### Create a container
 
@@ -359,7 +361,7 @@ Suppose your application needs a `products` container in `testDatabase`.
 ```python
 from azure.cosmos import PartitionKey
 
-container = database.create_container_if_not_exists(
+container = database.create_container(
     id="products",
     partition_key=PartitionKey(path="/productName"),
     offer_throughput=400,
@@ -369,13 +371,16 @@ container = database.create_container_if_not_exists(
 This example creates a `products` container with dedicated manual throughput of
 400 RU/s. The throughput examples below use this container.
 
-If `products` already exists, `create_container_if_not_exists()` returns the
-existing container without changing its partition key or throughput settings.
+If `products` already exists, `create_container()` raises
+`CosmosResourceExistsError` (HTTP 409). To use the existing container instead:
 
-If two instances of your application try to create the same container at the
-same time, one can create it while the other reads and returns it. If the
-service reports that creation is still in progress, the method retries the
-read within the retry limit and the time remaining for the operation.
+```python
+container = database.get_container_client("products")
+```
+
+Neither `get_database_client()` nor `get_container_client()` contacts the
+service. Call `read()` to check whether the resource exists or inspect its
+settings.
 
 ### Create an analytical store enabled container
 
@@ -885,7 +890,7 @@ before confirmation arrives, the write may still have succeeded.
 
 **A conflict doesn’t always mean the create failed.** Suppose your app calls
 `create_item` for `order-42`. Cosmos DB saves the order, but the response is
-lost. The Rust driver retries the create. The order already exists, so your
+lost. If the client retries the create, the order already exists, so your
 app receives `CosmosResourceExistsError` (HTTP 409).
 
 Before creating the order, generate a unique ID for this business operation

@@ -124,7 +124,7 @@ For `list_databases`, `query_databases`, `list_containers` and `query_containers
 pass `timeout_scope="operation"` to use one time limit for all pages. The clock
 starts when you call the method. Time spent before the first fetch and between
 pages counts too. Remove `content_type` from these four methods. List requests
-have no body, and the Rust driver sets the content type for queries.
+have no body, and vNext sets the content type for queries.
 
 v4 treated `max_item_count=0` as not set when listing databases or containers.
 vNext raises `ValueError`. Omit it, or pass `-1` or a positive number.
@@ -144,57 +144,51 @@ If your sync app passes properties such as `{"id": 123}` to
 `get_database_client()`, compare `database.id` with `"123"` instead of
 `123`. Both clients now store the ID as text.
 
-### Create a database or container if it doesn't exist
+### Create a database or container
 
-You can continue using `create_database_if_not_exists()` and
-`create_container_if_not_exists()` in vNext.
+vNext removes `create_database_if_not_exists()` and
+`create_container_if_not_exists()` from both clients. These methods couldn't
+reliably return an existing resource when multiple instances of an app tried
+to create it at the same time in a multi-region account.
+
+Create databases and containers as part of your deployment. Replace the v4
+calls with:
+
+```python
+# v4
+database = client.create_database_if_not_exists("sales")
+orders = database.create_container_if_not_exists(
+    "orders", PartitionKey(path="/customerId")
+)
+
+# vNext, after creating the resources
+database = client.get_database_client("sales")
+orders = database.get_container_client("orders")
+```
+
+Neither `get` method checks whether the resource exists. Call `read()` to
+check its settings. Before reusing an existing container, check that its
+partition key paths match what your app expects, in the same order.
+
+If your app creates resources at runtime, use `create_database()` or
+`create_container()`. Catch `CosmosResourceExistsError` (HTTP 409) if
+another instance might create the resource first. In a multi-region account,
+the resource might not be immediately visible to a subsequent read.
+
+**Microsoft Entra ID:** As in v4, creating or modifying databases and
+containers through `azure-cosmos` requires an account key. To manage these
+resources with Microsoft Entra ID, use `azure-mgmt-cosmosdb` with the
+appropriate Azure permissions.
 
 When creating a database, set either manual or autoscale throughput, not both.
 Setting both, or passing an empty `ThroughputProperties()`, raises `ValueError`.
 Omit `offer_throughput` if the database doesn't need shared throughput.
 
-If your synchronous Python v4 app passed `populate_query_metrics` as the
-second argument and throughput as the third argument to
-`create_database_if_not_exists()`, remove `populate_query_metrics` and pass
-throughput by name as `offer_throughput`. In vNext, only the database ID
-can be passed by position. The asynchronous client already followed this rule.
-
-For `create_container_if_not_exists()`, only `id` and `partition_key` can
-be passed by position in vNext. If your synchronous Python v4 app passed
-more arguments by position, pass the remaining settings by name, such as
-`indexing_policy`, `default_ttl`, or `offer_throughput`. Remove
-`populate_query_metrics` entirely. The asynchronous client already required
-named options after `partition_key`.
-
-Two behaviors have changed for both methods:
-
-- vNext validates the arguments before checking whether the resource
-  exists. Invalid arguments can now raise an error even when the resource
-  already exists.
-- If another instance of your application creates the resource first,
-  vNext tries to read and return that resource instead of immediately
-  raising `CosmosResourceExistsError`.
-
-For `create_database_if_not_exists()` and `create_container_if_not_exists()`,
-set `timeout` to cover the entire call, including the initial read, the
-create, and any follow-up reads. A timeout doesn't undo a create request
-the service already received.
-
-In v4, `create_container_if_not_exists()` returned an existing container even
-if `partition_key` was `None` or a string. In vNext, `create_container()`,
-`create_container_if_not_exists()` and `replace_container()` raise `TypeError`
-for either value before sending a request. Pass a `PartitionKey` object, such
+In vNext, `create_container()` and `replace_container()` raise `TypeError`
+for `partition_key=None` or a string before sending a request. Pass a `PartitionKey` object, such
 as `PartitionKey(path="/customerId")`. When replacing a container, you can
 also pass the `partitionKey` dictionary from its properties. If the partition
 key lists no paths, vNext raises `ValueError`.
-
-`create_container_if_not_exists()` now checks the partition key of an
-existing container. If the container's partition key paths are different
-from the ones you pass, or are in a different order, the call raises
-`ValueError` and leaves the container unchanged. Other settings, such as
-`default_ttl` and throughput, still aren't checked.
-
-As in Python v4, the settings you supply do not change an existing resource.
 
 ### Pass container options by name
 
@@ -538,7 +532,7 @@ vNext can retry a write even if you didn't enable `retry_write` in 4.x.
 
 **A create can succeed even if your app receives `CosmosResourceExistsError`
 (HTTP 409).** Suppose the service saves `order-42`, but the response is lost.
-The Rust driver retries the create, and the service returns 409 because the
+If vNext retries the create, the service returns 409 because the
 order already exists. Store a unique operation ID with the order. Before
 repeating the business operation, read the order by item ID and partition key
 and compare the operation IDs. If they match, the first create succeeded.
@@ -561,6 +555,46 @@ See how to read, write, and patch items:
 
 ## 4. Replace `read_all_items` and update queries
 
+### Check for a missing customer ID before you query
+
+In `query_items()`, passing `partition_key=None` is the same as omitting
+`partition_key`. Without another filter, `SELECT * FROM c` can return every
+customer's orders.
+
+In v4, the sync client rejected this cross-partition query with HTTP 400
+unless you passed `enable_cross_partition_query=True`. The async client
+already ran it. In vNext, both clients run it. **Check your queries even if
+your app never used that flag.**
+
+Remove `enable_cross_partition_query`. If you used `False` to keep a query
+within one partition, specify the partition key rather than just removing
+the flag. If your app requires a customer ID, check it before querying:
+
+```python
+if customer_id is None:
+    raise ValueError("customer_id is required")
+
+for order in orders.query_items("SELECT * FROM c", partition_key=customer_id):
+    print(order["id"])
+```
+
+`None` doesn't mean the same thing in every call:
+
+| Call | What `partition_key=None` selects in vNext |
+|---|---|
+| `read_item()` | The item with the requested ID and a JSON `null` partition key. |
+| `query_items()` | No partition-key restriction. The query can return items for any key. |
+| `query_items_change_feed()` when starting a new feed | Only changes for the JSON `null` key. In v4, the feed included changes for every key. |
+
+To query only the JSON `null` key, pass `NullPartitionKeyValue` from
+`azure.cosmos.partition_key`. To start a change feed for every key, omit
+`partition_key`.
+
+A partition key selects data. It doesn't check permissions. Your app must
+still verify that the signed-in user can view that customer's orders.
+
+### Read every item
+
 To read every order, replace `orders.read_all_items()` with:
 
 ```python
@@ -570,15 +604,6 @@ for order in orders.query_items("SELECT * FROM c", max_item_count=10):
 
 `max_item_count` sets the page size, not the total number of results. Start the
 query from the beginning. A saved `read_all_items` continuation token can't resume it.
-
-Remove `enable_cross_partition_query`. **If you used `False` to keep a query
-within one partition, specify the partition key** rather than just removing
-the flag:
-
-```python
-for order in orders.query_items("SELECT * FROM c", partition_key="customer-17"):
-    print(order["id"])
-```
 
 A new query, a `read_items` call, or a new change feed can cover up to 100
 physical partitions by default. If you need to read 150, pass `max_fan_out=150`.
@@ -729,13 +754,9 @@ if order.diagnostics is not None:
     print(order.diagnostics.duration_ms)
 ```
 
-For `create_database_if_not_exists()` and `create_container_if_not_exists()`,
+For `create_database()` and `create_container()`,
 pass `return_properties=True` to get the properties alongside the database
-or container client. For the whole call, use `properties.diagnostics.request_charge`
-when diagnostics are available. This includes the initial read even when the
-database or container didn't exist. The `x-ms-request-charge` header from
-`properties.get_response_headers()` covers only the final request. Don't add
-it to the whole-call charge: it's already included.
+or container client.
 
 `get_throughput()` can succeed and return `None`. In that case, there's no
 result object to read headers from. If you then call `database.get_throughput()`

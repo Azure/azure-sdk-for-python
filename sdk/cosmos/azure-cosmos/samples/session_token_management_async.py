@@ -108,7 +108,7 @@ async def run_sample():
     async with CosmosClient(HOST, CREDENTIAL) as client:
         db = await client.create_database(id=DATABASE_ID)
         try:
-            container = await db.create_container_if_not_exists(id=CONTAINER_ID, partition_key=PartitionKey('/pk'))
+            container = await db.create_container(id=CONTAINER_ID, partition_key=PartitionKey('/pk'))
 
             # example of storing session tokens in cache by feed range from the partition key
             await storing_session_tokens_pk(container)

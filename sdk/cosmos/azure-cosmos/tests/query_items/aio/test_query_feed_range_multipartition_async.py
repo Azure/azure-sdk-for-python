@@ -46,7 +46,7 @@ class TestFeedRangeMultiPartitionAsync(_PrefixQueryTestCase):
         """Prefix query resumes all matching items and preserves the COUNT result."""
         db = self.database
         container_id = "FeedRangeMultiPartitionAsyncPrefixPK-" + str(uuid.uuid4())
-        created_container = await db.create_container_if_not_exists(
+        created_container = await db.create_container(
             id=container_id,
             partition_key=PartitionKey(
                 path=['/state', '/city', '/zipcode'],
@@ -127,7 +127,7 @@ class TestFeedRangeMultiPartitionRegressionsAsync(_PrefixQueryTestCase):
         """A prefix query with cross-partition disabled returns the prefix items."""
         # Explicit False with a hierarchical key prefix; the prefix paging tests do not pass this option.
         db = self.database
-        created_container = await db.create_container_if_not_exists(
+        created_container = await db.create_container(
             id="FeedRangeMultiPartitionAsyncPrefixPKDisabled-" + str(uuid.uuid4()),
             partition_key=PartitionKey(
                 path=['/state', '/city', '/zipcode'],
@@ -254,7 +254,7 @@ async def repro_setup_async():
         print(f"\nOwned async multi-partition feed-range database: {DATABASE_ID}")
         try:
             db = client.get_database_client(DATABASE_ID)
-            container = await db.create_container_if_not_exists(
+            container = await db.create_container(
                 id=REPRO_CONTAINER_ID,
                 partition_key=PartitionKey(path="/" + REPRO_PARTITION_KEY, kind="Hash"),
                 offer_throughput=REPRO_THROUGHPUT)
@@ -790,7 +790,7 @@ class TestFeedRangeMultiPartitionAsyncShared:
         try:
             db = client.get_database_client(DATABASE_ID)
             container_id = "FeedRangeMultiPartitionAsyncFullPK-" + str(uuid.uuid4())
-            created_container = await db.create_container_if_not_exists(
+            created_container = await db.create_container(
                 id=container_id,
                 partition_key=PartitionKey(
                     path=['/state', '/city', '/zipcode'],

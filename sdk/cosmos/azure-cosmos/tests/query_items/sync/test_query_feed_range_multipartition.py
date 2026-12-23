@@ -35,7 +35,7 @@ class TestFeedRangeMultiPartition(unittest.TestCase):
         """Prefix query resumes all matching items and preserves the COUNT result."""
         db = self.database
         container_id = "FeedRangeMultiPartitionPrefixPK-" + str(uuid.uuid4())
-        created_container = db.create_container_if_not_exists(
+        created_container = db.create_container(
             id=container_id,
             partition_key=PartitionKey(path=['/state', '/city', '/zipcode'], kind=documents.PartitionKind.MultiHash),
             offer_throughput=400,
@@ -99,7 +99,7 @@ class TestFeedRangeMultiPartition(unittest.TestCase):
         """A prefix query with cross-partition disabled returns the prefix items."""
         # Explicit False with a hierarchical key prefix; the prefix paging tests do not pass this option.
         db = self.database
-        created_container = db.create_container_if_not_exists(
+        created_container = db.create_container(
             id="FeedRangeMultiPartitionPrefixPKDisabled-" + str(uuid.uuid4()),
             partition_key=PartitionKey(path=['/state', '/city', '/zipcode'], kind=documents.PartitionKind.MultiHash),
             offer_throughput=400,
@@ -231,7 +231,7 @@ def repro_setup():
         db = client.create_database(DATABASE_ID)
         print(f"\nOwned multi-partition feed-range database: {DATABASE_ID}")
         try:
-            container = db.create_container_if_not_exists(
+            container = db.create_container(
                 id=REPRO_CONTAINER_ID,
                 partition_key=PartitionKey(path="/" + REPRO_PARTITION_KEY, kind="Hash"),
                 offer_throughput=REPRO_THROUGHPUT)
@@ -324,7 +324,7 @@ class TestFeedRangeMultiPartitionShared:
     def _check_full_partition_key_query(self, *, check_index_metrics):
         db = _client().get_database_client(DATABASE_ID)
         container_id = "FeedRangeMultiPartitionFullPK-" + str(uuid.uuid4())
-        created_container = db.create_container_if_not_exists(
+        created_container = db.create_container(
             id=container_id,
             partition_key=PartitionKey(path=['/state', '/city', '/zipcode'], kind=documents.PartitionKind.MultiHash),
             offer_throughput=400,

@@ -22,6 +22,9 @@ _REPLACE_THROUGHPUT_REMOVED = "Use begin_replace_throughput() and call result() 
 _CONFLICTS_NOT_AVAILABLE = "Conflict APIs are not available in the preview."
 
 REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
+    "create_database_if_not_exists": (
+        "Use create_database() to create a database or get_database_client() to access an existing one."
+    ),
     "get_database_account": (
         "Account settings are not part of this client. Read them through the Azure "
         "management API, for example with the azure-mgmt-cosmosdb package."
@@ -29,6 +32,9 @@ REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
 }
 
 REMOVED_DATABASE_ATTRIBUTES: Mapping[str, str] = {
+    "create_container_if_not_exists": (
+        "Use create_container() to create a container or get_container_client() to access an existing one."
+    ),
     "read_offer": _OFFER_REMOVED,
     "replace_throughput": _REPLACE_THROUGHPUT_REMOVED,
     "get_user_client": _USERS_REMOVED,
