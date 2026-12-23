@@ -1,11 +1,33 @@
 {
-  "apiVersion": "2026-11-30-preview",
+  "apiVersion": "2026-12-30-preview",
   "apiVersions": {
-    "Microsoft.AzureResilienceManagement": "2026-11-30-preview"
+    "Microsoft.AzureResilienceManagement": "2026-12-30-preview"
   },
-  "commit": "3bf236b54fc24e6fa34439ed4110c27fe36f7854",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-12-30-preview",
+      "providerNamespace": "Microsoft.AzureResilienceManagement",
+      "resourceTypes": [
+        "drills",
+        "drills/drillResources",
+        "drills/drillRuns",
+        "drills/drillRuns/drillRunResources",
+        "goalAssignments",
+        "goalAssignments/goalResources",
+        "recoveryPlans",
+        "recoveryPlans/recoveryConfigProfiles",
+        "recoveryPlans/recoveryJobs",
+        "recoveryPlans/recoveryJobs/recoveryJobResources",
+        "recoveryPlans/recoveryResources",
+        "unifiedResilienceItems",
+        "usagePlans",
+        "usagePlans/enrollments"
+      ]
+    }
+  ],
+  "commit": "6f995cf70de953594032068dc7c4241d68cd518d",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/azureresiliencemanagement/resource-manager/Microsoft.AzureResilienceManagement/AzureResilienceManagement",
-  "emitterVersion": "0.63.10",
-  "httpClientPythonVersion": "0.39.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

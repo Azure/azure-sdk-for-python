@@ -92,8 +92,10 @@ from ...operations._operations import (
     build_recovery_plan_actions_check_readiness_request,
     build_recovery_plan_actions_failover_commit_request,
     build_recovery_plan_actions_failover_request,
+    build_recovery_plan_actions_fetch_recovery_points_request,
     build_recovery_plan_actions_finalize_request,
     build_recovery_plan_actions_reprotect_request,
+    build_recovery_plan_actions_restore_request,
     build_recovery_plan_actions_test_failover_cleanup_request,
     build_recovery_plan_actions_test_failover_request,
     build_recovery_plan_actions_update_resources_request,
@@ -101,6 +103,7 @@ from ...operations._operations import (
     build_recovery_plan_actions_validate_for_failover_request,
     build_recovery_plan_actions_validate_for_operation_request,
     build_recovery_plan_actions_validate_for_reprotect_request,
+    build_recovery_plan_actions_validate_for_restore_request,
     build_recovery_plan_actions_validate_for_test_failover_cleanup_request,
     build_recovery_plan_actions_validate_for_test_failover_request,
     build_recovery_plans_create_or_update_request,
@@ -149,7 +152,13 @@ class Operations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["api_version", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(self, **kwargs: Any) -> AsyncItemPaged["_models.Operation"]:
         """List the operations for the provider.
@@ -267,7 +276,13 @@ class OperationStatusOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["api_version", "location", "operation_id", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(self, location: str, operation_id: str, **kwargs: Any) -> _models.OperationStatusResult:
         """Returns the current status of an async operation.
@@ -360,7 +375,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "goal_assignment_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(self, service_group_name: str, goal_assignment_name: str, **kwargs: Any) -> _models.GoalAssignment:
         """Gets a goal assignment.
@@ -440,7 +461,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _create_or_update_initial(
         self,
@@ -609,7 +636,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_create_or_update(
         self,
@@ -690,7 +723,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _update_initial(
         self,
@@ -859,7 +898,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_update(
         self,
@@ -940,7 +985,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _update_goal_resources_initial(
         self,
@@ -1109,7 +1160,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_update_goal_resources(
         self,
@@ -1182,7 +1239,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "goal_assignment_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _refresh_goal_resources_initial(
         self, service_group_name: str, goal_assignment_name: str, **kwargs: Any
@@ -1251,7 +1314,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "goal_assignment_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_refresh_goal_resources(
         self, service_group_name: str, goal_assignment_name: str, **kwargs: Any
@@ -1314,7 +1383,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "goal_assignment_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _delete_initial(
         self, service_group_name: str, goal_assignment_name: str, **kwargs: Any
@@ -1383,7 +1458,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "goal_assignment_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_delete(
         self, service_group_name: str, goal_assignment_name: str, **kwargs: Any
@@ -1453,7 +1534,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _recommend_capacity_initial(
         self,
@@ -1625,7 +1712,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_recommend_capacity(
         self,
@@ -1700,7 +1793,13 @@ class GoalAssignmentsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "skip_token", "top", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, *, skip_token: Optional[str] = None, top: Optional[int] = None, **kwargs: Any
@@ -1837,7 +1936,13 @@ class GoalResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, service_group_name: str, goal_assignment_name: str, goal_resource_name: str, **kwargs: Any
@@ -1924,7 +2029,13 @@ class GoalResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self,
@@ -2062,7 +2173,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(self, service_group_name: str, recovery_plan_name: str, **kwargs: Any) -> _models.RecoveryPlan:
         """Get a RecoveryPlan.
@@ -2136,7 +2253,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _create_or_update_initial(
         self,
@@ -2304,7 +2427,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_create_or_update(
         self,
@@ -2386,7 +2515,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _update_initial(
         self,
@@ -2552,7 +2687,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_update(
         self,
@@ -2632,7 +2773,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _delete_initial(
         self, service_group_name: str, recovery_plan_name: str, **kwargs: Any
@@ -2698,7 +2845,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_delete(
         self, service_group_name: str, recovery_plan_name: str, **kwargs: Any
@@ -2761,7 +2914,13 @@ class RecoveryPlansOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "skip_token", "top", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, *, skip_token: Optional[str] = None, top: Optional[int] = None, **kwargs: Any
@@ -2898,7 +3057,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     async def get(
         self, service_group_name: str, recovery_plan_name: str, recovery_config_profile_name: str, **kwargs: Any
@@ -2984,7 +3143,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -3170,7 +3329,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -3263,7 +3422,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     async def _update_initial(
         self,
@@ -3447,7 +3606,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     async def begin_update(
         self,
@@ -3532,7 +3691,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
     @api_version_validation(
         method_added_on="2026-11-30-preview",
         params_added_on={"2026-11-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "accept"]},
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     def list(
         self, service_group_name: str, recovery_plan_name: str, **kwargs: Any
@@ -3644,7 +3803,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
                 "recovery_config_profile_name",
             ]
         },
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     async def _delete_initial(
         self, service_group_name: str, recovery_plan_name: str, recovery_config_profile_name: str, **kwargs: Any
@@ -3718,7 +3877,7 @@ class RecoveryConfigProfilesOperations:  # pylint: disable=docstring-missing-par
                 "recovery_config_profile_name",
             ]
         },
-        api_versions_list=["2026-11-30-preview"],
+        api_versions_list=["2026-11-30-preview", "2026-12-30-preview"],
     )
     async def begin_delete(
         self, service_group_name: str, recovery_plan_name: str, recovery_config_profile_name: str, **kwargs: Any
@@ -3805,7 +3964,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _finalize_initial(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -3877,7 +4042,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_finalize(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -3963,7 +4134,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _update_resources_initial(
         self,
@@ -4148,7 +4325,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_update_resources(
         self,
@@ -4241,7 +4424,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _validate_for_operation_initial(
         self,
@@ -4431,7 +4620,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_validate_for_operation(
         self,
@@ -4530,7 +4725,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _validate_for_failover_initial(
         self,
@@ -4721,7 +4922,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_validate_for_failover(
         self,
@@ -4810,7 +5017,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _validate_for_failover_commit_initial(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -4879,7 +5092,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_validate_for_failover_commit(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -4962,7 +5181,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _validate_for_test_failover_initial(
         self,
@@ -5153,7 +5378,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_validate_for_test_failover(
         self,
@@ -5242,7 +5473,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _validate_for_test_failover_cleanup_initial(  # pylint: disable=name-too-long
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -5311,7 +5548,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_validate_for_test_failover_cleanup(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -5394,7 +5637,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _validate_for_reprotect_initial(
         self,
@@ -5589,7 +5838,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_validate_for_reprotect(
         self,
@@ -5679,7 +5934,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _check_readiness_initial(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -5751,7 +6012,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_check_readiness(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -5816,6 +6083,860 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
 
     @api_version_validation(
+        method_added_on="2026-12-30-preview",
+        params_added_on={
+            "2026-12-30-preview": [
+                "service_group_name",
+                "api_version",
+                "operation_id",
+                "recovery_plan_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-30-preview"],
+    )
+    async def _validate_for_restore_initial(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[Union[_models.RecoveryPlanRestoreContent, _types.RecoveryPlanRestoreContent, IO[bytes]]] = None,
+        *,
+        operation_id: str,
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        content_type = content_type if body else None
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json" if body else None
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            if body is not None:
+                _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+            else:
+                _content = None
+
+        _request = build_recovery_plan_actions_validate_for_restore_request(
+            service_group_name=service_group_name,
+            recovery_plan_name=recovery_plan_name,
+            operation_id=operation_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_validate_for_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[_models.RecoveryPlanRestoreContent] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a job to validate restore readiness for the selected included recovery resources.
+        Returns a job acknowledgement, not qualification results. Readiness failures are reported
+        through the job, task, and job resource error details. Omitted request content selects all
+        included resources using policy defaults; request overrides do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.models.RecoveryPlanRestoreContent
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_validate_for_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[_types.RecoveryPlanRestoreContent] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a job to validate restore readiness for the selected included recovery resources.
+        Returns a job acknowledgement, not qualification results. Readiness failures are reported
+        through the job, task, and job resource error details. Omitted request content selects all
+        included resources using policy defaults; request overrides do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.types.RecoveryPlanRestoreContent
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_validate_for_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[IO[bytes]] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a job to validate restore readiness for the selected included recovery resources.
+        Returns a job acknowledgement, not qualification results. Readiness failures are reported
+        through the job, task, and job resource error details. Omitted request content selects all
+        included resources using policy defaults; request overrides do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: IO[bytes]
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-12-30-preview",
+        params_added_on={
+            "2026-12-30-preview": [
+                "service_group_name",
+                "api_version",
+                "operation_id",
+                "recovery_plan_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-30-preview"],
+    )
+    async def begin_validate_for_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[Union[_models.RecoveryPlanRestoreContent, _types.RecoveryPlanRestoreContent, IO[bytes]]] = None,
+        *,
+        operation_id: str,
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a job to validate restore readiness for the selected included recovery resources.
+        Returns a job acknowledgement, not qualification results. Readiness failures are reported
+        through the job, task, and job resource error details. Omitted request content selects all
+        included resources using policy defaults; request overrides do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Is either a RecoveryPlanRestoreContent type or
+         a IO[bytes] type. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.models.RecoveryPlanRestoreContent or
+         ~azure.mgmt.resiliencemanagement.types.RecoveryPlanRestoreContent or IO[bytes]
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        content_type = content_type if body else None
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._validate_for_restore_initial(
+                service_group_name=service_group_name,
+                recovery_plan_name=recovery_plan_name,
+                body=body,
+                operation_id=operation_id,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2026-12-30-preview",
+        params_added_on={
+            "2026-12-30-preview": [
+                "service_group_name",
+                "api_version",
+                "operation_id",
+                "recovery_plan_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-30-preview"],
+    )
+    async def _restore_initial(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[Union[_models.RecoveryPlanRestoreContent, _types.RecoveryPlanRestoreContent, IO[bytes]]] = None,
+        *,
+        operation_id: str,
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        content_type = content_type if body else None
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json" if body else None
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            if body is not None:
+                _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+            else:
+                _content = None
+
+        _request = build_recovery_plan_actions_restore_request(
+            service_group_name=service_group_name,
+            recovery_plan_name=recovery_plan_name,
+            operation_id=operation_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[_models.RecoveryPlanRestoreContent] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a restore job for the selected included recovery resources. Omitted request content
+        selects all included resources using policy defaults. Recovery point selections and policy
+        overrides apply only to this request and do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.models.RecoveryPlanRestoreContent
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[_types.RecoveryPlanRestoreContent] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a restore job for the selected included recovery resources. Omitted request content
+        selects all included resources using policy defaults. Recovery point selections and policy
+        overrides apply only to this request and do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.types.RecoveryPlanRestoreContent
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[IO[bytes]] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a restore job for the selected included recovery resources. Omitted request content
+        selects all included resources using policy defaults. Recovery point selections and policy
+        overrides apply only to this request and do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: IO[bytes]
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-12-30-preview",
+        params_added_on={
+            "2026-12-30-preview": [
+                "service_group_name",
+                "api_version",
+                "operation_id",
+                "recovery_plan_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-30-preview"],
+    )
+    async def begin_restore(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[Union[_models.RecoveryPlanRestoreContent, _types.RecoveryPlanRestoreContent, IO[bytes]]] = None,
+        *,
+        operation_id: str,
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Starts a restore job for the selected included recovery resources. Omitted request content
+        selects all included resources using policy defaults. Recovery point selections and policy
+        overrides apply only to this request and do not modify saved profiles.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Is either a RecoveryPlanRestoreContent type or
+         a IO[bytes] type. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.models.RecoveryPlanRestoreContent or
+         ~azure.mgmt.resiliencemanagement.types.RecoveryPlanRestoreContent or IO[bytes]
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        content_type = content_type if body else None
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._restore_initial(
+                service_group_name=service_group_name,
+                recovery_plan_name=recovery_plan_name,
+                body=body,
+                operation_id=operation_id,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2026-12-30-preview",
+        params_added_on={
+            "2026-12-30-preview": [
+                "service_group_name",
+                "api_version",
+                "operation_id",
+                "recovery_plan_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-30-preview"],
+    )
+    async def _fetch_recovery_points_initial(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[Union[_models.FetchRecoveryPointsRequest, _types.FetchRecoveryPointsRequest, IO[bytes]]] = None,
+        *,
+        operation_id: str,
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        content_type = content_type if body else None
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json" if body else None
+        _content = None
+        if isinstance(body, (IOBase, bytes)):
+            _content = body
+        else:
+            if body is not None:
+                _content = json.dumps(body, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+            else:
+                _content = None
+
+        _request = build_recovery_plan_actions_fetch_recovery_points_request(
+            service_group_name=service_group_name,
+            recovery_plan_name=recovery_plan_name,
+            operation_id=operation_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 202]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_fetch_recovery_points(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[_models.FetchRecoveryPointsRequest] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Fetches the recovery point selected for each selected recovery resource using the effective
+        recovery point policy. Request policy overrides apply only to this request and do not modify
+        saved profiles. The final result of the long-running operation contains the selected recovery
+        points.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.models.FetchRecoveryPointsRequest
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_fetch_recovery_points(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[_types.FetchRecoveryPointsRequest] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Fetches the recovery point selected for each selected recovery resource using the effective
+        recovery point policy. Request policy overrides apply only to this request and do not modify
+        saved profiles. The final result of the long-running operation contains the selected recovery
+        points.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.types.FetchRecoveryPointsRequest
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_fetch_recovery_points(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[IO[bytes]] = None,
+        *,
+        operation_id: str,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Fetches the recovery point selected for each selected recovery resource using the effective
+        recovery point policy. Request policy overrides apply only to this request and do not modify
+        saved profiles. The final result of the long-running operation contains the selected recovery
+        points.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Default value is None.
+        :type body: IO[bytes]
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2026-12-30-preview",
+        params_added_on={
+            "2026-12-30-preview": [
+                "service_group_name",
+                "api_version",
+                "operation_id",
+                "recovery_plan_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-12-30-preview"],
+    )
+    async def begin_fetch_recovery_points(
+        self,
+        service_group_name: str,
+        recovery_plan_name: str,
+        body: Optional[Union[_models.FetchRecoveryPointsRequest, _types.FetchRecoveryPointsRequest, IO[bytes]]] = None,
+        *,
+        operation_id: str,
+        **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Fetches the recovery point selected for each selected recovery resource using the effective
+        recovery point policy. Request policy overrides apply only to this request and do not modify
+        saved profiles. The final result of the long-running operation contains the selected recovery
+        points.
+
+        :param service_group_name: The name of the service group. Required.
+        :type service_group_name: str
+        :param recovery_plan_name: The name of the recovery orchestration plan. Required.
+        :type recovery_plan_name: str
+        :param body: The content of the action request. Is either a FetchRecoveryPointsRequest type or
+         a IO[bytes] type. Default value is None.
+        :type body: ~azure.mgmt.resiliencemanagement.models.FetchRecoveryPointsRequest or
+         ~azure.mgmt.resiliencemanagement.types.FetchRecoveryPointsRequest or IO[bytes]
+        :keyword operation_id: A GUID that represents the Long Running OperationId. Required.
+        :paramtype operation_id: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        content_type = content_type if body else None
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._fetch_recovery_points_initial(
+                service_group_name=service_group_name,
+                recovery_plan_name=recovery_plan_name,
+                body=body,
+                operation_id=operation_id,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={
             "2026-09-30-preview": [
@@ -5827,7 +6948,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _failover_initial(
         self,
@@ -6015,7 +7142,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_failover(
         self,
@@ -6103,7 +7236,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _failover_commit_initial(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -6172,7 +7311,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "recovery_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_failover_commit(
         self, service_group_name: str, recovery_plan_name: str, *, operation_id: str, **kwargs: Any
@@ -6254,7 +7399,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _reprotect_initial(
         self,
@@ -6446,7 +7597,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_reprotect(
         self,
@@ -6542,7 +7699,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _test_failover_initial(
         self,
@@ -6730,7 +7893,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_test_failover(
         self,
@@ -6825,7 +7994,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _test_failover_cleanup_initial(
         self,
@@ -7013,7 +8188,13 @@ class RecoveryPlanActionsOperations:  # pylint: disable=docstring-missing-param,
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_test_failover_cleanup(
         self,
@@ -7128,7 +8309,13 @@ class RecoveryResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, service_group_name: str, recovery_plan_name: str, recovery_resource_name: str, **kwargs: Any
@@ -7206,7 +8393,13 @@ class RecoveryResourcesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, recovery_plan_name: str, **kwargs: Any
@@ -7340,7 +8533,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, service_group_name: str, recovery_plan_name: str, recovery_job_name: str, **kwargs: Any
@@ -7418,7 +8617,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "recovery_plan_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, recovery_plan_name: str, **kwargs: Any
@@ -7532,7 +8737,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _cancel_initial(
         self,
@@ -7731,7 +8942,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_cancel(
         self,
@@ -7833,7 +9050,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _resume_initial(
         self,
@@ -8035,7 +9258,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_resume(
         self,
@@ -8137,7 +9366,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
                 "recovery_job_name",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _retry_initial(
         self,
@@ -8222,7 +9457,13 @@ class RecoveryJobsOperations:  # pylint: disable=docstring-missing-param
                 "recovery_job_name",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_retry(
         self,
@@ -8338,7 +9579,13 @@ class RecoveryJobResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self,
@@ -8433,7 +9680,13 @@ class RecoveryJobResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, recovery_plan_name: str, recovery_job_name: str, **kwargs: Any
@@ -8562,7 +9815,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(self, service_group_name: str, drill_name: str, **kwargs: Any) -> _models.Drill:
         """Get a Drill.
@@ -8636,7 +9895,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _create_initial(
         self,
@@ -8801,7 +10066,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_create(
         self,
@@ -8882,7 +10153,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _update_initial(
         self,
@@ -9045,7 +10322,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "content_type", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_update(
         self,
@@ -9118,7 +10401,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "drill_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _delete_initial(self, service_group_name: str, drill_name: str, **kwargs: Any) -> AsyncIterator[bytes]:
         error_map: MutableMapping = {
@@ -9182,7 +10471,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "drill_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_delete(self, service_group_name: str, drill_name: str, **kwargs: Any) -> AsyncLROPoller[None]:
         """Delete a Drill.
@@ -9243,7 +10538,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "skip_token", "top", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, *, skip_token: Optional[str] = None, top: Optional[int] = None, **kwargs: Any
@@ -9359,7 +10660,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _validate_for_execution_initial(
         self,
@@ -9541,7 +10848,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_validate_for_execution(
         self,
@@ -9628,7 +10941,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _start_initial(
         self,
@@ -9810,7 +11129,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_start(
         self,
@@ -9897,7 +11222,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _end_initial(
         self,
@@ -10079,7 +11410,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_end(
         self,
@@ -10159,7 +11496,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "drill_name", "content_type"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _add_or_update_resources_initial(
         self,
@@ -10334,7 +11677,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "drill_name", "content_type"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_add_or_update_resources(
         self,
@@ -10412,7 +11761,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "drill_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _resync_readiness_check_initial(
         self, service_group_name: str, drill_name: str, *, operation_id: str, **kwargs: Any
@@ -10482,7 +11837,13 @@ class DrillsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "operation_id", "drill_name"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_resync_readiness_check(
         self, service_group_name: str, drill_name: str, *, operation_id: str, **kwargs: Any
@@ -10570,7 +11931,13 @@ class DrillResourcesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "drill_resource_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, service_group_name: str, drill_name: str, drill_resource_name: str, **kwargs: Any
@@ -10650,7 +12017,13 @@ class DrillResourcesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "skip_token", "top", "drill_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self,
@@ -10790,7 +12163,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "drill_run_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, service_group_name: str, drill_name: str, drill_run_name: str, **kwargs: Any
@@ -10868,7 +12247,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(self, service_group_name: str, drill_name: str, **kwargs: Any) -> AsyncItemPaged["_models.DrillRun"]:
         """List DrillRun resources by Drill.
@@ -10981,7 +12366,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _fail_over_initial(
         self,
@@ -11179,7 +12570,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_fail_over(
         self,
@@ -11272,7 +12669,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _reprotect_initial(
         self,
@@ -11470,7 +12873,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_reprotect(
         self,
@@ -11563,7 +12972,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _add_notes_initial(
         self,
@@ -11757,7 +13172,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_add_notes(
         self,
@@ -11848,7 +13269,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _resume_initial(
         self, service_group_name: str, drill_name: str, drill_run_name: str, *, operation_id: str, **kwargs: Any
@@ -11928,7 +13355,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_resume(
         self, service_group_name: str, drill_name: str, drill_run_name: str, *, operation_id: str, **kwargs: Any
@@ -12007,7 +13440,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _mark_as_complete_initial(
         self,
@@ -12201,7 +13640,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_mark_as_complete(
         self,
@@ -12292,7 +13737,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _generate_report_initial(
         self, service_group_name: str, drill_name: str, drill_run_name: str, *, operation_id: str, **kwargs: Any
@@ -12372,7 +13823,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_generate_report(
         self, service_group_name: str, drill_name: str, drill_run_name: str, *, operation_id: str, **kwargs: Any
@@ -12460,7 +13917,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _list_report_download_url_initial(
         self,
@@ -12663,7 +14126,13 @@ class DrillRunsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_list_report_download_url(
         self,
@@ -12783,7 +14252,13 @@ class DrillRunResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, service_group_name: str, drill_name: str, drill_run_name: str, drill_run_resource_name: str, **kwargs: Any
@@ -12866,7 +14341,13 @@ class DrillRunResourcesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "drill_name", "drill_run_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, drill_name: str, drill_run_name: str, **kwargs: Any
@@ -12997,7 +14478,13 @@ class UnifiedResilienceItemsOperations:  # pylint: disable=docstring-missing-par
         params_added_on={
             "2026-09-30-preview": ["service_group_name", "api_version", "unified_resilience_item_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, service_group_name: str, unified_resilience_item_name: str, **kwargs: Any
@@ -13072,7 +14559,13 @@ class UnifiedResilienceItemsOperations:  # pylint: disable=docstring-missing-par
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["service_group_name", "api_version", "skip_token", "top", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, service_group_name: str, *, skip_token: Optional[str] = None, top: Optional[int] = None, **kwargs: Any
@@ -13203,7 +14696,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["api_version", "subscription_id", "resource_group_name", "usage_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(self, resource_group_name: str, usage_plan_name: str, **kwargs: Any) -> _models.UsagePlan:
         """Get a UsagePlan.
@@ -13286,7 +14785,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _create_or_update_initial(
         self,
@@ -13462,7 +14967,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_create_or_update(
         self,
@@ -13551,7 +15062,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _update_initial(
         self,
@@ -13725,7 +15242,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_update(
         self,
@@ -13807,7 +15330,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["api_version", "subscription_id", "resource_group_name", "usage_plan_name"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _delete_initial(
         self, resource_group_name: str, usage_plan_name: str, **kwargs: Any
@@ -13876,7 +15405,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["api_version", "subscription_id", "resource_group_name", "usage_plan_name"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_delete(self, resource_group_name: str, usage_plan_name: str, **kwargs: Any) -> AsyncLROPoller[None]:
         """Delete a UsagePlan.
@@ -13938,7 +15473,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> AsyncItemPaged["_models.UsagePlan"]:
         """List UsagePlan resources by resource group.
@@ -14041,7 +15582,13 @@ class UsagePlansOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-09-30-preview",
         params_added_on={"2026-09-30-preview": ["api_version", "subscription_id", "accept"]},
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged["_models.UsagePlan"]:
         """List UsagePlan resources by subscription ID.
@@ -14169,7 +15716,13 @@ class EnrollmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def get(
         self, resource_group_name: str, usage_plan_name: str, enrollment_name: str, **kwargs: Any
@@ -14258,7 +15811,13 @@ class EnrollmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _create_or_update_initial(
         self,
@@ -14446,7 +16005,13 @@ class EnrollmentsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_create_or_update(
         self,
@@ -14538,7 +16103,13 @@ class EnrollmentsOperations:  # pylint: disable=docstring-missing-param
                 "enrollment_name",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def _delete_initial(
         self, resource_group_name: str, usage_plan_name: str, enrollment_name: str, **kwargs: Any
@@ -14614,7 +16185,13 @@ class EnrollmentsOperations:  # pylint: disable=docstring-missing-param
                 "enrollment_name",
             ]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     async def begin_delete(
         self, resource_group_name: str, usage_plan_name: str, enrollment_name: str, **kwargs: Any
@@ -14683,7 +16260,13 @@ class EnrollmentsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-30-preview": ["api_version", "subscription_id", "resource_group_name", "usage_plan_name", "accept"]
         },
-        api_versions_list=["2026-09-30-preview", "2026-10-01", "2026-10-31-preview", "2026-11-30-preview"],
+        api_versions_list=[
+            "2026-09-30-preview",
+            "2026-10-01",
+            "2026-10-31-preview",
+            "2026-11-30-preview",
+            "2026-12-30-preview",
+        ],
     )
     def list(
         self, resource_group_name: str, usage_plan_name: str, **kwargs: Any
