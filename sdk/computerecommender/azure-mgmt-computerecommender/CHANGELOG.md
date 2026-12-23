@@ -1,5 +1,39 @@
 # Release History
 
+## 1.0.0 (2026-12-17)
+
+### Features Added
+
+  - Package API versions: Microsoft.Compute: `2026-12-05`.
+  - Model `SpotPlacementScoresInput` added property `priority`
+  - Model `SpotPlacementScoresResponse` added property `priority`
+  - Added enum `SpotPlacementPriority`
+
+### Breaking Changes
+
+  - Deleted or renamed client operation group `RecommenderMgmtClient.sku_mix_placement_scores`
+  - Deleted or renamed model `SkuMixPlacementAllocationStrategy`
+  - Deleted or renamed model `SkuMixPlacementBase`
+  - Deleted or renamed model `SkuMixPlacementCapacityLimit`
+  - Deleted or renamed model `SkuMixPlacementCapacityLimitReason`
+  - Deleted or renamed model `SkuMixPlacementCapacityProfile`
+  - Deleted or renamed model `SkuMixPlacementCapacityType`
+  - Deleted or renamed model `SkuMixPlacementDeploymentChoice`
+  - Deleted or renamed model `SkuMixPlacementInstanceDescription`
+  - Deleted or renamed model `SkuMixPlacementItem`
+  - Deleted or renamed model `SkuMixPlacementOSType`
+  - Deleted or renamed model `SkuMixPlacementPartialFulfillmentReason`
+  - Deleted or renamed model `SkuMixPlacementPriority`
+  - Deleted or renamed model `SkuMixPlacementProperties`
+  - Deleted or renamed model `SkuMixPlacementRequest`
+  - Deleted or renamed model `SkuMixPlacementResponse`
+  - Deleted or renamed model `SkuMixPlacementSpotPriorityProfile`
+  - Deleted or renamed model `SkuMixPlacementVMSize`
+  - Deleted or renamed model `SkuMixPlacementZonalDistributionStrategy`
+  - Deleted or renamed model `SkuMixPlacementZoneAllocationPolicy`
+  - Deleted or renamed model `SkuMixPlacementZonePreference`
+  - Deleted or renamed operation group `SkuMixPlacementScoresOperations`
+
 ## 1.0.0b4 (2026-11-05)
 
 ### Features Added
