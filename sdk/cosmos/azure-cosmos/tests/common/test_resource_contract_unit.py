@@ -170,20 +170,24 @@ def test_if_not_exists_reads_existing_resource_on_conflict(case, kind):
     assert case.operations == ["read_" + kind, "create_" + kind, "read_" + kind]
 
 
-def test_create_container_if_not_exists_rejects_none_partition_key_before_lookup(case):
-    with pytest.raises(TypeError, match="partition_key cannot be None"):
-        case.call(case.database.create_container_if_not_exists("orders", partition_key=None))
-    assert not case.requests
+def test_replace_container_preserves_system_partition_key_from_read(case):
+    key = {"paths": ["/_partitionKey"], "kind": "Hash", "systemKey": True}
+    case.reply({**CONTAINER, "partitionKey": key})
+    properties = case.call(case.container.read())
+    case.reply({**CONTAINER, "partitionKey": key, "defaultTtl": 60})
+    case.call(case.database.replace_container(case.container, properties["partitionKey"], default_ttl=60))
+    assert json.loads(case.requests[-1][0].body_bytes)["partitionKey"] == key
 
 
-@pytest.mark.parametrize("method", ["create_container", "create_container_if_not_exists"])
+@pytest.mark.parametrize("method", ["create_container", "create_container_if_not_exists", "replace_container"])
 @pytest.mark.parametrize("partition_key,error,message", [
+    (None, TypeError, "partition_key cannot be None"),
     ("/customerId", TypeError, "partition_key must be a PartitionKey object"),
     (["/customerId"], TypeError, "partition_key must be a PartitionKey object"),
     ({"kind": "Hash"}, ValueError, "partition_key must list at least one path"),
     ({"paths": "/customerId"}, ValueError, "partition_key must list at least one path"),
     ({"paths": []}, ValueError, "partition_key must list at least one path"),
-], ids=["string", "list", "no-paths", "string-paths", "empty-paths"])
+], ids=["none", "string", "list", "no-paths", "string-paths", "empty-paths"])
 def test_invalid_partition_key_is_rejected_before_any_request(case, method, partition_key, error, message):
     with pytest.raises(error, match=message) as caught:
         case.call(getattr(case.database, method)("orders", partition_key=partition_key))

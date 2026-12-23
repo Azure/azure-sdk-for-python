@@ -24,18 +24,18 @@ def _delay(error, count, deadline, container):
 def partition_key_paths(partition_key):
     """Check a container's partition key and return its paths.
 
-    :param partition_key: The partition key the app passed, or None.
-    :type partition_key: ~azure.cosmos.PartitionKey or None
-    :return: The partition key paths as a list, or None when no partition key was given.
-    :rtype: list[str] or None
-    :raises TypeError: The partition key isn't a PartitionKey object.
+    :param partition_key: The partition key definition supplied by the app.
+    :type partition_key: ~azure.cosmos.PartitionKey or dict
+    :return: The partition key paths as a list.
+    :rtype: list[str]
+    :raises TypeError: The partition key isn't a mapping.
     :raises ValueError: The partition key doesn't list any paths.
     """
-    if partition_key is None:
-        return None
     example = 'For example, use PartitionKey(path="/customerId").'
+    if partition_key is None:
+        raise TypeError(f"partition_key cannot be None. {example}")
     if not isinstance(partition_key, Mapping):
-        raise TypeError(f"partition_key must be a PartitionKey object. {example}")
+        raise TypeError(f"partition_key must be a PartitionKey object or a partition key dictionary. {example}")
     paths = partition_key.get("paths")
     if (not isinstance(paths, (list, tuple)) or not paths
             or not all(isinstance(path, str) for path in paths)):
@@ -45,9 +45,8 @@ def partition_key_paths(partition_key):
 
 def _options(proxy, kwargs, throughput, partition_key):
     container = hasattr(proxy, "container_link")
-    if container and partition_key is None:
-        raise TypeError('partition_key cannot be None. For example, use PartitionKey(path="/customerId").')
-    partition_key_paths(partition_key)
+    if container:
+        partition_key_paths(partition_key)
     _, deadline = budget(proxy.client_connection, kwargs)
     kwargs["_resource_deadline"] = deadline
     op = "create_container" if container else "create_database"
@@ -63,8 +62,8 @@ def _options(proxy, kwargs, throughput, partition_key):
 
 
 def _finish(proxy, properties, return_properties, partition_key):
-    requested = partition_key_paths(partition_key)
-    if requested is not None and properties:
+    if partition_key is not None and properties:
+        requested = partition_key_paths(partition_key)
         actual = properties.get("partitionKey", {}).get("paths", [])
         if actual != requested:
             raise ValueError(

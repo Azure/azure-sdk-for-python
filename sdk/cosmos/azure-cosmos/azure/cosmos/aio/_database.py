@@ -538,9 +538,7 @@ class DatabaseProxy(object):
         global_secondary_index = kwargs.pop('global_secondary_index', None)
         nested = nested_options(self.client_connection, kwargs)
         kwargs["_resource_deadline"] = nested["_resource_deadline"]
-        definition: dict[str, Any] = {"id": id}
-        if partition_key is not None:
-            definition["partitionKey"] = partition_key
+        definition: dict[str, Any] = {"id": id, "partitionKey": partition_key}
         if indexing_policy is not None:
             if indexing_policy.get("indexingMode") is IndexingMode.Lazy:
                 warnings.warn(
@@ -1443,6 +1441,7 @@ class DatabaseProxy(object):
             if_match=if_match, access_condition=access_condition, content_type=content_type, priority=priority,
             throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
         )
+        partition_key_paths(partition_key)
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         conflict_resolution_policy = kwargs.pop('conflict_resolution_policy', None)

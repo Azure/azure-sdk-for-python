@@ -1257,9 +1257,11 @@ Set `availability_strategy` on `CosmosClient` or on an individual request:
 - **`None` or omitted:** On `CosmosClient`, hedging is on. The client waits one second or half
   the operation timeout, whichever is shorter. Without a timeout, it waits one second.
   On an individual request, `None` or omission inherits the client setting, even if hedging is off.
-- **`True`:** Enable hedging with a 500 ms delay.
+- **`True`:** On `CosmosClient`, enable hedging with a 500 ms delay. On an individual request,
+  enable hedging with the client's configured delay, or 500 ms if the client has none.
 - **`False`:** Disable hedging.
-- **`dict`:** Set the delay with `{"threshold_ms": 150}` for 150 ms. An empty dictionary uses 500 ms.
+- **`dict`:** Set the delay with `{"threshold_ms": 150}` for 150 ms. An empty dictionary uses
+  500 ms, even if the client has a different delay configured.
 
 The `AZURE_COSMOS_HEDGING_ENABLED` environment variable overrides the on/off setting in code.
 For example, setting it to `true` enables hedging for supported reads even if the app passes `availability_strategy=False`.
@@ -1287,18 +1289,18 @@ client = CosmosClient(
 #### Request-level configuration
 
 ```python
-# Override or provide the strategy per request with custom values
+# Enable hedging and keep the client's 150 ms delay.
 container.read_item(
     item="item_id",
     partition_key="pk_value",
-    availability_strategy={"threshold_ms": 150}
+    availability_strategy=True,
 )
 
-# Enable hedging with a 500 ms delay for this read
+# Use 500 ms for this read instead of the client's 150 ms delay.
 container.read_item(
     item="item_id",
     partition_key="pk_value",
-    availability_strategy=True
+    availability_strategy={},
 )
 ```
 

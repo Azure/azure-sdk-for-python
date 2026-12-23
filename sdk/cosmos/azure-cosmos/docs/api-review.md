@@ -241,6 +241,9 @@ on each client:
 |---|---|---|---|
 | `create_item`, `read_item`, `upsert_item`, `replace_item`, `delete_item` | Accepted the option and could send the query-metrics header, but these calls did not return query metrics. `True` warned on all five; `False` warned on all except `create_item` | `TypeError` | `TypeError` |
 | `patch_item`, `execute_item_batch` | `TypeError` | `TypeError` | `TypeError` |
+| `create_database`, `DatabaseProxy.read`, `delete_database` | Accepted the option | `TypeError` | `TypeError`; remove the argument |
+| `create_container`, `ContainerProxy.read`, `replace_container`, `delete_container` | Accepted the option | `TypeError` | `TypeError`; remove the argument |
+| `list_databases`, `list_containers` | Accepted the option | `TypeError` when the app iterated the pager | `TypeError` when the method is called |
 | `create_database_if_not_exists` | Accepted `populate_query_metrics` and warned that it didn't apply | `TypeError` | `TypeError`; remove the argument |
 | `create_container_if_not_exists` | When the container already existed, accepted `populate_query_metrics`. `True` triggered a warning; `False` did not. | `TypeError` | `TypeError`; remove the argument |
 | `query_databases`, `query_containers` | Accepted, warned that it doesn't apply, and returned results | Returned a pager; `TypeError` when the app iterated it | `TypeError` when the method is called |
@@ -571,6 +574,10 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | What changed | Why |
 |---|---|
 | In v4, the sync client contacted Cosmos DB during construction, and the async client did so when entering `async with`. In vNext, neither step contacts Cosmos DB. | If your app needs to check access at startup, read a database or container it uses before accepting traffic. |
+| v4 accepted an account key with a trailing newline. In vNext, it raises `ValueError` on the first request. | If you read the key from a file, remove surrounding whitespace with `key.strip()`. |
+| vNext accepts an account key without its final `=` padding. v4 could raise `binascii.Error` during account discovery. | Use the key as issued. If vNext can't decode the key, the first request raises `ValueError`. A valid Base64 key for the wrong account still results in HTTP 401. |
+| v4 accepted `connection_mode="Direct"`. vNext raises `ValueError`. | Omit `connection_mode` or use `"Gateway"`. |
+| v4 accepted `If-Match` in the client's `headers`. vNext raises `TypeError`. | Set the condition on the individual operation that should check the ETag. |
 | Both clients reject a blank account key at construction with `ValueError` and a non-string `masterKey` with `TypeError`. Passing an async credential to the sync client raises `TypeError`. | In v4, a blank key resulted in HTTP 401 and an async credential on the sync client raised `AttributeError`. |
 | If the key is not valid Base64, the first operation that needs it raises `ValueError` before sending the request. | If the key is correctly encoded but wrong for the account, Cosmos DB returns HTTP 401. |
 | Resource tokens are not supported. A credential with `resourceTokens` or `permissionFeed`, or a list of permissions, raises `ValueError`, even alongside `masterKey` | Use an account key or Microsoft Entra credential. Switching credentials does not preserve a resource token's per-user access rules |
@@ -764,8 +771,8 @@ an existing `DatabaseProxy`.
 
 **What changed**
 
-Both clients now store `database.id` as text and raise `ValueError` for an
-empty ID when the app creates the proxy.
+Both clients now store `database.id` as text. Passing `""` or `{"id": None}`
+raises `ValueError` when the app creates the proxy.
 
 **Signature (same on both clients)**
 
@@ -808,6 +815,7 @@ client.create_database("sales", offer_throughput=4000)
 | What changed | Why |
 |---|---|
 | Setting both manual and autoscale raises `ValueError` | A database has one capacity mode; v4 sent both to the service |
+| `offer_throughput=True` raises `TypeError` | v4 sent the Boolean to the service, which returned HTTP 400. Pass an integer for manual throughput. |
 | An empty `ThroughputProperties()` raises `ValueError` | v4 quietly created the database without shared throughput |
 
 ```python
@@ -1130,6 +1138,7 @@ container = await database.create_container("orders", PartitionKey(path="/tenant
 | What changed | Why |
 |---|---|
 | A missing or duplicated `id` or `partition_key` raises a `TypeError` naming `create_container`. v4 raised `KeyError` for a missing one | The same error Python raises for any function |
+| `partition_key=None` or a string such as `"/customerId"` raises `TypeError` before the request. v4 could send the request and receive HTTP 400. | Pass `PartitionKey(path="/customerId")` instead. |
 
 ```python
 async def create_container(
@@ -1186,6 +1195,8 @@ container = await database.create_container_if_not_exists("orders", PartitionKey
 The [`create_container` argument rules](#container-create-arguments)
 apply here too. They're checked before the first
 read, so a bad argument raises even when the container already exists.
+For example, v4 returned the existing container if `partition_key` was `None`
+or a string. vNext raises `TypeError`.
 
 | What changed | Why |
 |---|---|
@@ -1393,6 +1404,7 @@ In v4, the error could be `KeyError` or `TypeError`. If your app catches
 | What changed | Why |
 |---|---|
 | vNext checks an `If-Match` header in `initial_headers`; v4 ignored it. Both versions check `etag` with `match_condition=IfNotModified`, despite v4's warning that `etag` was ignored | The service rejects that attempt with HTTP 412 if the ETag is stale. See [lost write responses](#lost-write-response). |
+| Omitting `partition_key` now raises `TypeError` instead of `KeyError`. Passing `None` or a string raises `TypeError` instead of a service HTTP 400. | Pass the existing partition key. You can reuse the `partitionKey` dictionary from the container's properties. |
 
 **Signature** (the sync client takes the same arguments)
 
@@ -1496,8 +1508,14 @@ string, the Python wrapper raises `TypeError`.
 
 When the client uses `id`, it doesn't take the partition key from the dictionary.
 For example, if the dictionary says tenant A but you pass `partition_key="B"`,
-`delete_item` deletes tenant B's order with that ID. If you omit `partition_key`
-on `replace_item`, the client takes it from the replacement body.
+`delete_item` deletes tenant B's order with that ID.
+
+In v4, passing `partition_key=` to `create_item`, `upsert_item` or
+`replace_item` raised `TypeError`. In vNext, omit it to use the key from
+the body, or pass a matching key. If the body says tenant A but you pass
+`partition_key="B"`, create and upsert fail with HTTP 400 (substatus `1001`).
+Replace returns 404 if tenant B has no order with that ID. If tenant B has
+one, replace fails with HTTP 400 (substatus `1001`).
 
 <a id="containerproxycreate_item"></a>
 
@@ -1721,6 +1739,7 @@ Azure Cosmos DB gateway, the service endpoint that receives client requests.
 | **More cross-partition aggregates run, but an aggregate can return no row.** vNext supports `GROUP BY` and `SELECT COUNT(1) FROM c` without `VALUE`. For `SELECT VALUE MAX(c.total)` with no matches, v4 returned `[None]`; vNext returns `[]`. The same difference applies to `AVG` over mixed numeric and string values. | Don't assume an aggregate always returns a first row. A count of zero, a row containing `None`, and no row are different results. |
 | **Unordered cross-partition `DISTINCT` needs a total-result limit.** v4 returned every distinct status. In vNext, `SELECT DISTINCT VALUE c.status FROM c` raises `ValueError` during iteration. | To get all statuses, add `ORDER BY c.status`. If a partial answer is acceptable, use `TOP` or `OFFSET ... LIMIT` within `max_buffered_query_window`. |
 | **Mixed-type ordering no longer reliably signals bad data.** For a cross-partition `ORDER BY` comparing numbers and strings, v4 raised `ValueError`; vNext returns sorted results without converting the strings to numbers. | If numeric ordering matters, validate the stored values rather than relying on the query to reject them. |
+| **Ordered queries can resume across partitions.** In v4, resuming `SELECT * FROM c ORDER BY c.num` could fail with HTTP 400 (`Invalid Continuation Token`) across partitions even though it worked within one partition key. | Start the query again after upgrading. A saved v4 token for this cross-partition query raises `ValueError` in vNext. |
 | **`query_items` no longer accepts `response_hook`.** | After each page, read `x-ms-request-charge` from `pager.get_response_headers()`. Add the [reported charges](#request-charge) across pages. If any page omits the header, the query total is unknown. |
 
 **Saving and resuming progress.** Start a new query after migrating. Don't rely
@@ -1868,6 +1887,7 @@ order**: properties omitted from `order` are removed.
 | What changed from v4 | What callers should do |
 |---|---|
 | **vNext checks `If-Match` in `initial_headers`.** For an existing order, v4 ignored `initial_headers={"If-Match": old_etag}` and overwrote the order. If the ETag is stale, the service rejects that attempt and vNext raises `CosmosAccessConditionFailedError` (HTTP 412). See [lost write responses](#lost-write-response). | Use `etag=old_etag, match_condition=MatchConditions.IfNotModified` to protect an existing order in **both** versions. If the order has been deleted, both versions can recreate it even with that condition. Use [`replace_item`](#containerproxyreplace_item) if a missing order must stay missing. |
+| **`If-None-Match` is rejected.** v4 overwrote an existing order even with `If-None-Match: *`. vNext raises `TypeError` before sending the write. | Use `create_item` if the order must not already exist. If it exists, the service returns 409. |
 | **Only `body` can be positional.** On v4 sync, `upsert_item(order, True)` set the deprecated `populate_query_metrics` option. v4 async already rejected a second positional argument. | Use `upsert_item(order)` on either vNext client. Drop the metrics option rather than passing it by name; it does not apply to a write. |
 | **Invalid bodies now raise `TypeError` consistently.** v4 raised `AttributeError` for a list or JSON string. For `None`, v4 sync raised `ValueError` and v4 async raised `TypeError`. | Pass a mapping such as `order`, not `json.dumps(order)`. |
 | **A missing or empty `id` now raises `ValueError`.** v4 sent the write and the service returned HTTP 400. | Supply a non-empty `id`; upsert does not generate one. |
@@ -1916,6 +1936,7 @@ order and returns 404 rather than overwriting its successor.
 | What changed from v4 | What callers should do |
 |---|---|
 | **vNext checks `If-Match` in `initial_headers`.** v4 ignored the header and overwrote the item. If the ETag is stale, the service rejects that attempt and vNext raises `CosmosAccessConditionFailedError` (412). See [lost write responses](#lost-write-response). | Use `etag=order["_etag"], match_condition=MatchConditions.IfNotModified` to reject a stale replacement in both versions. |
+| **`If-None-Match` is rejected.** v4 replaced the order even when the ETag matched. vNext raises `TypeError` before sending the write. | To replace only the version you read, use `etag=order["_etag"], match_condition=MatchConditions.IfNotModified`. |
 | **The body must be a mapping.** A list, `None`, `str`, `bytes` or `bytearray` raises `TypeError` instead of v4's `AttributeError`. | Pass a `dict` to both standalone and batch replacements. If you have a JSON object as text, use `json.loads` first. |
 | **When the SDK reads the partition key from the body, `NaN` or infinity raises `ValueError`.** v4 returned HTTP 400. | Supply finite numbers. If you supply the partition key separately, invalid JSON can still produce HTTP 400. |
 | **Only `item` and `body` can be positional.** On v4 sync, the third argument in `replace_item(id, body, False)` was `populate_query_metrics`. v4 async already rejected it. | Use `replace_item(id, body)`. Drop the metrics option rather than passing it by name. |
@@ -2005,14 +2026,15 @@ requests deletion of every order with that partition key. Orders under other
 keys are unaffected. The account must have partition-key deletion enabled;
 otherwise the call fails with HTTP 400.
 
-An empty `CosmosDict` confirms the service **accepted the request**, not that
-background deletion has finished. `partition_key=None`
-selects the JSON `null` key; it does not mean all partitions. For a hierarchical
-key, supply every level. Too few or too many values fail with HTTP 400.
+`partition_key=None` selects the JSON `null` key; it does not mean all
+partitions. For a hierarchical key, supply every level. Too few or too many
+values fail with HTTP 400.
 
 | What changed from v4 | What callers should do |
 |---|---|
 | **An ETag cannot protect a partition-wide delete.** v4 accepted `etag` with `MatchConditions.IfNotModified` and deleted the selected items even when the ETag did not match. vNext raises `TypeError` and leaves the items in place. | Use this call only when the intent is to delete the whole key's contents regardless of item version. To delete only the version of an item you read, use [`delete_item`](#containerproxydelete_item) with its ETag. |
+| **Success returns an empty `CosmosDict` instead of `None`.** | Use `result.get_response_headers()` to read the headers. Success means the service accepted the request, not that background deletion has finished. |
+| **Too many key values now raise HTTP 400 without a substatus.** v4 received HTTP 400 (substatus `1001`) from the service. vNext checks the key before sending the delete. | Pass one value per partition-key path. Don't rely on substatus `1001` to detect this error. |
 | **Options that don't apply are rejected.** vNext raises `TypeError` for `no_response`, `content_type` and `utf8_decoding_mode`, and for headers that set a partition key or partition key range, such as `x-ms-documentdb-partitionkey`. | Remove these options and headers. The `partition_key` argument alone selects what is deleted. |
 | **The trigger keywords were removed.** v4 accepted `pre_trigger_include` and `post_trigger_include` as arguments. vNext rejects either keyword with `TypeError`, even when set to `None`. | Omit the keyword rather than setting it to `None`. See [removed trigger options](#triggers). |
 
@@ -2101,6 +2123,7 @@ For a client-side retry, use the ID you saved before the call.
 | **v4 rejected a patch with more than 10 operations (HTTP 400).** In vNext, the default strategy can apply more than 10 client-side when no `filter_predicate` is set. | Keep filtered patches and explicit `ServerSide` patches to 10 operations or fewer. Do not remove a filter just to exceed the limit: that also removes the condition protecting the update. |
 | **`patch_operations` must be a non-empty list of dictionaries.** v4 treated an empty list as a successful no-op and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a non-list input or a non-dictionary entry. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
 | **Invalid values now raise Python exceptions instead of HTTP 400.** `NaN` or infinity in a patch value raises `ValueError`; a non-string `filter_predicate` raises `TypeError`. | Use finite numbers and pass the predicate as a SQL string. |
+| **Patch error messages and substatus codes can differ from v4.** An unknown operation, removing a missing path, or incrementing a string still raises `CosmosHttpResponseError` with status 400. The message and substatus depend on whether the client or the service finds the problem. For example, an unknown operation can now report substatus 20021. | Catch `CosmosHttpResponseError` and check `status_code`. For these errors, don't match v4 message text or rely on a particular substatus. |
 
 **Sync signature** (on the async client, await the call with the same arguments)
 
@@ -2420,14 +2443,14 @@ Partial coverage is accepted; no overlap raises `ValueError`.
 
 | Tokens supplied | vNext behavior |
 |---|---|
-| Two simple tokens for the same partition, such as `0:9` and `0:10` | Keeps the greater progress value, `0:10`. |
-| A simple token and a vector token for the same partition | Keeps the vector token, which can also record progress by region. |
+| Two simple tokens for the same partition, such as `0:9` and `0:10` | Keeps the greater progress value, `0:10`. v4 raised `AttributeError` for this pair. |
+| A simple token and a vector token for the same partition | Keeps the vector token, which can also record progress by region. For the same feed range, v4 raised `AttributeError` if the simple token came first and `ValueError` if the vector token came first. |
 | Two vector tokens with different versions | By default, uses the global progress from the higher version, even when its progress number is smaller. |
 | Two compatible vector tokens for the same partition, one with greater global progress and the other with greater regional progress | Preserves both. For example, `0:1#60#3=50` and `0:1#55#3=54` produce `0:1#60#3=54`. |
 | An older token for a whole range and newer tokens for smaller ranges inside it | Keeps the whole-range token if the smaller ranges leave a gap, regardless of input order. |
 | A malformed token, such as `0:bad` | Raises `ValueError` if the range overlaps the target. Otherwise, ignores the token. |
 | A feed range whose bounds contain an odd number of hexadecimal digits or invalid hexadecimal characters | Raises `ValueError`. Pass the feed ranges returned by the client unchanged. |
-| Two vector tokens for the same partition with the same version but different region IDs | Raises `ValueError` because the tokens are incompatible. |
+| Two vector tokens for the same partition with the same version but different region IDs | Raises `ValueError`. v4 raised `CosmosHttpResponseError` with status 500. Both versions reject the tokens locally without contacting the service. |
 
 <a id="containerproxyfeed_range_from_partition_key"></a>
 
@@ -2438,10 +2461,6 @@ For an `orders` container partitioned by `/customerId`,
 the customer's orders. Pass that dictionary unchanged to `query_items(feed_range=...)`.
 Deriving the range can require a lookup of the container's partition-key definition,
 but it does not read any items. The result is a `CosmosDict`.
-
-If the container is partitioned by `/customerId` alone, pass `"customer-17"`.
-Passing `["customer-17", "order-42"]` raises `ValueError` because the container
-has only one partition-key path.
 
 **Sync signature** (on the async client, await the call with the same arguments)
 
@@ -2457,6 +2476,8 @@ def feed_range_from_partition_key(
 |---|---|---|
 | An app derives a range from a numeric key on a container using partition-key `version=1`. | A query could miss an order with `-42` but find it with `-42.0`. | Both values now produce the same range, as they already did on `version=2` containers. |
 | A container is partitioned by customer and region, and the app wants all regions for one customer. | `"customer-17"` and `["customer-17"]` produced different range dictionaries, but both selected all regions for that customer. | Both forms now produce the same prefix range. Use `["customer-17"]` to make the intended scope clear, or `["customer-17", "west"]` to select only the west region. |
+| The container is partitioned by `/customerId` alone, but the app passes `["customer-17", "west"]`. | Returned a range that could miss the customer's orders. Hierarchical containers already rejected extra values. | Raises `ValueError` when the number of values exceeds the number of partition-key paths. Pass `"customer-17"` instead. |
+| The app passes a nonempty dictionary such as `{"customerId": "customer-17"}` instead of the partition-key value. | Version 2 and hierarchical containers accepted the dictionary and returned a range that could miss the customer's orders. Version 1 containers already raised `TypeError`. | Raises `TypeError` on all containers. Pass `"customer-17"` instead. An empty dictionary `{}` still represents a missing partition-key field, but prefer `NonePartitionKeyValue`. |
 | The app passes an empty list, `[]`, as the partition key. | On a container partitioned by customer and region, returned a range with empty bounds that contains no partition keys. On a container partitioned by customer alone, raised `AttributeError`. | Raises `ValueError` on every container. An empty list names no customer, so there is no range to return. To work across all customers, use the ranges from `read_feed_ranges()`. |
 
 **Null and missing keys remain distinct.** Pass `None` when the partition-key
