@@ -58,8 +58,7 @@ class _NonStreamingOrderByContextAggregator(_QueryExecutionContextBase):
                     # repairing document producer context on partition split
                     self._repair_document_producer()
                     break  # Repair already rebuilt every target, including pending siblings.
-                else:
-                    raise
+                raise
             except StopIteration:
                 continue
 

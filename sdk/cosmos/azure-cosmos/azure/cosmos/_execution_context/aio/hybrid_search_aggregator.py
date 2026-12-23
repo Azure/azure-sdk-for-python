@@ -108,8 +108,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                             target_all_ranges=use_all_ranges
                         )
                         break
-                    else:
-                        raise
+                    raise
                 except StopAsyncIteration:
                     continue
 
@@ -158,8 +157,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                         component_query_results.extend(await self._repair_document_producer(
                             rewritten_query['rewrittenQuery']))
                     break  # All components were rebuilt; discard the remaining stale producers.
-                else:
-                    raise
+                raise
             except StopAsyncIteration:
                 continue
 

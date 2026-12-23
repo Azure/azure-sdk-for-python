@@ -3040,6 +3040,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             Specifies if the call is to fetch query plan
         :param response_headers: Optional dict to capture response headers from the most recent page fetch.
         :type response_headers: Optional[CaseInsensitiveDict]
+        :param query_options: Optional dict of query options used to scope the query plan.
+        :type query_options: Optional[dict[str, Any]]
         :returns: A list of the queried resources.
         :rtype: list
         :raises SystemError: If the query compatibility mode is undefined.
