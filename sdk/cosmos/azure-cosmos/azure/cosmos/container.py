@@ -1030,7 +1030,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword str session_token: Token for use with Session consistency.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
-            Results resume after that page.
+            Pass it unchanged to resume after that page. Omit it or pass ``None`` to start from the beginning.
+            An empty or whitespace-only string raises ``ValueError``.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).

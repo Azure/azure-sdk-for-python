@@ -365,6 +365,22 @@ def test_complete_iteration_returns_scalars_through_one_cursor(query):
     assert len({id(cursor) for _, cursor, _ in query.calls}) == 1
 
 
+@pytest.mark.parametrize("scope", [{}, {"partition_key": "A"}], ids=["all-orders", "customer-a"])
+@pytest.mark.parametrize("token", ["", " \t "], ids=["empty", "whitespace"])
+def test_blank_query_continuation_fails_before_fetch(query, scope, token):
+    message = "The continuation token is empty. Pass the token you saved, or omit it to start from the beginning."
+    with pytest.raises(ValueError) as error:
+        query.proxy.query_items("SELECT * FROM c", continuation=token, **scope)
+    assert str(error.value) == message
+
+    pager = query.proxy.query_items("SELECT * FROM c", **scope)
+    with pytest.raises(ValueError) as error:
+        pager.by_page(token)
+    assert str(error.value) == message
+    query.compiled_module._ItemFeedCursor.assert_not_called()
+    assert not query.calls
+
+
 @pytest.mark.parametrize("token_prefix", ["c1.", "service-"])
 def test_continuations_pass_through_and_resume_independently(query, token_prefix):
     query.token_prefix = token_prefix

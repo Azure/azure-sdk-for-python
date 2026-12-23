@@ -100,6 +100,10 @@ def validate_token(token):
         return
     if not isinstance(token, str):
         raise TypeError("query_items continuation token must be a string or None.")
+    if not token.strip():
+        raise ValueError(
+            "The continuation token is empty. Pass the token you saved, or omit it to start from the beginning."
+        )
 
 
 _FLAGS = {
