@@ -37,6 +37,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-05-01/AllVirtualNetworkGatewayRadiusServerSecretsList.json
+# x-ms-original-file: 2026-07-01/AllVirtualNetworkGatewayRadiusServerSecretsList.json
 if __name__ == "__main__":
     main()

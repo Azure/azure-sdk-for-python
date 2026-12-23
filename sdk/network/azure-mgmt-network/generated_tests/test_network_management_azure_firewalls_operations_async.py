@@ -25,7 +25,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
         response = await self.client.azure_firewalls.get(
             resource_group_name=resource_group.name,
             azure_firewall_name="str",
-            api_version="2026-05-01",
         )
 
         # please add some check logic here by yourself
@@ -74,7 +73,9 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
                         "firewallPolicy": {"id": "str"},
                         "hubIPAddresses": {
                             "privateIPAddress": "str",
+                            "privateIPv6Address": "str",
                             "publicIPs": {"addresses": [{"address": "str"}], "count": 0},
+                            "publicIPv6s": {"addresses": [{"address": "str"}], "count": 0},
                         },
                         "ipConfigurations": [
                             {
@@ -164,7 +165,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
                     "type": "str",
                     "zones": ["str"],
                 },
-                api_version="2026-05-01",
             )
         ).result()  # call '.result()' to poll until service return final result
 
@@ -179,7 +179,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
                 resource_group_name=resource_group.name,
                 azure_firewall_name="str",
                 parameters={"tags": {"str": "str"}},
-                api_version="2026-05-01",
             )
         ).result()  # call '.result()' to poll until service return final result
 
@@ -193,7 +192,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
             await self.client.azure_firewalls.begin_delete(
                 resource_group_name=resource_group.name,
                 azure_firewall_name="str",
-                api_version="2026-05-01",
             )
         ).result()  # call '.result()' to poll until service return final result
 
@@ -205,7 +203,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
     async def test_azure_firewalls_list(self, resource_group):
         response = self.client.azure_firewalls.list(
             resource_group_name=resource_group.name,
-            api_version="2026-05-01",
         )
         result = [r async for r in response]
         # please add some check logic here by yourself
@@ -214,9 +211,7 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
     async def test_azure_firewalls_list_all(self, resource_group):
-        response = self.client.azure_firewalls.list_all(
-            api_version="2026-05-01",
-        )
+        response = self.client.azure_firewalls.list_all()
         result = [r async for r in response]
         # please add some check logic here by yourself
         # ...
@@ -228,7 +223,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
             await self.client.azure_firewalls.begin_list_learned_prefixes(
                 resource_group_name=resource_group.name,
                 azure_firewall_name="str",
-                api_version="2026-05-01",
             )
         ).result()  # call '.result()' to poll until service return final result
 
@@ -252,7 +246,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
                     "protocol": "str",
                     "sasUrl": "str",
                 },
-                api_version="2026-05-01",
             )
         ).result()  # call '.result()' to poll until service return final result
 
@@ -276,7 +269,6 @@ class TestNetworkManagementAzureFirewallsOperationsAsync(AzureMgmtRecordedTestCa
                     "protocol": "str",
                     "sasUrl": "str",
                 },
-                api_version="2026-05-01",
             )
         ).result()  # call '.result()' to poll until service return final result
 

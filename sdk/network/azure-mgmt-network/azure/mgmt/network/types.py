@@ -170,6 +170,7 @@ if TYPE_CHECKING:
         NextStep,
         NicTypeInRequest,
         NicTypeInResponse,
+        NspCreateMode,
         NspLinkProvisioningState,
         NspLinkStatus,
         NspProvisioningState,
@@ -377,7 +378,7 @@ class ProxyResource(TypedDict, total=False):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class AddressPrefixSet(ProxyResource):
+class AddressPrefixSet(ProxyResource, total=False):
     """Address prefix set child resource of an application security group.
 
     :ivar id: Resource ID.
@@ -553,7 +554,7 @@ class AdminRule(TypedDict, total=False):
     """Whether the rule is custom or default. Required. Custom."""
 
 
-class AdminRuleCollection(ChildResource):
+class AdminRuleCollection(ChildResource, total=False):
     """Defines the admin rule collection.
 
     :ivar id: Resource ID.
@@ -671,7 +672,7 @@ class Resource(TypedDict, total=False):
     """Resource tags."""
 
 
-class ApplicationGateway(Resource):
+class ApplicationGateway(Resource, total=False):
     """Application gateway resource.
 
     :ivar id: Resource ID.
@@ -749,7 +750,7 @@ class SubResource(TypedDict, total=False):
     """Resource ID."""
 
 
-class ApplicationGatewayAdvancedRoutingConditionSet(SubResource):  # pylint: disable=name-too-long
+class ApplicationGatewayAdvancedRoutingConditionSet(SubResource, total=False):  # pylint: disable=name-too-long
     """Advanced routing condition set of an application gateway. Referenced by advanced routing rules
     to determine whether a request matches.
 
@@ -797,7 +798,7 @@ class ApplicationGatewayAdvancedRoutingConditionSetPropertiesFormat(
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayAdvancedRoutingMap(SubResource):
+class ApplicationGatewayAdvancedRoutingMap(SubResource, total=False):
     """Advanced routing map of an application gateway. Holds the advanced routing rules evaluated for
     requests handled by an AdvancedRouting request routing rule, along with the configuration
     applied when no rule matches.
@@ -902,7 +903,7 @@ class ApplicationGatewayAdvancedRoutingPropertyValueMatcher(TypedDict, total=Fal
      in the pattern field."""
 
 
-class ApplicationGatewayAdvancedRoutingRule(SubResource):
+class ApplicationGatewayAdvancedRoutingRule(SubResource, total=False):
     """Advanced routing rule of an application gateway.
 
     :ivar id: Resource ID.
@@ -1002,7 +1003,7 @@ class ApplicationGatewayAuthConfig(TypedDict, total=False):
      Required."""
 
 
-class ApplicationGatewayAuthenticationCertificate(SubResource):  # pylint: disable=name-too-long
+class ApplicationGatewayAuthenticationCertificate(SubResource, total=False):  # pylint: disable=name-too-long
     """Authentication certificates of an application gateway.
 
     :ivar id: Resource ID.
@@ -1077,7 +1078,7 @@ class ApplicationGatewayBackendAddress(TypedDict, total=False):
     """IP address."""
 
 
-class ApplicationGatewayBackendAddressPool(SubResource):
+class ApplicationGatewayBackendAddressPool(SubResource, total=False):
     """Backend Address Pool of an application gateway.
 
     :ivar id: Resource ID.
@@ -1123,7 +1124,7 @@ class ApplicationGatewayBackendAddressPoolPropertiesFormat(TypedDict, total=Fals
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayBackendHttpSettings(SubResource):
+class ApplicationGatewayBackendHttpSettings(SubResource, total=False):
     """Backend address pool settings of an application gateway.
 
     :ivar id: Resource ID.
@@ -1249,7 +1250,7 @@ class ApplicationGatewayBackendHttpSettingsPropertiesFormat(TypedDict, total=Fal
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayBackendSettings(SubResource):
+class ApplicationGatewayBackendSettings(SubResource, total=False):
     """Backend address pool settings of an application gateway.
 
     :ivar id: Resource ID.
@@ -1299,6 +1300,15 @@ class ApplicationGatewayBackendSettingsPropertiesFormat(TypedDict, total=False):
     :ivar enableL4ClientIpPreservation: Whether to send Proxy Protocol header to backend servers
      over TCP or TLS protocols. Default value is false.
     :vartype enableL4ClientIpPreservation: bool
+    :ivar pickServerNameIndicationFromBackendAddress: Whether to pick server name indication from
+     the backend server name for Tls protocol. Default value is false.
+    :vartype pickServerNameIndicationFromBackendAddress: bool
+    :ivar validateCertChainAndExpiry: Verify or skip both chain and expiry validations of the
+     certificate on the backend server. Default is set to true.
+    :vartype validateCertChainAndExpiry: bool
+    :ivar validateSNI: When enabled, verifies if the Common Name of the certificate provided by the
+     backend server matches the Server Name Indication (SNI) value. Default value is true.
+    :vartype validateSNI: bool
     :ivar provisioningState: The provisioning state of the backend HTTP settings resource. Known
      values are: "Failed", "Succeeded", "Canceled", "Creating", "Updating", and "Deleting".
     :vartype provisioningState: Union[str, "ProvisioningState"]
@@ -1324,6 +1334,15 @@ class ApplicationGatewayBackendSettingsPropertiesFormat(TypedDict, total=False):
     enableL4ClientIpPreservation: bool
     """Whether to send Proxy Protocol header to backend servers over TCP or TLS protocols. Default
      value is false."""
+    pickServerNameIndicationFromBackendAddress: bool
+    """Whether to pick server name indication from the backend server name for Tls protocol. Default
+     value is false."""
+    validateCertChainAndExpiry: bool
+    """Verify or skip both chain and expiry validations of the certificate on the backend server.
+     Default is set to true."""
+    validateSNI: bool
+    """When enabled, verifies if the Common Name of the certificate provided by the backend server
+     matches the Server Name Indication (SNI) value. Default value is true."""
     provisioningState: Union[str, "ProvisioningState"]
     """The provisioning state of the backend HTTP settings resource. Known values are: \"Failed\",
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
@@ -1388,7 +1407,7 @@ class ApplicationGatewayCustomError(TypedDict, total=False):
     """Error page URL of the application gateway custom error."""
 
 
-class ApplicationGatewayEntraJWTValidationConfig(SubResource):  # pylint: disable=name-too-long
+class ApplicationGatewayEntraJWTValidationConfig(SubResource, total=False):  # pylint: disable=name-too-long
     """Entra JWT Validation Configuration of an application gateway.
 
     :ivar id: Resource ID.
@@ -1495,7 +1514,7 @@ class ApplicationGatewayForContainersReferenceDefinition(TypedDict, total=False)
     """Resource Id of the application gateway for containers. Required."""
 
 
-class ApplicationGatewayFrontendIPConfiguration(SubResource):  # pylint: disable=name-too-long
+class ApplicationGatewayFrontendIPConfiguration(SubResource, total=False):  # pylint: disable=name-too-long
     """Frontend IP configuration of an application gateway.
 
     :ivar id: Resource ID.
@@ -1557,7 +1576,7 @@ class ApplicationGatewayFrontendIPConfigurationPropertiesFormat(
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayFrontendPort(SubResource):
+class ApplicationGatewayFrontendPort(SubResource, total=False):
     """Frontend port of an application gateway.
 
     :ivar id: Resource ID.
@@ -1643,7 +1662,7 @@ class ApplicationGatewayHeaderConfiguration(TypedDict, total=False):
     """Header value of the header configuration."""
 
 
-class ApplicationGatewayHttpListener(SubResource):
+class ApplicationGatewayHttpListener(SubResource, total=False):
     """Http listener of an application gateway.
 
     :ivar id: Resource ID.
@@ -1724,7 +1743,7 @@ class ApplicationGatewayHttpListenerPropertiesFormat(TypedDict, total=False):  #
     """List of Host names for HTTP Listener that allows special wildcard characters as well."""
 
 
-class ApplicationGatewayIPConfiguration(SubResource):
+class ApplicationGatewayIPConfiguration(SubResource, total=False):
     """IP configuration of an application gateway. Currently 1 public and 1 private IP configuration
     is allowed.
 
@@ -1770,7 +1789,7 @@ class ApplicationGatewayIPConfigurationPropertiesFormat(TypedDict, total=False):
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayListener(SubResource):
+class ApplicationGatewayListener(SubResource, total=False):
     """Listener of an application gateway.
 
     :ivar id: Resource ID.
@@ -1834,7 +1853,7 @@ class ApplicationGatewayListenerPropertiesFormat(TypedDict, total=False):  # pyl
      characters as well."""
 
 
-class ApplicationGatewayLoadDistributionPolicy(SubResource):
+class ApplicationGatewayLoadDistributionPolicy(SubResource, total=False):
     """Load Distribution Policy of an application gateway.
 
     :ivar id: Resource ID.
@@ -1882,7 +1901,7 @@ class ApplicationGatewayLoadDistributionPolicyPropertiesFormat(TypedDict, total=
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayLoadDistributionTarget(SubResource):
+class ApplicationGatewayLoadDistributionTarget(SubResource, total=False):
     """Load Distribution Target of an application gateway.
 
     :ivar id: Resource ID.
@@ -1945,6 +1964,8 @@ class ApplicationGatewayOnDemandProbe(TypedDict, total=False):
     :vartype protocol: Union[str, "ApplicationGatewayProtocol"]
     :ivar host: Host name to send the probe to.
     :vartype host: str
+    :ivar serverNameIndication: Server name indication for TLS protocol probe.
+    :vartype serverNameIndication: str
     :ivar path: Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>.
     :vartype path: str
@@ -1957,6 +1978,9 @@ class ApplicationGatewayOnDemandProbe(TypedDict, total=False):
     :ivar enableProbeProxyProtocolHeader: Whether to send Proxy Protocol header along with the
      Health Probe over TCP or TLS protocol. Default value is false.
     :vartype enableProbeProxyProtocolHeader: bool
+    :ivar pickServerNameIndicationFromBackendSettings: Whether to pick server name indication from
+     the backend settings for Tls protocol. Default value is true.
+    :vartype pickServerNameIndicationFromBackendSettings: bool
     :ivar match: Criterion for classifying a healthy probe response.
     :vartype match: "ApplicationGatewayProbeHealthResponseMatch"
     :ivar backendAddressPool: Reference to backend pool of application gateway to which probe
@@ -1971,6 +1995,8 @@ class ApplicationGatewayOnDemandProbe(TypedDict, total=False):
     """The protocol used for the probe. Known values are: \"Http\", \"Https\", \"Tcp\", and \"Tls\"."""
     host: str
     """Host name to send the probe to."""
+    serverNameIndication: str
+    """Server name indication for TLS protocol probe."""
     path: str
     """Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>."""
@@ -1983,6 +2009,9 @@ class ApplicationGatewayOnDemandProbe(TypedDict, total=False):
     enableProbeProxyProtocolHeader: bool
     """Whether to send Proxy Protocol header along with the Health Probe over TCP or TLS protocol.
      Default value is false."""
+    pickServerNameIndicationFromBackendSettings: bool
+    """Whether to pick server name indication from the backend settings for Tls protocol. Default
+     value is true."""
     match: "ApplicationGatewayProbeHealthResponseMatch"
     """Criterion for classifying a healthy probe response."""
     backendAddressPool: "SubResource"
@@ -1991,7 +2020,7 @@ class ApplicationGatewayOnDemandProbe(TypedDict, total=False):
     """Reference to backend http setting of application gateway to be used for test probe."""
 
 
-class ApplicationGatewayPathRule(SubResource):
+class ApplicationGatewayPathRule(SubResource, total=False):
     """Path rule of URL path map of an application gateway.
 
     :ivar id: Resource ID.
@@ -2057,7 +2086,7 @@ class ApplicationGatewayPathRulePropertiesFormat(TypedDict, total=False):  # pyl
     """Reference to the FirewallPolicy resource."""
 
 
-class SubResourceModel(SubResource):
+class SubResourceModel(SubResource, total=False):
     """Reference to another subresource.
 
     :ivar id: Resource ID.
@@ -2074,7 +2103,7 @@ class SubResourceModel(SubResource):
     """Resource type."""
 
 
-class ApplicationGatewayPrivateEndpointConnection(SubResourceModel):  # pylint: disable=name-too-long
+class ApplicationGatewayPrivateEndpointConnection(SubResourceModel, total=False):  # pylint: disable=name-too-long
     """Private Endpoint connection on an application gateway.
 
     :ivar id: Resource ID.
@@ -2124,7 +2153,7 @@ class ApplicationGatewayPrivateEndpointConnectionProperties(TypedDict, total=Fal
     """The consumer link id."""
 
 
-class ApplicationGatewayPrivateLinkConfiguration(SubResource):  # pylint: disable=name-too-long
+class ApplicationGatewayPrivateLinkConfiguration(SubResource, total=False):  # pylint: disable=name-too-long
     """Private Link Configuration on an application gateway.
 
     :ivar id: Resource ID.
@@ -2168,7 +2197,7 @@ class ApplicationGatewayPrivateLinkConfigurationProperties(TypedDict, total=Fals
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayPrivateLinkIpConfiguration(SubResource):  # pylint: disable=name-too-long
+class ApplicationGatewayPrivateLinkIpConfiguration(SubResource, total=False):  # pylint: disable=name-too-long
     """The application gateway private link ip configuration.
 
     :ivar id: Resource ID.
@@ -2224,7 +2253,7 @@ class ApplicationGatewayPrivateLinkIpConfigurationProperties(TypedDict, total=Fa
      are: \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayProbe(SubResource):
+class ApplicationGatewayProbe(SubResource, total=False):
     """Probe of the application gateway.
 
     :ivar id: Resource ID.
@@ -2273,6 +2302,8 @@ class ApplicationGatewayProbePropertiesFormat(TypedDict, total=False):
     :vartype protocol: Union[str, "ApplicationGatewayProtocol"]
     :ivar host: Host name to send the probe to.
     :vartype host: str
+    :ivar serverNameIndication: Server name indication for TLS protocol probe.
+    :vartype serverNameIndication: str
     :ivar path: Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>.
     :vartype path: str
@@ -2299,6 +2330,9 @@ class ApplicationGatewayProbePropertiesFormat(TypedDict, total=False):
     :ivar enableProbeProxyProtocolHeader: Whether to send Proxy Protocol header along with the
      Health Probe over TCP or TLS protocol. Default value is false.
     :vartype enableProbeProxyProtocolHeader: bool
+    :ivar pickServerNameIndicationFromBackendSettings: Whether to pick server name indication from
+     the backend settings for Tls protocol. Default value is true.
+    :vartype pickServerNameIndicationFromBackendSettings: bool
     :ivar provisioningState: The provisioning state of the probe resource. Known values are:
      "Failed", "Succeeded", "Canceled", "Creating", "Updating", and "Deleting".
     :vartype provisioningState: Union[str, "ProvisioningState"]
@@ -2312,6 +2346,8 @@ class ApplicationGatewayProbePropertiesFormat(TypedDict, total=False):
     """The protocol used for the probe. Known values are: \"Http\", \"Https\", \"Tcp\", and \"Tls\"."""
     host: str
     """Host name to send the probe to."""
+    serverNameIndication: str
+    """Server name indication for TLS protocol probe."""
     path: str
     """Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>."""
@@ -2337,6 +2373,9 @@ class ApplicationGatewayProbePropertiesFormat(TypedDict, total=False):
     enableProbeProxyProtocolHeader: bool
     """Whether to send Proxy Protocol header along with the Health Probe over TCP or TLS protocol.
      Default value is false."""
+    pickServerNameIndicationFromBackendSettings: bool
+    """Whether to pick server name indication from the backend settings for Tls protocol. Default
+     value is true."""
     provisioningState: Union[str, "ProvisioningState"]
     """The provisioning state of the probe resource. Known values are: \"Failed\", \"Succeeded\",
      \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
@@ -2611,7 +2650,7 @@ class ApplicationGatewayPropertiesFormat(TypedDict, total=False):
      \"AppGwSslPolicy20220101\", and \"AppGwSslPolicy20220101S\"."""
 
 
-class ApplicationGatewayRedirectConfiguration(SubResource):
+class ApplicationGatewayRedirectConfiguration(SubResource, total=False):
     """Redirect configuration of an application gateway.
 
     :ivar id: Resource ID.
@@ -2677,7 +2716,7 @@ class ApplicationGatewayRedirectConfigurationPropertiesFormat(TypedDict, total=F
     """Path rules specifying redirect configuration."""
 
 
-class ApplicationGatewayRequestRoutingRule(SubResource):
+class ApplicationGatewayRequestRoutingRule(SubResource, total=False):
     """Request routing rule of an application gateway.
 
     :ivar id: Resource ID.
@@ -2846,7 +2885,7 @@ class ApplicationGatewayRewriteRuleCondition(TypedDict, total=False):
      user."""
 
 
-class ApplicationGatewayRewriteRuleSet(SubResource):
+class ApplicationGatewayRewriteRuleSet(SubResource, total=False):
     """Rewrite rule set of an application gateway.
 
     :ivar id: Resource ID.
@@ -2884,7 +2923,7 @@ class ApplicationGatewayRewriteRuleSetPropertiesFormat(TypedDict, total=False): 
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayRoutingRule(SubResource):
+class ApplicationGatewayRoutingRule(SubResource, total=False):
     """Routing rule of an application gateway.
 
     :ivar id: Resource ID.
@@ -2973,7 +3012,7 @@ class ApplicationGatewaySku(TypedDict, total=False):
     """Family of an application gateway SKU. Known values are: \"Generation_1\" and \"Generation_2\"."""
 
 
-class ApplicationGatewaySslCertificate(SubResource):
+class ApplicationGatewaySslCertificate(SubResource, total=False):
     """SSL certificates of an application gateway.
 
     :ivar id: Resource ID.
@@ -3069,7 +3108,7 @@ class ApplicationGatewaySslPolicy(TypedDict, total=False):
      \"TLSv1_0\", \"TLSv1_1\", \"TLSv1_2\", and \"TLSv1_3\"."""
 
 
-class ApplicationGatewaySslProfile(SubResource):
+class ApplicationGatewaySslProfile(SubResource, total=False):
     """SSL profile of an application gateway.
 
     :ivar id: Resource ID.
@@ -3121,7 +3160,7 @@ class ApplicationGatewaySslProfilePropertiesFormat(TypedDict, total=False):  # p
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayTrustedClientCertificate(SubResource):  # pylint: disable=name-too-long
+class ApplicationGatewayTrustedClientCertificate(SubResource, total=False):  # pylint: disable=name-too-long
     """Trusted client certificates of an application gateway.
 
     :ivar id: Resource ID.
@@ -3174,7 +3213,7 @@ class ApplicationGatewayTrustedClientCertificatePropertiesFormat(
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ApplicationGatewayTrustedRootCertificate(SubResource):
+class ApplicationGatewayTrustedRootCertificate(SubResource, total=False):
     """Trusted Root certificates of an application gateway.
 
     :ivar id: Resource ID.
@@ -3247,7 +3286,7 @@ class ApplicationGatewayUrlConfiguration(TypedDict, total=False):
      rules using modified path. Default value is false."""
 
 
-class ApplicationGatewayUrlPathMap(SubResource):
+class ApplicationGatewayUrlPathMap(SubResource, total=False):
     """UrlPathMaps give a url path to the backend mapping information for PathBasedRouting.
 
     :ivar id: Resource ID.
@@ -3421,7 +3460,7 @@ class ApplicationRule(TypedDict, total=False):
     """Rule Type. Required. ApplicationRule."""
 
 
-class ApplicationSecurityGroup(Resource):
+class ApplicationSecurityGroup(Resource, total=False):
     """An application security group in a resource group.
 
     :ivar id: Resource ID.
@@ -3509,7 +3548,7 @@ class ArmResource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ArmProxyResource(ArmResource):
+class ArmProxyResource(ArmResource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3526,7 +3565,7 @@ class ArmProxyResource(ArmResource):
     """
 
 
-class AuthenticationPolicy(Resource):
+class AuthenticationPolicy(Resource, total=False):
     """Authentication policy resource for identity integration.
 
     :ivar id: Resource ID.
@@ -3747,7 +3786,7 @@ class AvailableProvidersListParameters(TypedDict, total=False):
     """The city or town for available providers list."""
 
 
-class AzureFirewall(Resource):
+class AzureFirewall(Resource, total=False):
     """Azure Firewall resource.
 
     :ivar id: Resource ID.
@@ -3815,7 +3854,7 @@ class AzureFirewallApplicationRule(TypedDict, total=False):
     """List of source IpGroups for this rule."""
 
 
-class AzureFirewallApplicationRuleCollection(SubResource):
+class AzureFirewallApplicationRuleCollection(SubResource, total=False):
     """Application rule collection resource.
 
     :ivar id: Resource ID.
@@ -3897,7 +3936,7 @@ class AzureFirewallAutoscaleConfiguration(TypedDict, total=False):
      the service default."""
 
 
-class AzureFirewallIPConfiguration(SubResource):
+class AzureFirewallIPConfiguration(SubResource, total=False):
     """IP configuration of an Azure Firewall.
 
     :ivar id: Resource ID.
@@ -4028,7 +4067,7 @@ class AzureFirewallNatRule(TypedDict, total=False):
     """List of source IpGroups for this rule."""
 
 
-class AzureFirewallNatRuleCollection(SubResource):
+class AzureFirewallNatRuleCollection(SubResource, total=False):
     """NAT rule collection resource.
 
     :ivar id: Resource ID.
@@ -4119,7 +4158,7 @@ class AzureFirewallNetworkRule(TypedDict, total=False):
     """List of destination IpGroups for this rule."""
 
 
-class AzureFirewallNetworkRuleCollection(SubResource):
+class AzureFirewallNetworkRuleCollection(SubResource, total=False):
     """Network rule collection resource.
 
     :ivar id: Resource ID.
@@ -4365,7 +4404,7 @@ class AzureReachabilityReportParameters(TypedDict, total=False):
     """The end time for the Azure reachability report. Required."""
 
 
-class BackendAddressPool(SubResourceModel):
+class BackendAddressPool(SubResourceModel, total=False):
     """Pool of backend IP addresses.
 
     :ivar id: Resource ID.
@@ -4450,7 +4489,7 @@ class BackendAddressPoolPropertiesFormat(TypedDict, total=False):
      \"Manual\"."""
 
 
-class BastionHost(Resource):
+class BastionHost(Resource, total=False):
     """Bastion Host resource.
 
     :ivar id: Resource ID.
@@ -4487,7 +4526,7 @@ class BastionHost(Resource):
     """The identity assigned to the Bastion Host resource."""
 
 
-class BastionHostIPConfiguration(SubResource):
+class BastionHostIPConfiguration(SubResource, total=False):
     """IP configuration of an Bastion Host.
 
     :ivar id: Resource ID.
@@ -4705,7 +4744,7 @@ class BastionShareableLinkTokenListRequest(TypedDict, total=False):
     """List of Bastion Shareable Link Token."""
 
 
-class BgpConnection(SubResourceModel):
+class BgpConnection(SubResourceModel, total=False):
     """Virtual Appliance Site resource.
 
     :ivar id: Resource ID.
@@ -4836,7 +4875,7 @@ class CheckPrivateLinkServiceVisibilityRequest(TypedDict, total=False):
     """The alias of the private link service."""
 
 
-class Commit(ChildResource):
+class Commit(ChildResource, total=False):
     """The commit resource.
 
     :ivar id: Resource ID.
@@ -4931,7 +4970,7 @@ class CommonResource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class CommonProxyResource(CommonResource):
+class CommonProxyResource(CommonResource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -4948,7 +4987,7 @@ class CommonProxyResource(CommonResource):
     """
 
 
-class CommonTrackedResource(CommonResource):
+class CommonTrackedResource(CommonResource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -5533,7 +5572,7 @@ class ConnectionMonitorWorkspaceSettings(TypedDict, total=False):
     """Log analytics workspace resource ID."""
 
 
-class ConnectionPolicy(ProxyResource):
+class ConnectionPolicy(ProxyResource, total=False):
     """ConnectionPolicy resource defined for VirtualHub.
 
     :ivar id: Resource ID.
@@ -5596,7 +5635,7 @@ class ConnectionResetSharedKey(TypedDict, total=False):
     """The virtual network connection reset shared key length, should between 1 and 128. Required."""
 
 
-class ConnectionSharedKey(SubResource):
+class ConnectionSharedKey(SubResource, total=False):
     """Response for GetConnectionSharedKey API service call.
 
     :ivar id: Resource ID.
@@ -5609,7 +5648,7 @@ class ConnectionSharedKey(SubResource):
     """The virtual network connection shared key value. Required."""
 
 
-class ConnectionSharedKeyResult(SubResourceModel):
+class ConnectionSharedKeyResult(SubResourceModel, total=False):
     """SharedKey Resource .
 
     :ivar id: Resource ID.
@@ -5643,7 +5682,7 @@ class ConnectivityCheckSettings(TypedDict, total=False):
     """Preferred IP version for the connectivity check. Known values are: \"IPv4\" and \"IPv6\"."""
 
 
-class ConnectivityConfiguration(ChildResource):
+class ConnectivityConfiguration(ChildResource, total=False):
     """The network manager connectivity configuration resource.
 
     :ivar id: Resource ID.
@@ -5833,7 +5872,7 @@ class ConnectivitySource(TypedDict, total=False):
     """The source port from which a connectivity check will be performed."""
 
 
-class Container(SubResource):
+class Container(SubResource, total=False):
     """Reference to container resource in remote resource provider.
 
     :ivar id: Resource ID.
@@ -5841,7 +5880,7 @@ class Container(SubResource):
     """
 
 
-class ContainerNetworkInterface(SubResource):
+class ContainerNetworkInterface(SubResource, total=False):
     """Container network interface child resource.
 
     :ivar id: Resource ID.
@@ -5866,7 +5905,7 @@ class ContainerNetworkInterface(SubResource):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class ContainerNetworkInterfaceConfiguration(SubResource):
+class ContainerNetworkInterfaceConfiguration(SubResource, total=False):
     """Container network interface configuration child resource.
 
     :ivar id: Resource ID.
@@ -6041,7 +6080,7 @@ class CustomDnsConfigPropertiesFormat(TypedDict, total=False):
     """A list of private ip addresses of the private endpoint."""
 
 
-class CustomIpPrefix(Resource):
+class CustomIpPrefix(Resource, total=False):
     """Custom IP prefix resource.
 
     :ivar id: Resource ID.
@@ -6152,7 +6191,7 @@ class CustomIpPrefixPropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class DdosCustomPolicy(Resource):
+class DdosCustomPolicy(Resource, total=False):
     """A DDoS custom policy in a resource group.
 
     :ivar id: Resource ID.
@@ -6216,7 +6255,7 @@ class DdosCustomPolicyPropertiesFormat(TypedDict, total=False):
     """The list of public IP addresses associated with the custom policy. This list is read-only."""
 
 
-class DdosDetectionRule(SubResource):
+class DdosDetectionRule(SubResource, total=False):
     """A DDoS detection rule resource.
 
     :ivar name: The name of the DDoS detection rule.
@@ -6296,7 +6335,7 @@ class DdosGeoMatch(TypedDict, total=False):
     """The uppercase two-letter ISO 3166-1 alpha-2 code for the country or territory to match."""
 
 
-class DdosMitigationRule(SubResource):
+class DdosMitigationRule(SubResource, total=False):
     """A DDoS mitigation rule resource.
 
     :ivar name: The name of the DDoS mitigation rule. Required.
@@ -6385,7 +6424,7 @@ class TrackedResourceWithOptionalLocation(TypedDict, total=False):
     """Resource tags."""
 
 
-class DdosProtectionPlan(TrackedResourceWithOptionalLocation):
+class DdosProtectionPlan(TrackedResourceWithOptionalLocation, total=False):
     """A DDoS protection plan in a resource group.
 
     :ivar id: Resource ID.
@@ -6676,7 +6715,7 @@ class DefaultAdminRule(TypedDict, total=False):
     """Whether the rule is custom or default. Required. Default."""
 
 
-class Delegation(SubResource):
+class Delegation(SubResource, total=False):
     """Details the service to which the subnet is delegated.
 
     :ivar id: Resource ID.
@@ -6801,7 +6840,7 @@ class DnsSettings(TypedDict, total=False):
     """FQDNs in Network Rules are supported when set to true."""
 
 
-class DscpConfiguration(Resource):
+class DscpConfiguration(Resource, total=False):
     """Differentiated Services Code Point configuration for any given network interface.
 
     :ivar id: Resource ID.
@@ -7016,7 +7055,7 @@ class ExplicitProxy(TypedDict, total=False):
     """SAS URL for PAC file."""
 
 
-class ExpressRouteCircuit(Resource):
+class ExpressRouteCircuit(Resource, total=False):
     """ExpressRouteCircuit resource.
 
     :ivar id: Resource ID.
@@ -7045,7 +7084,7 @@ class ExpressRouteCircuit(Resource):
     """The SKU."""
 
 
-class ExpressRouteCircuitAuthorization(SubResourceModel):
+class ExpressRouteCircuitAuthorization(SubResourceModel, total=False):
     """Authorization in an ExpressRouteCircuit resource.
 
     :ivar id: Resource ID.
@@ -7066,7 +7105,7 @@ class ExpressRouteCircuitAuthorization(SubResourceModel):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class ExpressRouteCircuitConnection(SubResourceModel):
+class ExpressRouteCircuitConnection(SubResourceModel, total=False):
     """Express Route Circuit Connection in an ExpressRouteCircuitPeering resource.
 
     :ivar id: Resource ID.
@@ -7131,7 +7170,7 @@ class ExpressRouteCircuitConnectionPropertiesFormat(TypedDict, total=False):  # 
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ExpressRouteCircuitPeering(SubResourceModel):
+class ExpressRouteCircuitPeering(SubResourceModel, total=False):
     """Peering in an ExpressRouteCircuit resource.
 
     :ivar id: Resource ID.
@@ -7474,7 +7513,7 @@ class ExpressRouteCircuitStats(TypedDict, total=False):
     """The secondary BytesOut of the peering."""
 
 
-class ExpressRouteConnection(SubResource):
+class ExpressRouteConnection(SubResource, total=False):
     """ExpressRouteConnection resource.
 
     :ivar id: Resource ID.
@@ -7547,7 +7586,7 @@ class ExpressRouteConnectionProperties(TypedDict, total=False):
      connection."""
 
 
-class ExpressRouteCrossConnection(Resource):
+class ExpressRouteCrossConnection(Resource, total=False):
     """ExpressRouteCrossConnection resource.
 
     :ivar id: Resource ID.
@@ -7572,7 +7611,7 @@ class ExpressRouteCrossConnection(Resource):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class ExpressRouteCrossConnectionPeering(SubResource):
+class ExpressRouteCrossConnectionPeering(SubResource, total=False):
     """Peering in an ExpressRoute Cross Connection resource.
 
     :ivar id: Resource ID.
@@ -7754,7 +7793,7 @@ class ExpressRouteFailoverStopApiParameters(TypedDict, total=False):
     """List of all the failover connections for this peering location."""
 
 
-class ExpressRouteGateway(Resource):
+class ExpressRouteGateway(Resource, total=False):
     """ExpressRoute gateway resource.
 
     :ivar id: Resource ID.
@@ -7838,7 +7877,7 @@ class ExpressRouteGatewayPropertiesAutoScaleConfigurationBounds(
     """Maximum number of scale units deployed for ExpressRoute gateway."""
 
 
-class ExpressRouteLag(Resource):
+class ExpressRouteLag(Resource, total=False):
     """ExpressRoute LAG.
 
     :ivar name: Resource name.
@@ -7886,7 +7925,7 @@ class ProxyResourceWithReadOnlyID(TypedDict, total=False):
     """Resource type."""
 
 
-class ExpressRouteLagAuthorization(ProxyResourceWithReadOnlyID):
+class ExpressRouteLagAuthorization(ProxyResourceWithReadOnlyID, total=False):
     """ExpressRoute Lag Authorization.
 
     :ivar id: Resource ID.
@@ -8150,7 +8189,7 @@ class ExpressRouteLagUpdateTagsOrIdentityRequest(TypedDict, total=False):  # pyl
     """Resource tags."""
 
 
-class ExpressRouteLink(SubResource):
+class ExpressRouteLink(SubResource, total=False):
     """ExpressRouteLink.
 
     :ivar id: Resource ID.
@@ -8266,7 +8305,7 @@ class ExpressRouteLinkPropertiesFormat(TypedDict, total=False):
     """MacSec configuration."""
 
 
-class ExpressRoutePort(Resource):
+class ExpressRoutePort(Resource, total=False):
     """ExpressRoute Port.
 
     :ivar id: Resource ID.
@@ -8295,7 +8334,7 @@ class ExpressRoutePort(Resource):
     """The identity of ExpressRoutePort, if configured."""
 
 
-class ExpressRoutePortAuthorization(SubResourceModel):
+class ExpressRoutePortAuthorization(SubResourceModel, total=False):
     """ExpressRoute Port Authorization.
 
     :ivar id: Resource ID.
@@ -8508,7 +8547,7 @@ class FirewallPacketCaptureParameters(TypedDict, total=False):
      capture status or stop the capture. Known values are: \"Start\", \"Status\", and \"Stop\"."""
 
 
-class FirewallPolicy(Resource):
+class FirewallPolicy(Resource, total=False):
     """FirewallPolicy Resource.
 
     :ivar id: Resource ID.
@@ -8554,7 +8593,7 @@ class FirewallPolicyCertificateAuthority(TypedDict, total=False):
     """Name of the CA certificate."""
 
 
-class FirewallPolicyDraft(Resource):
+class FirewallPolicyDraft(Resource, total=False):
     """FirewallPolicy Resource.
 
     :ivar id: Resource ID.
@@ -8800,7 +8839,7 @@ class FirewallPolicyIntrusionDetectionSignatureSpecification(TypedDict, total=Fa
     """The signature state. Known values are: \"Off\", \"Alert\", and \"Deny\"."""
 
 
-class FirewallPolicyKubeSelectorGroup(SubResourceModel):
+class FirewallPolicyKubeSelectorGroup(SubResourceModel, total=False):
     """Firewall Policy Kubernetes Selector Group resource.
 
     :ivar id: Resource ID.
@@ -9018,7 +9057,7 @@ class FirewallPolicyRuleApplicationProtocol(TypedDict, total=False):
     """Port number for the protocol, cannot be greater than 64000."""
 
 
-class FirewallPolicyRuleCollectionGroup(SubResourceModel):
+class FirewallPolicyRuleCollectionGroup(SubResourceModel, total=False):
     """Rule Collection Group resource.
 
     :ivar id: Resource ID.
@@ -9039,7 +9078,7 @@ class FirewallPolicyRuleCollectionGroup(SubResourceModel):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class FirewallPolicyRuleCollectionGroupDraft(SubResourceModel):
+class FirewallPolicyRuleCollectionGroupDraft(SubResourceModel, total=False):
     """Rule Collection Group resource.
 
     :ivar id: Resource ID.
@@ -9172,7 +9211,7 @@ class FirewallPolicyTransportSecurity(TypedDict, total=False):
     """The CA used for intermediate CA generation."""
 
 
-class FirstPartyServiceTag(Resource):
+class FirstPartyServiceTag(Resource, total=False):
     """First party service tag resource.
 
     :ivar name: Resource name.
@@ -9222,7 +9261,7 @@ class FirstPartyServiceTagPropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class FlowLog(Resource):
+class FlowLog(Resource, total=False):
     """A flow log resource.
 
     :ivar id: Resource ID.
@@ -9410,7 +9449,7 @@ class FlowLogStatusParameters(TypedDict, total=False):
      Required."""
 
 
-class FrontendIPConfiguration(SubResourceModel):
+class FrontendIPConfiguration(SubResourceModel, total=False):
     """Frontend IP address of the load balancer.
 
     :ivar id: Resource ID.
@@ -9738,15 +9777,24 @@ class HubIPAddresses(TypedDict, total=False):
     :vartype publicIPs: "HubPublicIPAddresses"
     :ivar privateIPAddress: Private IP Address associated with azure firewall.
     :vartype privateIPAddress: str
+    :ivar publicIPv6s: Public IPv6 addresses associated with azure firewall. This field is
+     optional.
+    :vartype publicIPv6s: "HubPublicIPAddresses"
+    :ivar privateIPv6Address: Private IPv6 Address associated with azure firewall.
+    :vartype privateIPv6Address: str
     """
 
     publicIPs: "HubPublicIPAddresses"
     """Public IP addresses associated with azure firewall."""
     privateIPAddress: str
     """Private IP Address associated with azure firewall."""
+    publicIPv6s: "HubPublicIPAddresses"
+    """Public IPv6 addresses associated with azure firewall. This field is optional."""
+    privateIPv6Address: str
+    """Private IPv6 Address associated with azure firewall."""
 
 
-class HubIpConfiguration(SubResourceModel):
+class HubIpConfiguration(SubResourceModel, total=False):
     """IpConfigurations.
 
     :ivar id: Resource ID.
@@ -9842,7 +9890,7 @@ class HubRoute(TypedDict, total=False):
     """NextHop resource ID. Required."""
 
 
-class HubRouteTable(SubResourceModel):
+class HubRouteTable(SubResourceModel, total=False):
     """RouteTable resource in a virtual hub.
 
     :ivar id: Resource ID.
@@ -9892,7 +9940,7 @@ class HubRouteTableProperties(TypedDict, total=False):
      \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class HubVirtualNetworkConnection(SubResource):
+class HubVirtualNetworkConnection(SubResource, total=False):
     """HubVirtualNetworkConnection Resource.
 
     :ivar id: Resource ID.
@@ -9988,7 +10036,7 @@ class IDPSQueryObject(TypedDict, total=False):
     """The number of records matching the filter to skip."""
 
 
-class InboundNatPool(SubResource):
+class InboundNatPool(SubResource, total=False):
     """Inbound NAT pool of the load balancer.
 
     :ivar id: Resource ID.
@@ -10080,7 +10128,7 @@ class InboundNatPoolPropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class InboundNatRule(SubResourceModel):
+class InboundNatRule(SubResourceModel, total=False):
     """Inbound NAT rule of the load balancer.
 
     :ivar id: Resource ID.
@@ -10188,7 +10236,7 @@ class InboundNatRulePropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class InboundSecurityRule(SubResourceModel):
+class InboundSecurityRule(SubResourceModel, total=False):
     """NVA Inbound Security Rule resource.
 
     :ivar id: Resource ID.
@@ -10302,7 +10350,7 @@ class IntentContent(TypedDict, total=False):
     """IP traffic information. Required."""
 
 
-class InterconnectGroup(Resource):
+class InterconnectGroup(Resource, total=False):
     """An interconnect group resource.
 
     :ivar id: Resource ID.
@@ -10367,7 +10415,7 @@ class InternetIngressPublicIpsProperties(TypedDict, total=False):
     """Resource Uri of Public Ip."""
 
 
-class IpAllocation(Resource):
+class IpAllocation(Resource, total=False):
     """IpAllocation resource.
 
     :ivar id: Resource ID.
@@ -10432,7 +10480,7 @@ class IpAllocationPropertiesFormat(TypedDict, total=False):
     """IpAllocation tags."""
 
 
-class IpamPool(CommonTrackedResource):
+class IpamPool(CommonTrackedResource, total=False):
     """Instance of Pool resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -10587,7 +10635,7 @@ class IpamPoolUpdateProperties(TypedDict, total=False):
      unchanged; set to an empty string to clear it."""
 
 
-class IPConfiguration(SubResource):
+class IPConfiguration(SubResource, total=False):
     """IP configuration.
 
     :ivar id: Resource ID.
@@ -10636,7 +10684,7 @@ class IPConfigurationBgpPeeringAddress(TypedDict, total=False):
     """The list of tunnel public IP addresses which belong to IP configuration."""
 
 
-class IPConfigurationProfile(SubResource):
+class IPConfigurationProfile(SubResource, total=False):
     """IP configuration profile child resource.
 
     :ivar id: Resource ID.
@@ -10709,7 +10757,7 @@ class IPConfigurationPropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class IpGroup(Resource):
+class IpGroup(Resource, total=False):
     """The IpGroups resource information.
 
     :ivar id: Resource ID.
@@ -10969,7 +11017,7 @@ class LabelSelectorExpression(TypedDict, total=False):
      non-empty. If the operator is Exists or DoesNotExist, the values array must be empty."""
 
 
-class LoadBalancer(Resource):
+class LoadBalancer(Resource, total=False):
     """LoadBalancer resource.
 
     :ivar id: Resource ID.
@@ -11195,7 +11243,7 @@ class LoadBalancerVipSwapRequestFrontendIPConfigurationProperties(
     """A reference to public IP address resource."""
 
 
-class LoadBalancingRule(SubResourceModel):
+class LoadBalancingRule(SubResourceModel, total=False):
     """A load balancing rule for a load balancer.
 
     :ivar id: Resource ID.
@@ -11310,7 +11358,7 @@ class LoadBalancingRulePropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class LocalNetworkGateway(Resource):
+class LocalNetworkGateway(Resource, total=False):
     """A common class for general resource information.
 
     :ivar id: Resource ID.
@@ -11654,29 +11702,6 @@ class MoveIpConfigurationsRequest(TypedDict, total=False):
     """A list of IP configuration move items. Required."""
 
 
-class ProxyResourceVirtualNetworkApplianceCapabilityProperties(ArmProxyResource):  # pylint: disable=name-too-long
-    """Concrete proxy resource types can be created by aliasing this type using a specific property
-    type.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype systemData: "SystemData"
-    :ivar properties: The resource-specific properties for this resource.
-    :vartype properties: "VirtualNetworkApplianceCapabilityProperties"
-    """
-
-    properties: "VirtualNetworkApplianceCapabilityProperties"
-    """The resource-specific properties for this resource."""
-
-
 class Nat64Capability(TypedDict, total=False):
     """The NAT64 capability. Enables stateful NAT64 translation (IPv6-only workloads reaching IPv4
     destinations) on the appliance's floating NIC; supported on a dual-stack appliance. This kind
@@ -11716,7 +11741,7 @@ class Nat64Capability(TypedDict, total=False):
     """The NAT64 capability kind. Required. NAT64 (stateful IPv6-to-IPv4 translation)."""
 
 
-class NatGateway(Resource):
+class NatGateway(Resource, total=False):
     """Nat Gateway resource.
 
     :ivar id: Resource ID.
@@ -11944,7 +11969,7 @@ class NetworkConfigurationDiagnosticProfile(TypedDict, total=False):
      Required."""
 
 
-class NetworkGroup(ChildResource):
+class NetworkGroup(ChildResource, total=False):
     """The network group resource.
 
     :ivar id: Resource ID.
@@ -11993,7 +12018,7 @@ class NetworkGroupProperties(TypedDict, total=False):
     """Unique identifier for this resource."""
 
 
-class NetworkIntentPolicy(Resource):
+class NetworkIntentPolicy(Resource, total=False):
     """Network Intent Policy resource.
 
     :ivar id: Resource ID.
@@ -12030,7 +12055,7 @@ class NetworkIntentPolicyConfiguration(TypedDict, total=False):
     """Source network intent policy."""
 
 
-class NetworkInterface(Resource):
+class NetworkInterface(Resource, total=False):
     """A network interface in a resource group.
 
     :ivar id: Resource ID.
@@ -12102,7 +12127,7 @@ class NetworkInterfaceDnsSettings(TypedDict, total=False):
      internalDomainNameSuffix."""
 
 
-class NetworkInterfaceIPConfiguration(SubResourceModel):
+class NetworkInterfaceIPConfiguration(SubResourceModel, total=False):
     """IPConfiguration in a network interface.
 
     :ivar id: Resource ID.
@@ -12343,7 +12368,7 @@ class NetworkInterfacePropertiesFormat(TypedDict, total=False):
      \"A4\", and \"A8\"."""
 
 
-class NetworkInterfaceTapConfiguration(SubResourceModel):
+class NetworkInterfaceTapConfiguration(SubResourceModel, total=False):
     """Tap configuration in a Network Interface.
 
     :ivar id: Resource ID.
@@ -12382,7 +12407,7 @@ class NetworkInterfaceTapConfigurationPropertiesFormat(TypedDict, total=False): 
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class NetworkManager(Resource):
+class NetworkManager(Resource, total=False):
     """The Managed Network resource.
 
     :ivar id: Resource ID.
@@ -12436,7 +12461,7 @@ class NetworkManagerCommit(TypedDict, total=False):
      and \"Routing\"."""
 
 
-class NetworkManagerConnection(ChildResource):
+class NetworkManagerConnection(ChildResource, total=False):
     """The Network Manager Connection resource.
 
     :ivar id: Resource ID.
@@ -12549,7 +12574,7 @@ class NetworkManagerPropertiesNetworkManagerScopes(TypedDict, total=False):  # p
     """List of cross tenant scopes."""
 
 
-class NetworkManagerRoutingConfiguration(ChildResource):
+class NetworkManagerRoutingConfiguration(ChildResource, total=False):
     """Defines the routing configuration.
 
     :ivar id: Resource ID.
@@ -12623,7 +12648,7 @@ class NetworkManagerSecurityGroupItem(TypedDict, total=False):
     """Network manager group Id. Required."""
 
 
-class NetworkProfile(Resource):
+class NetworkProfile(Resource, total=False):
     """Network profile resource.
 
     :ivar id: Resource ID.
@@ -12738,7 +12763,7 @@ class NetworkRule(TypedDict, total=False):
     """Rule Type. Required. NetworkRule."""
 
 
-class NetworkSecurityGroup(Resource):
+class NetworkSecurityGroup(Resource, total=False):
     """NetworkSecurityGroup resource.
 
     :ivar id: Resource ID.
@@ -12834,7 +12859,7 @@ class SecurityPerimeterResource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class SecurityPerimeterTrackedResource(SecurityPerimeterResource):
+class SecurityPerimeterTrackedResource(SecurityPerimeterResource, total=False):
     """The resource model definition for a Azure Resource Manager proxy resource. It will not have
     tags and a location.
 
@@ -12861,7 +12886,7 @@ class SecurityPerimeterTrackedResource(SecurityPerimeterResource):
     """The geo-location where the resource lives. Required."""
 
 
-class NetworkSecurityPerimeter(SecurityPerimeterTrackedResource):
+class NetworkSecurityPerimeter(SecurityPerimeterTrackedResource, total=False):
     """The Network Security Perimeter resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -12895,6 +12920,16 @@ class NetworkSecurityPerimeterProperties(TypedDict, total=False):
     :vartype provisioningState: Union[str, "NspProvisioningState"]
     :ivar perimeterGuid: perimeter guid of the network security perimeter.
     :vartype perimeterGuid: str
+    :ivar createMode: The perimeter creation mode. When omitted, the createMode is set to Default.
+     This property cannot be changed after creation. Known values are: "Default" and
+     "GeoLinkedPerimeter".
+    :vartype createMode: Union[str, "NspCreateMode"]
+    :ivar remotePerimeterId: The resource ID of the primary network security perimeter in another
+     region for which the geo-linked perimeter is created. Required when createMode is
+     GeoLinkedPerimeter and empty for a primary perimeter. The source/primary perimeter can itself
+     be a geo-linked perimeter. This property cannot be changed after creation. E.g.
+     "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkSecurityPerimeters/{networkSecurityPerimeterName}".
+    :vartype remotePerimeterId: str
     """
 
     provisioningState: Union[str, "NspProvisioningState"]
@@ -12902,9 +12937,18 @@ class NetworkSecurityPerimeterProperties(TypedDict, total=False):
      \"Creating\", \"Updating\", \"Deleting\", \"Accepted\", and \"Failed\"."""
     perimeterGuid: str
     """perimeter guid of the network security perimeter."""
+    createMode: Union[str, "NspCreateMode"]
+    """The perimeter creation mode. When omitted, the createMode is set to Default. This property
+     cannot be changed after creation. Known values are: \"Default\" and \"GeoLinkedPerimeter\"."""
+    remotePerimeterId: str
+    """The resource ID of the primary network security perimeter in another region for which the
+     geo-linked perimeter is created. Required when createMode is GeoLinkedPerimeter and empty for a
+     primary perimeter. The source/primary perimeter can itself be a geo-linked perimeter. This
+     property cannot be changed after creation. E.g.
+     \"/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkSecurityPerimeters/{networkSecurityPerimeterName}\"."""
 
 
-class NetworkVirtualAppliance(Resource):
+class NetworkVirtualAppliance(Resource, total=False):
     """NetworkVirtualAppliance Resource.
 
     :ivar id: Resource ID.
@@ -12981,7 +13025,7 @@ class NetworkVirtualApplianceCommitMigrationRequest(TypedDict, total=False):  # 
     """Properties of the commit migration request."""
 
 
-class NetworkVirtualApplianceConnection(SubResource):
+class NetworkVirtualApplianceConnection(SubResource, total=False):
     """NetworkVirtualApplianceConnection resource.
 
     :ivar id: Resource ID.
@@ -13300,7 +13344,7 @@ class NetworkVirtualAppliancePropertiesFormatNetworkProfile(TypedDict, total=Fal
     networkInterfaceConfigurations: list["VirtualApplianceNetworkInterfaceConfiguration"]
 
 
-class NetworkWatcher(Resource):
+class NetworkWatcher(Resource, total=False):
     """Network watcher in a resource group.
 
     :ivar id: Resource ID.
@@ -13365,7 +13409,7 @@ class NextHopParameters(TypedDict, total=False):
      parameter must be specified. Otherwise optional)."""
 
 
-class SecurityPerimeterProxyResource(SecurityPerimeterResource):
+class SecurityPerimeterProxyResource(SecurityPerimeterResource, total=False):
     """The resource model definition for a Azure Resource Manager proxy resource. It will not have
     tags and a location.
 
@@ -13383,7 +13427,7 @@ class SecurityPerimeterProxyResource(SecurityPerimeterResource):
     """
 
 
-class NspAccessRule(SecurityPerimeterProxyResource):
+class NspAccessRule(SecurityPerimeterProxyResource, total=False):
     """The NSP access rule resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -13455,7 +13499,7 @@ class NspAccessRuleProperties(TypedDict, total=False):
     """Inbound rules of type service tag. This access rule type is currently unavailable for use."""
 
 
-class NspAssociation(SecurityPerimeterProxyResource):
+class NspAssociation(SecurityPerimeterProxyResource, total=False):
     """The NSP resource association resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -13507,7 +13551,7 @@ class NspAssociationProperties(TypedDict, total=False):
     """Specifies if there are provisioning issues."""
 
 
-class NspLink(SecurityPerimeterProxyResource):
+class NspLink(SecurityPerimeterProxyResource, total=False):
     """The network security perimeter link resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -13603,7 +13647,7 @@ class NspLinkProperties(TypedDict, total=False):
      \"Disconnected\"."""
 
 
-class NspLoggingConfiguration(SecurityPerimeterProxyResource):
+class NspLoggingConfiguration(SecurityPerimeterProxyResource, total=False):
     """The NSP logging configuration.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -13640,7 +13684,7 @@ class NspLoggingConfigurationProperties(TypedDict, total=False):
     """The version of the NSP logging configuration."""
 
 
-class NspProfile(SecurityPerimeterProxyResource):
+class NspProfile(SecurityPerimeterProxyResource, total=False):
     """The network security perimeter profile resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -13772,7 +13816,7 @@ class OrderBy(TypedDict, total=False):
      and \"Descending\"."""
 
 
-class OutboundRule(SubResourceModel):
+class OutboundRule(SubResourceModel, total=False):
     """Outbound rule of the load balancer.
 
     :ivar id: Resource ID.
@@ -13881,7 +13925,7 @@ class OwaspCrsExclusionEntry(TypedDict, total=False):
     """The managed rule sets that are associated with the exclusion."""
 
 
-class P2SConnectionConfiguration(SubResource):
+class P2SConnectionConfiguration(SubResource, total=False):
     """P2SConnectionConfiguration Resource.
 
     :ivar id: Resource ID.
@@ -14000,7 +14044,7 @@ class TrackedResourceWithSettableIdOptionalLocation(TypedDict, total=False):  # 
     """Resource tags."""
 
 
-class P2SVpnGateway(TrackedResourceWithSettableIdOptionalLocation):
+class P2SVpnGateway(TrackedResourceWithSettableIdOptionalLocation, total=False):
     """P2SVpnGateway Resource.
 
     :ivar id: Resource ID.
@@ -14327,7 +14371,7 @@ class PatchObject(TypedDict, total=False):
     """Resource tags."""
 
 
-class PeerExpressRouteCircuitConnection(SubResourceModel):
+class PeerExpressRouteCircuitConnection(SubResourceModel, total=False):
     """Peer Express Route Circuit Connection in an ExpressRouteCircuitPeering resource.
 
     :ivar id: Resource ID.
@@ -14655,7 +14699,7 @@ class PrivateDnsZoneConfig(TypedDict, total=False):
     """Properties of the private dns zone configuration."""
 
 
-class PrivateDnsZoneGroup(SubResource):
+class PrivateDnsZoneGroup(SubResource, total=False):
     """Private dns zone group resource.
 
     :ivar id: Resource ID.
@@ -14713,7 +14757,7 @@ class PrivateDnsZonePropertiesFormat(TypedDict, total=False):
      resources."""
 
 
-class PrivateEndpoint(Resource):
+class PrivateEndpoint(Resource, total=False):
     """Private endpoint resource.
 
     :ivar id: Resource ID.
@@ -14742,7 +14786,7 @@ class PrivateEndpoint(Resource):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class PrivateEndpointConnection(SubResourceModel):
+class PrivateEndpointConnection(SubResourceModel, total=False):
     """PrivateEndpointConnection resource.
 
     :ivar id: Resource ID.
@@ -14905,7 +14949,7 @@ class PrivateEndpointProperties(TypedDict, total=False):
     """The billing sku of the private endpoint. Known values are: \"PayAsYouGo\" and \"Fixed\"."""
 
 
-class PrivateLinkService(Resource):
+class PrivateLinkService(Resource, total=False):
     """Private link service resource.
 
     :ivar id: Resource ID.
@@ -14934,7 +14978,7 @@ class PrivateLinkService(Resource):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class PrivateLinkServiceConnection(SubResource):
+class PrivateLinkServiceConnection(SubResource, total=False):
     """PrivateLinkServiceConnection resource.
 
     :ivar id: Resource ID.
@@ -15025,7 +15069,7 @@ class PrivateLinkServiceConnectionState(TypedDict, total=False):
     """A message indicating if changes on the service provider require any updates on the consumer."""
 
 
-class PrivateLinkServiceIpConfiguration(SubResource):
+class PrivateLinkServiceIpConfiguration(SubResource, total=False):
     """The private link service ip configuration.
 
     :ivar id: Resource ID.
@@ -15159,7 +15203,7 @@ class ResourceSet(TypedDict, total=False):
     """The list of subscriptions."""
 
 
-class PrivateLinkServicePropertiesAutoApproval(ResourceSet):
+class PrivateLinkServicePropertiesAutoApproval(ResourceSet, total=False):
     """The auto-approval list of the private link service.
 
     :ivar subscriptions: The list of subscriptions.
@@ -15167,7 +15211,7 @@ class PrivateLinkServicePropertiesAutoApproval(ResourceSet):
     """
 
 
-class PrivateLinkServicePropertiesVisibility(ResourceSet):
+class PrivateLinkServicePropertiesVisibility(ResourceSet, total=False):
     """The visibility list of the private link service.
 
     :ivar subscriptions: The list of subscriptions.
@@ -15175,7 +15219,7 @@ class PrivateLinkServicePropertiesVisibility(ResourceSet):
     """
 
 
-class Probe(SubResourceModel):
+class Probe(SubResourceModel, total=False):
     """A load balancer probe.
 
     :ivar id: Resource ID.
@@ -15311,7 +15355,7 @@ class ProtocolSettings(TypedDict, total=False):
     """HTTP configuration (used when protocol is Http or Https)."""
 
 
-class PublicIPAddress(Resource):
+class PublicIPAddress(Resource, total=False):
     """Public IP address resource.
 
     :ivar id: Resource ID.
@@ -15490,7 +15534,7 @@ class PublicIPAddressSku(TypedDict, total=False):
     """Tier of a public IP address SKU. Known values are: \"Regional\" and \"Global\"."""
 
 
-class PublicIPPrefix(Resource):
+class PublicIPPrefix(Resource, total=False):
     """Public IP prefix resource.
 
     :ivar id: Resource ID.
@@ -15726,7 +15770,7 @@ class RadiusServer(TypedDict, total=False):
      VirtualNetworkGateway ListRadiusSecrets API to fetch radius server secrets."""
 
 
-class ReachabilityAnalysisIntent(CommonProxyResource):
+class ReachabilityAnalysisIntent(CommonProxyResource, total=False):
     """Configuration information or intent on which to do the analysis on.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -15776,7 +15820,7 @@ class ReachabilityAnalysisIntentProperties(TypedDict, total=False):
     """IP traffic information. Required."""
 
 
-class ReachabilityAnalysisRun(CommonProxyResource):
+class ReachabilityAnalysisRun(CommonProxyResource, total=False):
     """Configuration information for analysis run.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -15903,7 +15947,7 @@ class ReserveCloudServicePublicIpAddressRequest(TypedDict, total=False):  # pyli
      are: \"true\" and \"false\"."""
 
 
-class ResourceNavigationLink(SubResource):
+class ResourceNavigationLink(SubResource, total=False):
     """ResourceNavigationLink resource.
 
     :ivar properties: Resource navigation link properties format.
@@ -15966,7 +16010,7 @@ class RetentionPolicyParameters(TypedDict, total=False):
     """Flag to enable/disable retention."""
 
 
-class Route(SubResourceModel):
+class Route(SubResourceModel, total=False):
     """Route resource.
 
     :ivar id: Resource ID.
@@ -15987,7 +16031,7 @@ class Route(SubResourceModel):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class RouteFilter(TrackedResourceWithSettableIdOptionalLocation):
+class RouteFilter(TrackedResourceWithSettableIdOptionalLocation, total=False):
     """Route Filter Resource.
 
     :ivar id: Resource ID.
@@ -16037,7 +16081,7 @@ class RouteFilterPropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class RouteFilterRule(SubResource):
+class RouteFilterRule(SubResource, total=False):
     """Route Filter Rule Resource.
 
     :ivar id: Resource ID.
@@ -16091,7 +16135,7 @@ class RouteFilterRulePropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class RouteMap(ReadOnlySubResourceModel):
+class RouteMap(ReadOnlySubResourceModel, total=False):
     """The RouteMap child resource of a Virtual hub.
 
     :ivar id: Resource ID.
@@ -16220,7 +16264,7 @@ class RoutePropertiesFormat(TypedDict, total=False):
     """A value indicating whether this route overrides overlapping BGP routes regardless of LPM."""
 
 
-class RouteTable(Resource):
+class RouteTable(Resource, total=False):
     """Route table resource.
 
     :ivar id: Resource ID.
@@ -16338,7 +16382,7 @@ class RoutingConfiguration(TypedDict, total=False):
      advertised routes."""
 
 
-class RoutingIntent(SubResourceModel):
+class RoutingIntent(SubResourceModel, total=False):
     """The routing intent child resource of a Virtual hub.
 
     :ivar id: Resource ID.
@@ -16398,7 +16442,7 @@ class RoutingPolicy(TypedDict, total=False):
     """The next hop resource id on which this routing policy is applicable to. Required."""
 
 
-class RoutingRule(ChildResource):
+class RoutingRule(ChildResource, total=False):
     """Network routing rule.
 
     :ivar id: Resource ID.
@@ -16421,7 +16465,7 @@ class RoutingRule(ChildResource):
     """The system metadata related to this resource."""
 
 
-class RoutingRuleCollection(ChildResource):
+class RoutingRuleCollection(ChildResource, total=False):
     """Defines the routing rule collection.
 
     :ivar id: Resource ID.
@@ -16536,7 +16580,7 @@ class RoutingRuleRouteDestination(TypedDict, total=False):
     """Destination address. Required."""
 
 
-class ScopeConnection(ChildResource):
+class ScopeConnection(ChildResource, total=False):
     """The Scope Connections resource.
 
     :ivar id: Resource ID.
@@ -16584,7 +16628,7 @@ class ScopeConnectionProperties(TypedDict, total=False):
     """A description of the scope connection."""
 
 
-class SecurityAdminConfiguration(ChildResource):
+class SecurityAdminConfiguration(ChildResource, total=False):
     """Defines the security admin configuration.
 
     :ivar id: Resource ID.
@@ -16653,7 +16697,7 @@ class SecurityGroupViewParameters(TypedDict, total=False):
     """ID of the target VM. Required."""
 
 
-class SecurityPartnerProvider(Resource):
+class SecurityPartnerProvider(Resource, total=False):
     """Security Partner Provider resource.
 
     :ivar id: Resource ID.
@@ -16706,7 +16750,7 @@ class SecurityPartnerProviderPropertiesFormat(TypedDict, total=False):
     """The virtualHub to which the Security Partner Provider belongs."""
 
 
-class SecurityRule(SubResourceModel):
+class SecurityRule(SubResourceModel, total=False):
     """Network security rule.
 
     :ivar id: Resource ID.
@@ -16823,7 +16867,7 @@ class SecurityRulePropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class SecurityUserConfiguration(ChildResource):
+class SecurityUserConfiguration(ChildResource, total=False):
     """Defines the security user configuration.
 
     :ivar id: Resource ID.
@@ -16878,7 +16922,7 @@ class SecurityUserGroupItem(TypedDict, total=False):
     """Network manager group Id. Required."""
 
 
-class SecurityUserRule(ChildResource):
+class SecurityUserRule(ChildResource, total=False):
     """Network security user rule.
 
     :ivar id: Resource ID.
@@ -16901,7 +16945,7 @@ class SecurityUserRule(ChildResource):
     """The system metadata related to this resource."""
 
 
-class SecurityUserRuleCollection(ChildResource):
+class SecurityUserRuleCollection(ChildResource, total=False):
     """Defines the security user rule collection.
 
     :ivar id: Resource ID.
@@ -17000,7 +17044,7 @@ class SecurityUserRulePropertiesFormat(TypedDict, total=False):
     """Unique identifier for this resource."""
 
 
-class ServiceAssociationLink(SubResource):
+class ServiceAssociationLink(SubResource, total=False):
     """ServiceAssociationLink resource.
 
     :ivar id: Resource ID.
@@ -17078,7 +17122,7 @@ class ServiceDelegationPropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ServiceEndpointPolicy(Resource):
+class ServiceEndpointPolicy(Resource, total=False):
     """Service End point policy resource.
 
     :ivar id: Resource ID.
@@ -17108,7 +17152,7 @@ class ServiceEndpointPolicy(Resource):
     """Kind of service endpoint policy. This is metadata used for the Azure portal experience."""
 
 
-class ServiceEndpointPolicyDefinition(SubResourceModel):
+class ServiceEndpointPolicyDefinition(SubResourceModel, total=False):
     """Service Endpoint policy definitions.
 
     :ivar id: Resource ID.
@@ -17214,7 +17258,7 @@ class ServiceEndpointPropertiesFormat(TypedDict, total=False):
      \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ServiceGateway(SecurityPerimeterTrackedResource):
+class ServiceGateway(SecurityPerimeterTrackedResource, total=False):
     """ServiceGateway resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -17541,7 +17585,7 @@ class WritableResource(TypedDict, total=False):
     """Resource type."""
 
 
-class SignaturesOverrides(WritableResource):
+class SignaturesOverrides(WritableResource, total=False):
     """Contains all specific policy signatures overrides for the IDPS.
 
     :ivar id: Resource ID.
@@ -17582,7 +17626,7 @@ class Sku(TypedDict, total=False):
      \"Developer\", and \"Premium\"."""
 
 
-class StaticCidr(CommonProxyResource):
+class StaticCidr(CommonProxyResource, total=False):
     """Instance of StaticCidr resource.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -17635,7 +17679,7 @@ class StaticCidrProperties(TypedDict, total=False):
      \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class StaticMember(ChildResource):
+class StaticMember(ChildResource, total=False):
     """StaticMember Item.
 
     :ivar id: Resource ID.
@@ -17733,7 +17777,7 @@ class StorageAccountSettings(TypedDict, total=False):
     """Sub-path within the storage account where results are written."""
 
 
-class Subgroup(SubResourceModel):
+class Subgroup(SubResourceModel, total=False):
     """A subgroup in an interconnect group.
 
     :ivar id: Resource ID.
@@ -17794,7 +17838,7 @@ class SubgroupProperties(TypedDict, total=False):
      \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class Subnet(SubResourceModel):
+class Subnet(SubResourceModel, total=False):
     """Subnet in a virtual network resource.
 
     :ivar id: Resource ID.
@@ -17944,7 +17988,7 @@ class SubscriptionId(TypedDict, total=False):
     """Subscription id in the ARM id format."""
 
 
-class SwapResource(ProxyResourceWithReadOnlyID):
+class SwapResource(ProxyResourceWithReadOnlyID, total=False):
     """SwapResource to represent slot type on the specified cloud service.
 
     :ivar id: Resource ID.
@@ -18272,7 +18316,7 @@ class VerificationIPFlowParameters(TypedDict, total=False):
      parameter must be specified. Otherwise optional)."""
 
 
-class VerifierWorkspace(CommonTrackedResource):
+class VerifierWorkspace(CommonTrackedResource, total=False):
     """Instance of Verifier Workspace.
 
     :ivar id: Fully qualified resource ID for the resource. E.g.
@@ -18457,7 +18501,7 @@ class VirtualApplianceNicProperties(TypedDict, total=False):
     """Instance on which nic is attached."""
 
 
-class VirtualApplianceSite(SubResourceModel):
+class VirtualApplianceSite(SubResourceModel, total=False):
     """Virtual Appliance Site resource.
 
     :ivar id: Resource ID.
@@ -18518,7 +18562,7 @@ class VirtualApplianceSkuProperties(TypedDict, total=False):
     """Virtual Appliance Version."""
 
 
-class VirtualHub(TrackedResourceWithSettableIdOptionalLocation):
+class VirtualHub(TrackedResourceWithSettableIdOptionalLocation, total=False):
     """VirtualHub Resource.
 
     :ivar id: Resource ID.
@@ -18701,7 +18745,7 @@ class VirtualHubRouteTable(TypedDict, total=False):
     """List of all routes."""
 
 
-class VirtualHubRouteTableV2(SubResource):
+class VirtualHubRouteTableV2(SubResource, total=False):
     """VirtualHubRouteTableV2 Resource.
 
     :ivar id: Resource ID.
@@ -18768,7 +18812,7 @@ class VirtualHubRouteV2(TypedDict, total=False):
     """NextHops ip address."""
 
 
-class VirtualNetwork(Resource):
+class VirtualNetwork(Resource, total=False):
     """Virtual Network resource.
 
     :ivar id: Resource ID.
@@ -18797,7 +18841,7 @@ class VirtualNetwork(Resource):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class VirtualNetworkAppliance(Resource):
+class VirtualNetworkAppliance(Resource, total=False):
     """A virtual network appliance in a resource group.
 
     :ivar id: Resource ID.
@@ -18853,7 +18897,7 @@ class VirtualNetworkApplianceCapabilityProperties(TypedDict, total=False):  # py
      the capability is created or updated. Known values are: \"IPv6\" and \"DualStack\"."""
 
 
-class VirtualNetworkApplianceIpConfiguration(SubResource):
+class VirtualNetworkApplianceIpConfiguration(SubResource, total=False):
     """The virtual network appliance ip configuration.
 
     :ivar id: Resource ID.
@@ -18985,7 +19029,7 @@ class VirtualNetworkEncryption(TypedDict, total=False):
      are: \"DropUnencrypted\" and \"AllowUnencrypted\"."""
 
 
-class VirtualNetworkGateway(Resource):
+class VirtualNetworkGateway(Resource, total=False):
     """A common class for general resource information.
 
     :ivar id: Resource ID.
@@ -19044,7 +19088,7 @@ class VirtualNetworkGatewayAutoScaleConfiguration(TypedDict, total=False):  # py
     """The bounds of the autoscale configuration."""
 
 
-class VirtualNetworkGatewayConnection(Resource):
+class VirtualNetworkGatewayConnection(Resource, total=False):
     """A common class for general resource information.
 
     :ivar id: Resource ID.
@@ -19234,7 +19278,7 @@ class VirtualNetworkGatewayConnectionTunnelProperties(TypedDict, total=False):  
     """Tunnel BGP peering address."""
 
 
-class VirtualNetworkGatewayIPConfiguration(SubResource):
+class VirtualNetworkGatewayIPConfiguration(SubResource, total=False):
     """IP configuration for virtual network gateway.
 
     :ivar id: Resource ID.
@@ -19332,7 +19376,7 @@ class VirtualNetworkGatewayMigrationStatus(TypedDict, total=False):
     """Error if any occurs during migration."""
 
 
-class VirtualNetworkGatewayNatRule(SubResourceModel):
+class VirtualNetworkGatewayNatRule(SubResourceModel, total=False):
     """VirtualNetworkGatewayNatRule Resource.
 
     :ivar id: Resource ID.
@@ -19387,7 +19431,7 @@ class VirtualNetworkGatewayNatRuleProperties(TypedDict, total=False):
     """The IP Configuration ID this NAT rule applies to."""
 
 
-class VirtualNetworkGatewayPolicyGroup(SubResource):
+class VirtualNetworkGatewayPolicyGroup(SubResource, total=False):
     """Parameters for VirtualNetworkGatewayPolicyGroup.
 
     :ivar id: Resource ID.
@@ -19642,7 +19686,7 @@ class VirtualNetworkGatewaySku(TypedDict, total=False):
     """The capacity."""
 
 
-class VirtualNetworkPeering(SubResourceModel):
+class VirtualNetworkPeering(SubResourceModel, total=False):
     """Peerings in a virtual network resource.
 
     :ivar id: Resource ID.
@@ -19870,7 +19914,7 @@ class VirtualNetworkPropertiesFormat(TypedDict, total=False):
     """A configurable list of summarized gateway prefixes advertised for the virtual network."""
 
 
-class VirtualNetworkTap(Resource):
+class VirtualNetworkTap(Resource, total=False):
     """Virtual Network Tap resource.
 
     :ivar id: Resource ID.
@@ -19933,7 +19977,7 @@ class VirtualNetworkTapPropertiesFormat(TypedDict, total=False):
     """The VXLAN destination port that will receive the tapped traffic."""
 
 
-class VirtualRouter(Resource):
+class VirtualRouter(Resource, total=False):
     """VirtualRouter Resource.
 
     :ivar id: Resource ID.
@@ -19969,7 +20013,7 @@ class VirtualRouterAutoScaleConfiguration(TypedDict, total=False):
     """The minimum number of scale units for VirtualHub Router."""
 
 
-class VirtualRouterPeering(SubResourceModel):
+class VirtualRouterPeering(SubResourceModel, total=False):
     """Virtual Router Peering resource.
 
     :ivar id: Resource ID.
@@ -20044,7 +20088,7 @@ class VirtualRouterPropertiesFormat(TypedDict, total=False):
      \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class VirtualWAN(TrackedResourceWithSettableIdOptionalLocation):
+class VirtualWAN(TrackedResourceWithSettableIdOptionalLocation, total=False):
     """VirtualWAN Resource.
 
     :ivar id: Resource ID.
@@ -20129,7 +20173,7 @@ class VirtualWanVpnProfileParameters(TypedDict, total=False):
     """VPN client authentication method. Known values are: \"EAPTLS\" and \"EAPMSCHAPv2\"."""
 
 
-class VM(Resource):
+class VM(Resource, total=False):
     """Describes a Virtual Machine.
 
     :ivar id: Resource ID.
@@ -20164,7 +20208,7 @@ class VnetRoute(TypedDict, total=False):
     """The list of references to HubBgpConnection objects."""
 
 
-class VngClientConnectionConfiguration(SubResource):
+class VngClientConnectionConfiguration(SubResource, total=False):
     """A vpn client connection configuration for client connection configuration.
 
     :ivar id: Resource ID.
@@ -20402,7 +20446,7 @@ class VpnClientParameters(TypedDict, total=False):
      parameter for external radius based authentication with EAPTLS."""
 
 
-class VpnClientRevokedCertificate(SubResource):
+class VpnClientRevokedCertificate(SubResource, total=False):
     """VPN client revoked certificate of virtual network gateway.
 
     :ivar id: Resource ID.
@@ -20442,7 +20486,7 @@ class VpnClientRevokedCertificatePropertiesFormat(TypedDict, total=False):  # py
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class VpnClientRootCertificate(SubResource):
+class VpnClientRootCertificate(SubResource, total=False):
     """VPN client root certificate of virtual network gateway.
 
     :ivar id: Resource ID.
@@ -20482,7 +20526,7 @@ class VpnClientRootCertificatePropertiesFormat(TypedDict, total=False):
      \"Failed\", \"Succeeded\", \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class VpnConnection(SubResource):
+class VpnConnection(SubResource, total=False):
     """VpnConnection Resource.
 
     :ivar id: Resource ID.
@@ -20646,7 +20690,7 @@ class VpnDeviceScriptParameters(TypedDict, total=False):
     """The firmware version for the vpn device."""
 
 
-class VpnGateway(TrackedResourceWithSettableIdOptionalLocation):
+class VpnGateway(TrackedResourceWithSettableIdOptionalLocation, total=False):
     """VpnGateway Resource.
 
     :ivar id: Resource ID.
@@ -20690,7 +20734,7 @@ class VpnGatewayIpConfiguration(TypedDict, total=False):
     """The private IP address of this IP configuration."""
 
 
-class VpnGatewayNatRule(SubResourceModel):
+class VpnGatewayNatRule(SubResourceModel, total=False):
     """VpnGatewayNatRule Resource.
 
     :ivar id: Resource ID.
@@ -20919,7 +20963,7 @@ class VpnServerConfigRadiusServerRootCertificate(TypedDict, total=False):  # pyl
     """The certificate public data."""
 
 
-class VpnServerConfiguration(TrackedResourceWithSettableName):
+class VpnServerConfiguration(TrackedResourceWithSettableName, total=False):
     """VpnServerConfiguration Resource.
 
     :ivar id: Resource ID.
@@ -20944,7 +20988,7 @@ class VpnServerConfiguration(TrackedResourceWithSettableName):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class VpnServerConfigurationPolicyGroup(SubResourceModel):
+class VpnServerConfigurationPolicyGroup(SubResourceModel, total=False):
     """VpnServerConfigurationPolicyGroup Resource.
 
     :ivar id: Resource ID.
@@ -21128,7 +21172,7 @@ class VpnServerConfigVpnClientRootCertificate(TypedDict, total=False):
     """The certificate public data."""
 
 
-class VpnSite(TrackedResourceWithSettableIdOptionalLocation):
+class VpnSite(TrackedResourceWithSettableIdOptionalLocation, total=False):
     """VpnSite Resource.
 
     :ivar id: Resource ID.
@@ -21153,7 +21197,7 @@ class VpnSite(TrackedResourceWithSettableIdOptionalLocation):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class VpnSiteLink(SubResourceModel):
+class VpnSiteLink(SubResourceModel, total=False):
     """VpnSiteLink Resource.
 
     :ivar id: Resource ID.
@@ -21174,7 +21218,7 @@ class VpnSiteLink(SubResourceModel):
     """A unique read-only string that changes whenever the resource is updated."""
 
 
-class VpnSiteLinkConnection(SubResourceModel):
+class VpnSiteLinkConnection(SubResourceModel, total=False):
     """VpnSiteLinkConnection Resource.
 
     :ivar id: Resource ID.
@@ -21429,7 +21473,7 @@ class WebApplicationFirewallCustomRule(TypedDict, total=False):
      and \"CAPTCHA\"."""
 
 
-class WebApplicationFirewallPolicy(Resource):
+class WebApplicationFirewallPolicy(Resource, total=False):
     """Defines web application firewall policy.
 
     :ivar id: Resource ID.
