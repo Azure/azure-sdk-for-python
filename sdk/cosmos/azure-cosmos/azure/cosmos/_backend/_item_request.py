@@ -47,7 +47,7 @@ def resolve_item_target(item: str | Mapping[str, Any]) -> tuple[Optional[str], O
     :raises ValueError: ``id`` is an empty string.
     """
     if isinstance(item, str):
-        return item, None
+        return _validate_item_id(item), None
     if not isinstance(item, Mapping):
         raise TypeError("Pass an item ID or an item dictionary.")
     missing = object()
@@ -62,11 +62,15 @@ def resolve_item_target(item: str | Mapping[str, Any]) -> tuple[Optional[str], O
             "The item has no '_self' link or 'id'. Pass the item ID, or call create_item() "
             "with no_response=False to get the saved item back."
         )
+    return _validate_item_id(item_id), None
+
+
+def _validate_item_id(item_id: object) -> str:
     if not isinstance(item_id, str):
         raise TypeError("The item 'id' must be a string.")
     if not item_id:
         raise ValueError("The item 'id' must not be empty.")
-    return item_id, None
+    return item_id
 
 
 def normalize_key_component(value):
@@ -213,6 +217,14 @@ def check_conditions(operation, conditions):
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
     for name, value in conditions:
+        if is_read and name == "if-match":
+            raise TypeError(
+                "read_item() does not support If-Match conditions "
+                "(MatchConditions.IfNotModified or MatchConditions.IfPresent). "
+                "To check the version you read, compare the returned _etag with your saved ETag. "
+                "To prevent overwriting a newer version, pass the saved ETag with "
+                "MatchConditions.IfNotModified on the write itself."
+            )
         if operation in ("create_item", "execute_item_batch", "delete_all_items_by_partition_key") or name != allowed:
             raise TypeError(f"{operation}() does not support {name.title()} conditions.")
         if not isinstance(value, str):

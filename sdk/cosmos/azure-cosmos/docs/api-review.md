@@ -1489,8 +1489,10 @@ fields are present, `_self` still wins. A non-string `_self` raises
 `TypeError` rather than v4's `AttributeError`. If neither field is present,
 both versions raise `KeyError`.
 
-Without `_self`, an empty `id` raises `ValueError` and a non-string `id`
-raises `TypeError` in vNext.
+For `read_item`, `replace_item`, `patch_item`, and `delete_item`, both
+`item=""` and `item={"id": ""}` raise `ValueError` before the Python wrapper
+sends a request. If the dictionary has no `_self` and its `id` is not a
+string, the Python wrapper raises `TypeError`.
 
 When the client uses `id`, it doesn't take the partition key from the dictionary.
 For example, if the dictionary says tenant A but you pass `partition_key="B"`,
@@ -1549,22 +1551,45 @@ async def create_item(
 
 ### `ContainerProxy.read_item`
 
-`read_item` reads one item by ID and partition key. If that pair does not
-exist, both versions raise `CosmosResourceNotFoundError` (404).
+`read_item` reads one item by ID and partition key. Both arguments are required.
+If no item matches the pair, `read_item` raises `CosmosResourceNotFoundError` (404).
+
+For a hierarchical partition key, pass one value for each path in the order
+defined by the container. For example, if the paths are `/customerId` followed
+by `/region`, pass `partition_key=["C101", "East"]`. Passing only `["C101"]`
+isn't enough.
+
+Use `None` or `NullPartitionKeyValue` for a field set to JSON `null`. Use
+`NonePartitionKeyValue` for a missing field. For example,
+`partition_key=["C101", NonePartitionKeyValue]` targets the partition for
+C101's orders that have no `region` field. It doesn't search all regions.
+
+`read_item` supports two conditions. Omit `match_condition` and `etag` for an
+ordinary read.
+
+| `match_condition` | `etag` | Result when the item exists |
+|---|---|---|
+| `MatchConditions.IfModified` | Required. Pass the saved item's `_etag`. | Returns the current item if the ETag differs. Otherwise, returns an empty `CosmosDict` (304 Not Modified). |
+| `MatchConditions.IfMissing` | Omit it. | Returns an empty `CosmosDict` (304 Not Modified), regardless of the item's version. |
+
+An empty `CosmosDict` retains the response headers. If the item doesn't exist,
+either condition raises `CosmosResourceNotFoundError` (404).
+
+`MatchConditions.IfNotModified`, `MatchConditions.IfPresent`, and
+`MatchConditions.Unconditionally` raise `TypeError`. An `If-Match` header
+also raises `TypeError`.
 
 | What changed from v4 | Why it matters for callers |
 |---|---|
 | On v4 sync, `read_item(id, pk, False)` set [`populate_query_metrics`](#populate-query-metrics-on-writes) to `False`. | Use `read_item(id, pk)`. |
-| **`If-None-Match` is now honored in `initial_headers`.** When the supplied ETag matched, v4 ignored the header and returned the item; vNext returns an empty result (304 Not Modified). Passing `etag` with `MatchConditions.IfModified` already worked in v4. | Keep the cached item when the result is empty. Do not use `If-Match` on a read: v4 returned the item even for a stale value; vNext raises `TypeError`. See [conditional requests](#conditional-requests). |
-| **An empty string passed as `item` produced HTTP 401 in v4; vNext returns HTTP 400.** | Pass a nonempty ID. An empty ID is not a credential error. |
+| In v4, passing `item=""` returned HTTP 401. In vNext, the Python wrapper raises `ValueError` before sending the request. | Pass a nonempty item ID. If your app handles HTTP 401 for an empty ID, check the ID before calling `read_item()` instead. |
 | **Hedging is on by default for eligible point reads.** vNext can try one additional region. It rejects `threshold_steps_ms`, which v4 accepted. | Use `threshold_ms` to change the delay, not to enable hedging. Use `False` to turn it off. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 
 <a id="partitionless-containers"></a>
 
-**Partitionless containers.** vNext doesn't support containers created without
-a partition key. A missing field on an item is different. In a partitioned
-container, use `read_item(..., partition_key=NonePartitionKeyValue)` to read
-an item whose partition-key field is absent, as in v4.
+**Partitionless containers.** `read_item` doesn't support containers created
+without a partition key. This is different from an item missing a field that
+the container uses as a partition key.
 
 **Method signature for sync and async clients**
 

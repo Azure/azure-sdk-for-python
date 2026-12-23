@@ -542,8 +542,13 @@ def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
 ])
 def test_if_match_is_rejected_before_sending(point_read, kwargs):
     """A read supports only If-None-Match, so any If-Match condition raises before anything is sent."""
-    with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match"):
+    with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match") as exc:
         point_read.call("item", "pk", **kwargs)
+    message = str(exc.value)
+    assert "MatchConditions.IfNotModified" in message
+    assert "MatchConditions.IfPresent" in message
+    assert "compare the returned _etag" in message
+    assert "MatchConditions.IfNotModified on the write" in message
     point_read.assert_nothing_sent()
 
 
@@ -644,11 +649,13 @@ def test_empty_item_dictionary_fails_before_sending(point_read):
     point_read.assert_nothing_sent()
 
 
-@pytest.mark.parametrize("item_id,error", [("", ValueError), (None, TypeError), (42, TypeError)])
-def test_item_dictionary_with_invalid_id_fails_before_sending(point_read, item_id, error):
+@pytest.mark.parametrize("item,error", [
+    ("", ValueError), ({"id": ""}, ValueError), ({"id": None}, TypeError), ({"id": 42}, TypeError),
+])
+def test_invalid_item_id_fails_before_sending(point_read, item, error):
     """Without ``_self``, an empty ``id`` or an ``id`` that is not a string is rejected before sending."""
     with pytest.raises(error, match="id"):
-        point_read.call({"id": item_id}, "pk")
+        point_read.call(item, "pk")
     point_read.assert_nothing_sent()
 
 
@@ -755,6 +762,8 @@ def test_waiting_for_first_time_setup_counts_against_timeout(point_read, monkeyp
     (None, (None,)),
     (NullPartitionKeyValue, (None,)),
     (NonePartitionKeyValue, (UNDEFINED_PARTITION_KEY,)),
+    (["Vancouver", NullPartitionKeyValue], ("Vancouver", None)),
+    (["Vancouver", NonePartitionKeyValue], ("Vancouver", UNDEFINED_PARTITION_KEY)),
 ])
 def test_empty_partition_key_values_keep_their_meaning(point_read, key, expected):
     """``None`` and ``NullPartitionKeyValue`` mean a stored JSON null; ``NonePartitionKeyValue`` means

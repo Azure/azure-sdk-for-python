@@ -284,11 +284,20 @@ instead. This works in both versions.
 ```python
 order = {"id": "order-42", "customerId": "customer-17", "status": "new", "quantity": 2}
 orders.create_item(order)
-saved = orders.read_item(order["id"], partition_key=order["customerId"])
+saved = orders.read_item(partition_key=order["customerId"], item=order["id"])
 ```
 
 If you need the saved item immediately, use
 `orders.create_item(order, no_response=False)` instead of making a separate read.
+
+In v4, passing a dictionary with `id` but no `_self` to `read_item()` raised
+`KeyError`. In vNext, `read_item()` uses the `id` from the dictionary and
+the `partition_key` you pass separately. If the dictionary says `customer-17`
+but you pass `customer-18`, you'll read customer-18's order if it has the same ID.
+
+If you pass a saved item with `_self`, both versions use that link instead
+of `id`. If you delete the order and create another with the same ID and
+partition key, the old link returns 404. Pass the ID to read the new order.
 
 To request bodies by default, pass `no_response_on_write=False` when creating
 the client. `patch_item` returns the updated item by default.
@@ -313,21 +322,44 @@ Missing items are omitted, and results may arrive in a different order. Match ea
 result by its ID and complete partition key, not by its position in the list. One
 `timeout` covers the entire `read_items` call, including all pages.
 
-For `read_item`, supply every component of the partition key.
-Don't pass more values than the container has partition-key paths.
+Unlike `read_items`, `read_item` requires the complete partition key. Pass one
+value for each path in the order defined by the container.
 
-For a container partitioned by `/tenant` and `/department`:
+Suppose the container uses `/tenant` followed by `/department`. In Python v4,
+`create_item` treated a missing `department` field as JSON `null`, and Cosmos DB
+rejected the write with HTTP 400. In Python v5, `create_item`, `upsert_item`,
+and `replace_item` distinguish a missing field from an explicit `null` when
+they take the partition key from the order.
 
-In legacy Python v4, `create_item` sent JSON `null` for a missing `department`
-field, so Cosmos DB rejected the create with HTTP 400 (partition key mismatch).
-In v5 Python, the create succeeds, and the order is stored separately from an
-order with the same ID and tenant but an explicit `"department": null`.
+In Python v4, `read_item` raised `TypeError` if you used `NonePartitionKeyValue`
+or `NullPartitionKeyValue` inside a partition key list. Python v5 accepts both.
+The following calls read different orders even though the tenant and order ID
+are the same:
 
-`upsert_item` and `replace_item` also preserve this distinction when they take
-the key from the order. To read the first order,
-pass `partition_key=["tenant-1", NonePartitionKeyValue]`. To read the second,
-pass `partition_key=["tenant-1", None]`. Import `NonePartitionKeyValue` from
-`azure.cosmos.partition_key`.
+```python
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue
+
+# The order has no department field.
+missing = orders.read_item(
+    partition_key=["tenant-1", NonePartitionKeyValue], item="order-42"
+)
+
+# The order has a department field set to null.
+explicit_null = orders.read_item(
+    partition_key=["tenant-1", NullPartitionKeyValue], item="order-42"
+)
+```
+
+If you already use `["tenant-1", None]` for an explicit `null`, keep it.
+It works in Python v4 and Python v5.
+
+**Check how your app handles invalid partition keys.** If your app catches only
+`ValueError` or only `CosmosHttpResponseError`, review these cases before upgrading:
+
+| Value passed to `read_item` | Python v4 sync | Python v4 async | Python v5 sync and async |
+|---|---|---|---|
+| `[]` or `float("inf")` | `CosmosHttpResponseError` (400) | `CosmosHttpResponseError` (400) | `ValueError` |
+| Three values for a two-level key | `ValueError` | `CosmosHttpResponseError` (400) | `CosmosHttpResponseError` (400, substatus `20101`) |
 
 See how to read multiple items by ID and partition key:
 [Sync example](../samples/read_items_sample.py) |
@@ -375,6 +407,36 @@ and sending it back keeps the field. See [Write retries](../README.md#write-retr
 for how long the client keeps tracking IDs and when it removes them.
 
 See how to [retry an increment and read the updated order in a batch](../samples/order_write_retries.py).
+
+### Check conditional reads
+
+Python v4 ignored `If-None-Match` in `initial_headers` on `read_item()`.
+Python v5 honors it. If the ETag matches, the result is empty. Keep the saved
+order instead of replacing it with the empty result.
+
+You can use `MatchConditions.IfModified` in Python v4 and Python v5:
+
+```python
+result = orders.read_item(
+    partition_key="customer-17",
+    item="order-42",
+    etag=order["_etag"],
+    match_condition=MatchConditions.IfModified,
+)
+if result:
+    order = result
+```
+
+If you used `MatchConditions.IfPresent` in Python v4 to retrieve an existing
+order, omit it in Python v5. An ordinary read returns the order or raises
+`CosmosResourceNotFoundError` (404). Don't substitute `MatchConditions.IfMissing`:
+it returns an empty result when the order **exists**.
+
+Python v4 returned the current order even when `MatchConditions.IfNotModified`
+was paired with an outdated ETag. Python v5 rejects `IfNotModified`, `IfPresent`,
+and the `If-Match` header on reads with `TypeError`. To prevent overwriting a
+newer order, pass the saved ETag with `MatchConditions.IfNotModified` on the
+write itself.
 
 ### Check conditional writes
 

@@ -862,10 +862,10 @@ def test_empty_item_mapping_is_rejected_before_sending(writes, operation):
 
 @pytest.mark.parametrize("operation", _TARGETED)
 @pytest.mark.parametrize("target,error", [
-    ({"id": ""}, ValueError), ({"id": None}, TypeError), ({"id": 42}, TypeError),
+    ("", ValueError), ({"id": ""}, ValueError), ({"id": None}, TypeError), ({"id": 42}, TypeError),
     ({"id": "item1", "_self": None}, TypeError), ({"_self": 42}, TypeError),
 ])
-def test_invalid_item_mapping_is_rejected(writes, operation, target, error):
+def test_invalid_item_target_is_rejected(writes, operation, target, error):
     """An empty ``id``, or an ``id`` or ``_self`` that is not a string, is rejected before sending."""
     with pytest.raises(error):
         writes.call(operation, *_with_target(operation, target))

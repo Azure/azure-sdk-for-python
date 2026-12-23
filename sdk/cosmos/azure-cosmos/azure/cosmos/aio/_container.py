@@ -331,12 +331,19 @@ class ContainerProxy:
             that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
             missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the item to retrieve. If the partition key is set to None, it will try
-            to fetch an item with a partition key of null. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Pass the item's partition key value, not the path. For a hierarchical
+            key, pass every value in the order defined by the container. For example, for
+            ``/customerId`` followed by ``/region``, pass ``["C101", "East"]``.
+            Use ``None`` or ``NullPartitionKeyValue`` for a field set to JSON ``null``.
+            Use ``NonePartitionKeyValue`` for a missing field. Import these classes from
+            ``azure.cosmos.partition_key`` and pass them without parentheses.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str etag: ETag for a conditional read.
-        :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
+        :keyword str etag: The saved item's ``_etag`` value. Pass it with
+            ``MatchConditions.IfModified`` to get the item only if it has changed.
+        :keyword match_condition: Use ``MatchConditions.IfModified`` with ``etag`` to check
+            for changes. Use ``MatchConditions.IfMissing`` without ``etag`` to check whether
+            the item exists without retrieving its contents. Omit both arguments for an
+            ordinary read.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
@@ -365,7 +372,13 @@ class ContainerProxy:
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
-        :returns: A CosmosDict representing the retrieved item.
+        :returns: The item, or an empty ``CosmosDict`` with response headers if the item
+            hasn't changed (``IfModified``) or exists (``IfMissing``).
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item doesn't exist.
+        :raises TypeError: The read condition is unsupported, or ``etag`` is supplied with
+            ``MatchConditions.IfMissing``.
+        :raises ValueError: ``etag`` is supplied without ``match_condition``, or
+            ``MatchConditions.IfModified`` is supplied without a nonempty ``etag``.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
 
         .. admonition:: Example:

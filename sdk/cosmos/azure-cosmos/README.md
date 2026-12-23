@@ -319,6 +319,7 @@ The following sections provide several code snippets covering some of the most c
 * [Create an analytical store enabled container](#create-an-analytical-store-enabled-container "Create a container")
 * [Get an existing container](#get-an-existing-container "Get an existing container")
 * [Insert data](#insert-data "Insert data")
+* [Read one item](#read-one-item "Read one item")
 * [Delete data](#delete-data "Delete data")
 * [Query the database](#query-the-database "Query the database")
 * [Get database properties](#get-database-properties "Get database properties")
@@ -445,6 +446,19 @@ for i in range(1, 10):
             'productModel': 'Model {0}'.format(i)
         }
     )
+```
+
+### Read one item
+
+When you know the item ID and partition key value, use `read_item()` to fetch the item directly
+without writing a query. This is called a *point read*.
+
+The `products` container uses `/productName` as its partition key path. To read `item1` from the
+previous example, pass `"Widget"`, the value of `productName`, not the path `"/productName"`.
+
+```python
+product = container.read_item(partition_key="Widget", item="item1")
+print(product["productModel"])  # Model 1
 ```
 
 ### Delete data

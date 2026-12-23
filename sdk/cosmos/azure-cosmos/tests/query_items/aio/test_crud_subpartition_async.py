@@ -13,7 +13,7 @@ import uuid
 import azure.cosmos.documents as documents
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes, SubStatusCodes
-from azure.cosmos.partition_key import NonePartitionKeyValue, PartitionKey
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, PartitionKey
 from common.partition_delete import assert_remaining_items_async, partition_delete_enabled
 from config.clients import create_data_client_async, create_setup_client_async
 
@@ -146,11 +146,16 @@ class TestSubpartitionCrudAsync(unittest.IsolatedAsyncioTestCase):
                                'city': 'Vancouver'}
 
         await created_collection.create_item(body=incomplete_document)
+        await created_collection.create_item(body={**incomplete_document, "zipcode": None})
         stored = await created_collection.read_item(
             incomplete_document["id"], partition_key=["Vancouver", NonePartitionKeyValue]
         )
         assert stored["key"] == incomplete_document["key"]
         assert "zipcode" not in stored
+        stored_null = await created_collection.read_item(
+            incomplete_document["id"], partition_key=["Vancouver", NullPartitionKeyValue]
+        )
+        assert stored_null["zipcode"] is None
 
         # using incomplete partition key in read item
         try:
