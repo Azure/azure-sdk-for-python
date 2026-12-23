@@ -936,6 +936,7 @@ def build_path_set_expiry_request(
     *,
     expiry_options: Union[str, _models.PathExpiryOptions],
     expires_on: Optional[str] = None,
+    lease_id: Optional[str] = None,
     timeout: Optional[int] = None,
     **kwargs: Any
 ) -> HttpRequest:
@@ -955,6 +956,8 @@ def build_path_set_expiry_request(
     _headers["x-ms-expiry-option"] = _SERIALIZER.header("expiry_options", expiry_options, "str")
     if expires_on is not None:
         _headers["x-ms-expiry-time"] = _SERIALIZER.header("expires_on", expires_on, "str")
+    if lease_id is not None:
+        _headers["x-ms-lease-id"] = _SERIALIZER.header("lease_id", lease_id, "str")
 
     return HttpRequest(method="PUT", url=_url, params=_params, headers=_headers, **kwargs)
 
@@ -3932,6 +3935,7 @@ class PathOperations:  # pylint: disable=docstring-missing-param
         *,
         expiry_options: Union[str, _models.PathExpiryOptions],
         expires_on: Optional[str] = None,
+        lease_id: Optional[str] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> None:
@@ -3942,6 +3946,9 @@ class PathOperations:  # pylint: disable=docstring-missing-param
         :paramtype expiry_options: str or ~azure.storage.filedatalake.models.PathExpiryOptions
         :keyword expires_on: The time to set the blob to expiry. Default value is None.
         :paramtype expires_on: str
+        :keyword lease_id: If specified, the operation only succeeds if the resource's lease is active
+         and matches this ID. Default value is None.
+        :paramtype lease_id: str
         :keyword timeout: The timeout parameter is expressed in seconds. For more information, see <a
          href="https://learn.microsoft.com/rest/api/storageservices/setting-timeouts-for-blob-service-operations">Setting
          Timeouts for Blob Service Operations.</a>. Default value is None.
@@ -3966,6 +3973,7 @@ class PathOperations:  # pylint: disable=docstring-missing-param
         _request = build_path_set_expiry_request(
             expiry_options=expiry_options,
             expires_on=expires_on,
+            lease_id=lease_id,
             timeout=timeout,
             version=self._config.version,
             headers=_headers,

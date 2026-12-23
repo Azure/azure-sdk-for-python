@@ -66,5 +66,5 @@
         "azure.storage.filedatalake.operations.ServiceOperations.list_file_systems": "Storage.DataLake.Service.listFileSystems",
         "azure.storage.filedatalake.aio.operations.ServiceOperations.list_file_systems": "Storage.DataLake.Service.listFileSystems"
     },
-    "CrossLanguageVersion": "3edf80a46e1a"
+    "CrossLanguageVersion": "28a78f9ce354"
 }

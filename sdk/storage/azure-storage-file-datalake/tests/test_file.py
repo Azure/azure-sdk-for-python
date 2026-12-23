@@ -1267,6 +1267,36 @@ class TestFile(StorageRecordedTestCase):
 
     @DataLakePreparer()
     @recorded_by_proxy
+    def test_set_expiry_with_lease(self, **kwargs):
+        datalake_storage_account_name = kwargs.pop("datalake_storage_account_name")
+        datalake_storage_account_key = kwargs.pop("datalake_storage_account_key")
+        variables = kwargs.pop("variables", {})
+
+        self._setUp(datalake_storage_account_name, datalake_storage_account_key)
+        # Arrange
+        directory_client = self._create_directory_and_return_client()
+        expiry_time = self.get_datetime_variable(variables, "expiry_time", datetime.utcnow() + timedelta(hours=1))
+        file_client = directory_client.create_file("leasedfile")
+        lease = file_client.acquire_lease(lease_duration=60, lease_id="00000000-1111-2222-3333-444444444444")
+
+        # Act / Assert
+        with pytest.raises(HttpResponseError):
+            file_client.set_file_expiry("Absolute", expires_on=expiry_time)
+
+        file_client.set_file_expiry("Absolute", expires_on=expiry_time, lease=lease)
+        properties = file_client.get_file_properties()
+        assert properties.expiry_time is not None
+
+        file_client.set_file_expiry("NeverExpire", lease=lease.id)
+        properties = file_client.get_file_properties()
+        assert properties.expiry_time is None
+
+        lease.release()
+
+        return variables
+
+    @DataLakePreparer()
+    @recorded_by_proxy
     def test_rename_file_with_non_used_name(self, **kwargs):
         datalake_storage_account_name = kwargs.pop("datalake_storage_account_name")
         datalake_storage_account_key = kwargs.pop("datalake_storage_account_key")

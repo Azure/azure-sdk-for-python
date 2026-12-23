@@ -24,7 +24,7 @@ from ._models import DataLakeFileQueryError, FileProperties
 from ._path_client import PathClient
 from ._path_client_helpers import _parse_rename_path
 from ._quick_query_helper import DataLakeFileQueryReader
-from ._serialize import convert_datetime_to_rfc1123
+from ._serialize import convert_datetime_to_rfc1123, get_lease_id
 from ._shared.base_client import parse_connection_str
 from ._upload_helper import upload_datalake_file
 
@@ -379,6 +379,9 @@ class DataLakeFileClient(PathClient):
             The time to set the file to expiry.
             When expiry_options is RelativeTo*, expires_on should be an int in milliseconds.
             If the type of expires_on is datetime, it should be in UTC time.
+        :keyword lease:
+            The lease ID for the file if it has an active lease.
+        :paramtype lease: ~azure.storage.filedatalake.DataLakeLeaseClient or str
         :keyword int timeout:
             Sets the server-side timeout for the operation in seconds. For more details see
             https://learn.microsoft.com/rest/api/storageservices/setting-timeouts-for-blob-service-operations.
@@ -392,6 +395,9 @@ class DataLakeFileClient(PathClient):
             expiry_time = convert_datetime_to_rfc1123(expires_on)
         elif expires_on is not None:
             expiry_time = str(expires_on)
+        lease_id = get_lease_id(kwargs.pop("lease", None))
+        if lease_id:
+            kwargs["lease_id"] = lease_id
         self._datalake_client_for_blob_operation.path.set_expiry(
             expiry_options=expiry_options, expires_on=expiry_time, **kwargs
         )
