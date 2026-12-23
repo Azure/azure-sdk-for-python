@@ -70,7 +70,9 @@ $sourcePath = Join-Path $repository $source
 if (-not (Test-Path -LiteralPath (Join-Path $sourcePath 'Invoke-ResourceProvisioning.ps1') -PathType Leaf)) {
     throw "$source was not found at commit $commit."
 }
-if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
-$null = New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force
-Copy-Item -LiteralPath $sourcePath -Destination $Destination -Recurse
-Write-Host "Copied $source at commit $commit to $Destination."
+$destinationPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Destination)
+$destinationParent = Split-Path -Parent $destinationPath
+$null = New-Item -ItemType Directory -Path $destinationParent -Force
+if (Test-Path -LiteralPath $destinationPath) { Remove-Item -LiteralPath $destinationPath -Recurse -Force }
+Copy-Item -LiteralPath $sourcePath -Destination $destinationPath -Recurse
+Write-Host "Copied $source at commit $commit to $destinationPath."
