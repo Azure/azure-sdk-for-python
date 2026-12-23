@@ -149,6 +149,12 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             self._reply(status, body, etag=path.endswith("/pkranges"))
 
         def do_POST(self):
+            if self.path.rstrip("/").endswith("/operations/partitionkeydelete"):
+                status = 200 if (self.request_version == "HTTP/1.1" and self.headers.get_all("Content-Length") == ["0"]
+                                 and "Transfer-Encoding" not in self.headers) else 411
+                attempts.append((self.server.region, status))
+                self._reply(status, {} if status == 200 else {"message": "Expected an empty HTTP/1.1 POST."})
+                return
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             if self.path.rstrip("/").endswith("/colls/coll/docs"):
                 if _reply_to_query(self, data_reply, item, attempts, query_ranges):

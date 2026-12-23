@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use azure_core::http::StatusCode;
+use azure_core::http::{headers::HeaderName, StatusCode};
 use azure_data_cosmos_driver::{
     driver::CosmosDriver,
     error::{status_codes, CosmosError, CosmosStatus},
@@ -109,6 +109,13 @@ impl PartitionRequest {
         })?;
         modifiers.remaining_binding_timeout = parse_remaining_timeout(timeout_seconds)?;
         let write = if operation == DELETE_ALL {
+            // Partition deletion is an empty POST. HTTP/1.1 gateways can reject it without a length.
+            modifiers
+                .custom_headers
+                .remove(&HeaderName::from_static("transfer-encoding"));
+            modifiers
+                .custom_headers
+                .insert(HeaderName::from_static("content-length"), "0".into());
             PartitionWrite::DeleteAll
         } else {
             PartitionWrite::Batch(extract_body_bytes(prepared)?)
