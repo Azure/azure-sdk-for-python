@@ -18,6 +18,7 @@ from azure_postgresql_auth.psycopg3 import AsyncEntraConnection
 
 from utils import (
     TEST_USERS,
+    VERIFIED_TLS,
     MockAsyncTokenCredential,
     create_valid_jwt_token,
 )
@@ -50,8 +51,20 @@ class TestPsycopg3AsyncEntraConnection:
         }
         mock_connect.return_value = MagicMock()
         credential = MockAsyncTokenCredential(token)
-        await AsyncEntraConnection.connect(host="localhost", dbname="test", credential=credential)
+        await AsyncEntraConnection.connect(**VERIFIED_TLS, credential=credential)
         mock_get_conninfo.assert_called_once_with(credential)
+        mock_connect.assert_awaited_once_with(
+            **VERIFIED_TLS, gssencmode="disable", user=TEST_USERS["ENTRA_USER"], password=token
+        )
+
+    @pytest.mark.asyncio
+    @patch("psycopg.AsyncConnection.connect", new_callable=AsyncMock)
+    async def test_rejects_unverified_tls(self, mock_connect):
+        credential = MockAsyncTokenCredential("unused")
+        with pytest.raises(EntraConnectionValueError, match="verify-full"):
+            await AsyncEntraConnection.connect(host="server.example", sslmode="require", credential=credential)
+        assert credential.get_call_count() == 0
+        mock_connect.assert_not_awaited()
 
     @pytest.mark.asyncio
     @patch("azure_postgresql_auth.psycopg3.async_entra_connection.get_entra_conninfo_async")
@@ -78,8 +91,8 @@ class TestPsycopg3AsyncEntraConnection:
         token = create_valid_jwt_token(TEST_USERS["ENTRA_USER"])
         credential = MockAsyncTokenCredential(token)
 
-        with pytest.raises(EntraConnectionValueError):
-            await AsyncEntraConnection.connect(host="localhost", dbname="test", credential=credential)
+        with pytest.raises(EntraConnectionValueError, match="Could not retrieve Entra credentials"):
+            await AsyncEntraConnection.connect(**VERIFIED_TLS, credential=credential)
 
 
 @pytest.mark.live_test_only

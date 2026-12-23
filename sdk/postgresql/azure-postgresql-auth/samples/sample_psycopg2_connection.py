@@ -46,6 +46,7 @@ def main() -> None:
         maxconn=5,
         host=SERVER,
         database=DATABASE,
+        sslmode="verify-full",
         connection_factory=connection_factory,
     )
 

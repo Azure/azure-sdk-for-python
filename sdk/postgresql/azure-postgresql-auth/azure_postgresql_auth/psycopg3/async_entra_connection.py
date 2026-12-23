@@ -22,6 +22,8 @@ except ImportError as e:
         "psycopg3 dependencies are not installed. Install them with: pip install azure-postgresql-auth[psycopg3]"
     ) from e
 
+from ._tls import enforce_tls
+
 
 class AsyncEntraConnection(AsyncConnection):
     """Asynchronous connection class for using Entra authentication with Azure PostgreSQL."""
@@ -40,7 +42,7 @@ class AsyncEntraConnection(AsyncConnection):
         :raises ~azure_postgresql_auth.CredentialValueError:
             If the provided credential is not a valid AsyncTokenCredential.
         :raises ~azure_postgresql_auth.EntraConnectionValueError:
-            If Entra connection credentials cannot be retrieved.
+            If Entra connection credentials cannot be retrieved or verified TLS is not configured for token use.
         """
         credential = kwargs.pop("credential", None)
         if credential is None or not isinstance(credential, (AsyncTokenCredential)):
@@ -50,6 +52,7 @@ class AsyncEntraConnection(AsyncConnection):
 
         # Check if we need to acquire Entra authentication info
         if not kwargs.get("user") or not kwargs.get("password"):
+            enforce_tls(args, kwargs)
             try:
                 entra_conninfo = await get_entra_conninfo_async(credential)
             except Exception as e:

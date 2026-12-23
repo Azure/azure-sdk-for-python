@@ -37,8 +37,9 @@ class TestPsycopg2EntraConnection:
         with pytest.raises(CredentialValueError, match="credential is required"):
             EntraConnection("host=localhost dbname=test", credential="not-a-credential")
 
+    @patch("azure_postgresql_auth.psycopg2.entra_connection.make_dsn", side_effect=psycopg2.OperationalError)
     @patch("azure_postgresql_auth.psycopg2.entra_connection.get_entra_conninfo")
-    def test_entra_credentials_injected(self, mock_get_conninfo):
+    def test_entra_credentials_injected(self, mock_get_conninfo, mock_make_dsn):
         """Test that Entra credentials are injected when user/password missing."""
         token = create_valid_jwt_token(TEST_USERS["ENTRA_USER"])
         mock_get_conninfo.return_value = {
@@ -46,11 +47,35 @@ class TestPsycopg2EntraConnection:
             "password": token,
         }
         credential = MockTokenCredential(token)
-        # super().__init__ will raise OperationalError (no real DB), but
-        # credential logic runs before the connection attempt.
         with pytest.raises(psycopg2.OperationalError):
-            EntraConnection("host=localhost dbname=test", credential=credential)
+            EntraConnection("host=server.example sslmode=verify-full gssencmode=prefer", credential=credential)
         mock_get_conninfo.assert_called_once_with(credential)
+        mock_make_dsn.assert_called_once_with(
+            host="server.example",
+            sslmode="verify-full",
+            gssencmode="disable",
+            user=TEST_USERS["ENTRA_USER"],
+            password=token,
+        )
+
+    @pytest.mark.parametrize(
+        "dsn, overrides",
+        [
+            ("host=server.example", {}),
+            ("host=server.example sslmode=verify-full", {"sslmode": "disable"}),
+            ("host=server.example sslmode=verify-full", {"sslmode": "require"}),
+            ("host=server.example sslmode=verify-full", {"host": "server.example,/tmp"}),
+            ("sslmode=verify-full", {}),
+        ],
+    )
+    @patch("azure_postgresql_auth.psycopg2.entra_connection.make_dsn")
+    def test_unsafe_transport_rejected_before_token_acquisition(self, mock_make_dsn, dsn, overrides, monkeypatch):
+        monkeypatch.setenv("PGSSLMODE", "verify-full")
+        credential = MockTokenCredential("unused")
+        with pytest.raises(EntraConnectionValueError, match="verify-full|TCP hosts"):
+            EntraConnection(dsn, credential=credential, **overrides)
+        assert credential.get_call_count() == 0
+        mock_make_dsn.assert_not_called()
 
     @patch("azure_postgresql_auth.psycopg2.entra_connection.get_entra_conninfo")
     def test_existing_credentials_preserved(self, mock_get_conninfo):
@@ -76,7 +101,7 @@ class TestPsycopg2EntraConnectionErrors:
         credential = MockTokenCredential(token)
 
         with pytest.raises(EntraConnectionValueError, match="Could not retrieve Entra credentials"):
-            EntraConnection("host=localhost dbname=test", credential=credential)
+            EntraConnection("host=server.example sslmode=verify-full", credential=credential)
 
 
 @pytest.mark.live_test_only

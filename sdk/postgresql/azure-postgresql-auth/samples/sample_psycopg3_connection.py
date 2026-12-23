@@ -42,7 +42,7 @@ def main_sync() -> None:
     #
     # For more details, see: https://www.psycopg.org/psycopg3/docs/api/connections.html#psycopg.Connection.connect
     pool = ConnectionPool(
-        conninfo=f"postgresql://{SERVER}:5432/{DATABASE}",
+        conninfo=f"postgresql://{SERVER}:5432/{DATABASE}?sslmode=verify-full",
         min_size=1,
         max_size=5,
         open=False,
@@ -64,7 +64,7 @@ async def main_async() -> None:
     #
     # For more details, see: https://www.psycopg.org/psycopg3/docs/api/connections.html#psycopg.Connection.connect
     pool = AsyncConnectionPool(
-        conninfo=f"postgresql://{SERVER}:5432/{DATABASE}",
+        conninfo=f"postgresql://{SERVER}:5432/{DATABASE}?sslmode=verify-full",
         min_size=1,
         max_size=5,
         open=False,

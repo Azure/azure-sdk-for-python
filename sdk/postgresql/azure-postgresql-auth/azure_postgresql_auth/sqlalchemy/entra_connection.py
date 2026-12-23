@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 from azure.core.credentials import TokenCredential
+
+from azure_postgresql_auth._tls import require_sqlalchemy_tls
 from azure_postgresql_auth.core import get_entra_conninfo
 from azure_postgresql_auth.errors import (
     CredentialValueError,
@@ -29,7 +31,8 @@ def enable_entra_authentication(engine: Engine) -> None:
 
     This function registers an event listener that automatically provides
     Entra ID credentials for each database connection. A credential must be
-    provided via connect_args when creating the engine.
+    provided via connect_args when creating the engine. Token authentication
+    requires a TCP host and ``sslmode=verify-full``.
 
     :param engine: The SQLAlchemy Engine to enable Entra authentication for.
     :type engine: ~sqlalchemy.Engine
@@ -65,6 +68,8 @@ def enable_entra_authentication(engine: Engine) -> None:
 
         # Only get Entra credentials if user or password is missing
         if not has_user or not has_password:
+            if not has_password:
+                require_sqlalchemy_tls(dialect, connection_params)
             try:
                 entra_creds = get_entra_conninfo(credential)
             except Exception as e:

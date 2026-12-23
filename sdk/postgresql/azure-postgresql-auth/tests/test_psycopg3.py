@@ -17,6 +17,7 @@ from azure_postgresql_auth.psycopg3 import EntraConnection
 
 from utils import (
     TEST_USERS,
+    VERIFIED_TLS,
     MockTokenCredential,
     create_valid_jwt_token,
 )
@@ -46,8 +47,21 @@ class TestPsycopg3EntraConnection:
         }
         mock_connect.return_value = MagicMock()
         credential = MockTokenCredential(token)
-        EntraConnection.connect(host="localhost", dbname="test", credential=credential)
+        dsn = "postgresql://server.example/test?sslmode=verify-full"
+        EntraConnection.connect(dsn, credential=credential, autocommit=True)
         mock_get_conninfo.assert_called_once_with(credential)
+        mock_connect.assert_called_once_with(
+            dsn, **VERIFIED_TLS, gssencmode="disable", autocommit=True, user=TEST_USERS["ENTRA_USER"], password=token
+        )
+
+    @pytest.mark.parametrize("override", [{"sslmode": "verify-ca"}, {"host": "/tmp"}])
+    @patch("psycopg.Connection.connect")
+    def test_rejects_unsafe_dsn_overrides(self, mock_connect, override):
+        credential = MockTokenCredential("unused")
+        with pytest.raises(EntraConnectionValueError, match="verify-full|TCP hosts"):
+            EntraConnection.connect("host=server.example sslmode=verify-full", credential=credential, **override)
+        assert credential.get_call_count() == 0
+        mock_connect.assert_not_called()
 
     @patch("azure_postgresql_auth.psycopg3.entra_connection.get_entra_conninfo")
     @patch("psycopg.Connection.connect")
@@ -72,8 +86,8 @@ class TestPsycopg3EntraConnection:
         token = create_valid_jwt_token(TEST_USERS["ENTRA_USER"])
         credential = MockTokenCredential(token)
 
-        with pytest.raises(EntraConnectionValueError):
-            EntraConnection.connect(host="localhost", dbname="test", credential=credential)
+        with pytest.raises(EntraConnectionValueError, match="Could not retrieve Entra credentials"):
+            EntraConnection.connect(**VERIFIED_TLS, credential=credential)
 
 
 @pytest.mark.live_test_only

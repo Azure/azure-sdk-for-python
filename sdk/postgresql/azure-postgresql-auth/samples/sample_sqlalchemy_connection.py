@@ -41,7 +41,7 @@ def main_sync() -> None:
 
     # Create a synchronous engine
     engine = create_engine(
-        f"postgresql+psycopg://{SERVER}/{DATABASE}",
+        f"postgresql+psycopg://{SERVER}/{DATABASE}?sslmode=verify-full",
         connect_args={"credential": DefaultAzureCredential()},
     )
 
@@ -67,7 +67,7 @@ async def main_async() -> None:
 
     # Create an asynchronous engine
     engine = create_async_engine(
-        f"postgresql+psycopg://{SERVER}/{DATABASE}",
+        f"postgresql+psycopg://{SERVER}/{DATABASE}?sslmode=verify-full",
         connect_args={"credential": DefaultAzureCredential()},
     )
 

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -18,10 +19,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from utils import (
     TEST_USERS,
+    VERIFIED_TLS,
     MockAsyncTokenCredential,
     MockTokenCredential,
     capture_event_handler,
     create_valid_jwt_token,
+    mock_postgresql_dialect,
 )
 
 ASYNC_MODULE = "azure_postgresql_auth.sqlalchemy.async_entra_connection"
@@ -45,14 +48,32 @@ class TestSqlalchemyAsyncEntraAuthentication:
         mock_listens_for.assert_called_once_with(mock_engine.sync_engine, "do_connect")
 
         credential = MockTokenCredential(token)
-        cparams = {"credential": credential}
-        dialect = MagicMock()
+        cparams = {"credential": credential, **VERIFIED_TLS}
+        dialect = mock_postgresql_dialect()
         dbapi_connection = MagicMock()
         dialect.connect.return_value = dbapi_connection
         assert handler(dialect, MagicMock(), [], cparams) is dbapi_connection
         mock_get_conninfo.assert_called_once_with(credential)
-        dialect.connect.assert_called_once_with(user=TEST_USERS["ENTRA_USER"], password=token)
-        assert cparams == {"credential": credential}
+        dialect.connect.assert_called_once_with(
+            **VERIFIED_TLS, gssencmode="disable", user=TEST_USERS["ENTRA_USER"], password=token
+        )
+        assert cparams == {"credential": credential, **VERIFIED_TLS}
+
+    @pytest.mark.parametrize(
+        "driver, options, error",
+        [
+            ("psycopg", {"host": "server.example", "sslmode": "require"}, "verify-full"),
+            ("asyncpg", VERIFIED_TLS, "create_asyncpg_engine"),
+        ],
+    )
+    def test_rejects_connections_without_verified_transport(self, driver, options, error):
+        handler, _, _ = capture_event_handler(enable_entra_authentication_async, ASYNC_MODULE)
+        dialect = mock_postgresql_dialect(driver)
+        credential = MockTokenCredential("unused")
+        with pytest.raises(EntraConnectionValueError, match=error):
+            handler(dialect, MagicMock(), [], {"credential": credential, **options})
+        assert credential.get_call_count() == 0
+        dialect.connect.assert_not_called()
 
     def test_missing_credential_raises_error_async(self):
         """Test that the event handler raises CredentialValueError when no credential."""
@@ -80,14 +101,14 @@ class TestSqlalchemyAsyncEntraAuthentication:
             "password": token,
         }
         credential = MockTokenCredential(token)
-        cparams = {"credential": credential}
+        cparams = {"credential": credential, **VERIFIED_TLS}
 
         handler, _, _ = capture_event_handler(enable_entra_authentication_async, ASYNC_MODULE)
-        dialect = MagicMock()
+        dialect = mock_postgresql_dialect()
         handler(dialect, MagicMock(), [], cparams)
         handler(dialect, MagicMock(), [], cparams)
 
-        assert cparams == {"credential": credential}
+        assert cparams == {"credential": credential, **VERIFIED_TLS}
         assert mock_get_conninfo.call_count == 2
         assert dialect.connect.call_count == 2
 
@@ -129,8 +150,8 @@ class TestSqlalchemyAsyncEntraAuthentication:
 
         handler, _, _ = capture_event_handler(enable_entra_authentication_async, ASYNC_MODULE)
 
-        cparams = {"credential": credential, **cparams_extra}
-        handler(MagicMock(), MagicMock(), [], cparams)
+        cparams = {"credential": credential, **VERIFIED_TLS, **cparams_extra}
+        handler(mock_postgresql_dialect(), MagicMock(), [], cparams)
 
         if should_call:
             mock_get_conninfo.assert_called_once_with(credential)
@@ -147,7 +168,7 @@ class TestSqlalchemyAsyncEntraAuthentication:
         handler, _, _ = capture_event_handler(enable_entra_authentication_async, ASYNC_MODULE)
 
         with pytest.raises(EntraConnectionValueError, match="Could not retrieve Entra credentials"):
-            handler(MagicMock(), MagicMock(), [], {"credential": credential})
+            handler(mock_postgresql_dialect(), MagicMock(), [], {"credential": credential, **VERIFIED_TLS})
 
 
 class TestSqlalchemyAsyncpgEntraAuthentication:
@@ -166,7 +187,7 @@ class TestSqlalchemyAsyncpgEntraAuthentication:
         mock_get_conninfo.return_value = {"user": TEST_USERS["ENTRA_USER"], "password": token}
 
         create_asyncpg_engine(
-            "postgresql+asyncpg://server.example:5432/database?sslmode=require",
+            "postgresql+asyncpg://server.example:5432/database?sslmode=verify-full",
             credential,
         )
 
@@ -180,8 +201,29 @@ class TestSqlalchemyAsyncpgEntraAuthentication:
             database="database",
             user=TEST_USERS["ENTRA_USER"],
             password=token,
-            ssl="require",
+            ssl="verify-full",
         )
+
+    @pytest.mark.parametrize(
+        "connect_args, error",
+        [
+            ({"sslmode": "require"}, "verify-full"),
+            ({"ssl": False}, "verify-full"),
+            ({"ssl": ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)}, "verify-full"),
+            ({"host": "/tmp"}, "TCP hosts"),
+        ],
+    )
+    @patch(f"{ASYNCPG_MODULE}.create_async_engine")
+    def test_rejects_unsafe_asyncpg_connect_args(self, mock_create_engine, connect_args, error):
+        credential = MockAsyncTokenCredential("unused")
+        with pytest.raises(EntraConnectionValueError, match=error):
+            create_asyncpg_engine(
+                "postgresql+asyncpg://server.example/database?sslmode=verify-full",
+                credential,
+                connect_args=connect_args,
+            )
+        assert credential.get_call_count() == 0
+        mock_create_engine.assert_not_called()
 
     def test_invalid_asyncpg_credential_raises_error(self):
         """Test that a synchronous credential is rejected before creating an engine."""
@@ -196,7 +238,7 @@ class TestSqlalchemyAsyncpgEntraAuthentication:
         mock_get_conninfo.side_effect = Exception("auth failed")
         credential = MockAsyncTokenCredential(create_valid_jwt_token(TEST_USERS["ENTRA_USER"]))
 
-        create_asyncpg_engine("postgresql+asyncpg://server.example/database", credential)
+        create_asyncpg_engine("postgresql+asyncpg://server.example/database?sslmode=verify-full", credential)
 
         async_creator = mock_create_engine.call_args.kwargs["async_creator"]
         with pytest.raises(EntraConnectionValueError, match="Could not retrieve Entra credentials"):
