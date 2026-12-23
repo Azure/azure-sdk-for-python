@@ -6,7 +6,7 @@
 import unittest
 from unittest.mock import patch, Mock
 
-from opentelemetry._logs import LogRecord
+from opentelemetry.logs import LogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.semconv.attributes.db_attributes import (
     DB_NAMESPACE,

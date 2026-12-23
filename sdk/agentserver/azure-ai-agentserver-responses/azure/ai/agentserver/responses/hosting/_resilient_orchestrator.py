@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio  # pylint: disable=do-not-import-asyncio
 import logging
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any, Callable, cast
 from uuid import uuid4
@@ -56,6 +57,8 @@ if TYPE_CHECKING:
     from ._resilient_input import ResilientResponseInput, RuntimeRefs
 
 logger = logging.getLogger("azure.ai.agentserver.responses.agentserver")
+
+_TERMINAL_STATUSES = frozenset({"completed", "failed", "cancelled", "incomplete"})
 
 
 def _server_error_message(shutdown_reason: str) -> str:
@@ -171,6 +174,77 @@ def _model_from_params(params: dict[str, Any]) -> str | None:
         if isinstance(model, str):
             return model
     return None
+
+
+def _response_mapping(response: Any) -> "Mapping[str, Any] | None":
+    """Return a mapping view of a persisted response snapshot, if one exists.
+
+    :param response: The persisted response snapshot.
+    :type response: Any
+    :returns: The snapshot itself when it is a mapping, the result of a
+        callable ``as_dict()`` / ``model_dump()``, or ``None``.
+    :rtype: Mapping[str, Any] | None
+    """
+    if isinstance(response, Mapping):
+        return response
+    for converter in ("as_dict", "model_dump"):
+        convert = getattr(response, converter, None)
+        if callable(convert):
+            converted = convert()
+            if isinstance(converted, Mapping):
+                return converted
+    return None
+
+
+def _persisted_status(response: Any) -> str | None:
+    """Return the status of a persisted response snapshot.
+
+    Store providers return ``ResponseObject`` wire payloads, which are plain
+    dicts at runtime (``getattr(response, "status")`` is always ``None``), so
+    the ``"status"`` key is read first; ``as_dict()`` / ``model_dump()`` models,
+    a ``status`` attribute, and enum ``.value`` are accepted for custom
+    providers returning model objects.
+
+    :param response: The persisted response snapshot, or ``None``.
+    :type response: Any
+    :returns: The status string, or ``None`` when absent/unreadable.
+    :rtype: str | None
+    """
+    if response is None:
+        return None
+    mapping = _response_mapping(response)
+    status = mapping.get("status") if mapping is not None else None
+    if status is None:
+        status = getattr(response, "status", None)
+    status = getattr(status, "value", status)
+    return status if isinstance(status, str) else None
+
+
+def _snapshot_to_wire_dict(response: Any) -> dict[str, Any]:
+    """Convert a persisted response snapshot into a plain wire dict.
+
+    Accepts mappings (the built-in providers' ``ResponseObject`` payloads),
+    model objects exposing ``as_dict()`` / ``model_dump()``, and plain objects
+    (``vars()``). ``"status"`` is normalized to its string value so an enum
+    status never leaks into the emitted event.
+
+    :param response: The persisted response snapshot.
+    :type response: Any
+    :returns: A shallow ``dict`` copy of the snapshot with a string status.
+    :rtype: dict[str, Any]
+    :raises TypeError: If the snapshot cannot be converted to a dict.
+    """
+    mapping = _response_mapping(response)
+    if mapping is not None:
+        snapshot = dict(mapping)
+    elif hasattr(response, "__dict__"):
+        snapshot = dict(vars(response))
+    else:
+        raise TypeError(f"Cannot convert response snapshot of type {type(response).__name__} to a dict")
+    status = _persisted_status(response)
+    if status is not None:
+        snapshot["status"] = status
+    return snapshot
 
 
 def _overlay_failed_terminal(
@@ -691,7 +765,9 @@ class ResilientResponseOrchestrator:
         ``pending_input_count``, swaps in the developer metadata facade, exposes
         the task context, and on a recovered entry pre-fetches the persisted
         response. Returns True when the resilient execution should be **dropped**
-        (Spec 026: the response was never resiliently created — definitive not-found).
+        (Spec 026: the response was never resiliently created — definitive
+        not-found), or when the persisted response is already terminal (the
+        handler must never re-run over, and so overwrite, a settled response).
 
         :param ctx: The resilient task context.
         :type ctx: TaskContext[dict[str, Any]]
@@ -741,6 +817,32 @@ class ResilientResponseOrchestrator:
                 exc_info=True,
             )
             context.persisted_response = None
+            return False
+
+        # A terminal response is settled: the crash landed after terminal
+        # persistence, or the task is stale/duplicated. Re-invoking would run
+        # the handler again and overwrite the settled response — drop instead.
+        persisted_status = _persisted_status(context.persisted_response)
+        if persisted_status in _TERMINAL_STATUSES:
+            logger.info(
+                "Recovery dropped for %s: persisted response is already terminal (status=%s); "
+                "abandoning without re-invoking the handler.",
+                context.response_id,
+                persisted_status,
+            )
+            try:
+                await self._settle_recovered_stream(
+                    context.response_id,
+                    context.platform_context.user_id_key,
+                    context.persisted_response,
+                )
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.debug(
+                    "Replay settle after terminal recovery drop failed for %s",
+                    context.response_id,
+                    exc_info=True,
+                )
+            return True
         return False
 
     def _setup_cancel_bridge(
@@ -1556,16 +1658,21 @@ class ResilientResponseOrchestrator:
         self,
         response_id: str,
         user_id_key: str | None,
-        response: _generated_models.ResponseObject,
+        response: Any,
     ) -> None:
         """Finish existing replay after a non-resumable recovery settles storage.
+
+        A ``cancelled`` terminal is emitted as ``response.failed`` (preserving
+        ``response.status == "cancelled"``), matching the streaming state
+        machine's terminal-event contract.
 
         :param response_id: The recovered response identifier.
         :type response_id: str
         :param user_id_key: The durable input's user partition.
         :type user_id_key: str | None
-        :param response: The successfully persisted terminal snapshot.
-        :type response: ~azure.ai.agentserver.responses.models.ResponseObject
+        :param response: The successfully persisted terminal snapshot (a
+            ``ResponseObject`` mapping, or a model object from a custom provider).
+        :type response: Any
         :rtype: None
         """
         try:
@@ -1573,11 +1680,12 @@ class ResilientResponseOrchestrator:
         except EventStreamNotFoundError:
             return
         cursor = await subject.last_cursor()
-        snapshot = dict(response)
+        snapshot = _snapshot_to_wire_dict(response)
+        status = snapshot["status"]
         try:
             await subject.emit(
                 {
-                    "type": f"response.{snapshot['status']}",
+                    "type": "response.failed" if status == "cancelled" else f"response.{status}",
                     "response": materialize_wire_payload(snapshot),
                     "sequence_number": cursor + 1 if cursor is not None else 0,
                 },
@@ -1631,8 +1739,6 @@ class ResilientResponseOrchestrator:
             FoundryResourceNotFoundError,
         )  # pylint: disable=import-outside-toplevel
 
-        _TERMINAL_STATUSES = {"completed", "failed", "cancelled", "incomplete"}
-
         # Runtime-only object references never reach the persisted task input
         # (Spec 033 §3.1 — they live in ``RuntimeRefs``), so the platform context is rebuilt
         # from the persisted user_id_key via the single derivation site
@@ -1661,9 +1767,7 @@ class ResilientResponseOrchestrator:
         for _attempt in range(2):
             try:
                 existing = await self._provider.get_response(response_id, context=platform_context)
-                existing_status = getattr(existing, "status", None) or (
-                    existing.get("status") if isinstance(existing, dict) else None
-                )
+                existing_status = _persisted_status(existing)
                 if isinstance(existing_status, str) and existing_status in _TERMINAL_STATUSES:
                     logger.info(
                         "_persist_crash_failed: response %s already terminal "
