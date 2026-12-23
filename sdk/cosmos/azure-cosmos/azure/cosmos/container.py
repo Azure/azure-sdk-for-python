@@ -266,7 +266,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
-            It verifies the server certificate even when ``connection_verify=False``.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
