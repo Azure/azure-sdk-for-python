@@ -8,7 +8,7 @@ use super::*;
 use crate::wire::{execute_item_operation_async, execute_item_operation_sync};
 use azure_core::http::headers::HeaderName;
 use azure_data_cosmos_driver::models::{
-    CosmosOperation, ItemReference, PatchTrackingId, Precondition,
+    CosmosOperation, ItemReference, PatchInstructions, PatchTrackingId, Precondition,
 };
 use azure_data_cosmos_driver::options::PatchStrategy;
 use pyo3::exceptions::PyTypeError;
@@ -86,7 +86,9 @@ fn patch_precondition(
         PatchStrategy::Auto
     };
     // Leaving this unset would let AZURE_COSMOS_PATCH_STRATEGY override Python's default.
-    modifiers.patch_strategy.get_or_insert(default_strategy);
+    let strategy = *modifiers.patch_strategy.get_or_insert(default_strategy);
+    modifiers.patch_tracking_id =
+        effective_tracking_id(strategy, payload, modifiers.patch_tracking_id);
     modifiers
         .custom_headers
         .remove(&HeaderName::from_static("if-match"))
@@ -99,6 +101,28 @@ fn patch_precondition(
             Ok(Precondition::if_match(value.as_str().to_owned()))
         })
         .transpose()
+}
+
+// Never generate an ID here. On a fallback read the driver treats any supplied ID
+// as a possible retry, and cannot rule out a previous commit from a missing marker.
+fn effective_tracking_id(
+    strategy: PatchStrategy,
+    payload: serde_json::Value,
+    supplied: Option<PatchTrackingId>,
+) -> Option<PatchTrackingId> {
+    let id = supplied?;
+    if strategy == PatchStrategy::ServerSide || payload.get("condition").is_some() {
+        return None;
+    }
+    if strategy == PatchStrategy::ClientSide {
+        return Some(id);
+    }
+    // Leave malformed instructions to the driver's normal validation path.
+    let spec = serde_json::from_value::<PatchInstructions>(payload).ok()?;
+    // Mirror Auto routing until the driver exposes MAX_SERVER_SIDE_PATCH_OPERATIONS.
+    const MAX_SERVER_SIDE_PATCH_OPERATIONS: usize = 10;
+    (spec.operations.len() > MAX_SERVER_SIDE_PATCH_OPERATIONS || !spec.is_retry_safe())
+        .then_some(id)
 }
 
 /// Build the patch operation, adding the If-Match condition when there is one.
@@ -126,7 +150,6 @@ struct PatchInputs {
     target: ItemTarget,
     body_bytes: PyBackedBytes,
     precondition: Option<Precondition>,
-    tracking_id: Option<PatchTrackingId>,
 }
 
 fn prepare_patch(
@@ -149,7 +172,7 @@ fn prepare_patch(
         extract_parsed_attr::<PatchStrategy>(prepared, "patch_strategy", |error| {
             error.to_string()
         })?;
-    let tracking_id =
+    modifiers.patch_tracking_id =
         extract_parsed_attr::<PatchTrackingId>(prepared, "patch_tracking_id", |error| {
             format!("Invalid patch_tracking_id: {error}")
         })?;
@@ -166,7 +189,6 @@ fn prepare_patch(
         target,
         body_bytes,
         precondition,
-        tracking_id,
     })
 }
 
@@ -436,8 +458,8 @@ pub(crate) fn patch_item<'py>(
         target,
         body_bytes,
         precondition,
-        tracking_id,
     } = prepare_patch(prepared, timeout_seconds)?;
+    let tracking_id = modifiers.patch_tracking_id;
 
     execute_item_operation_sync(
         py,
@@ -710,8 +732,8 @@ pub(crate) fn patch_item_async<'py>(
         target,
         body_bytes,
         precondition,
-        tracking_id,
     } = prepare_patch(prepared, timeout_seconds)?;
+    let tracking_id = modifiers.patch_tracking_id;
 
     execute_item_operation_async(
         py,
@@ -773,6 +795,23 @@ mod tests {
         settings.patch_strategy = Some(PatchStrategy::Auto);
         patch_precondition(&mut settings, br#"{"condition":"FROM c WHERE c.n = 0"}"#).unwrap();
         assert_eq!(settings.patch_strategy, Some(PatchStrategy::Auto));
+    }
+
+    #[test]
+    fn retry_safe_patches_only_keep_supplied_ids_for_client_execution() {
+        let id = PatchTrackingId::new();
+        let patch = |count| {
+            let set = serde_json::json!({"op": "set", "path": "/count", "value": 1});
+            serde_json::json!({"operations": vec![set; count]})
+        };
+        use PatchStrategy::{Auto, ClientSide};
+        assert_eq!(effective_tracking_id(ClientSide, patch(1), None), None);
+        assert_eq!(
+            effective_tracking_id(ClientSide, patch(1), Some(id)),
+            Some(id)
+        );
+        assert_eq!(effective_tracking_id(Auto, patch(10), Some(id)), None);
+        assert_eq!(effective_tracking_id(Auto, patch(11), Some(id)), Some(id));
     }
 
     #[test]

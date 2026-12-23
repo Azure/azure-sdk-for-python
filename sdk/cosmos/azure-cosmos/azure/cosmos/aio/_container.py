@@ -1532,13 +1532,20 @@ class ContainerProxy:
             The SDK stores the ID in the item's ``_azsdkPatchTracking`` field and skips the change if the ID
             is already there. The field stays in the item and is returned when you read it. When a client-side
             patch contains operations that are not safe to repeat, the SDK creates an ID if you do not pass one.
-            If a call fails and you do not know whether the change was saved, retry with the same ID. You can
-            read it from the error's ``patch_tracking_id`` attribute. Use a new ID for every new change:
-            reusing an ID for a different change makes the SDK skip that change without raising an error.
+            If the call fails, ``getattr(error, "patch_tracking_id", None)`` can return ``None``, for example
+            if the call times out before the client returns the ID it generated. If you may need to retry,
+            create and save a UUID before the first call and pass it as ``patch_tracking_id``.
+            If you exclude the write region, even the first attempt with your own ID can raise
+            ``ServiceResponseError`` because the client can't confirm from another region whether an earlier
+            attempt was already saved.
+            Reuse the ID only for the same change and only while the item retains the tracking entry.
+            Without an ID, don't repeat an increment unless you know it wasn't applied.
+            Use a new ID for each new change. Reusing an ID can silently skip a different change.
             The item keeps an ID for at least 5 minutes, unless more than 1,024 tracked changes are saved to it
             in that time.
             If you cancel the call, ``asyncio.CancelledError`` does not include ``patch_tracking_id``,
-            even if you supplied one. The change may already have been saved. Check the item before retrying.
+            even if you supplied one. The change may already have been saved. For a client-side retry,
+            use the ID you saved before the call.
         :paramtype patch_tracking_id: str or ~uuid.UUID
         :keyword str session_token: Token for use with Session consistency.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource

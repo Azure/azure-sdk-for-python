@@ -3,12 +3,14 @@
 """Check single-item write requests as a local test server receives them."""
 
 import asyncio
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
-from threading import Thread
+from threading import Event, Thread
+from time import sleep
+from uuid import uuid4
 
 import pytest
 
@@ -25,6 +27,18 @@ REPLACE = "replace नमस्ते 日本 🌍"  # cspell:disable-line
 PATCH = "patch שלום 日本 🎊"  # cspell:disable-line
 PREDICATE = "FROM c WHERE c.pk = '日本'"
 # cspell:ignore AQAAAAEAAAA
+
+
+@contextmanager
+def _serve_region(handler):
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        worker = Thread(target=server.serve_forever)
+        worker.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            worker.join()
 
 
 @pytest.fixture
@@ -51,14 +65,20 @@ def item_server():
             path = self.path.rstrip("/")
             if not path:
                 location = {"name": "East US", "databaseAccountEndpoint": endpoint}
+                readers = [location]
+                if "west" in state:
+                    readers.append({"name": "West US", "databaseAccountEndpoint": state["west"]})
                 self.reply(200, {
                     "id": "test", "_rid": "AQAAAA==", "_self": "",
-                    "writableLocations": [location], "readableLocations": [location],
+                    "writableLocations": [location], "readableLocations": readers,
                     "enableMultipleWriteLocations": False,
                     "userConsistencyPolicy": {"defaultConsistencyLevel": "Session"},
                 })
             elif path == COLL:
                 state["lookups"] += 1
+                if "hold_reply" in state and state["lookups"] == 1:
+                    # Leave less than the driver's one-second minimum so the binding expires first.
+                    sleep(0.25)
                 replaced = state.get("recreate") and state["writes"]
                 rid = "AQAAAAIAAAA=" if replaced else "AQAAAAEAAAA="
                 key = dict(state["key"], paths=["/new"]) if replaced else state["key"]
@@ -71,8 +91,11 @@ def item_server():
                 self.reply(*partition_range_response(self.headers))
             elif path == ITEM:
                 state["reads"].append(self.headers.get(PK_HEADER))
-                self.reply(200, {"id": "utf8-item", "pk": PK, "count": 1, "_etag": '"item-etag"', "_ts": 1},
-                           {"etag": '"item-etag"'})
+                state["read_endpoint"] = f"http://127.0.0.1:{self.server.server_port}"
+                item = state.get("stored", {
+                    "id": "utf8-item", "pk": PK, "count": 1, "_etag": '"item-etag"', "_ts": 1,
+                })
+                self.reply(200, item, {"etag": item["_etag"]})
             else:
                 self.send_error(404)
 
@@ -84,6 +107,11 @@ def item_server():
                 # A short retry delay keeps throttled cases fast.
                 self.reply(state["fail"], {"code": "Injected", "message": "Injected test error."},
                            {"x-ms-retry-after-ms": "10"})
+            elif "hold_reply" in state and len(state["writes"]) == 1:
+                if self.command == "PUT":
+                    state["stored"] = dict(json.loads(body), _etag='"committed"', _ts=2)
+                state["hold_reply"].wait(10)
+                self.close_connection = True
             elif self.command == "PATCH":
                 self.reply(200, {"id": "utf8-item", "pk": PK})
             else:
@@ -94,15 +122,13 @@ def item_server():
         def log_message(self, *_args):
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
-        endpoint = f"http://127.0.0.1:{server.server_port}"
-        worker = Thread(target=server.serve_forever)
-        worker.start()
+    with _serve_region(Handler) as endpoint:
+        state["serve_west"] = lambda: _serve_region(Handler)
         try:
             yield endpoint, state
         finally:
-            server.shutdown()
-            worker.join()
+            if "hold_reply" in state:
+                state["hold_reply"].set()
 
 
 def _run_client(scenario, surface, endpoint, settings=None):
@@ -330,7 +356,92 @@ def _run_sync(scenario, endpoint, settings):
                 pass
 
 
-async def _invalid_key(surface, endpoint, operation, recreate, old_field="old"):
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("timeout", [1, 10])
+def test_first_increment_with_write_region_excluded(item_server, surface, timeout):
+    endpoint, state = item_server
+    with state["serve_west"]() as west:
+        state["west"] = west
+        _run_client("excluded-writer", surface, endpoint, {"timeout": timeout})
+    assert state["read_endpoint"] == west
+    (method, _, body, _), = state["writes"]
+    assert method == "PUT"
+    stored = json.loads(body)
+    assert stored["count"] == 2 and stored["_azsdkPatchTracking"]
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("strategy", ["Auto", "ClientSide", "ServerSide"])
+def test_patch_binding_deadline(item_server, surface, strategy):
+    _check_patch_deadline(item_server, surface, strategy, supplied=True)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.skip(reason="driver-gap: the driver does not expose its generated ID before the binding deadline")
+def test_patch_binding_deadline_generated_id(item_server, surface):
+    _check_patch_deadline(item_server, surface, "Auto", supplied=False)
+
+
+def _check_patch_deadline(item_server, surface, strategy, supplied):
+    endpoint, state = item_server
+    state["hold_reply"] = Event()
+    _run_client("patch-deadline", surface, endpoint, {"strategy": strategy, "supplied": supplied})
+    assert len(state["writes"]) == 1
+    if strategy == "ServerSide":
+        assert state["writes"][0][0] == "PATCH"
+    else:
+        assert state["stored"]["count"] == 2
+        assert state["stored"]["_azsdkPatchTracking"]
+        assert len(state["reads"]) >= 2
+
+
+async def _patch_deadline(container, surface, strategy, supplied):
+    from azure.cosmos.exceptions import CosmosClientTimeoutError
+
+    async def increment(tracking_id, timeout):
+        result = container.patch_item(
+            "utf8-item", PK, [{"op": "incr", "path": "/count", "value": 1}],
+            patch_strategy=strategy, patch_tracking_id=tracking_id, timeout=timeout,
+        )
+        return await result if surface == "async" else result
+
+    original = uuid4() if supplied else None
+    with pytest.raises(CosmosClientTimeoutError) as lost:
+        await increment(original, 1)
+    cause = lost.value.__cause__
+    assert "deadline expired before the driver returned diagnostics" in str(cause), repr(cause)
+    effective = lost.value.patch_tracking_id
+    if strategy == "ServerSide":
+        assert effective is None
+        return
+    assert effective and (not supplied or effective == str(original))
+    replay = await increment(effective, 10)
+    assert replay.patch_tracking_id == effective
+
+
+async def _excluded_writer(container, surface, timeout):
+    from azure.core.exceptions import ServiceResponseError
+
+    async def increment(**kwargs):
+        result = container.patch_item(
+            "utf8-item", PK, [{"op": "incr", "path": "/count", "value": 1}],
+            excluded_locations=["East US"], timeout=timeout, **kwargs,
+        )
+        return await result if surface == "async" else result
+
+    # West US cannot disprove an earlier commit for an ID supplied by the app.
+    supplied = uuid4()
+    with pytest.raises(ServiceResponseError) as refused:
+        await increment(patch_tracking_id=supplied)
+    assert refused.value.patch_tracking_id == str(supplied)
+    result = await increment()
+    assert result.patch_tracking_id and result.patch_tracking_id != str(supplied)
+
+
+async def _run_scenario(surface, endpoint, scenario, **options):
     from contextlib import AsyncExitStack
     from azure.cosmos import CosmosClient
     from azure.cosmos.aio import CosmosClient as AsyncClient
@@ -341,6 +452,13 @@ async def _invalid_key(surface, endpoint, operation, recreate, old_field="old"):
         else:
             client = stack.enter_context(CosmosClient(endpoint, "ZmFrZQ==", timeout=10))
         container = client.get_database_client("db").get_container_client("coll")
+        if scenario == "excluded-writer":
+            return await _excluded_writer(container, surface, **options)
+        if scenario == "patch-deadline":
+            return await _patch_deadline(container, surface, **options)
+        operation = options["operation"]
+        recreate = options["recreate"]
+        old_field = options.get("old_field", "old")
         first = container.create_item({"id": "1", old_field: "warmup"})
         if surface == "async":
             await first
@@ -353,8 +471,8 @@ async def _invalid_key(surface, endpoint, operation, recreate, old_field="old"):
 
 
 def _main(scenario, surface, endpoint, extra):
-    if scenario == "invalid-key":
-        return asyncio.run(_invalid_key(surface, endpoint, **json.loads(extra)))
+    if scenario in ("invalid-key", "patch-deadline", "excluded-writer"):
+        return asyncio.run(_run_scenario(surface, endpoint, scenario, **json.loads(extra)))
     settings = {"timeout": 10, "enable_compact_utf8_item_writes": scenario == "compact", **json.loads(extra)}
     if surface == "async":
         asyncio.run(_run_async(scenario, endpoint, settings))

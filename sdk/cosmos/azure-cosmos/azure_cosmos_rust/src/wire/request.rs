@@ -16,7 +16,9 @@ use pyo3::types::{PyBytes, PyBytesMethods};
 
 use azure_core::http::headers::{HeaderName, HeaderValue};
 use azure_data_cosmos_driver::{
-    models::{ActivityId, CosmosOperation, PartitionKey, PartitionKeyValue, SessionToken},
+    models::{
+        ActivityId, CosmosOperation, PartitionKey, PartitionKeyValue, PatchTrackingId, SessionToken,
+    },
     options::{
         AvailabilityStrategy, BinaryEncodingOptions, ContentResponseOnWrite,
         EndToEndOperationLatencyPolicy, ExcludedRegions, OperationOptionsBuilder, PatchStrategy,
@@ -62,6 +64,7 @@ pub(crate) struct RequestHeadersAndOptions {
     pub(crate) read_consistency_strategy: Option<ReadConsistencyStrategy>,
     /// How patch sends its conditions. Set only by the patch code.
     pub(crate) patch_strategy: Option<PatchStrategy>,
+    pub(crate) patch_tracking_id: Option<PatchTrackingId>,
     /// Priority level and throughput bucket.
     pub(crate) throughput_control: Option<ThroughputControlOptions>,
     /// What to do with response text that is not valid UTF-8: Strict
@@ -86,6 +89,7 @@ impl RequestHeadersAndOptions {
             availability_strategy: None,
             read_consistency_strategy: None,
             patch_strategy: None,
+            patch_tracking_id: None,
             throughput_control: None,
             utf8_decoding_mode: None,
             custom_headers: HashMap::new(),

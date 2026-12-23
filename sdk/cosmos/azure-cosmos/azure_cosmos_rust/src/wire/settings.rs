@@ -295,6 +295,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
         availability_strategy,
         read_consistency_strategy,
         patch_strategy: None,
+        patch_tracking_id: None,
         throughput_control,
         utf8_decoding_mode: optional_setting::<String>(&settings, "utf8_decoding_mode")?
             .as_deref()

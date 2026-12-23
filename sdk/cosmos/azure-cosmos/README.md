@@ -913,6 +913,10 @@ The field adds to the item's size and can appear in point reads, queries that
 return the whole item, and change feed records. Don't edit or remove it.
 Preserve it when you replace or upsert the whole item.
 
+If your app may need to retry a client-side increment, create a UUID, save it,
+and pass it as `patch_tracking_id` on the first call. If the call times out,
+the error may not include an ID that the client generated.
+
 If your app retries a client-side increment, reuse the same `patch_tracking_id`.
 Use a new ID for a new increment. Each entry has a five-minute retention window.
 The client removes expired entries when it adds a new one, not on a timer.

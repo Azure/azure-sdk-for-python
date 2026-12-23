@@ -140,6 +140,7 @@ fn timed_item_future(
         .map(|timeout| tokio::time::Instant::now() + timeout);
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key = partition_key_input.into_item_key()?;
+    let tracking_id = modifiers.patch_tracking_id;
     let timed = with_deadline(
         deadline,
         execute_item_on_driver(
@@ -155,7 +156,17 @@ fn timed_item_future(
             deadline,
         ),
     );
-    Ok(async move { timed.await.map_err(deadline_error)? })
+    Ok(async move {
+        let elapsed = match timed.await {
+            Ok(result) => return result,
+            Err(elapsed) => elapsed,
+        };
+        let error = deadline_error(elapsed);
+        if let Some(id) = tracking_id {
+            Python::attach(|py| error.value(py).setattr("patch_tracking_id", id.to_string()))?;
+        }
+        Err(error)
+    })
 }
 
 /// Runs one item operation and waits for the result. The container lookup and
