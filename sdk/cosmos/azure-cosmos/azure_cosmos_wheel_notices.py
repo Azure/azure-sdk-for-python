@@ -31,7 +31,7 @@ _APACHE = {
 }
 _MICROSOFT = {
     "azure_core": "1.1.0",
-    "azure_data_cosmos_driver": "1.1.1",
+    "azure_data_cosmos_driver": "1.1.2",
     "typespec": "1.1.0",
     "typespec_client_core": "1.1.0",
     **{

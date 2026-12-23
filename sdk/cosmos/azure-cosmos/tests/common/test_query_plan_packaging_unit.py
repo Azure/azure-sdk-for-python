@@ -597,7 +597,8 @@ def test_final_wheel_contains_compiled_extension(build_backend, monkeypatch, tmp
     (source / "Cosmos.QueryPlanInterop.dll").unlink()
     (source / primary).write_bytes(binary)
     (source / "dependency.dll").write_bytes(binary)
-    binary += b"a" * 40 + b"\0azure_data_cosmos_driver@1.1.1"
+    driver_version = "1.1.2"
+    binary += b"a" * 40 + f"\0azure_data_cosmos_driver@{driver_version}".encode()
     metadata = str(tmp_path / "metadata")
     monkeypatch.delenv("CARGO_BUILD_TARGET", raising=False)
     info = "azure_cosmos-4.17.2.dist-info"
@@ -615,7 +616,7 @@ def test_final_wheel_contains_compiled_extension(build_backend, monkeypatch, tmp
         ],
         "dependencies": [{"ref": "root", "dependsOn": ["windows", "unix", "target-lexicon"]}],
     }
-    bom["components"].append({"name": "azure_data_cosmos_driver", "version": "1.1.1", "bom-ref": "driver"})
+    bom["components"].append({"name": "azure_data_cosmos_driver", "version": driver_version, "bom-ref": "driver"})
 
     monkeypatch.delenv("RUSTC", raising=False)
     monkeypatch.syspath_prepend(str(_BACKEND_PATH.parent))
@@ -659,7 +660,10 @@ def test_final_wheel_contains_compiled_extension(build_backend, monkeypatch, tmp
             return f"{tmp_path}\n{tmp_path}\n"
         assert command[command.index("--edges") + 1] == "normal,no-proc-macro"
         assert "native-query-plan" in command
-        return f"0 binding v1\n1 {selected} v1\n2 shared v1\n1 shared v1 (*)\n1 azure_data_cosmos_driver v1.1.1\n"
+        return (
+            f"0 binding v1\n1 {selected} v1\n2 shared v1\n1 shared v1 (*)\n"
+            f"1 azure_data_cosmos_driver v{driver_version}\n"
+        )
 
     def fake_build_wheel(wheel_directory, config_settings, metadata_directory):
         args = config_settings["maturin.build-args"]

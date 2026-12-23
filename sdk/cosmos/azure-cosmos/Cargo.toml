@@ -49,7 +49,7 @@ uninlined_format_args = "allow"
 # --- azure-sdk-for-rust crates ---
 # The same azure_core version the driver uses, so both share one copy.
 azure_core     = "1.1.0"
-azure_data_cosmos_driver = "=1.1.1"
+azure_data_cosmos_driver = "=1.1.2"
 
 # --- crates.io deps the binding uses ---
 # List only crates the binding declares. Cargo ignores entries no member
