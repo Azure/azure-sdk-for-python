@@ -374,12 +374,23 @@ def test_timeout_below_one_second_is_raised_to_one_second(read, monkeypatch, tim
     assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [1]
 
 
-def test_options_reach_all_pages_and_do_not_mutate_input(read):
+@pytest.mark.parametrize("regions,error", [
+    ({"East US"}, TypeError), ([None, "East US"], TypeError), (["", "East US"], ValueError),
+])
+def test_invalid_excluded_locations_fail_before_read(read, regions, error):
+    call, send = read
+    with pytest.raises(error, match="excluded_locations"):
+        call([("a", "p")], excluded_locations=regions)
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize("regions", [["West US"], ("West US",)])
+def test_options_reach_all_pages_and_do_not_mutate_input(read, regions):
     """Every page uses the caller's options, and the caller's dictionaries are not changed."""
     call, send = read
     send.side_effect = [page([], cursor=object()), page([])]
     options = {"x-test": "yes"}
-    call([("a", "p")], initial_headers=options, session_token="new", excluded_locations=["West US"],
+    call([("a", "p")], initial_headers=options, session_token="new", excluded_locations=regions,
          read_consistency_strategy="Eventual", priority="High", throughput_bucket=2, max_item_count=1,
          availability_strategy=False, max_integrated_cache_staleness_in_ms=500, timeout=5)
     assert options == {"x-test": "yes"}

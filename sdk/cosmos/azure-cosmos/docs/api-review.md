@@ -582,6 +582,7 @@ apply to [`from_connection_string`](#cosmosclientfrom_connection_string).
 | `proxies`, `proxy_config`, `connection_verify`, `ssl_config`, `connection_cert` and `transport` raise `TypeError`, even as `None`. So do `ProxyConfiguration`, `SSLConfiguration` and `DisableSSLVerification` on a `ConnectionPolicy`. The `ProxyConfiguration` and `SSLConfiguration` classes are gone | Custom certificates and transports have no replacement in vNext |
 | Proxies set in the environment, such as `HTTPS_PROXY`, are ignored by default; v4 used them. To use one for every client in the process, also set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true`. For selected clients, pass `runtime=CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=True))`. See [`CosmosRuntime`](#cosmos-runtime) | Apps that require a proxy must explicitly enable it |
 | Passing either `enable_endpoint_discovery` or `multiple_write_locations` raises `TypeError`, even for `False` or `None`. Explicitly setting `EnableEndpointDiscovery` or `UseMultipleWriteLocations` on a `ConnectionPolicy` also raises `TypeError` | Omit both settings. The SDK discovers the account's regions and uses its write configuration. `preferred_locations` and `excluded_locations` guide routing; they do not change which regions are writable |
+| `preferred_locations` and `excluded_locations` take an ordered sequence of region names, such as a list or tuple. The same rules apply to `excluded_locations` on individual calls. | For one region, pass `excluded_locations=["East US"]`. A set, a single string or byte string, or a non-string entry raises `TypeError`. An empty or whitespace-only name raises `ValueError`. |
 | `user_agent_overwrite` raises `TypeError` on both clients, even as `None`. The hedging pool settings raise `TypeError` too, even as `None`: `availability_strategy_executor` on the sync client and `availability_strategy_max_concurrency` on the async client. The SDK sends requests to other regions itself. | See [unsupported settings](#unsupported-settings) |
 | A bad `user_agent_suffix`, longer than 25 characters or containing anything other than ASCII letters, digits, `-`, `_`, `.` or `~`, raises `ValueError` during construction. v4 accepted it | The suffix is added to every request's User-Agent, so it is checked once, up front |
 | `logger` selects the destination for [summaries](#logging) | Set it on the client, not on individual operations. |
@@ -1643,7 +1644,7 @@ async def read_items(
     read_consistency_strategy: Optional[str] = None,
     session_token: Optional[str] = None,
     initial_headers: Optional[dict[str, str]] = None,
-    excluded_locations: Optional[list[str]] = None,
+    excluded_locations: Optional[Sequence[str]] = None,
     priority: Optional[Literal['High', 'Low']] = None,
     throughput_bucket: Optional[int] = None,
     max_integrated_cache_staleness_in_ms: Optional[int] = None,

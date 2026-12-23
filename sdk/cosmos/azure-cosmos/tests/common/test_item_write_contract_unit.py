@@ -795,7 +795,7 @@ def test_excluded_regions_are_sent_without_changing_the_callers_list(writes, ope
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
 def test_excluded_regions_given_as_text_are_rejected(writes, operation):
-    with pytest.raises(TypeError, match="excluded_locations"):
+    with pytest.raises(TypeError, match=r'pass excluded_locations=\["East US"\]'):
         writes.call(operation, *_args(operation), excluded_locations="East US")
     assert writes.nothing_sent
 

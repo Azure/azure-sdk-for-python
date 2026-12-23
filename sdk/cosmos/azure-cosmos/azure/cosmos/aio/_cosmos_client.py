@@ -155,10 +155,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         limits are kept. Setting removed fields such as ``RequestTimeout``,
         ``ReadTimeout`` or the proxy and TLS fields, raises ``TypeError``; set connection
         timeouts with ConnectionPoolOptions on a CosmosRuntime. The policy object is not changed.
-    :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
-    :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
-        in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-        If all preferred locations were excluded, primary/hub location will be used.
+    :keyword Sequence[str] preferred_locations: Region names in order of preference, such as
+        ``["West US", "East US"]``.
+    :keyword Sequence[str] excluded_locations: Regions to skip, such as ``["West US"]``.
+        If all preferred regions are excluded, the client uses the primary region.
     :keyword logging.Logger logger: Logger for operation and page summaries. Defaults to
         ``azure.cosmos.diagnostics``. Failures log at ``WARNING``. Cancellations and successes
         after a retry, throttling, or a region switch log at ``INFO``. Ordinary successes

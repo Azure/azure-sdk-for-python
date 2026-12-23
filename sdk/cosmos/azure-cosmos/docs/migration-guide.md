@@ -73,9 +73,18 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. For HTTP 429 responses, use `retry_throttle_total` for the retry count and `throttle_retry_wait_threshold_seconds` for the combined wait threshold. These settings don't control other failures. |
 | `consistency_level` | Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
 | The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
+| `preferred_locations` or `excluded_locations` | Use a list or tuple, not a set, single string, or byte string. For example, replace `excluded_locations={"East US"}` or `excluded_locations="East US"` with `excluded_locations=["East US"]`. List preferred regions in order of preference. Remove `None` and blank entries that v4 ignored. |
 | `threshold_steps_ms` | Use one `threshold_ms` value in `availability_strategy`. |
 | `proxies` or `proxy_config` | Configure the proxy in the environment and set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true` to allow it for the process. |
 | `connection_verify`, `ssl_config`, `connection_cert`, or `transport` | Remove these arguments. Make sure your environment trusts the account's certificate. |
+
+In v4, passing `excluded_locations="East US"` on the client logged a warning
+but could still send reads to East US. In vNext, the client rejects that string.
+The same rules apply to `excluded_locations` on individual calls. For example,
+change `excluded_locations=["", "East US"]` to `excluded_locations=["East US"]`.
+When you create the client or pass exclusions on a call, a set, a single string
+or byte string, or a non-string entry raises `TypeError`. An empty or
+whitespace-only region name raises `ValueError`.
 
 When at least two regions can serve an eligible read, the client can now send a
 second request to another region by default if the first is slow. This can cost

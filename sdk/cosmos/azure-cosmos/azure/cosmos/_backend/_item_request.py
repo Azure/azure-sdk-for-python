@@ -13,7 +13,7 @@ from azure.core import MatchConditions
 from .._base import _get_match_headers, validate_cache_staleness_value
 from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._availability_strategy_config import DEFAULT_THRESHOLD_MS
-from .._helpers._arguments import validate_seconds
+from .._helpers._arguments import validate_locations, validate_seconds
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from .partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from .request_settings import (
@@ -392,8 +392,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
         if type(max_age) is int and max_age == 0:  # pylint: disable=unidiomatic-typecheck
             max_age = None
     regions = options.get("excludedLocations")
-    if isinstance(regions, str):
-        raise TypeError("excluded_locations must be a sequence of region strings.")
+    validate_locations(regions, "excluded_locations")
     timeout = operation_timeout(options.get("timeout"), f"{operation} timeout")
     return RequestSettings(
         priority=priority,

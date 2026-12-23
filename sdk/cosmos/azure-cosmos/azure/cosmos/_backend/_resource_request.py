@@ -17,6 +17,7 @@ from .._base import build_options, _validate_resource
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
 from .._diagnostic_logging import record_excluded_locations, record_timeout
+from .._helpers._arguments import validate_locations
 from ..exceptions import CosmosClientTimeoutError
 from ._item_request import _hedging, operation_timeout
 from .item_client import OperationContext, _remaining, _Response
@@ -207,8 +208,7 @@ def _common_fields(op, options, headers, default_headers):
             raise TypeError("priority must be High or Low.")
         common["priority"] = common["priority"].capitalize()
     if common.get("excluded_locations") is not None:
-        if isinstance(common["excluded_locations"], str):
-            raise TypeError("excluded_locations must be a sequence of regions.")
+        validate_locations(common["excluded_locations"], "excluded_locations")
         common["excluded_locations"] = tuple(common["excluded_locations"])
     return common
 

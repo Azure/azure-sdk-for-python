@@ -400,7 +400,7 @@ class ContainerProxy:
             read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
             initial_headers: Optional[dict[str, str]] = None,
-            excluded_locations: Optional[list[str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             throughput_bucket: Optional[int] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
@@ -645,10 +645,9 @@ class ContainerProxy:
             the query plan from the gateway.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
-        :keyword list[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the Azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
+        :keyword Sequence[str] excluded_locations: Regions to skip for this query, such as ``["West US"]``.
+            These replace the client's exclusions. If all preferred regions are excluded, the client
+            uses the primary region.
         :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
         :keyword Literal["Local", "Global"] full_text_score_scope: Sets the scope for computing BM25 statistics used
             by FullTextScore in hybrid search queries. When set to "Global" (default), BM25 statistics are computed

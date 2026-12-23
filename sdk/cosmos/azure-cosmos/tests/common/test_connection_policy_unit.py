@@ -459,6 +459,45 @@ def test_retry_keywords_win_over_policy_including_zero(construct_client, overrid
     assert effective_settings(client)["throttling_max_retry_wait_time_seconds"] == wait
 
 
+@pytest.mark.parametrize("from_connection_string", [False, True])
+@pytest.mark.parametrize("option", ["preferred_locations", "excluded_locations"])
+@pytest.mark.parametrize("value", ["East US", "EastUS", "", b"East US", {"East US"}])
+def test_region_setting_rejects_text_and_sets_at_construction(construct_client, from_connection_string, option, value):
+    with pytest.raises(TypeError, match=option) as error:
+        construct_client(from_connection_string=from_connection_string, **{option: value})
+    assert f'{option}=["East US"]' in str(error.value)
+
+
+@pytest.mark.parametrize("option,field", [
+    ("preferred_locations", "PreferredLocations"),
+    ("excluded_locations", "ExcludedLocations"),
+])
+@pytest.mark.parametrize("entry,error", [
+    (None, TypeError), (b"East US", TypeError), ("", ValueError), ("  ", ValueError),
+])
+def test_region_entries_checked_only_when_used(construct_client, option, field, entry, error):
+    policy = ConnectionPolicy()
+    setattr(policy, field, ["East US", entry])
+    with pytest.raises(error, match=rf"{option}\[1\]"):
+        construct_client(connection_policy=policy)
+    client = construct_client(connection_policy=policy, **{option: ("West US",)})
+    assert effective_settings(client)[option] == ("West US",)
+    assert getattr(policy, field) == ["East US", entry]
+
+
+def test_explicit_none_overrides_invalid_policy_regions(construct_client):
+    policy = ConnectionPolicy()
+    policy.PreferredLocations = "West US"
+    policy.ExcludedLocations = "EastUS"
+    with pytest.raises(TypeError, match="preferred_locations"):
+        construct_client(connection_policy=policy)
+    with pytest.raises(TypeError, match="excluded_locations"):
+        construct_client(connection_policy=policy, preferred_locations=None)
+    client = construct_client(connection_policy=policy, preferred_locations=None, excluded_locations=None)
+    assert effective_settings(client)["preferred_locations"] == ()
+    assert effective_settings(client)["excluded_locations"] == ()
+
+
 @pytest.mark.parametrize("locations", [[], ["North Europe"]])
 def test_region_keywords_win_over_policy_even_when_empty(construct_client, locations):
     """Region keywords win over the policy, even when the keyword is an empty list.

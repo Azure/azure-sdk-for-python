@@ -14,7 +14,7 @@ from typing import Any, Callable, Mapping, Optional, TypeVar
 
 from .documents import ConnectionMode, ConnectionPolicy
 from ._diagnostic_settings import _client_configuration
-from ._helpers._arguments import validate_seconds
+from ._helpers._arguments import validate_locations, validate_seconds
 
 
 _Func = TypeVar("_Func", bound=Callable[..., Any])
@@ -398,8 +398,8 @@ def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any
     :type kwargs: Mapping[str, Any]
     :return: Copied options with supported policy values merged without mutating the input.
     :rtype: dict[str, Any]
-    :raises TypeError: A policy or retry setting has the wrong type, or a removed option is used.
-    :raises ValueError: A connection mode or retry setting is out of range.
+    :raises TypeError: A policy, region, or retry setting has the wrong type, or a removed option is used.
+    :raises ValueError: A region name is blank, the connection mode is unsupported, or a retry setting is out of range.
     """
     reject_removed_options(kwargs)
     resolved = dict(kwargs)
@@ -419,7 +419,8 @@ def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any
         ("preferred_locations", "PreferredLocations"),
         ("excluded_locations", "ExcludedLocations"),
     ):
-        value = getattr(policy, attribute)
+        value = resolved.get(keyword, getattr(policy, attribute))
+        validate_locations(value, keyword)
         if keyword not in resolved and value != getattr(stock, attribute):
             resolved[keyword] = value
 

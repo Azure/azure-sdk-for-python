@@ -1337,6 +1337,12 @@ def test_invalid_database_read_guards_fail_before_dispatch(case, options, error)
     case.backend._acquire.assert_not_called()
 
 
+def test_database_read_rejects_single_region_string_before_dispatch(case):
+    with pytest.raises(TypeError, match=r'pass excluded_locations=\["East US"\]'):
+        case.call(case.database.read(excluded_locations="East US"))
+    case.backend._acquire.assert_not_called()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("phase", ["read_database", "get_throughput", "replace_throughput"])
 async def test_cancelling_throughput_workflow_waits_for_current_phase(phase):
