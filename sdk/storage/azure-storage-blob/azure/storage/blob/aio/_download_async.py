@@ -44,7 +44,7 @@ from .._shared.response_handlers import parse_length_from_content_range, process
 from .._shared.constants import DEFAULT_MAX_CONCURRENCY
 from .._shared.validation import is_md5_validation, CV_TYPE_PARSED
 from .._deserialize import deserialize_blob_properties, get_page_ranges_result
-from .._download import process_range_and_offset, _ChunkDownloader
+from .._download import process_range_and_offset, _ChunkDownloader, _write_all
 from .._encryption import (
     adjust_blob_size_for_encryption,
     decrypt_blob,
@@ -129,9 +129,9 @@ class _AsyncChunkDownloader(_ChunkDownloader):
         if self.stream_lock_async:
             async with self.stream_lock_async:
                 self.stream.seek(self.stream_start + (chunk_start - self.start_index))
-                self.stream.write(chunk_data)
+                _write_all(self.stream, chunk_data)
         else:
-            self.stream.write(chunk_data)
+            _write_all(self.stream, chunk_data)
 
     async def _download_chunk(self, chunk_start: int, chunk_end: int) -> Tuple[bytes, int]:
         if self.encryption_options is None:
@@ -796,7 +796,7 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
         # Write the current content to the user stream
         current_remaining = len(self._current_content) - self._current_content_offset
         start = self._current_content_offset
-        count = stream.write(cast(bytes, self._current_content[start : start + current_remaining]))
+        count = _write_all(stream, cast(bytes, self._current_content[start : start + current_remaining]))
 
         self._current_content_offset += count
         self._read_offset += count

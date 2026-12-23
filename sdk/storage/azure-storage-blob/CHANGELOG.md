@@ -13,6 +13,7 @@
 - Added `streaming_retry_total` and `streaming_retry_backoff` keywords to `download_blob` to configure how many times, and how many seconds apart, a failed read of the download response body is retried (defaults to 2 retries, 1 second apart).
 
 ### Bugs Fixed
+- Fixed a bug where `StorageStreamDownloader.readinto` could silently lose data if the destination stream accepted only part of a write. This affects both synchronous and asynchronous downloads.
 - Fixed an issue where `BlobClient.commit_block_list` sent every block in the `Latest` list of the request, ignoring `BlobBlock.state`. Blocks with `BlockState.COMMITTED` or `BlockState.UNCOMMITTED` are now sent as `Committed` or `Uncommitted`.
 - Fixed an issue where `generate_blob_sas` and `generate_container_sas` silently ignored `request_headers` and `request_query_params` when signing with an account key. Doing so now results in a `ValueError` as these keywords are only supported with a `user_delegation_key`.
 
