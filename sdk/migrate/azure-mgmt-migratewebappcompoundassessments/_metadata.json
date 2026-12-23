@@ -1,0 +1,22 @@
+{
+  "apiVersion": "2024-03-03-preview",
+  "apiVersions": {
+    "Microsoft.Migrate": "2024-03-03-preview"
+  },
+  "resourceProviders": [
+    {
+      "apiVersion": "2024-03-03-preview",
+      "providerNamespace": "Microsoft.Migrate",
+      "resourceTypes": [
+        "assessmentProjects",
+        "assessmentProjects/webAppCompoundAssessments",
+        "assessmentProjects/webAppCompoundAssessments/summaries"
+      ]
+    }
+  ],
+  "commit": "5bdf8f572b8438e054797e949ea3486d951a2f46",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/migrate/resource-manager/Microsoft.Migrate/WebAppCompoundAssessments",
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
+}

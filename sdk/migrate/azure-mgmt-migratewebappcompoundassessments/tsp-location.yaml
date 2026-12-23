@@ -1,0 +1,4 @@
+directory: specification/migrate/resource-manager/Microsoft.Migrate/WebAppCompoundAssessments
+commit: 5bdf8f572b8438e054797e949ea3486d951a2f46
+repo: Azure/azure-rest-api-specs
+additionalDirectories: 
