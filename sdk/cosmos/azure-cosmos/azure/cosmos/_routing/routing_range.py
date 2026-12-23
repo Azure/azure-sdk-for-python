@@ -126,8 +126,17 @@ class PartitionKeyRange(object):
 
 
 def _epk_key(value: str) -> str:
-    """Canonical ordering and hash key for zero-padded EPKs."""
-    return value.rstrip("0")
+    """Canonical ordering and hash key for zero-padded EPKs.
+
+    Trailing zero padding is stripped so a physical HPK boundary padded to the full
+    key width compares equal to its unpadded logical prefix. A non-empty, all-zero
+    value (e.g. ``"00"``) must not collapse to the empty string, since the empty
+    string is the distinct sentinel for the absolute minimum of the keyspace.
+    """
+    stripped = value.rstrip("0")
+    if not stripped and value:
+        return "0"
+    return stripped
 
 
 class Range(object):
