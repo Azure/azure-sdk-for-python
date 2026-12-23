@@ -15,9 +15,11 @@ from azure.ai.ml._restclient.azure_ai_assets_v2024_04_01.azureaiassetsv20240401 
 )
 from azure.ai.ml._scope_dependent_operations import OperationConfig, OperationScope, _ScopeDependentOperations
 from azure.ai.ml._telemetry import ActivityType, monitor_with_telemetry_mixin
+from azure.ai.ml._utils._endpoint_utils import TrustedAzureMLHostPolicy
 from azure.ai.ml._utils._experimental import experimental
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml.entities import DeploymentTemplate
+from azure.ai.ml.exceptions import ErrorTarget
 from azure.core.credentials import TokenCredential
 from azure.core.exceptions import ResourceNotFoundError
 from azure.core.tracing.decorator import distributed_trace
@@ -71,6 +73,11 @@ class DeploymentTemplateOperations(_ScopeDependentOperations):
                 subscription_id=self._operation_scope.subscription_id,
                 resource_group_name=self._operation_scope.resource_group_name,
                 credential=self._credential,
+                # The generated client follows next page and long-running operation links from responses with the
+                # caller's token, so keep every request on Azure Machine Learning.
+                per_call_policies=[
+                    TrustedAzureMLHostPolicy(endpoint, self._service_client_kwargs.get("cloud"), ErrorTarget.DEPLOYMENT)
+                ],
                 **client_kwargs,
             )
         return self.__service_client

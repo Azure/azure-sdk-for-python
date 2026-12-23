@@ -29,6 +29,7 @@ from azure.ai.ml._utils._asset_utils import (
     _validate_auto_delete_setting_in_data_output,
     _validate_workspace_managed_datastore,
 )
+from azure.ai.ml._utils._endpoint_utils import TrustedAzureMLHostPolicy
 from azure.ai.ml._utils._http_utils import HttpPipeline
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml._utils.utils import _get_base_urls_from_discovery_service
@@ -116,6 +117,14 @@ class IndexOperations(_ScopeDependentOperations):
                 cloud_name=self._cloud,
             )[WorkspaceDiscoveryUrlKey.API]
 
+            # The generated client follows next page links from responses with the caller's token, so keep every
+            # request on Azure Machine Learning. The check runs first, before any per-call policies passed in.
+            client_kwargs = dict(self._service_client_kwargs)
+            policies = client_kwargs.pop("per_call_policies", None) or []
+            client_kwargs["per_call_policies"] = [
+                TrustedAzureMLHostPolicy(endpoint, self._cloud, ErrorTarget.INDEX),
+                *(policies if isinstance(policies, Iterable) else [policies]),
+            ]
             self.__azure_ai_assets_client = AzureAiAssetsClient042024(
                 endpoint=endpoint,
                 subscription_id=self._operation_scope.subscription_id,
@@ -123,7 +132,7 @@ class IndexOperations(_ScopeDependentOperations):
                 workspace_name=self._operation_scope.workspace_name,
                 credential=self._credential,
                 api_version="2024-04-01-preview",
-                **self._service_client_kwargs,
+                **client_kwargs,
             )
 
             # Index operations require the legacy /genericasset/ path (without v2.0).

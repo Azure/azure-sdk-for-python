@@ -284,10 +284,18 @@ def list_registry_assets(
         params["$orderBy"] = order_by
     if top is not None:
         params["$top"] = top
+    # Imported here because _endpoint_utils imports this module.
+    from azure.ai.ml._utils._endpoint_utils import get_trusted_next_link  # pylint: disable=import-outside-toplevel
+
+    # send_request sends the first page to the endpoint of the client.
+    endpoint = service_client._config.base_url
 
     def get_next(continuation_token=None):
-        if continuation_token:
-            request = HttpRequest("GET", continuation_token, headers={"Accept": "application/json"})
+        # The pipeline adds the caller's token to every request, so a next page link from the response, or a
+        # continuation token from the caller, must be on the host of the first page.
+        next_link = get_trusted_next_link(continuation_token, endpoint, ErrorTarget.REGISTRY)
+        if next_link:
+            request = HttpRequest("GET", next_link, headers={"Accept": "application/json"})
         else:
             request = HttpRequest("GET", url_path, params=params, headers={"Accept": "application/json"})
         response = service_client.send_request(request)

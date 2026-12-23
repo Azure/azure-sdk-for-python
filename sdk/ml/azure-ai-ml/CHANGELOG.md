@@ -5,6 +5,7 @@
 ### Features Added
 
 ### Bugs Fixed
+- Registry asset lists (`list()` of `MLClient.models`, `components`, `data`, `environments` and `evaluators` for a registry) and `MLClient.azure_openai_deployments.list()` now only follow next page links and `by_page()` continuation tokens on the host of the client's endpoint. `MLClient.indexes` and `MLClient.deployment_templates` now only send requests to their endpoint's host or to the Azure Machine Learning API domain of the current cloud. Other URLs raise `ValidationException`.
 
 ## 1.36.0 (2026-12-17)
 

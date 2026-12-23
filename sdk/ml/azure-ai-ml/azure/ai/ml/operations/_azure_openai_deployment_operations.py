@@ -9,7 +9,9 @@ from typing import Any, Iterable, Optional
 
 from azure.ai.ml._restclient.arm_ml_service import MachineLearningServicesMgmtClient as ServiceClient042024PreviewArm
 from azure.ai.ml._scope_dependent_operations import OperationConfig, OperationScope, _ScopeDependentOperations
+from azure.ai.ml._utils._endpoint_utils import get_trusted_next_link
 from azure.ai.ml.entities._autogen_entities.models import AzureOpenAIDeployment
+from azure.ai.ml.exceptions import ErrorTarget
 from azure.core.paging import ItemPaged
 from azure.core.rest import HttpRequest
 
@@ -63,10 +65,15 @@ class AzureOpenAIDeploymentOperations(_ScopeDependentOperations):
             f"/providers/Microsoft.MachineLearningServices/workspaces/{self._workspace_name}"
             f"/connections/{connection_name}/deployments"
         )
+        # send_request sends the first page to the endpoint of the client.
+        endpoint = self._service_client._config.base_url
 
         def get_next(continuation_token: Optional[str] = None) -> Any:
-            if continuation_token:
-                request = HttpRequest("GET", continuation_token)
+            # The pipeline adds the caller's ARM token to every request, so a next page link from the response, or a
+            # continuation token from the caller, must be on the host of the first page.
+            next_link = get_trusted_next_link(continuation_token, endpoint, ErrorTarget.DEPLOYMENT)
+            if next_link:
+                request = HttpRequest("GET", next_link)
             else:
                 request = HttpRequest("GET", base_url, params={"api-version": "2024-04-01-preview"})
             response = self._service_client.send_request(request)
