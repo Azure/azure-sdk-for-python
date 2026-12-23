@@ -835,29 +835,22 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
         running_futures = {
             asyncio.ensure_future(downloader.process_chunk(d)) for d in islice(dl_tasks, 0, self._max_concurrency)
         }
-        while running_futures:
-            # Wait for some download to finish before adding a new one
-            done, running_futures = await asyncio.wait(running_futures, return_when=asyncio.FIRST_COMPLETED)
-            try:
+        try:
+            while running_futures:
+                done, pending = await asyncio.wait(running_futures, return_when=asyncio.FIRST_COMPLETED)
                 for task in done:
                     task.result()
-            except HttpResponseError as error:
-                process_storage_error(error)
-            try:
-                for _ in range(0, len(done)):
-                    next_chunk = next(dl_tasks)
+                running_futures = pending
+                for next_chunk in islice(dl_tasks, len(done)):
                     running_futures.add(asyncio.ensure_future(downloader.process_chunk(next_chunk)))
-            except StopIteration:
-                break
-
-        if running_futures:
-            # Wait for the remaining downloads to finish
-            done, _running_futures = await asyncio.wait(running_futures)
-            try:
-                for task in done:
-                    task.result()
-            except HttpResponseError as error:
-                process_storage_error(error)
+        except HttpResponseError as error:
+            process_storage_error(error)
+        finally:
+            # No range may write to the caller's stream after readinto fails or is cancelled.
+            if running_futures:
+                for task in running_futures:
+                    task.cancel()
+                await asyncio.gather(*running_futures, return_exceptions=True)
 
         self._complete_read()
         return remaining_size

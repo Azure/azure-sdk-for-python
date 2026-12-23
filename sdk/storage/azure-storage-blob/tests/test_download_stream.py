@@ -4,6 +4,7 @@
 # license information.
 # --------------------------------------------------------------------------
 
+import asyncio
 from io import BytesIO
 from unittest.mock import AsyncMock, MagicMock, Mock
 
@@ -77,3 +78,41 @@ def test_readinto_rejects_invalid_write_counts(written):
     with pytest.raises(OSError):
         downloader.readinto(target)
     target.write.assert_called_once_with(b"abcdefghijklmn")
+
+
+@pytest.mark.asyncio
+async def test_readinto_cancels_pending_ranges_on_write_failure():
+    started = asyncio.Event()
+    delayed = None
+
+    async def download(**kwargs):
+        nonlocal delayed
+        if kwargs["range"] == "bytes=5-8":
+            await started.wait()
+        elif kwargs["range"] == "bytes=9-12":
+            delayed = asyncio.current_task()
+            started.set()
+            await asyncio.Event().wait()
+        return download_range(**kwargs)
+
+    class StalledWriter(BytesIO):
+        def write(self, data):
+            if self.tell() == 5:
+                return 0
+            return super().write(data)
+
+    client = AsyncBlobClient(
+        "https://account.blob.core.windows.net", "container", "blob", max_single_get_size=5, max_chunk_get_size=4
+    )
+    client._client.blob.download = AsyncMock(side_effect=download)
+    downloader = await client.download_blob(max_concurrency=2)
+    target = StalledWriter()
+    try:
+        with pytest.raises(BlockingIOError):
+            await asyncio.wait_for(downloader.readinto(target), timeout=5)
+        assert delayed.cancelled()
+        assert target.getvalue() == b"abcde"
+    finally:
+        if delayed is not None and not delayed.done():
+            delayed.cancel()
+            await asyncio.gather(delayed, return_exceptions=True)
