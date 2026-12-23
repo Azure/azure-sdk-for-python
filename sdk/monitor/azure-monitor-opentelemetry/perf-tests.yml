@@ -1,0 +1,21 @@
+Service: monitor-opentelemetry
+
+Project: sdk/monitor/azure-monitor-opentelemetry
+
+PrimaryPackage: azure-monitor-opentelemetry
+
+PackageVersions:
+- azure-monitor-opentelemetry: source
+
+Tests:
+- Test: span-overhead
+  Class: SpanOverheadPerfTest
+  Arguments:
+  - --parallel 1 --pipeline otel
+  - --parallel 1 --pipeline azure-monitor
+
+- Test: log-overhead
+  Class: LogOverheadPerfTest
+  Arguments:
+  - --parallel 1 --pipeline otel
+  - --parallel 1 --pipeline azure-monitor
