@@ -8,6 +8,9 @@ parameters:
   - name: ServiceDirectory
     type: string
     default: ''
+  - name: UseServicePrDiff
+    type: boolean
+    default: false
   - name: Artifacts
     type: object
     default: []
@@ -83,23 +86,53 @@ steps:
       }
     displayName: Set Component Governance Path
 
-  # Create package properties file before updating the version to daily dev build
-  # This is required to set the package version in info file before it's updated.
-  - template: /eng/common/pipelines/templates/steps/save-package-properties.yml
-    parameters:
-      ServiceDirectory: ${{ parameters.ServiceDirectory }}
-      ExcludePaths: ${{ parameters.ExcludePaths }}
+  - ${{ if parameters.UseServicePrDiff }}:
+    # The shared PR diff step can treat a failed Git comparison as "no changes".
+    - pwsh: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        if (-not $env:SYSTEM_PULLREQUEST_TARGETBRANCH -or -not $env:SYSTEM_PULLREQUEST_SOURCECOMMITID) {
+          throw 'Cannot select PR packages without the target branch and source commit.'
+        }
+        $target = "origin/$($env:SYSTEM_PULLREQUEST_TARGETBRANCH)" -replace 'refs/heads/'
+        git diff --name-only "$target...$($env:SYSTEM_PULLREQUEST_SOURCECOMMITID)" -- | Out-Null
+      displayName: Validate PR diff inputs
+      workingDirectory: $(Build.SourcesDirectory)
 
-  # set dev build calls SavePackageProperties with dev version if necessary. this will never happen in a PR build
-  # however, it will set the variable SetDevVersion as appropriate for normal nightly runs
-  - template: set-dev-build.yml
-    parameters:
-      ServiceDirectory: ${{ parameters.ServiceDirectory }}
+    # Same discovery as the generic PR pipeline, then keep only this service's packages.
+    - template: /eng/common/pipelines/templates/steps/save-package-properties.yml
+      parameters:
+        ServiceDirectory: auto
+        ExcludePaths: ${{ parameters.ExcludePaths }}
 
-  - template: /eng/common/pipelines/templates/steps/save-package-properties.yml
-    parameters:
-      ServiceDirectory: ${{ parameters.ServiceDirectory }}
-      ExcludePaths: ${{ parameters.ExcludePaths }}
+    - task: PowerShell@2
+      displayName: Keep ${{ parameters.ServiceDirectory }} packages
+      inputs:
+        pwsh: true
+        filePath: eng/scripts/Select-ServicePrPackages.ps1
+        arguments: >
+          -ServiceDirectory '${{ parameters.ServiceDirectory }}'
+          -PackagePropertiesFolder '$(Build.ArtifactStagingDirectory)/PackageInfo'
+
+    - template: set-dev-build.yml
+      parameters:
+        ServiceDirectory: ${{ parameters.ServiceDirectory }}
+
+  - ${{ else }}:
+    # Save the original version before the nightly build updates it.
+    - template: /eng/common/pipelines/templates/steps/save-package-properties.yml
+      parameters:
+        ServiceDirectory: ${{ parameters.ServiceDirectory }}
+        ExcludePaths: ${{ parameters.ExcludePaths }}
+
+    - template: set-dev-build.yml
+      parameters:
+        ServiceDirectory: ${{ parameters.ServiceDirectory }}
+
+    - template: /eng/common/pipelines/templates/steps/save-package-properties.yml
+      parameters:
+        ServiceDirectory: ${{ parameters.ServiceDirectory }}
+        ExcludePaths: ${{ parameters.ExcludePaths }}
 
   - template: /eng/pipelines/templates/steps/resolve-package-targeting.yml
     parameters:
@@ -209,7 +242,7 @@ steps:
       python eng/scripts/run_with_1es_proxy_trust.py sdk_build -d "$(Build.ArtifactStagingDirectory)" "$(TargetingString)" --inactive --service="${{ parameters.ServiceDirectory }}"
       exit $LASTEXITCODE
     displayName: 'Generate Packages'
-    condition: and(succeeded(), or(eq(variables['ENABLE_EXTENSION_BUILD'], 'true'), eq('${{ parameters.ArtifactSuffix }}', 'linux')))
+    condition: and(succeeded(), ne(variables['TargetingString'], 'null'), or(eq(variables['ENABLE_EXTENSION_BUILD'], 'true'), eq('${{ parameters.ArtifactSuffix }}', 'linux')))
     ${{ if parameters.InstallMsRustToolchain }}:
       timeoutInMinutes: 210
     ${{ else }}:
@@ -254,10 +287,15 @@ steps:
 
   - pwsh: |
       which python
-      twine check $(Build.ArtifactStagingDirectory)/**/*.whl
-      twine check $(Build.ArtifactStagingDirectory)/**/*.tar.gz
+      # Some native packages produce wheels only when selected on their own.
+      $distributions = @(Get-ChildItem -Path "$(Build.ArtifactStagingDirectory)" -Recurse -File -Include '*.whl', '*.tar.gz')
+      if (-not $distributions.Count) {
+        throw 'No built distributions to verify.'
+      }
+      twine check $distributions.FullName
+      exit $LASTEXITCODE
     displayName: 'Verify Readme'
-    condition: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Linux'))
+    condition: and(succeededOrFailed(), eq(variables['Agent.OS'], 'Linux'), ne(variables['TargetingString'], 'null'))
 
   - ${{ parameters.BeforePublishSteps }}
 
