@@ -10,7 +10,12 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from azure.storage.fileshare import generate_file_sas
+from azure.storage.fileshare import (
+    ResourceTypes,
+    UserDelegationKey,
+    generate_account_sas,
+    generate_file_sas,
+)
 
 
 @pytest.mark.parametrize(
@@ -42,3 +47,73 @@ def test_generate_file_sas_expiry(expiry, expected):
         expiry=expiry,
     )
     assert parse_qs(sas)["se"] == [expected]
+
+
+@pytest.mark.parametrize("field", ["account_name", "permission", "start", "ip"])
+def test_generate_account_sas_rejects_newline(field):
+    kwargs = {
+        "account_name": "account",
+        "account_key": "a2V5",
+        "resource_types": ResourceTypes(object=True),
+        "permission": "r",
+        "expiry": "2026-10-13T12:34:56Z",
+        field: "a\nb",
+    }
+    with pytest.raises(ValueError, match="newline"):
+        generate_account_sas(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"account_name": "a\nb"},
+        {"share_name": "a\nb"},
+        {"file_path": ["directory", "a\nb"]},
+        {"permission": "a\nb"},
+        {"policy_id": "a\nb"},
+        {"ip": "a\nb"},
+        {"cache_control": "a\nb"},
+    ],
+)
+def test_generate_file_sas_rejects_newline(override):
+    kwargs = {
+        "account_name": "account",
+        "share_name": "share",
+        "file_path": ["directory", "file"],
+        "account_key": "a2V5",
+        "permission": "r",
+        "expiry": "2026-10-13T12:34:56Z",
+        **override,
+    }
+    with pytest.raises(ValueError, match="newline"):
+        generate_file_sas(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "signed_oid, override",
+    [
+        ("a\nb", {}),
+        ("oid", {"user_delegation_oid": "a\nb"}),
+    ],
+)
+def test_generate_file_sas_user_delegation_rejects_newline(signed_oid, override):
+    key = UserDelegationKey()
+    key.signed_oid = signed_oid
+    key.signed_tid = "tid"
+    key.signed_start = "2026-10-13T11:34:56Z"
+    key.signed_expiry = "2026-10-13T12:34:56Z"
+    key.signed_service = "b"
+    key.signed_version = "2026-12-06"
+    key.value = "a2V5"
+
+    kwargs = {
+        "account_name": "account",
+        "share_name": "share",
+        "file_path": ["directory", "file"],
+        "user_delegation_key": key,
+        "permission": "r",
+        "expiry": "2026-10-13T12:34:56Z",
+        **override,
+    }
+    with pytest.raises(ValueError, match="newline"):
+        generate_file_sas(**kwargs)

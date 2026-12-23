@@ -11,7 +11,12 @@ from urllib.parse import parse_qs
 from ._shared import sign_string
 from ._shared.constants import X_MS_VERSION
 from ._shared.models import Services, UserDelegationKey
-from ._shared.shared_access_signature import QueryStringConstants, SharedAccessSignature, _SharedAccessHelper
+from ._shared.shared_access_signature import (
+    QueryStringConstants,
+    SharedAccessSignature,
+    _reject_newlines,
+    _SharedAccessHelper,
+)
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -269,6 +274,7 @@ class _FileSharedAccessHelper(_SharedAccessHelper):
             return_value = self.query_dict.get(query) or ""
             return return_value + "\n"
 
+        _reject_newlines(account_name, path)
         if path[0] != "/":
             path = "/" + path
 

@@ -5,6 +5,7 @@
 ### Features Added
 
 ### Bugs Fixed
+- Fixed an issue where `generate_account_sas` and `generate_queue_sas` accepted fields containing newline characters (`\n`), which are used to separate the signed fields. Doing so now results in a `ValueError`.
 
 ## 12.18.2 (2026-12-02)
 

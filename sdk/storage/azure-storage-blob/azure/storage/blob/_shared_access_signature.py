@@ -11,7 +11,12 @@ from urllib.parse import parse_qs
 from ._shared import sign_string, url_quote
 from ._shared.constants import X_MS_VERSION
 from ._shared.models import Services, UserDelegationKey
-from ._shared.shared_access_signature import QueryStringConstants, SharedAccessSignature, _SharedAccessHelper
+from ._shared.shared_access_signature import (
+    QueryStringConstants,
+    SharedAccessSignature,
+    _reject_newlines,
+    _SharedAccessHelper,
+)
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -351,6 +356,7 @@ class _BlobSharedAccessHelper(_SharedAccessHelper):
     ):
         if user_delegation_key is None and (request_headers or request_query_params):
             raise ValueError("request_headers and request_query_params are only supported with a user delegation key.")
+        _reject_newlines(account_name, path)
         if path[0] != "/":
             path = "/" + path
 
