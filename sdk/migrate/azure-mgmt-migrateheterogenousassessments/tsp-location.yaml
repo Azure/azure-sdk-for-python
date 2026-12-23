@@ -1,0 +1,4 @@
+directory: specification/migrate/resource-manager/Microsoft.Migrate/HeterogenousAssessments
+commit: b4e0330599c60beb5101eb8e4ba5d1e5a5d0a67c
+repo: Azure/azure-rest-api-specs
+additionalDirectories: 
