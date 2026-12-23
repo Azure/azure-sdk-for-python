@@ -1734,8 +1734,10 @@ items again if you didn't save a continuation token after every page.
 
 Pass the continuation token unchanged to `by_page(continuation_token=token)` with the same
 query, parameters, and partition scope. If you used `feed_range`, use that same
-range, not an equivalent `partition_key`. Omit the continuation token to start over. An empty
-string raises `ValueError`.
+range, not an equivalent `partition_key`. To start over, omit the token or pass
+`None` when you create the query. Both `query_items(continuation=...)` and
+`by_page(continuation_token=...)` raise `ValueError` for an empty or whitespace-only
+string before sending a request, regardless of partition scope.
 
 Cross-partition queries with `ORDER BY`, `TOP`, or `OFFSET ... LIMIT` can support
 resuming. You can read a cross-partition `GROUP BY` query to the end using
@@ -2066,19 +2068,30 @@ that changes both a parent path and a child path, such as `/address` and
 `/address/city`.
 
 **Retrying an increment.** Only a client-side patch uses `patch_tracking_id`.
-Read it from `result.patch_tracking_id` or, after `CosmosHttpResponseError`
-or `CosmosClientTimeoutError`, from `error.patch_tracking_id`. Reuse it
-only for the same change and only while the item retains the tracking entry.
+After a successful call, read the ID from `result.patch_tracking_id`. After
+`CosmosHttpResponseError`, `CosmosClientTimeoutError`, or `ServiceResponseError`,
+check `getattr(error, "patch_tracking_id", None)`. The ID can be `None`.
+For example, if about a second or less remains when the client sends the patch,
+the call can time out before the client returns the ID it generated.
+
+If your app may need to retry, create and save a UUID before the first call
+and pass it as `patch_tracking_id`. If you exclude the write region, even the
+first attempt with your own ID can fail with `ServiceResponseError`. A read
+from another region might not show a recent write, so a missing ID there
+doesn't prove the change wasn't saved.
+
+Reuse the ID only for the same change and only while the item retains the
+tracking entry. Without an ID, don't repeat an increment unless you know it
+wasn't applied. If other apps can change the quantity, reading the quantity
+alone doesn't tell you which app changed it.
 
 Server-side patches ignore the ID. If a filtered increment changes a quantity
 from 1 to 2 but the reply is lost, retrying with the same ID can increase it
 to 3 if the filter still matches.
 
 Cancelling an async patch doesn't tell you whether the service saved it.
-`asyncio.CancelledError` carries no tracking ID. For a client-side retry,
-you can reuse an ID you supplied and saved before the call. Without tracking,
-don't repeat an increment unless you can establish that it wasn't applied.
-If other apps can change the quantity, reading 2 doesn't prove who changed it.
+`asyncio.CancelledError` carries no tracking ID, even if you supplied one.
+For a client-side retry, use the ID you saved before the call.
 
 | What changed from v4 | What callers should do |
 |---|---|
@@ -2259,13 +2272,11 @@ not current consumption. For manual throughput, read `offer_throughput` in RU/s.
 For autoscale, read
 `auto_scale_max_throughput`; `offer_throughput` is `None`, not zero.
 
-<a id="missing-throughput"></a>
-
 | Scenario | v4 behavior | What vNext changes and why |
 |---|---|---|
 | The app reads database or container throughput. | The declared return type was `ThroughputProperties`. | The return type is `Optional[ThroughputProperties]`. Check for `None` before reading capacity or response headers. |
-| An existing database has no shared throughput. | Raised `CosmosResourceNotFoundError` (404) when the lookup returned no matching setting. | `database.get_throughput()` returns `None`. A missing database still raises `CosmosResourceNotFoundError` (404). |
-| An existing container uses shared database throughput. | Raised `IndexError` when the lookup returned no matching setting. | `container.get_throughput()` returns `None`. Read shared throughput with `database.get_throughput()`. A missing container still raises `CosmosResourceNotFoundError` (404). |
+| An existing database has no shared throughput. | Raised `AttributeError` instead of reporting that no throughput was set. | `database.get_throughput()` returns `None`. A missing database still raises `CosmosResourceNotFoundError` (404). |
+| An existing container uses shared database throughput. | Raised `AttributeError` instead of reporting that no throughput was set. | `container.get_throughput()` returns `None`. Read shared throughput with `database.get_throughput()`. A missing container still raises `CosmosResourceNotFoundError` (404). |
 | The app needs the request charge for the read. | The response hook received the headers. | `response_hook` raises `TypeError`, even when set to `None`. To track the cost of every call, including calls that return `None`, set `diagnostics_handler` on `CosmosClient` and read `details.request_charge`. The charge includes all reads made by that call. |
 
 **Async signature** (both proxies; the sync methods take the same arguments)
@@ -2314,7 +2325,7 @@ maximum. It does not create capacity or switch modes.
 | Resume tracking an earlier change | No poller. | Pass the saved continuation token to `begin_replace_throughput()`. |
 | The app changes an autoscale maximum and reads the result. | After setting 5,000 RU/s, `result.auto_scale_max_throughput` was `None`; a separate `get_throughput()` returned a maximum of `5000`. | Once confirmed, the result reports `auto_scale_max_throughput == 5000` and `offer_throughput is None`. |
 | The app requests a different mode, passes an empty setting or supplies only `auto_scale_increment_percent`. | Could report success without changing capacity. | Raises `ValueError`. Specify either manual capacity or an autoscale maximum to match the current mode. Include `auto_scale_max_throughput` when setting a percentage. |
-| The resource has no throughput setting of its own. | The error depended on the [resource type](#missing-throughput). | Both methods raise `CosmosResourceNotFoundError` (404, sub-status 20301). If the container shares database throughput, use `database.begin_replace_throughput()`. |
+| The resource has no throughput setting of its own. | Raised `AttributeError`. | Both methods raise `CosmosResourceNotFoundError` (404, sub-status 20301). If the container shares database throughput, use `database.begin_replace_throughput()`. |
 | The app needs the response headers. | A response hook could inspect or change the returned record. | `response_hook` raises `TypeError`. The poller adds the charges for the lookups, the replacement and any status checks. If any of those responses lacks a charge, `result.get_response_headers()` omits `x-ms-request-charge` and `result.diagnostics.request_charge` is `None`. |
 
 **Checking and resuming a throughput change**

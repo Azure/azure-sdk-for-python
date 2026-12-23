@@ -62,6 +62,7 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 
 | If your app uses | What to do in vNext |
 |---|---|
+| `CosmosClient.from_connection_string(connection_string, credential=...)` | In v4, the sync client used the separate key, but the async client used the key in the connection string. Both clients now raise `TypeError` even for `credential=None`. Omit `credential` to use the key in the connection string. For a separate key or Microsoft Entra credential, use `CosmosClient(endpoint, credential=credential)`. |
 | `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
 | `request_timeout` | In v4, `request_timeout` limited how long the client waited to open a connection, in milliseconds. Divide by 1,000 to convert to seconds. For example, replace `request_timeout=3000` with `ConnectionPoolOptions(connection_timeout=3)` on the runtime shown below. Don't use `timeout=3` for this: it limits the whole operation, including retries and waits. |
 | `connection_timeout` on the client | Set it on `ConnectionPoolOptions` as shown below. |
@@ -176,6 +177,28 @@ from the ones you pass, or are in a different order, the call raises
 `default_ttl` and throughput, still aren't checked.
 
 As in Python v4, the settings you supply do not change an existing resource.
+
+### Pass container options by name
+
+If you use the synchronous Python v4 client, update these calls before
+upgrading. Both vNext clients raise `TypeError` for the calls on the left.
+The asynchronous Python v4 client already rejected them.
+
+| Python v4 sync | vNext |
+|---|---|
+| `db.create_container("orders", pk, policy)` | `db.create_container("orders", pk, indexing_policy=policy)` |
+| `db.replace_container("orders", pk, policy)` | `db.replace_container("orders", pk, indexing_policy=policy)` |
+| `db.list_containers(5)` | `db.list_containers(max_item_count=5)` |
+| `db.query_containers(query, params, 5)` | `db.query_containers(query, parameters=params, max_item_count=5)` |
+| `container.read(None, True, True)` | `container.read(populate_partition_key_range_statistics=True, populate_quota_info=True)` |
+| `db.delete_container("orders", True)` | `db.delete_container("orders")` |
+
+Remove `populate_query_metrics` from these calls. It was the first argument
+to `container.read()` and the second argument to `db.delete_container()`.
+
+To list every container, replace `db.query_containers()` with
+`db.list_containers()`. In vNext, `query_containers()` requires a `query`
+argument. Passing `None` without parameters still lists every container.
 
 ### Read throughput and account settings
 
@@ -396,6 +419,10 @@ If you supply a SQL condition, use `"ServerSide"` or omit `patch_strategy`.
 `"ClientSide"` can’t evaluate a SQL condition. Explicitly choosing `"Auto"`
 for this filtered increment fails.
 
+If your app may need to retry a client-side increment, create a UUID, save it,
+and pass it as `patch_tracking_id` on the first call. If the call times out,
+the error may not include an ID that the client generated.
+
 Only client-side patches use `patch_tracking_id`. Reuse the ID for the same
 increment, not a new one. If you cancel an async patch, the change may have
 been saved and `asyncio.CancelledError` won't include the ID. Without a
@@ -409,6 +436,13 @@ for how long the client keeps tracking IDs and when it removes them.
 See how to [retry an increment and read the updated order in a batch](../samples/order_write_retries.py).
 
 ### Check conditional reads
+
+Python v4 returned the database properties even with a stale `If-Match` value.
+Python v5 rejects `If-Match`, `MatchConditions.IfNotModified`, and
+`MatchConditions.IfPresent` with `TypeError` before sending the request.
+Call `database.read()` without arguments to get the current properties.
+To read them only if they changed, use
+`database.read(etag=saved_etag, match_condition=MatchConditions.IfModified)`.
 
 Python v4 ignored `If-None-Match` in `initial_headers` on `read_item()`.
 Python v5 honors it. If the ETag matches, the result is empty. Keep the saved
@@ -440,9 +474,19 @@ write itself.
 
 ### Check conditional writes
 
+**Check cleanup jobs that call `delete_database()`.** Python v4 warned about
+`MatchConditions.IfModified` but deleted the database even when the ETag matched.
+Python v5 raises `TypeError` before sending the request. To delete the database
+only if its properties haven't changed, pass `etag=saved_etag` and
+`match_condition=MatchConditions.IfNotModified`. Use `client.delete_database(name)`
+only if you intend to delete the database unconditionally.
+
 Review `initial_headers` before upgrading. vNext sends headers that
-4.x ignored. For example, a stale `If-Match` value can stop a write with HTTP
-412 (`CosmosAccessConditionFailedError`).
+4.x ignored. For example, Python v4 deleted the database even when
+`initial_headers` contained a stale `If-Match` value. Python v5 sends the
+header, so the service rejects the delete and the client raises
+`CosmosAccessConditionFailedError` (HTTP 412).
+
 Concurrent increments can also return 412 even if you didn't supply an ETag.
 
 vNext can retry a write even if you didn't enable `retry_write` in 4.x.
@@ -503,6 +547,15 @@ Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
 
 If your app saved progress for a query on 4.x, start that query again from the
 beginning. Don't pass a 4.x continuation token to vNext.
+
+In 4.x, `by_page("")` could restart the query and return items your app had
+already processed. In vNext, `by_page()` and `query_items()` raise `ValueError`
+if the continuation token is empty or contains only whitespace. If a saved
+token is blank, don't restart unless it's safe to process the same items again.
+
+To start from the beginning, omit `continuation` when you create the query.
+Calling `by_page()` or `by_page(None)` on a query created with a saved token
+resumes from that token.
 
 If your app saves query progress, read `pages.continuation_token` after
 processing the whole page and before requesting the next one. Don't rely on

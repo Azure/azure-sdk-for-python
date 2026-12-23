@@ -159,10 +159,9 @@ class DatabaseProxy(object):
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: Database ETag used with ``match_condition`` for a conditional read.
-        :keyword match_condition: Condition translated to a request header. Use
-            ``IfModified`` with an ETag for cache validation; a 304 returns an empty
-            dict. An ``If-Match`` condition is sent, but the service does not check it
-            when reading a database.
+        :keyword match_condition: Use ``MatchConditions.IfModified`` with ``etag`` to read the
+            database properties only if they have changed. If the ETag still matches, the
+            result is an empty dict (304 Not Modified).
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds
             from 0 up to, but not including, 2**64; booleans are not accepted.
@@ -178,7 +177,8 @@ class DatabaseProxy(object):
             locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
             US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
             excluded_location will override existing excluded_locations in client level.
-        :raises TypeError: An obsolete or unsupported argument was supplied.
+        :raises TypeError: An ``If-Match`` condition or an unsupported argument was supplied.
+            The client rejects ``If-Match`` before sending the request.
             ``no_response`` and ``max_item_count`` are rejected for any value, because this call reads the
             properties of a single resource.
         :raises ValueError: The operation timeout is not a supported numeric duration.
