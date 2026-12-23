@@ -310,7 +310,7 @@ def test_management_link_setup_converts_timeout_error():
 )
 async def test_cached_management_link_is_not_closed_by_failed_borrower(is_async, setup_error):
     client = object.__new__(AMQPClientAsync if is_async else AMQPClient)
-    link = MagicMock()
+    link = MagicMock(failed=False)
     client._mgmt_links = {"$management": link}
     if is_async:
         client._mgmt_link_lock_async = asyncio.Lock()

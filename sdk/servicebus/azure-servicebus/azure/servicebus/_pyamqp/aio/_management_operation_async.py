@@ -9,7 +9,6 @@ import time
 from functools import partial
 
 from ._management_link_async import ManagementLink
-from ..error import AMQPLinkError, ErrorCondition
 
 from ..constants import ManagementOpenResult, ManagementExecuteOperationResult
 
@@ -35,6 +34,15 @@ class ManagementOperation(object):
         )
         self._responses = {}
         self._mgmt_error = None
+        self._mgmt_link_failed = False
+
+    @property
+    def failed(self) -> bool:
+        """Whether the link pair failed to open or broke after opening. A failed operation can't recover.
+
+        :rtype: bool
+        """
+        return self._mgmt_link_failed
 
     async def _on_amqp_management_open_complete(self, result):
         """Callback run when the send/receive links are open and ready
@@ -44,11 +52,12 @@ class ManagementOperation(object):
         :type result: int
         """
         self._mgmt_link_open_status = result
+        if result != ManagementOpenResult.OK:
+            self._mgmt_link_failed = True
 
     async def _on_amqp_management_error(self):
         """Callback run if an error occurs in the send/receive links."""
-        # TODO: This probably shouldn't be ValueError
-        self._mgmt_error = ValueError("Management Operation error occurred.")
+        self._mgmt_link_failed = True
 
     async def _on_execute_operation_complete(
         self, operation_id, operation_result, status_code, status_description, raw_message, error=None
@@ -89,13 +98,17 @@ class ManagementOperation(object):
                 type=operation_type,
             )
 
-            while not self._responses[operation_id] and not self._mgmt_error:
+            while not self._responses[operation_id] and not self._mgmt_error and not self._mgmt_link_failed:
                 if timeout and timeout > 0:
                     now = time.monotonic()
                     if (now - start_time) >= timeout:
                         raise TimeoutError("Failed to receive mgmt response in {} seconds".format(timeout))
                 await self._connection.listen()
 
+            # Closing a failed link pair completes its pending operations with a generic LINK_CLOSED
+            # error, so check for the failure first.
+            if not self._responses[operation_id] and self._mgmt_link_failed:
+                raise self._mgmt_link.failure_cause()
             if self._mgmt_error:
                 raise self._mgmt_error
 
@@ -110,22 +123,9 @@ class ManagementOperation(object):
         await self._mgmt_link.open()
 
     async def ready(self):
-        try:
-            raise self._mgmt_error
-        except TypeError:
-            pass
-
-        if self._mgmt_link_open_status == ManagementOpenResult.OPENING:
-            return False
-        if self._mgmt_link_open_status == ManagementOpenResult.OK:
-            return True
-        # ManagementOpenResult.ERROR or CANCELLED
-        # TODO: update below with correct status code + info
-        raise AMQPLinkError(
-            condition=ErrorCondition.ClientError,
-            description="Failed to open mgmt link, management link status: {}".format(self._mgmt_link_open_status),
-            info=None,
-        )
+        if self._mgmt_link_failed:
+            raise self._mgmt_link.failure_cause()
+        return self._mgmt_link_open_status == ManagementOpenResult.OK
 
     async def close(self):
         await self._mgmt_link.close()
