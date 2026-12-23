@@ -126,8 +126,14 @@ class PartitionKeyRange(object):
 
 
 def _epk_key(value: str) -> str:
-    """Canonical ordering and hash key for zero-padded EPKs."""
-    return value.rstrip("0")
+    """Canonical ordering and hash key for zero-padded EPKs.
+
+    :param str value: Effective partition key in hexadecimal.
+    :return: The unpadded key, retaining one zero for a nonempty all-zero key.
+    :rtype: str
+    """
+    # The minimum EPK ("") and its successor ("00") bound the migrated-container empty key.
+    return value.rstrip("0") or value[:1]
 
 
 class Range(object):
@@ -347,14 +353,28 @@ class Range(object):
         )
 
     def is_subset(self, parent_range: 'Range') -> bool:
+        """Check whether this range is fully contained within ``parent_range``.
+
+        :param Range parent_range: The candidate containing range.
+        :return: True if this range is a subset of ``parent_range``, False otherwise.
+        :rtype: bool
+        """
         normalized_parent_range = parent_range.to_normalized_range()
         normalized_child_range = self.to_normalized_range()
-        return (self._compare_helper(normalized_parent_range.min, normalized_child_range.min) <= 0 and
-                self._compare_helper(normalized_parent_range.max, normalized_child_range.max) >= 0)
+        min_relation = self._compare_helper(normalized_parent_range.min, normalized_child_range.min)
+        max_relation = self._compare_helper(normalized_parent_range.max, normalized_child_range.max)
+        return min_relation <= 0 <= max_relation
 
 
 def _query_replacement_ranges(checkpoint: Range, replacements):
-    """Yield the producer's logical target and any filter needed beyond physical routing."""
+    """Yield the producer's logical target and any filter needed beyond physical routing.
+
+    :param Range checkpoint: The recovery checkpoint scope to clip replacement targets to.
+    :param replacements: Candidate partition key range replacement targets.
+    :type replacements: Iterable[dict]
+    :return: Pairs of (target, filter) where filter is None unless the target was clipped.
+    :rtype: Iterator[tuple]
+    """
     for target in replacements:
         physical = Range.PartitionKeyRangeToRange(target)
         scope = physical.intersect(checkpoint)
