@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.core.exceptions import ServiceResponseError
-from azure.cosmos import exceptions
+from azure.cosmos import _rust, exceptions
 from _fault_evidence import assert_fields, capture_attempts, data_plane_attempts
 from fault_injection._delayed_create import assert_client_rejects_rules, checked_rules
 from fault_injection import _regional_routing
@@ -103,6 +103,11 @@ def test_worker_preserves_parent_sdk_import(tmp_path, monkeypatch, sdk_location)
         sdk.mkdir(parents=True)
         (sdk / "__init__.py").write_text("", encoding="utf-8")
     selected = installed if sdk_location == "installed" else source
+    # CI adds the checkout to sys.path after importing the wheel. The checkout has no native extension.
+    shadow = source / "azure" / "cosmos"
+    shadow.mkdir(parents=True)
+    (shadow.parent / "__init__.py").write_text("", encoding="utf-8")
+    (shadow / "__init__.py").write_text("", encoding="utf-8")
     module = selected / "worker_sdk" / "_ext.py"
     module.write_text("", encoding="utf-8")
     (tests / "conftest.py").write_text(
@@ -114,9 +119,13 @@ def test_worker_preserves_parent_sdk_import(tmp_path, monkeypatch, sdk_location)
     test.write_text(
         'def test_import():\n'
         '    from worker_sdk import _ext\n'
+        '    from azure.cosmos import _rust\n'
+        f'    assert _rust.__file__ == {_rust.__file__!r}\n'
         f'    assert _ext.__file__ == {str(module)!r}\n',
         encoding="utf-8",
     )
+    if selected != source:
+        monkeypatch.syspath_prepend(str(source))
     monkeypatch.syspath_prepend(str(selected))
     monkeypatch.setattr(_regional_routing, "__file__", str(tests / "_regional_routing.py"))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
