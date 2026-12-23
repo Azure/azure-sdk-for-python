@@ -363,6 +363,7 @@ class TestStrictReleaseLookup:
             (403, b'{"message": "Forbidden"}'),
             (200, b"{"),
             (200, b"[]"),
+            (200, b"null"),
             (200, b'{"message": "missing releases"}'),
             (200, b'{"releases": null}'),
             (200, b'{"releases": {"1.0.0": null}}'),

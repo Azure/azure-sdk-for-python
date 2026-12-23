@@ -67,7 +67,10 @@ class PyPIClient:
                 return None
             if response.status != 200:
                 raise ValueError(f"PyPI request failed with HTTP {response.status}: {url}")
-        return json.loads(response.data.decode("utf-8"))
+        data = json.loads(response.data.decode("utf-8"))
+        if strict and not isinstance(data, dict):
+            raise ValueError(f"Invalid PyPI JSON response: {url}")
+        return data
 
     # ------------------------------------------------------------------
     # PyPI JSON endpoints (fall back to pypi.org when on AzDO backend)
