@@ -55,14 +55,15 @@ class TestDellStorageMgmtFileSystemsOperations(AzureMgmtRecordedTestCase):
                         "keyUrl": "str",
                     },
                     "marketplace": {
-                        "offerId": "str",
-                        "planId": "str",
-                        "planName": "str",
                         "endDate": "str",
                         "marketplaceSubscriptionId": "str",
                         "marketplaceSubscriptionStatus": "str",
+                        "offerId": "str",
+                        "planId": "str",
+                        "planName": "str",
                         "privateOfferId": "str",
                         "publisherId": "str",
+                        "saasResourceId": "str",
                         "termUnit": "str",
                     },
                     "user": {"email": "str"},
@@ -141,5 +142,16 @@ class TestDellStorageMgmtFileSystemsOperations(AzureMgmtRecordedTestCase):
     def test_file_systems_list_by_subscription(self, resource_group):
         response = self.client.file_systems.list_by_subscription()
         result = [r for r in response]
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy
+    def test_file_systems_latest_linked_saa_s(self, resource_group):
+        response = self.client.file_systems.latest_linked_saa_s(
+            resource_group_name=resource_group.name,
+            filesystem_name="str",
+        )
+
         # please add some check logic here by yourself
         # ...
