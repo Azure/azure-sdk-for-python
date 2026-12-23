@@ -1,0 +1,25 @@
+{
+  "apiVersion": "2024-03-03-preview",
+  "apiVersions": {
+    "Microsoft.Migrate": "2024-03-03-preview"
+  },
+  "resourceProviders": [
+    {
+      "apiVersion": "2024-03-03-preview",
+      "providerNamespace": "Microsoft.Migrate",
+      "resourceTypes": [
+        "assessmentProjects",
+        "assessmentProjects/aksAssessmentOptions",
+        "assessmentProjects/aksAssessments",
+        "assessmentProjects/aksAssessments/assessedWebApps",
+        "assessmentProjects/aksAssessments/clusters",
+        "assessmentProjects/aksAssessments/summaries"
+      ]
+    }
+  ],
+  "commit": "64b9bec3a3124115638ba4fae214e5d50186ec3a",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/migrate/resource-manager/Microsoft.Migrate/AKSAssessments",
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
+}

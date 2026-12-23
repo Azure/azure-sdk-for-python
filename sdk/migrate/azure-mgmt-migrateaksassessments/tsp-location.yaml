@@ -1,0 +1,4 @@
+directory: specification/migrate/resource-manager/Microsoft.Migrate/AKSAssessments
+commit: 64b9bec3a3124115638ba4fae214e5d50186ec3a
+repo: Azure/azure-rest-api-specs
+additionalDirectories: 
