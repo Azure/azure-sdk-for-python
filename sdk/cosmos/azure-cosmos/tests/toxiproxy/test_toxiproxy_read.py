@@ -32,6 +32,7 @@ from toxiproxy._toxiproxy import (
 )
 from toxiproxy._tcp_observer import (
     CANCEL_MAX_BYTES,
+    PROXY_RESETS,
     assert_cutoff_connection,
     assert_persistent_cutoffs,
     assert_reset_connection,
@@ -408,8 +409,7 @@ async def exercise_reset(read, proxy, identity, inject_fault, asynchronous):
         resets = [
             key
             for key, connection in after.items()
-            if connection["end_reason"] == "ConnectionResetError"
-            and connection["end_direction"] == "upstream"
+            if (connection["end_reason"], connection["end_direction"], connection["end_operation"]) in PROXY_RESETS
             and connection["closed_at"] >= started
         ]
         assert resets == [identity], "The fault reset more than the selected read connection"

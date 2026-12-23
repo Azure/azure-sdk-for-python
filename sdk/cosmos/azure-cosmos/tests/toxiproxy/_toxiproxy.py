@@ -21,7 +21,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import exceptions
 from _fault_evidence import emit
-from toxiproxy._tcp_observer import TcpObserver
+from toxiproxy._tcp_observer import PROXY_RESETS, TcpObserver
 from toxiproxy._toxiproxy_config import VERSION, validate_endpoint, verify_server
 
 READ_TIMEOUT = 3
@@ -444,7 +444,7 @@ class OwnedProxy:
             identity,
             "reset",
             "single-reset",
-            ("ConnectionResetError", "upstream", "recv"),
+            PROXY_RESETS,
             arm,
             self.remove_reset,
         )
@@ -485,13 +485,13 @@ class OwnedProxy:
             identity,
             "cutoff",
             "single-cutoff",
-            ("downstream_eof", "downstream", "recv"),
+            (("downstream_eof", "downstream", "recv"),),
             arm,
             self.remove_cutoff,
         )
 
     @contextmanager
-    def _single_interruption(self, observer, identity, kind, toxic_name, expected_close, arm, remove):
+    def _single_interruption(self, observer, identity, kind, toxic_name, expected_closes, arm, remove):
         stop = threading.Event()
         state = {}
         observer.new_connections.clear()
@@ -509,9 +509,9 @@ class OwnedProxy:
                     # Release retries after disarming, even if the close evidence is wrong.
                     state["removed_at"] = remove()
                     observer.new_connections.set()
-                    assert observed_close == expected_close, (
+                    assert observed_close in expected_closes, (
                         f"Connection {identity} closed at {connection['closed_at']} after {kind} was armed "
-                        f"at {state['armed_at']}: expected {expected_close}, observed {observed_close}"
+                        f"at {state['armed_at']}: expected {expected_closes}, observed {observed_close}"
                     )
                     state[kind + "_at"] = connection["closed_at"]
                     return

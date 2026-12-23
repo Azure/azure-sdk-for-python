@@ -10,6 +10,7 @@ from unittest.mock import Mock
 import pytest
 from azure.core.exceptions import ServiceRequestError
 from azure.cosmos import exceptions
+from toxiproxy._tcp_observer import PROXY_RESETS
 from toxiproxy._toxiproxy import (
     OwnedProxy,
     assert_emulator_destinations,
@@ -46,7 +47,7 @@ def test_wrong_close_releases_replacement_but_still_fails_reset():
     observer = SimpleNamespace(new_connections=gate, snapshot=snapshot)
     with pytest.raises(AssertionError, match="expected .*ConnectionResetError.*observed .*upstream_eof"):
         with OwnedProxy._single_interruption(
-            proxy, observer, "3", "reset", "single-reset", ("ConnectionResetError", "upstream", "recv"),
+            proxy, observer, "3", "reset", "single-reset", PROXY_RESETS,
             Mock(), remove,
         ):
             closed.set()

@@ -304,6 +304,9 @@ def test_failed_read_without_response_retains_attempts(monkeypatch, caplog, faul
     with create_test_client(CosmosClient, ENDPOINT, KEY, runtime=create_runtime(), fault_rules=[rule]) as client:
         container = client.create_database("db").create_container("orders", PartitionKey(path="/pk"))
         container.create_item({"id": "1", "pk": "a"})
+        if error is CosmosClientTimeoutError:
+            # Let the driver's one-second timeout return attempts before the binding cancels the read.
+            monkeypatch.setattr(item_client, "_remaining", lambda deadline: 5)
         with pytest.raises(error) as caught:
             container.read_item("1", "a", timeout=1)
     record, = caplog.records

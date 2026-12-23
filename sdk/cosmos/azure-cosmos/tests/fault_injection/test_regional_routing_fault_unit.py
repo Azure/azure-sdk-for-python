@@ -118,10 +118,11 @@ def test_worker_preserves_parent_sdk_import(tmp_path, monkeypatch, sdk_location)
     test = tests / "test_import.py"
     test.write_text(
         'def test_import():\n'
+        '    from pathlib import Path\n'
         '    from worker_sdk import _ext\n'
         '    from azure.cosmos import _rust\n'
-        f'    assert _rust.__file__ == {_rust.__file__!r}\n'
-        f'    assert _ext.__file__ == {str(module)!r}\n',
+        f'    assert Path(_rust.__file__).samefile({_rust.__file__!r})\n'
+        f'    assert Path(_ext.__file__).samefile({str(module)!r})\n',
         encoding="utf-8",
     )
     if selected != source:

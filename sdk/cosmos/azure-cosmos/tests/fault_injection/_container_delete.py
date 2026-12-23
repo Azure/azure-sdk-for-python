@@ -42,8 +42,8 @@ def deletion_fault_rules(rule_id, phase, fault, hit_limit, inject):
 
 
 def seed_target(container):
-    proof = {"id": "proof", "pk": "A", "amount": 42}
-    container.create_item(proof)
+    proof = {"id": "proof-" + container.id, "pk": "A", "amount": 42}
+    container.upsert_item(proof)
     return container.read(), proof
 
 
