@@ -133,6 +133,7 @@ class DataLakeFileClient(PathClient):
         expiry_options: str,
         expires_on: Optional[Union[datetime, int]] = None,
         *,
+        lease: Optional[Union[DataLakeLeaseClient, str]] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
     ) -> None: ...
