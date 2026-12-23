@@ -2188,6 +2188,13 @@ If you need the item, pass `no_response=False`. This also returns write bodies.
 | **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | For a version-checked delete, use `if_match_etag`. |
 | **Batch item bodies are validated before the write.** `create`, `upsert`, and `replace` require a mapping. A list or JSON string raises `TypeError`; `NaN` or infinity raises `ValueError` instead of v4's HTTP 400. | Pass the item itself, not its serialized JSON. |
 
+**Why vNext rejects unsupported batch conditions.** Go v2 and Rust SDK 1.1.2
+forward `If-None-Match` on a batch `upsert`, but even `If-None-Match: *` can
+overwrite an existing item. They also forward conditions on batch reads. A
+condition can change the read's result without stopping other writes in the
+batch. vNext raises `TypeError` before sending the batch so your app doesn't
+mistake either condition for a safeguard against unintended writes.
+
 **Method signature for sync and async clients**
 
 ```python
