@@ -1412,7 +1412,7 @@ In v4, the error could be `KeyError` or `TypeError`. If your app catches
 async def replace_container(
     self,
     container: Union[str, ContainerProxy, Mapping[str, Any]],
-    partition_key: PartitionKey,
+    partition_key: Union[PartitionKey, dict[str, Any]],
     *,
     indexing_policy: Optional[dict[str, Any]] = None,
     default_ttl: Optional[int] = None,

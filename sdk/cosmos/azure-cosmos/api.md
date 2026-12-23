@@ -1073,7 +1073,7 @@ namespace azure.cosmos
         def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                partition_key: PartitionKey, 
+                partition_key: Union[PartitionKey, dict[str, Any]], 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
@@ -1102,7 +1102,7 @@ namespace azure.cosmos
         def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                partition_key: PartitionKey, 
+                partition_key: Union[PartitionKey, dict[str, Any]], 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
@@ -2246,7 +2246,7 @@ namespace azure.cosmos.aio
         async def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                partition_key: PartitionKey, 
+                partition_key: Union[PartitionKey, dict[str, Any]], 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
@@ -2275,7 +2275,7 @@ namespace azure.cosmos.aio
         async def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                partition_key: PartitionKey, 
+                partition_key: Union[PartitionKey, dict[str, Any]], 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
@@ -3273,7 +3273,7 @@ namespace azure.cosmos.database
         def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                partition_key: PartitionKey, 
+                partition_key: Union[PartitionKey, dict[str, Any]], 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 
@@ -3302,7 +3302,7 @@ namespace azure.cosmos.database
         def replace_container(
                 self, 
                 container: Union[str, ContainerProxy, Mapping[str, Any]], 
-                partition_key: PartitionKey, 
+                partition_key: Union[PartitionKey, dict[str, Any]], 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
                 analytical_storage_ttl: Optional[int] = ..., 

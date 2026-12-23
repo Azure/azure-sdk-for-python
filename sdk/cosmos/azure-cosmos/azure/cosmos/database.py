@@ -1213,7 +1213,7 @@ class DatabaseProxy(object):
     def replace_container(  # pylint:disable=docstring-missing-param
         self,
         container: Union[str, "ContainerProxy", Mapping[str, Any]],
-        partition_key: "PartitionKey",
+        partition_key: Union["PartitionKey", dict[str, Any]],
         *,
         indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
@@ -1245,7 +1245,9 @@ class DatabaseProxy(object):
         :param container: The ID (name), dict representing the properties or
             :class:`~azure.cosmos.ContainerProxy` instance of the container to be replaced.
         :type container: Union[str, ~azure.cosmos.ContainerProxy, dict[str, Any]]
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
+        :param partition_key: The container's existing partition key. Pass a ``PartitionKey`` object, or the
+            ``partitionKey`` dictionary from the container's properties.
+        :type partition_key: ~azure.cosmos.PartitionKey or dict[str, Any]
         :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
@@ -1270,6 +1272,9 @@ class DatabaseProxy(object):
         :returns: A `ContainerProxy` instance representing the new container.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be replaced.
             This includes if the container with given id does not exist.
+        :raises TypeError: An argument is unsupported or has the wrong type. For example, ``partition_key``
+            isn't a ``PartitionKey`` object or a dictionary.
+        :raises ValueError: The timeout or ETag condition is invalid, or ``partition_key`` lists no paths.
         :rtype: ~azure.cosmos.ContainerProxy
 
         .. admonition:: Example:
@@ -1287,7 +1292,7 @@ class DatabaseProxy(object):
     def replace_container(  # pylint:disable=docstring-missing-param
             self,
             container: Union[str, "ContainerProxy", Mapping[str, Any]],
-            partition_key: "PartitionKey",
+            partition_key: Union["PartitionKey", dict[str, Any]],
             *,
             indexing_policy: Optional[dict[str, Any]] = None,
             default_ttl: Optional[int] = None,
@@ -1319,7 +1324,9 @@ class DatabaseProxy(object):
         :param container: The ID (name), dict representing the properties or
             :class:`~azure.cosmos.ContainerProxy` instance of the container to be replaced.
         :type container: Union[str, ~azure.cosmos.ContainerProxy, dict[str, Any]]
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
+        :param partition_key: The container's existing partition key. Pass a ``PartitionKey`` object, or the
+            ``partitionKey`` dictionary from the container's properties.
+        :type partition_key: ~azure.cosmos.PartitionKey or dict[str, Any]
         :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
@@ -1344,6 +1351,9 @@ class DatabaseProxy(object):
         :returns: A tuple of the `ContainerProxy`and CosmosDict with the container properties.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be replaced.
             This includes if the container with given id does not exist.
+        :raises TypeError: An argument is unsupported or has the wrong type. For example, ``partition_key``
+            isn't a ``PartitionKey`` object or a dictionary.
+        :raises ValueError: The timeout or ETag condition is invalid, or ``partition_key`` lists no paths.
         :rtype: tuple[ ~azure.cosmos.ContainerProxy,  ~azure.cosmos.CosmosDict]
 
         .. admonition:: Example:
@@ -1362,7 +1372,7 @@ class DatabaseProxy(object):
     def replace_container(  # pylint: disable=docstring-missing-param, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         container: Union[str, 'ContainerProxy', Mapping[str, Any]],
-        partition_key: 'PartitionKey',
+        partition_key: Union['PartitionKey', dict[str, Any]],
         *,
         indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
@@ -1402,7 +1412,9 @@ class DatabaseProxy(object):
         :param container: The ID (name), dict representing the properties or
             :class:`~azure.cosmos.ContainerProxy` instance of the container to be replaced.
         :type container: Union[str, ~azure.cosmos.ContainerProxy, dict[str, Any]]
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
+        :param partition_key: The container's existing partition key. Pass a ``PartitionKey`` object, or the
+            ``partitionKey`` dictionary from the container's properties.
+        :type partition_key: ~azure.cosmos.PartitionKey or dict[str, Any]
         :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
@@ -1453,6 +1465,9 @@ class DatabaseProxy(object):
             and CosmosDict with the container properties.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be replaced.
             This includes if the container with given id does not exist.
+        :raises TypeError: An argument is unsupported or has the wrong type. For example, ``partition_key``
+            isn't a ``PartitionKey`` object or a dictionary.
+        :raises ValueError: The timeout or ETag condition is invalid, or ``partition_key`` lists no paths.
         :rtype: ~azure.cosmos.ContainerProxy or tuple[ ~azure.cosmos.ContainerProxy,  ~azure.cosmos.CosmosDict]
 
         .. admonition:: Example:
