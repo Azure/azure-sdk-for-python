@@ -1,0 +1,26 @@
+{
+  "apiVersion": "2024-03-03-preview",
+  "apiVersions": {
+    "Microsoft.Migrate": "2024-03-03-preview"
+  },
+  "resourceProviders": [
+    {
+      "apiVersion": "2024-03-03-preview",
+      "providerNamespace": "Microsoft.Migrate",
+      "resourceTypes": [
+        "assessmentProjects",
+        "assessmentProjects/sqlAssessmentOptions",
+        "assessmentProjects/sqlAssessments",
+        "assessmentProjects/sqlAssessments/assessedSqlDatabases",
+        "assessmentProjects/sqlAssessments/assessedSqlInstances",
+        "assessmentProjects/sqlAssessments/assessedSqlMachines",
+        "assessmentProjects/sqlAssessments/summaries"
+      ]
+    }
+  ],
+  "commit": "5358ec75ba8d3f22747ba0e5d1ff029c1a89b912",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/migrate/resource-manager/Microsoft.Migrate/SqlAssessments",
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
+}

@@ -34,3 +34,5 @@ extends:
       safeName: azuremgmtmigrationassessment
     - name: azure-mgmt-migratecontainerappsassessments
       safeName: azuremgmtmigratecontainerappsassessments
+    - name: azure-mgmt-migratesqlassessments
+      safeName: azuremgmtmigratesqlassessments
