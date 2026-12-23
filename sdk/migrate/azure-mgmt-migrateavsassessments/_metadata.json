@@ -1,0 +1,24 @@
+{
+  "apiVersion": "2024-03-03-preview",
+  "apiVersions": {
+    "Microsoft.Migrate": "2024-03-03-preview"
+  },
+  "resourceProviders": [
+    {
+      "apiVersion": "2024-03-03-preview",
+      "providerNamespace": "Microsoft.Migrate",
+      "resourceTypes": [
+        "assessmentProjects",
+        "assessmentProjects/avsAssessmentOptions",
+        "assessmentProjects/avsAssessments",
+        "assessmentProjects/avsAssessments/avsAssessedMachines",
+        "assessmentProjects/avsAssessments/summaries"
+      ]
+    }
+  ],
+  "commit": "b51dc8f67bdca85aefb42cb54b9d577f808238e0",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/migrate/resource-manager/Microsoft.Migrate/AvsAssessments",
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
+}

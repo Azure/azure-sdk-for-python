@@ -1,0 +1,4 @@
+directory: specification/migrate/resource-manager/Microsoft.Migrate/AvsAssessments
+commit: b51dc8f67bdca85aefb42cb54b9d577f808238e0
+repo: Azure/azure-rest-api-specs
+additionalDirectories: 
