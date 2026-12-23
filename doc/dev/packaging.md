@@ -160,64 +160,60 @@ Set `signBinaries: true` on the package's artifact entry in the service `ci.yml`
 to enable Windows and macOS wheel builds and the existing binary-signing release
 path. The platform resolver uses this artifact property, not package names.
 
-Packages using the Microsoft Rust toolchain can opt in through
-`archetype-sdk-client.yml`:
+Services with a Rust package opt the whole build in with `UseRust`:
 
 ```yaml
 extends:
   template: /eng/pipelines/templates/stages/archetype-sdk-client.yml
   parameters:
     ServiceDirectory: myservice
-    InstallMsRustToolchain: true
-    MsRustWorkingDirectory: $(Build.SourcesDirectory)/sdk/myservice/azure-myservice
-    MsRustToolchainFeed: https://pkgs.dev.azure.com/azure-sdk/_packaging/<approved-rust-feed>/nuget/v3/index.json
-    MsRustAdditionalTargets: aarch64-pc-windows-msvc
+    UseRust: true
     Artifacts:
       - name: azure-myservice
         safeName: azuremyservice
         signBinaries: true
 ```
 
-Replace `<approved-rust-feed>` with an approved organization-local feed that
-provides the internal Rust toolchain. No prototype test feed is selected by
-default. The working directory must contain a `rust-toolchain.toml` that pins a
-public `X.Y` or `X.Y.Z` channel; see [Microsoft Rust selection](#microsoft-rust-selection).
-The installer refuses to overwrite an existing Cargo configuration in its
-`CARGO_HOME`; provide a clean build environment.
-Rust installation is disabled by default. When enabled, it applies to wheel-build
-jobs that target an artifact with `signBinaries: true`, including on Linux, and
-to the documentation job when `BuildDocs` is enabled. Documentation continues
-to install the source distribution, using the host Rust toolchain and
-authenticated Cargo feed.
-Opted-in wheel-build jobs have a 240-minute timeout and a 210-minute package-build
-timeout; other jobs keep their existing limits.
+Shared engineering templates configure the internal feeds and add the Windows
+ARM64 target. Put both toolchain pins in the package directory; see [Microsoft
+Rust selection](#microsoft-rust-selection). Documentation (when docs are built) and
+analysis jobs install Rust regardless of which packages are targeted; wheel jobs
+install it whenever a targeted package has `signBinaries: true`. They run in the
+service's single `sdk/<ServiceDirectory>/*/rust-toolchain.toml`
+package directory and fail if there are none or several.
+Native builds take longer, so services using Rust set `BuildTimeoutInMinutes`
+(and `TestTimeoutInMinutes` if needed) in their `ci.yml` or `tests.yml`.
 
 Linux wheels build inside manylinux containers. The package's `before-all` hook
-must install the internal toolchain and configure Cargo source replacement
-inside each container, for example
-`msrustup toolchain install "${MSRUSTUP_TOOLCHAIN:?}"`.
-The pipeline forwards `PIP_INDEX_URL`, `MSRUSTUP_TOOLCHAIN`, `MSRUSTUP_ACCESS_TOKEN`,
-`MSRUSTUP_FEED_URL`, and the `CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_*`
-variables. Credentials stay in the build environment, not checked-in files.
+must check `AZSDK_RUST_TOOLCHAIN` and install the requested compiler inside
+each container. In `ms` mode, require `MSRUSTUP_TOOLCHAIN`, install it with
+msrustup, and configure Cargo source replacement using the forwarded feed
+settings. In `public` mode, install rustup and use the package's public pin.
+Reject an unset or unrecognized mode rather than falling back to public Rust.
 
-This opt-in also provisions Rust for analysis jobs, but not for source-installing
-test jobs. Prepare test jobs separately before enabling a Rust package,
-and keep real source-distribution testing. Packages with a static
+Set `UseRust: true` in the service's `tests.yml` when live-test requirements
+build the Rust package from source. Rust is installed when the service has
+compiled dev requirements, using the same package directory. Packages with a static
 `[project].version` also need version synchronization with `_version.py` for
 nightly builds.
 
 ### Microsoft Rust selection
 
-Keep a single public pin in `rust-toolchain.toml` (for example `1.97.0`) so
-external contributors can build with standard rustup. CI installs the matching
-`ms-prod-<X.Y>` channel and selects it with `MSRUSTUP_TOOLCHAIN`, which overrides
-the toolchain file for msrustup on the host and in Linux build containers. The
-file is never modified.
+Public CI uses standard rustup with the pin in `rust-toolchain.toml` (for
+example `1.97.0`) and fetches crates directly from crates.io. Public builds
+are not signed or released. In each public wheel build job targeting the Rust
+package, CI also builds a wheel from the produced sdist outside the checkout
+with a fresh Cargo home, using PyPI and crates.io instead of authenticated feeds.
 
-After packaging, `eng/scripts/check_rust_artifacts.py` fails the build if any
-native binary built by rustc (identified by its `/rustc/<commit>/` source paths)
-lacks the Microsoft rustc version fingerprint (`-ms-YYYYMMDD`), and rejects any
-sdist that pins an internal channel. Non-Rust binaries are ignored.
+Internal CI requires a separate `ms-rust-toolchain.toml` (for example
+`ms-prod-1.97`), selects it via `MSRUSTUP_TOOLCHAIN`, and uses the authenticated
+Cargo mirror. Only internal builds can be signed and released. CI never
+rewrites the public pin or ships the Microsoft pin file in the sdist.
+The internal installer refuses to overwrite an existing Cargo configuration.
+
+On Linux, Windows, and macOS, `eng/scripts/check_rust_artifacts.py` requires the
+Microsoft rustc fingerprint (`-ms-YYYYMMDD`) in internal Rust wheels and rejects
+it in public Rust wheels. Both modes reject internal pins in sdists.
 
 To use Microsoft Rust locally, install
 [msrustup](https://eng.ms/docs/more/languages-at-microsoft/rust/articles/gettingstarted/install/)

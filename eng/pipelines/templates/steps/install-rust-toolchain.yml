@@ -1,0 +1,70 @@
+parameters:
+  - name: RustToolchain
+    type: string
+    values: [ms, public]
+  - name: ServiceDirectory
+    type: string
+  - name: Condition
+    type: string
+    default: succeeded()
+
+steps:
+  # The service's single Rust package is the folder holding its rust-toolchain.toml pin.
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $pins = @(Get-ChildItem -Path (Join-Path $env:BUILD_SOURCESDIRECTORY "sdk/$env:SERVICE_DIRECTORY/*/rust-toolchain.toml") -File -ErrorAction Ignore)
+      if ($pins.Count -ne 1) {
+        throw "Expected one sdk/$env:SERVICE_DIRECTORY/*/rust-toolchain.toml, found $($pins.Count)."
+      }
+      $targets = if ($IsWindows) { 'aarch64-pc-windows-msvc' } else { '' }
+      Write-Host "##vso[task.setvariable variable=RustAdditionalTargets]$targets"
+      Write-Host "##vso[task.setvariable variable=RustWorkingDirectory]$($pins[0].DirectoryName)"
+      Write-Host "##vso[task.setvariable variable=AZSDK_RUST_TOOLCHAIN]$env:RUST_BUILD_MODE"
+    displayName: 'Locate Rust package'
+    condition: ${{ parameters.Condition }}
+    env:
+      SERVICE_DIRECTORY: ${{ parameters.ServiceDirectory }}
+      RUST_BUILD_MODE: ${{ parameters.RustToolchain }}
+
+  - ${{ if eq(parameters.RustToolchain, 'ms') }}:
+    - template: install-msrust-toolchain.yml
+      parameters:
+        Condition: and(succeeded(), eq(variables['AZSDK_RUST_TOOLCHAIN'], 'ms'))
+  - ${{ if eq(parameters.RustToolchain, 'public') }}:
+    - pwsh: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        $root = Join-Path $env:AGENT_TEMPDIRECTORY "public-rust-$(New-Guid)"
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $env:RUSTUP_HOME = Join-Path $root 'rustup'
+        $env:CARGO_HOME = Join-Path $root 'cargo'
+        $env:RUSTUP_TOOLCHAIN = $null
+        if ($IsWindows) {
+          $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          $triple = switch ($arch) {
+            x64 { 'x86_64-pc-windows-msvc' }
+            arm64 { 'aarch64-pc-windows-msvc' }
+            default { throw "Unsupported Windows architecture: $arch" }
+          }
+          $installer = Join-Path $root 'rustup-init.exe'
+          Invoke-WebRequest "https://static.rust-lang.org/rustup/dist/$triple/rustup-init.exe" -OutFile $installer
+          & $installer -y --no-modify-path --default-toolchain none
+        }
+        else {
+          $installer = Join-Path $root 'rustup-init.sh'
+          curl --fail --silent --show-error --location --retry 3 --output $installer https://sh.rustup.rs
+          sh $installer -y --no-modify-path --default-toolchain none
+        }
+
+        $bin = Join-Path $env:CARGO_HOME 'bin'
+        # With no default toolchain, rustup must select the package's pin.
+        & (Join-Path $bin 'rustc') --version
+        if ($env:RUSTADDITIONALTARGETS) {
+          & (Join-Path $bin 'rustup') target add $env:RUSTADDITIONALTARGETS
+        }
+        Write-Host "##vso[task.setvariable variable=RUSTUP_HOME]$env:RUSTUP_HOME"
+        Write-Host "##vso[task.setvariable variable=CARGO_HOME]$env:CARGO_HOME"
+        Write-Host "##vso[task.prependpath]$bin"
+      displayName: 'Install public Rust toolchain'
+      workingDirectory: $(RustWorkingDirectory)
+      condition: and(succeeded(), eq(variables['AZSDK_RUST_TOOLCHAIN'], 'public'))

@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License. See License.txt in the project root for license information.
 
-"""Verify native Rust binaries were built with Microsoft Rust and sdists don't pin an internal channel."""
+"""Verify wheel compiler provenance and reject internal toolchain pins in sdists."""
 
 import argparse
 from pathlib import Path, PurePosixPath
@@ -13,27 +13,43 @@ import zipfile
 
 # Every rustc embeds std source paths under /rustc/<commit>/; Microsoft builds also embed versions
 # like 1.97.1-ms-20261116.4. Binaries without the rustc marker (for example C extensions) are skipped.
-RUST_MARKER = re.compile(rb"/rustc/[0-9a-f]{40}/")
+RUST_MARKER = re.compile(rb"[\\/]rustc[\\/][0-9a-f]{40}[\\/]")
 MS_RUST_FINGERPRINT = re.compile(rb"-ms-\d{8}")
 BINARY_SUFFIXES = (".so", ".pyd", ".dylib")
 TOOLCHAIN_FILES = ("rust-toolchain", "rust-toolchain.toml")
 
 
-def check_wheel(path):
+def check_wheel(path, toolchain, require_rust=False):
+    errors = []
+    found_rust = False
     with zipfile.ZipFile(path) as wheel:
-        binaries = {name: wheel.read(name) for name in wheel.namelist() if name.endswith(BINARY_SUFFIXES)}
-    rust = [name for name, binary in binaries.items() if RUST_MARKER.search(binary)]
-    public = [name for name in rust if not MS_RUST_FINGERPRINT.search(binaries[name])]
-    if rust and not public:
-        print(f"{path.name}: Rust binaries were built with Microsoft Rust")
-    return [f"{path.name}: {name} was built with public Rust" for name in public]
+        for name in wheel.namelist():
+            if not name.endswith(BINARY_SUFFIXES):
+                continue
+            binary = wheel.read(name)
+            is_ms = bool(MS_RUST_FINGERPRINT.search(binary))
+            if not is_ms and not RUST_MARKER.search(binary):
+                continue
+            found_rust = True
+            if is_ms != (toolchain == "ms"):
+                compiler = "Microsoft Rust" if is_ms else "public Rust"
+                errors.append(f"{path.name}: {name} was built with {compiler}")
+    if require_rust and not found_rust:
+        errors.append(f"{path.name}: no identifiable Rust binary found")
+    if found_rust and not errors:
+        compiler = "Microsoft Rust" if toolchain == "ms" else "public Rust"
+        print(f"{path.name}: Rust binaries were built with {compiler}")
+    return errors
 
 
 def check_sdist(path):
     errors = []
     with tarfile.open(path, "r:gz") as archive:
         for member in archive:
-            if member.isfile() and PurePosixPath(member.name).name in TOOLCHAIN_FILES:
+            name = PurePosixPath(member.name).name
+            if name == "ms-rust-toolchain.toml":
+                errors.append(f"{path.name}: {member.name} ships an internal Rust pin file")
+            elif member.isfile() and name in TOOLCHAIN_FILES:
                 content = archive.extractfile(member).read().decode("utf-8")
                 if re.search(r"""(?m)^\s*(channel\s*=\s*["'])?ms-""", content):
                     errors.append(f"{path.name}: {member.name} pins an internal Rust channel")
@@ -43,11 +59,18 @@ def check_sdist(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    directory = parser.parse_args().directory
-    if not directory.is_dir():
-        sys.exit(f"Artifact directory does not exist: {directory}")
-    errors = [error for path in sorted(directory.rglob("*.whl")) for error in check_wheel(path)]
-    errors += [error for path in sorted(directory.rglob("*.tar.gz")) for error in check_sdist(path)]
+    parser.add_argument("--toolchain", choices=("ms", "public"), default="ms")
+    parser.add_argument("--rust-package", type=Path, help="Package directory whose wheels must contain Rust binaries.")
+    args = parser.parse_args()
+    if not args.directory.is_dir():
+        sys.exit(f"Artifact directory does not exist: {args.directory}")
+    # Each built package has its own artifact folder; a package that wasn't targeted has none.
+    rust_artifacts = args.directory / args.rust_package.name if args.rust_package else None
+    wheels = sorted(args.directory.rglob("*.whl"))
+    errors = [error for path in wheels for error in check_wheel(path, args.toolchain, path.parent == rust_artifacts)]
+    if rust_artifacts and rust_artifacts.is_dir() and not any(path.parent == rust_artifacts for path in wheels):
+        errors.append(f"No Rust wheels built for {rust_artifacts.name}")
+    errors += [error for path in sorted(args.directory.rglob("*.tar.gz")) for error in check_sdist(path)]
     if errors:
         sys.exit("\n".join(errors))
 

@@ -37,6 +37,8 @@ repository = "https://github.com/Azure/azure-sdk-for-python/tree/main/sdk/storag
 features = ["pyo3/extension-module"]
 module-name = "azure.storage.extensions.transfer._native"
 python-source = "."
+include = [{ path = "rust-toolchain.toml", format = "sdist" }]
+exclude = ["ms-rust-toolchain.toml"]
 
 [tool.azure-sdk-build]
 mypy = false
@@ -63,8 +65,8 @@ test-command = 'python -I "{project}/tests/test_wheel.py"'
 [tool.cibuildwheel.linux]
 archs = "x86_64 aarch64"
 skip = "*-musllinux_*"
-environment = { MSRUSTUP_HOME = "/msrustup", CARGO_HOME = "/cargo", PATH = "/msrustup/multiplexers/bin:$PATH" }
-before-all = 'dnf install -y jq && mkdir -p $MSRUSTUP_HOME/bootstrap && cd $MSRUSTUP_HOME/bootstrap && sh /project/scripts/install-msrustup.sh && cd /project && $MSRUSTUP_HOME/bootstrap/msrustup toolchain install "${MSRUSTUP_TOOLCHAIN:?Microsoft Rust channel must be explicitly selected}" && sh /project/scripts/configure-cargo-feed.sh'
+environment = { RUSTUP_HOME = "/rustup", CARGO_HOME = "/cargo", PATH = "/cargo/bin:$HOME/.msrustup/multiplexers/bin:$PATH" }
+before-all = 'sh "{package}/scripts/install-rust-toolchain.sh"'
 
 [tool.cibuildwheel.macos]
 archs = "arm64"
