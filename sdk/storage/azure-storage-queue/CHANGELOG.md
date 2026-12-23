@@ -5,6 +5,7 @@
 ### Features Added
 
 ### Bugs Fixed
+- Fixed an issue where `from_connection_string` produced an invalid secondary endpoint, such as `https://https://...`, when `QueueSecondaryEndpoint` in the connection string included the scheme.
 
 ## 12.18.2 (2026-12-02)
 
