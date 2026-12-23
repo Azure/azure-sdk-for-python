@@ -4,6 +4,8 @@ from unittest.mock import patch
 import os
 import pytest
 from packaging.version import Version
+from types import SimpleNamespace
+import json
 
 
 # ---------------------------------------------------------------------------
@@ -338,3 +340,45 @@ class TestBackendSelection:
             versions = client.get_ordered_versions("azure-mgmt-datatransfer")
 
         assert versions == [Version("1.0.0b1")]
+
+
+class TestStrictReleaseLookup:
+    @pytest.mark.parametrize(
+        "status, body, expected",
+        [
+            (404, b"Not found", []),
+            (200, b'{"releases": {}}', []),
+            (200, b'{"releases": {"1.0.0": [], "1.0.0b1": [{}]}}', [Version("1.0.0b1")]),
+        ],
+    )
+    def test_confirmed_release_history(self, status, body, expected):
+        client = PyPIClient(force_pypi=True)
+        with patch.object(client._http, "request", return_value=SimpleNamespace(status=status, data=body)):
+            assert client.get_ordered_versions("example", strict=True) == expected
+
+    @pytest.mark.parametrize(
+        "status, body",
+        [
+            (503, b'{"releases": {}}'),
+            (403, b'{"message": "Forbidden"}'),
+            (200, b"{"),
+            (200, b"[]"),
+            (200, b'{"message": "missing releases"}'),
+            (200, b'{"releases": null}'),
+            (200, b'{"releases": {"1.0.0": null}}'),
+            (200, b'{"releases": {"1.0.0": ["invalid file"]}}'),
+            (200, b'{"releases": {"1.0.0": [{"yanked": "false"}]}}'),
+            (200, b'{"releases": {"invalid version": [{}]}}'),
+        ],
+    )
+    def test_failed_or_invalid_lookup_is_not_an_initial_release(self, status, body):
+        client = PyPIClient(force_pypi=True)
+        with patch.object(client._http, "request", return_value=SimpleNamespace(status=status, data=body)):
+            with pytest.raises(ValueError):
+                client.get_ordered_versions("example", strict=True)
+
+    def test_default_lookup_keeps_existing_response_handling(self):
+        client = PyPIClient(force_pypi=True)
+        body = json.dumps({"releases": {"invalid version": [{}], "1.0.0": [{}]}}).encode()
+        with patch.object(client._http, "request", return_value=SimpleNamespace(status=503, data=body)):
+            assert client.get_ordered_versions("example") == [Version("1.0.0")]

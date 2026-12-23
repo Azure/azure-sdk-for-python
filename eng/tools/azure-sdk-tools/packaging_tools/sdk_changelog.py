@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 
 from packaging.version import Version
@@ -265,8 +266,19 @@ def execute_func_with_timeout(func, timeout: int = 900) -> Any:
         pool.join()
 
 
+def _run_detector_changelog(func, log_level):
+    """Configure the spawned detector worker without changing generation logging."""
+    logging.getLogger().setLevel(log_level)
+    return func()
+
+
 def get_changelog_content(
-    package_path: Path, package_result: dict, enable_changelog: bool, timeout: int = 900
+    package_path: Path,
+    package_result: dict,
+    enable_changelog: bool,
+    timeout: int = 900,
+    *,
+    raise_on_error: bool = False,
 ) -> tuple[str, str]:
     """Generate changelog content for the given package path.
     Args:
@@ -274,6 +286,7 @@ def get_changelog_content(
         package_result (dict): The package result dictionary to store changelog info.
         enable_changelog (bool): Flag to enable or disable changelog generation.
         timeout (int): Timeout in seconds for changelog generation. Defaults to 900.
+        raise_on_error (bool): Fail incomplete checks instead of returning generation placeholders.
     Returns:
         tuple[str, str]: A tuple containing the generated markdown content and the last version.
     NOTE:
@@ -283,7 +296,11 @@ def get_changelog_content(
 
     package_name = package_path.name
 
+    if raise_on_error and not enable_changelog:
+        raise ValueError("SDK change detection cannot run with changelog generation disabled")
     if not is_arm_sdk(package_name):
+        if raise_on_error:
+            raise ValueError(f"SDK change detection is not supported for data-plane package: {package_name}")
         _LOGGER.info(f"Skip changelog generation for data-plane package: {package_name}")
         md_output = "skip changelog generation for data-plane package and please add changelog manually."
         last_version, _ = get_version_info(package_name)
@@ -291,7 +308,13 @@ def get_changelog_content(
         tag_is_stable = package_result.get("tagIsStable")
         if tag_is_stable is None:
             tag_is_stable = not judge_tag_preview(str(package_path), package_name)
-        last_version, last_stable_release = get_version_info(package_name, tag_is_stable)
+        options = {"raise_on_error": True} if raise_on_error else {}
+        last_version, last_stable_release = get_version_info(package_name, tag_is_stable, **options)
+        if raise_on_error:
+            _LOGGER.info(
+                f"SDK change detection baseline for {package_name}: "
+                f"{last_version or 'initial release'}, stable baseline: {last_stable_release or 'none'}"
+            )
 
         change_log_func = partial(
             change_log_generate,
@@ -300,7 +323,12 @@ def get_changelog_content(
             tag_is_stable,
             last_stable_release=last_stable_release,
             prefolder=str(package_path.parent),
+            **options,
         )
+        if raise_on_error:
+            change_log_func = partial(
+                _run_detector_changelog, change_log_func, min(logging.getLogger().getEffectiveLevel(), logging.INFO)
+            )
 
         try:
             if enable_changelog:
@@ -308,16 +336,25 @@ def get_changelog_content(
             else:
                 md_output = "skip changelog generation"
         except multiprocessing.TimeoutError:
+            if raise_on_error:
+                raise
             md_output = "change log generation was timeout!!! You need to write it manually!!!"
         except Exception as e:
+            if raise_on_error:
+                raise
             md_output = "change log generation failed!!! You need to write it manually!!!"
             _LOGGER.warning(f"Exception occurred during changelog generation for {package_name}: {str(e)}")
         finally:
             for file in ["stable.json", "current.json"]:
                 file_path = package_path / file
                 if file_path.exists():
-                    os.remove(file_path)
-                    _LOGGER.info(f"Remove {file_path} which is temp file to generate changelog.")
+                    try:
+                        os.remove(file_path)
+                        _LOGGER.info(f"Remove {file_path} which is temp file to generate changelog.")
+                    except OSError:
+                        if not raise_on_error:
+                            raise
+                        _LOGGER.warning(f"Failed to remove temporary changelog file {file_path}", exc_info=True)
 
     return md_output, last_version
 
@@ -346,13 +383,26 @@ def main(
     """
 
     package_name = package_path.name
+    detector_mode = output_json is not None
     # When package_result is provided, it means this function is called in pipeline and we should not log error
     enable_log_error = not bool(package_result)
 
     # Changelog generation
     try:
+        if detector_mode:
+            output_json = Path(output_json).resolve()
+            if output_json in {
+                (package_path / name).resolve() for name in ("CHANGELOG.md", "stable.json", "current.json")
+            }:
+                raise ValueError("The SDK changes output must not overwrite package changelog inputs")
+            output_json.unlink(missing_ok=True)
         changelog_generation_start_time = time.time()
-        md_output, last_version = get_changelog_content(package_path, package_result, enable_changelog, timeout=timeout)
+        options = {"raise_on_error": True} if detector_mode else {}
+        md_output, last_version = get_changelog_content(
+            package_path, package_result, enable_changelog, timeout=timeout, **options
+        )
+        if detector_mode and not isinstance(md_output, str):
+            raise ValueError("The SDK change comparator must return changelog text")
         _LOGGER.info(f"changelog generation cost time: {int(time.time() - changelog_generation_start_time)} seconds")
         has_breaking_change = "Breaking Changes" in md_output
         if has_breaking_change and (package_result or output_json is not None):
@@ -375,8 +425,17 @@ def main(
             }
             output_json = Path(output_json)
             output_json.parent.mkdir(parents=True, exist_ok=True)
-            with open(output_json, "w", encoding="utf-8") as f:
-                json.dump(result, f, indent=2)
+            temporary_output = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", encoding="utf-8", dir=output_json.parent, prefix=f".{output_json.name}.", delete=False
+                ) as f:
+                    temporary_output = Path(f.name)
+                    json.dump(result, f, indent=2)
+                os.replace(temporary_output, output_json)
+            finally:
+                if temporary_output is not None:
+                    temporary_output.unlink(missing_ok=True)
             _LOGGER.info(f"[PACKAGE]({package_name})[SDK CHANGES] written to {output_json}: {json.dumps(result)}")
             return
 
@@ -416,6 +475,8 @@ def main(
         trim_changelog_if_needed(package_path)
 
     except Exception as e:
+        if detector_mode:
+            raise
         log_failed_message(f"Fail to generate changelog for {package_name}: {str(e)}", enable_log_error)
     else:
         if is_arm_sdk(package_name) and not is_valid_changelog_content(md_output):
@@ -473,7 +534,13 @@ def generate_main():
         raise ValueError("--package-path must be an absolute path")
 
     output_json = Path(args.output_json) if args.output_json else None
-    main(package_path, timeout=args.timeout, output_json=output_json)
+    try:
+        main(package_path, timeout=args.timeout, output_json=output_json)
+    except Exception:
+        if output_json is None:
+            raise
+        _LOGGER.exception(f"SDK change detection failed for {package_path}")
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

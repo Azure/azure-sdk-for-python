@@ -3,6 +3,8 @@ import os
 import json
 from unittest.mock import patch, MagicMock
 from packaging.version import Version
+from subprocess import CalledProcessError, CompletedProcess
+import pytest
 
 try:
     import tomllib as toml
@@ -184,3 +186,79 @@ def test_get_version_info_skips_package_specific_version():
         result = pu.get_version_info("azure-mgmt-datatransfer", tag_is_stable=False)
 
     assert result == ("0.9.0", "0.9.0")
+
+
+@pytest.mark.parametrize("raise_on_error", [False, True])
+def test_version_lookup_failure_policy(raise_on_error):
+    with patch(
+        "pypi_tools.pypi.PyPIClient.get_ordered_versions", side_effect=RuntimeError("PyPI unavailable")
+    ) as lookup:
+        if raise_on_error:
+            with pytest.raises(RuntimeError, match="PyPI unavailable"):
+                pu.get_version_info("azure-mgmt-example", raise_on_error=True)
+            lookup.assert_called_once_with("azure-mgmt-example", strict=True)
+        else:
+            assert pu.get_version_info("azure-mgmt-example") == ("", "")
+            lookup.assert_called_once_with("azure-mgmt-example")
+
+
+@pytest.mark.parametrize(
+    "returncode, output, error",
+    [
+        (0, "===== changelog start =====\n\n===== changelog end =====", None),
+        (7, "===== changelog start =====\n\n===== changelog end =====", CalledProcessError),
+        (0, "comparison did not complete", Exception),
+        (0, "===== changelog end =====\n===== changelog start =====", Exception),
+    ],
+)
+def test_strict_comparator_requires_success_and_completion(tmp_path, returncode, output, error):
+    with patch.object(pu, "run", return_value=CompletedProcess(["detector"], returncode, stdout=output)) as command:
+        if error:
+            with pytest.raises(error):
+                pu.change_log_new(str(tmp_path), True, raise_on_error=True)
+        else:
+            assert pu.change_log_new(str(tmp_path), True, raise_on_error=True) == ""
+    assert command.call_args.args[0][:3] == [pu.sys.executable, "-m", "azpysdk.main"]
+    assert "--latest-pypi-version" in command.call_args.args[0]
+
+
+@pytest.mark.parametrize("fallback_fails", [False, True])
+def test_strict_comparison_preserves_supported_fallback(tmp_path, fallback_fails):
+    primary = RuntimeError("primary detector failed")
+    with (
+        patch.object(pu, "change_log_new", side_effect=primary),
+        patch.object(pu, "find_spec", return_value=object()),
+        patch.object(
+            pu,
+            "change_log_main",
+            side_effect=RuntimeError("fallback failed") if fallback_fails else None,
+            return_value="",
+        ),
+    ):
+        if fallback_fails:
+            with pytest.raises(RuntimeError, match="fallback failed") as failure:
+                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), raise_on_error=True)
+            assert failure.value.__cause__ is primary
+        else:
+            assert (
+                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), raise_on_error=True)
+                == ""
+            )
+
+
+@pytest.mark.parametrize("raise_on_error", [False, True])
+def test_comparison_installation_failure_policy(tmp_path, raise_on_error):
+    with (
+        patch.object(pu, "change_log_new", side_effect=RuntimeError("primary failed")),
+        patch.object(pu, "find_spec", return_value=None),
+        patch.object(pu, "check_call", side_effect=CalledProcessError(1, ["pip"])),
+        patch.object(pu, "change_log_main", return_value="completed fallback") as fallback,
+    ):
+        if raise_on_error:
+            with pytest.raises(CalledProcessError):
+                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), raise_on_error=True)
+            fallback.assert_not_called()
+        else:
+            assert (
+                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path)) == "completed fallback"
+            )
