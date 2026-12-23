@@ -788,7 +788,10 @@ def _format_value(v):
 
 
 def _get_agent_response(agent_response_msgs, include_tool_messages=False):
-    """Extracts formatted agent response including text, and optionally tool calls/results."""
+    """Extracts formatted agent response including text, and optionally tool calls/results.
+
+    Multiple result parts for one call are rendered as an ordered JSON array.
+    """
     agent_response_text = []
     tool_results = {}
 
@@ -799,7 +802,7 @@ def _get_agent_response(agent_response_msgs, include_tool_messages=False):
                 for content in msg.get("content", []):
                     if content.get("type") == "tool_result":
                         result = content.get("tool_result")
-                        tool_results[msg["tool_call_id"]] = f"[TOOL_RESULT] {_stringify_tool_result(result)}"
+                        tool_results.setdefault(msg["tool_call_id"], []).append(result)
 
     # Second pass: parse assistant messages and tool calls
     for msg in agent_response_msgs:
@@ -824,7 +827,9 @@ def _get_agent_response(agent_response_msgs, include_tool_messages=False):
                         call_line = f"[TOOL_CALL] {func_name}({args_str})"
                         agent_response_text.append(call_line)
                         if tool_call_id in tool_results:
-                            agent_response_text.append(tool_results[tool_call_id])
+                            results = tool_results[tool_call_id]
+                            result = results[0] if len(results) == 1 else results
+                            agent_response_text.append(f"[TOOL_RESULT] {_stringify_tool_result(result)}")
 
     return agent_response_text
 
