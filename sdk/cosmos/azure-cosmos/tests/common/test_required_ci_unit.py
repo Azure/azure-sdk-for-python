@@ -511,6 +511,23 @@ def test_internal_emulator_matrix_covers_public_python_versions(checks):
     assert actual_versions == expected_versions
 
 
+@pytest.mark.parametrize("matrix", ["public", "internal"])
+def test_http11_runs_once_alongside_the_default_emulator_job(matrix):
+    jobs = yaml.safe_load(
+        (PACKAGE.parent / f"cosmos-emulator-{matrix}-matrix.json").read_text()
+    )["matrix"]["EmulatorConfig"].values()
+    [forced] = [job for job in jobs if job.get("CosmosForceHttp11") == "true"]
+    assert forced["ChecksOverride"] == "whl"
+    assert any(job["PythonVersion"] == forced["PythonVersion"] and job["ChecksOverride"] == "whl,sdist"
+               for job in jobs)
+    steps = yaml.safe_load((PACKAGE.parent / "templates" / "emulator-probe-tests.yml").read_text())["steps"]
+    functional = next(step["pwsh"] for step in steps if "--mark_arg=\"cosmosEmulator and not" in step.get("pwsh", ""))
+    assert functional.index("$env:COSMOSFORCEHTTP11") < functional.index(
+        "$env:AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED = 'false'"
+    ) < functional.index("dispatch_checks.py")
+    assert "local-https:http11" in functional and "local-https:http2" in functional
+
+
 def test_pipeline_wires_toxiproxy_through_existing_central_hook():
     """The CI pipeline runs the extra test templates, including the network tests,
     through the shared after-test hook. The network template fails on errors and
@@ -673,10 +690,11 @@ def test_probe_wheels_stay_out_of_customer_artifacts_and_keep_emulator_coverage(
         assert script.index("Remove-Item") < script.index("dispatch_checks.py") < script.index("Copy-Item")
         assert "$PSNativeCommandUseErrorActionPreference = $false" in script
         assert "--max-parallel=1" in script
-        assert step["condition"] == "succeededOrFailed()"
+        assert step["condition"] == publish["condition"]
         assert f"/{folder}/test-junit-*.xml" in publish["inputs"]["testResultsFiles"]
         assert publish["inputs"]["failTaskOnFailedTests"] is True
         assert publish["inputs"]["failTaskOnMissingResultsFile"] is True
+    assert faults["condition"] == "and(succeededOrFailed(), ne(variables['CosmosForceHttp11'], 'true'))"
     assert "Where-Object { $_ -ne 'import_all' }" in faults["pwsh"]
     assert '--checks="$checks"' in faults["pwsh"]
     assert '--mark_arg="cosmosEmulator and cosmosSdkFaultInjection and not cosmosToxiproxy"' in faults["pwsh"]

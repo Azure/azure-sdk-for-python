@@ -43,7 +43,9 @@ pub(crate) use databases::{
 };
 pub(crate) use diagnostics::CAPTURE_LOG_DIAGNOSTICS;
 #[cfg(feature = "test-probes")]
-pub(crate) use diagnostics::{attempt_count, diagnostics_json_count, operation_count, retry_count};
+pub(crate) use diagnostics::{
+    attempt_count, diagnostics_json_count, operation_count, retry_count, take_http_versions,
+};
 pub(crate) use driver_runner::async_completion_path;
 pub use errors::{_DriverResponseError, _DriverTransportError, _UnsupportedQueryFeatureError};
 pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};

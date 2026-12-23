@@ -7,6 +7,8 @@ from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
+from common.http_coverage import record_gateway_fallback
+
 
 # HTTP/2 frames: an empty SETTINGS frame, and a GOAWAY frame with error code HTTP_1_1_REQUIRED.
 _EMPTY_SETTINGS = bytes([0, 0, 0, 4, 0, 0, 0, 0, 0])
@@ -77,6 +79,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                         break
             except OSError:
                 pass
+            self.server.refused_http2 = True
             self.wfile.write(_EMPTY_SETTINGS + _HTTP_1_1_REQUIRED_GOAWAY)
             self.wfile.flush()
             # Read what the SDK sent before closing. Closing with unread data resets the connection.
@@ -177,6 +180,8 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
+            if self.server.refused_http2 and self.request_version == "HTTP/1.1" and 200 <= status < 300:
+                record_gateway_fallback()
 
         def log_message(self, *args):
             pass
@@ -185,6 +190,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
         for region in regions:
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
             server.region = region
+            server.refused_http2 = False
             thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
             thread.start()
             stack.callback(thread.join)

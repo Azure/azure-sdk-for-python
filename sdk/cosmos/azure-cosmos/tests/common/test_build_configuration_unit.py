@@ -262,6 +262,7 @@ def test_type_stub_matches_extension_exports():
         "_AsyncOperationProbe",
         "_create_in_memory_emulator_runtime",
         "_debug_attempt_count",
+        "_debug_take_http_versions",
         "_debug_diagnostics_json_count",
         "_debug_cached_account_regions",
         "_debug_fault_injection_rule_hit_count",

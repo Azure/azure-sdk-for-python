@@ -10,6 +10,11 @@ import pytest
 from config.fault_resources import owned_target as owned_target  # pylint: disable=unused-import
 
 
+def pytest_configure(config):
+    # The standalone runner skips the parent conftest.
+    config.pluginmanager.import_plugin("common.http_reporting")
+
+
 @pytest.fixture(params=["plain"])
 def proxy_route(tmp_path, request, monkeypatch):
     from toxiproxy._toxiproxy import OwnedProxy

@@ -33,6 +33,7 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         )?)?;
         m.add_function(wrap_pyfunction!(wire::operation_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::attempt_count, m)?)?;
+        m.add_function(wrap_pyfunction!(wire::take_http_versions, m)?)?;
         m.add_function(wrap_pyfunction!(wire::diagnostics_json_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::retry_count, m)?)?;
         m.add_class::<wire::lifecycle::AsyncOperationProbe>()?;

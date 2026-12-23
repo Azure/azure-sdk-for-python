@@ -29,6 +29,7 @@ import pytest
 
 from azure.cosmos import exceptions
 from _fault_evidence import driver_handle
+from common.http_coverage import child_setup
 from fault_injection._delayed_create import emit
 from config.diagnostics import fault_rule_hit_count, fault_rule_hit_count_async
 from config.settings import emulator_port
@@ -212,7 +213,7 @@ def isolate(request, target):
     environment["AZURE_COSMOS_E2E_BACKGROUND_ACCOUNT_REFRESH_INTERVAL_MS"] = "100"
     # Keep the source checkout from hiding the parent's installed wheel.
     import_paths = [str(Path(path).resolve()) for path in sys.path]
-    bootstrap = f"import sys; sys.path[:] = {import_paths!r}; import pytest; sys.exit(pytest.main())"
+    bootstrap = f"import sys; sys.path[:] = {import_paths!r}\n" + child_setup() + "import pytest; sys.exit(pytest.main())"
     command = [
         sys.executable, "-c", bootstrap, "-vv", "-s", "-o", "pythonpath=tests",
         "--no-header", "--tb=short", "--color=no", "-rfE",
