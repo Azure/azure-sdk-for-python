@@ -1,5 +1,23 @@
 # Release History
 
+## 1.2.0b1 (Unreleased)
+
+### Other Changes
+
+- Regenerated with `@azure-tools/typespec-python` 0.63.13 and the Python-scoped
+  `@clientLroResult` customization. The generated synchronous and asynchronous
+  clients now return `RadiologyInsightsInferenceResult` directly, replacing the
+  handwritten LRO polling wrappers.
+- Retained the previously exported `ContactPointSystem`, `ContactPointUse`, and
+  `ResearchStudyStatusCodeType` enums for compatibility.
+
+### Breaking Changes
+
+- Python 3.10 or later and `azure-core` 1.37.0 or later are now required.
+- When a response omits `result`, including with `polling=False`, the poller now
+  returns an empty `RadiologyInsightsInferenceResult` instead of `None`. An
+  explicitly null `result` still returns `None`.
+
 ## 1.1.0 (2025-06-10)
 
 Extending scope with inferences for scoring and assessment, quality measure and guidance.

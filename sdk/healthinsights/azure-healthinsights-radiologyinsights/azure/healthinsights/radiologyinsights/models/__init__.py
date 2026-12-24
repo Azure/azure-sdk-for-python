@@ -80,8 +80,6 @@ from ._models import (  # type: ignore
 
 from ._enums import (  # type: ignore
     ClinicalDocumentType,
-    ContactPointSystem,
-    ContactPointUse,
     DocumentContentSourceType,
     DocumentType,
     EncounterClass,
@@ -95,7 +93,6 @@ from ._enums import (  # type: ignore
     QualityMeasureType,
     RadiologyInsightsInferenceType,
     RecommendationFindingStatusType,
-    ResearchStudyStatusCodeType,
     ScoringAndAssessmentCategoryType,
     SpecialtyType,
 )
@@ -167,8 +164,6 @@ __all__ = [
     "SexMismatchInference",
     "TimePeriod",
     "ClinicalDocumentType",
-    "ContactPointSystem",
-    "ContactPointUse",
     "DocumentContentSourceType",
     "DocumentType",
     "EncounterClass",
@@ -182,7 +177,6 @@ __all__ = [
     "QualityMeasureType",
     "RadiologyInsightsInferenceType",
     "RecommendationFindingStatusType",
-    "ResearchStudyStatusCodeType",
     "ScoringAndAssessmentCategoryType",
     "SpecialtyType",
 ]
