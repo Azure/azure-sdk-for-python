@@ -17,7 +17,7 @@ import tomli_w as tomlw
 from typing import Optional, Tuple, Any, List
 from pathlib import Path
 import logging
-from subprocess import check_call, CalledProcessError, getoutput
+from subprocess import check_call, CalledProcessError, getoutput, run, PIPE, STDOUT
 from .generate_utils import return_origin_path
 from . import build_packaging
 from .change_log import main as change_log_main
@@ -38,28 +38,42 @@ def create_package(prefolder, name):
 
 
 @return_origin_path
-def change_log_new(package_folder: str, lastest_pypi_version: bool) -> str:
+def change_log_new(package_folder: str, lastest_pypi_version: bool, *, raise_on_error: bool = False) -> str:
     os.chdir(package_folder)
-    cmd = "azpysdk breaking . --changelog --use-apistub "
-    if lastest_pypi_version:
-        cmd += " --latest-pypi-version"
-    try:
-        _LOGGER.info(f"Run breaking change detector with command: {cmd}")
-        output = getoutput(cmd)
-    except CalledProcessError as e:
-        _LOGGER.warning(f"Error ocurred when call breaking change detector: {e.output.decode('utf-8')}")
-        raise e
-    _LOGGER.info(f"Breaking change detector output: {output}")
+    if raise_on_error:
+        command = [sys.executable, "-m", "azpysdk.main", "breaking", ".", "--changelog", "--use-apistub"]
+        if lastest_pypi_version:
+            command.append("--latest-pypi-version")
+        _LOGGER.info(f"Run breaking change detector with command: {command}")
+        completed = run(command, stdout=PIPE, stderr=STDOUT, text=True)
+        _LOGGER.info(f"Breaking change detector output (exit {completed.returncode}): {completed.stdout}")
+        completed.check_returncode()
+        output = completed.stdout
+    else:
+        cmd = "azpysdk breaking . --changelog --use-apistub "
+        if lastest_pypi_version:
+            cmd += " --latest-pypi-version"
+        try:
+            _LOGGER.info(f"Run breaking change detector with command: {cmd}")
+            output = getoutput(cmd)
+        except CalledProcessError as e:
+            _LOGGER.warning(f"Error ocurred when call breaking change detector: {e.output.decode('utf-8')}")
+            raise e
+        _LOGGER.info(f"Breaking change detector output: {output}")
     result = [l for l in output.split("\n")]
     try:
         begin = result.index("===== changelog start =====")
         end = result.index("===== changelog end =====")
+        if raise_on_error and end <= begin:
+            raise ValueError("Changelog completion markers are out of order")
     except ValueError:
         raise Exception("\n".join(result))
     return "\n".join(result[begin + 1 : end]).strip()
 
 
-def get_version_info(package_name: str, tag_is_stable: bool = False) -> Tuple[str, str]:
+def get_version_info(
+    package_name: str, tag_is_stable: bool = False, *, raise_on_error: bool = False
+) -> Tuple[str, str]:
     from pypi_tools.pypi import PyPIClient
 
     SDK_VERSIONS_WITH_CHANGELOG_ISSUE = {}
@@ -67,11 +81,14 @@ def get_version_info(package_name: str, tag_is_stable: bool = False) -> Tuple[st
 
     try:
         client = PyPIClient(force_pypi=True)
+        versions = (
+            client.get_ordered_versions(package_name, strict=True)
+            if raise_on_error
+            else client.get_ordered_versions(package_name)
+        )
         # Ignore 0.0.0 placeholder releases, including prereleases like 0.0.0b1 via base_version.
         ordered_versions = [
-            v
-            for v in client.get_ordered_versions(package_name)
-            if v.base_version != "0.0.0" and str(v) != SKIP_SDK_VERSIONS.get(package_name)
+            v for v in versions if v.base_version != "0.0.0" and str(v) != SKIP_SDK_VERSIONS.get(package_name)
         ]
         if not ordered_versions:
             return "", ""
@@ -97,6 +114,8 @@ def get_version_info(package_name: str, tag_is_stable: bool = False) -> Tuple[st
             last_stable_version = ""
 
     except Exception as e:
+        if raise_on_error:
+            raise
         _LOGGER.warning(f"Failed to get version info from PyPI for {package_name}: {e}")
         last_version = ""
         last_stable_version = ""
@@ -111,6 +130,7 @@ def change_log_generate(
     *,
     last_stable_release: Optional[str] = None,
     prefolder: Optional[str] = None,
+    raise_on_error: bool = False,
 ):
     """
     For first release, will return a default changelog content "### Other Changes\n\n  - Initial version".
@@ -120,23 +140,35 @@ def change_log_generate(
         return "### Other Changes\n\n  - Initial version"
 
     # try new changelog tool
+    primary_error = None
     if prefolder:
         try:
-            return change_log_new(str(Path(prefolder) / package_name), not (last_stable_release and tag_is_stable))
+            options = {"raise_on_error": True} if raise_on_error else {}
+            return change_log_new(
+                str(Path(prefolder) / package_name), not (last_stable_release and tag_is_stable), **options
+            )
         except Exception as e:
-            _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {e}")
+            primary_error = e
+            _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {e}", exc_info=raise_on_error)
 
     # fallback to old changelog tool
     _LOGGER.info("Fallback to old changelog tool")
-    module_name = package_name.replace("-", ".")
-    if find_spec(module_name) is None and prefolder:
-        _LOGGER.info(f"Module {module_name} not found, try to install it first.")
-        try:
-            check_call([sys.executable, "-m", "pip", "install", "-e", "."], cwd=Path(prefolder) / package_name)
-        except CalledProcessError as e:
-            _LOGGER.warning(f"Failed to install {package_name}: {e}")
+    try:
+        module_name = package_name.replace("-", ".")
+        if find_spec(module_name) is None and prefolder:
+            _LOGGER.info(f"Module {module_name} not found, try to install it first.")
+            try:
+                check_call([sys.executable, "-m", "pip", "install", "-e", "."], cwd=Path(prefolder) / package_name)
+            except CalledProcessError as e:
+                if raise_on_error:
+                    raise
+                _LOGGER.warning(f"Failed to install {package_name}: {e}")
 
-    return change_log_main(f"{package_name}:pypi", f"{package_name}:latest", tag_is_stable)
+        return change_log_main(f"{package_name}:pypi", f"{package_name}:latest", tag_is_stable)
+    except Exception as e:
+        if raise_on_error and primary_error is not None:
+            raise e from primary_error
+        raise
 
 
 def extract_breaking_change(changelog):
