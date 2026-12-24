@@ -47,7 +47,6 @@ from .._base import _build_properties_cache
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
 from .._global_secondary_index import _normalize_gsi_container_properties
 from .._session_token_helpers import get_latest_session_token
-from ..exceptions import CosmosHttpResponseError
 from ..offer import ThroughputProperties
 from ..partition_key import (PartitionKeyType,
                              _return_undefined_or_empty_partition_key, NonePartitionKeyValue, NullPartitionKeyValue)
@@ -67,7 +66,6 @@ __all__ = ("ContainerProxy",)
 # pylint: disable=missing-client-constructor-parameter-credential,missing-client-constructor-parameter-kwargs
 # pylint: disable=too-many-public-methods
 # pylint: disable=docstring-keyword-should-match-keyword-only
-# cspell:ignore rerank reranker reranking
 
 
 class ContainerProxy:
@@ -1328,62 +1326,6 @@ class ContainerProxy:
             match_condition=match_condition, priority=priority, no_response=no_response,
             throughput_bucket=throughput_bucket, **kwargs,
         )
-
-    @validate_operation_keywords(RESULT_HEADERS)
-    @distributed_trace_async
-    async def semantic_rerank(  # pylint: disable=unused-argument
-        self,
-        *,
-        context: str,
-        documents: list[str],
-        options: Optional[dict[str, Any]] = None
-    ) -> CosmosDict:
-        """ **provisional** Rerank a list of documents using semantic reranking.
-
-        This method sends ``context`` and ``documents`` to the ranking service specified by
-        ``AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT``. It uses Microsoft Entra
-        credentials and does not read documents from the container.
-
-        Set ``ConnectionPolicy.InferenceRequestTimeout`` before creating the client to limit
-        how long to wait for a connection and for response data (5 seconds each by default).
-        These limits apply to each attempt. Connection failures can trigger up to three
-        retries, so the call can take longer. HTTP 429 and 500 responses are not retried.
-        The client's ``timeout`` and ``CosmosRuntime`` settings do not apply. Closing
-        ``CosmosClient`` also closes the separate HTTP client used for reranking.
-
-        :keyword str context: The reranking context or query string to use for reranking the documents.
-        :keyword list[str] documents: A list of documents (as strings) to be reranked.
-        :keyword dict[str, Any] options: Optional dictionary of additional request options to customize the semantic reranking process.
-
-         Supported options:
-         * **return_documents** (bool): Whether to return the document text in the response. If False, only scores and indices are returned. Default is True.
-         * **top_k** (int): Maximum number of documents to return in the reranked results. If not specified, all documents are returned.
-         * **batch_size** (int): Number of documents to process in each batch. Used for optimizing performance with large document sets.
-         * **sort** (bool): Whether to sort the results by relevance score in descending order. Default is True.
-         * **document_type** (str): Type of documents being reranked. Supported values are "string" and "json".
-         * **target_paths** (str): If document_type is "json", the list of JSON paths to extract text from for reranking. Comma-separated string.
-
-        :returns: A CosmosDict containing the reranking results. The structure typically includes results list with reranked documents and their relevance scores. Each result contains index, relevance_score, and optionally document.
-        :rtype: ~azure.cosmos.CosmosDict[str, Any]
-        :raises ValueError: If the ranking service endpoint is not configured.
-        :raises RuntimeError: If the client is closed.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the semantic reranking operation fails.
-        """
-
-        inference_service = self.client_connection._get_inference_service()
-        if inference_service is None:
-            raise CosmosHttpResponseError(
-                message="Semantic reranking requires a Microsoft Entra ID credential.",
-                response=None
-            )
-
-        result = await inference_service.rerank(
-            reranking_context=context,
-            documents=documents,
-            semantic_reranking_options=options
-        )
-
-        return result
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async

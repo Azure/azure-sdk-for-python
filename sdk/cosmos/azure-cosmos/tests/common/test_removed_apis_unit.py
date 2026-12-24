@@ -76,6 +76,8 @@ REMOVED_MEMBERS = [
     *[("database", name, _USERS) for name in (
         "get_user_client", "list_users", "query_users", "create_user", "upsert_user", "replace_user", "delete_user",
     )],
+    ("container", "semantic_rerank",
+     "Semantic reranking is not a Cosmos DB operation. Use a separate reranking service."),
     ("container", "scripts",
      "Stored procedures, triggers, and user-defined functions are not supported in this version of the SDK."),
     ("container", "is_system_key",
@@ -134,7 +136,7 @@ def test_misspelled_member_keeps_the_usual_error(api, kind):
 
 @pytest.mark.parametrize("client", [CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("field", [
-    "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout",
+    "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout", "InferenceRequestTimeout",
     "ProxyConfiguration", "SSLConfiguration", "DisableSSLVerification",
 ])
 @pytest.mark.parametrize("value", [None, False, 30])
@@ -253,7 +255,7 @@ NEVER_OFFERED = {
     "client": {"close", "get_database_client"},
     "database": {"get_container_client"},
     "container": {
-        "feed_range_from_partition_key", "get_latest_session_token", "is_feed_range_subset", "semantic_rerank",
+        "feed_range_from_partition_key", "get_latest_session_token", "is_feed_range_subset",
     },
 }
 
@@ -280,7 +282,6 @@ def test_connection_retry_policy_is_not_public():
 @pytest.mark.parametrize("method,args", [
     ("feed_range_from_partition_key", ("pk",)),
     ("is_feed_range_subset", ({}, {})),
-    ("semantic_rerank", ()),
 ])
 def test_tracing_cannot_consume_undeclared_keywords(api, method, args):
     with pytest.raises(TypeError, match="merge_span"):

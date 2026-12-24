@@ -339,8 +339,8 @@ def test_root_warning_receives_summary_and_child_level_only_mutes_summaries(capl
         caplog.set_level(logging.WARNING)
         with pytest.raises(exceptions.CosmosResourceNotFoundError):
             container.read_item("item", "key")
-        logging.getLogger("azure.cosmos._response_decoding").warning("unrelated")
-    assert [record.name for record in caplog.records] == ["azure.cosmos.diagnostics", "azure.cosmos._response_decoding"]
+        logging.getLogger("azure.cosmos.container").warning("unrelated")
+    assert [record.name for record in caplog.records] == ["azure.cosmos.diagnostics", "azure.cosmos.container"]
 
 
 def test_no_logging_configuration_does_not_use_last_resort_handler(monkeypatch, capsys):

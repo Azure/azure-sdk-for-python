@@ -40,7 +40,7 @@ _CALL_SETTING_HEADERS = frozenset({
 _REMOVED_POLICY_FIELDS = (
     "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout",
     "ProxyConfiguration", "SSLConfiguration", "DisableSSLVerification",
-    "DBAConnectionTimeout", "MaxBackoff",
+    "DBAConnectionTimeout", "MaxBackoff", "InferenceRequestTimeout",
 )
 
 

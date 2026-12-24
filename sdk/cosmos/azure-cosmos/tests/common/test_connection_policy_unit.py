@@ -249,7 +249,7 @@ def test_policy_can_be_reused_without_modification(construct_client):
 
 
 def test_default_policy_can_build_two_clients(construct_client):
-    """Reusing a policy never exposes the reranker's internal retry configuration."""
+    """Each client gets its own policy without restoring removed retry settings."""
     policy = ConnectionPolicy()
     first = construct_client(connection_policy=policy)
     second = construct_client(connection_policy=policy)

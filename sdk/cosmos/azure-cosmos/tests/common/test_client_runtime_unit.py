@@ -6,6 +6,7 @@ A runtime holds the connection settings that clients share. These tests create r
 runtimes, but replace the client calls that would reach Azure.
 """
 import asyncio
+from contextlib import nullcontext
 from dataclasses import FrozenInstanceError, asdict, replace
 import gc
 import inspect
@@ -44,6 +45,30 @@ def close(client):
 def item_client(client):
     """Return the part of the client that sends item operations."""
     return client.client_connection.item_client
+
+
+@pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient], ids=["sync", "async"])
+@pytest.mark.parametrize("close_fails", [False, True], ids=["success", "failure"])
+def test_close_after_context_exit_does_not_close_item_client_twice(monkeypatch, client_type, close_fails):
+    """Closing a client a second time does nothing, even if the first close failed."""
+    client = client_type("https://account.invalid", "ZmFrZQ==")
+    close_items = MagicMock(side_effect=RuntimeError("item close failed") if close_fails else None)
+    monkeypatch.setattr(item_client(client), "close", close_items)
+
+    async def exit_async():
+        async with client:
+            pass
+
+    with pytest.raises(RuntimeError, match="item close failed") if close_fails else nullcontext():
+        if client_type is AsyncCosmosClient:
+            asyncio.run(exit_async())
+        else:
+            with client:
+                pass
+
+    close_items.assert_called_once_with()
+    close(client)
+    close_items.assert_called_once_with()
 
 
 def test_connection_options_constructor_preserves_keyword_only_fields():

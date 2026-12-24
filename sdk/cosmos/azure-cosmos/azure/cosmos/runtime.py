@@ -33,9 +33,7 @@ class ConnectionPoolOptions:
     These settings apply to item, database, and container operations, and to
     reading or changing throughput. Data requests are requests that read or
     write items. Metadata requests are the other requests these operations
-    send, such as reading the account, a database, or a container. Semantic
-    reranking uses a separate HTTP client. Set ``ConnectionPolicy.InferenceRequestTimeout``
-    for that client instead.
+    send, such as reading the account, a database, or a container.
 
     A request timeout covers one try at sending a request and getting the
     whole response. If the SDK retries, each retry gets its own timeout.

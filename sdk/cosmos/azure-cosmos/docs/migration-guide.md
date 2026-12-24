@@ -73,7 +73,7 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
 | `request_timeout` | In v4, `request_timeout` limited how long the client waited to open a connection, in milliseconds. Divide by 1,000 to convert to seconds. For example, replace `request_timeout=3000` with `ConnectionPoolOptions(connection_timeout=3)` on the runtime shown below. Don't use `timeout=3` for this: it limits the whole operation, including retries and waits. |
 | `connection_timeout` on the client | Set it on `ConnectionPoolOptions` as shown below. |
-| `semantic_rerank()` | Set `ConnectionPolicy.InferenceRequestTimeout` before creating the client. It controls both the connection and read timeouts for each reranking attempt, independently of `ConnectionPoolOptions`. |
+| `ContainerProxy.semantic_rerank()` or `ConnectionPolicy.InferenceRequestTimeout` | Remove both. In v4, this method sent documents to a separate service. In vNext, send the documents directly to a reranking service and set the timeout there. |
 | `RequestTimeout`, `DBAConnectionTimeout` or `MaxBackoff` on `ConnectionPolicy` | Remove them. To limit how long opening a connection takes, set `connection_timeout` on the runtime's `ConnectionPoolOptions`. |
 | The `ConnectionRetryPolicy` import or the `ConnectionPolicy` fields `ConnectionRetryConfiguration` and `RetryNonIdempotentWrites` | Remove them. The client retries failed connections and chooses which writes to retry. |
 | `RetryOptions` with a fixed retry interval or a positional wait limit | Remove the interval and pass the wait limit by name, for example `RetryOptions(9, max_wait_time_in_seconds=30)`. |
@@ -85,6 +85,7 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `threshold_steps_ms` | Use one `threshold_ms` value in `availability_strategy`. |
 | `proxies` or `proxy_config` | Configure the proxy in the environment and set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true` to allow it for the process. |
 | `connection_verify`, `ssl_config`, `connection_cert`, or `transport` | Remove these arguments. Make sure your environment trusts the account's certificate. |
+| `AZURE_COSMOS_CHARSET_DECODER_ERROR_ACTION_ON_MALFORMED_INPUT` | This environment variable no longer has any effect. To replace invalid UTF-8 in responses, as `REPLACE` did, set `utf8_decoding_mode="Lossy"` on the client or on a call that supports it. There is no equivalent to `IGNORE`, which dropped the invalid bytes. |
 
 In v4, `excluded_locations="East US"` didn't exclude East US, so requests
 could still go there. v4 logged a warning if you set the string on the client,

@@ -47,6 +47,7 @@ REMOVED_DATABASE_ATTRIBUTES: Mapping[str, str] = {
 }
 
 REMOVED_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
+    "semantic_rerank": "Semantic reranking is not a Cosmos DB operation. Use a separate reranking service.",
     "read_all_items": 'Use container.query_items("SELECT * FROM c") to read every item.',
     "scripts": (
         "Stored procedures, triggers, and user-defined functions are not supported in this "

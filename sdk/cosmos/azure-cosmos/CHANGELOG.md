@@ -18,6 +18,8 @@
 * Pager headers and diagnostics describe the latest fetch, including a final fetch that returned no items.
 
 #### Breaking Changes
+* Removed the preview `ContainerProxy.semantic_rerank()` method from both clients and the
+  `ConnectionPolicy.InferenceRequestTimeout` setting. Use a separate service for semantic reranking.
 * Removed `create_database_if_not_exists()` and `create_container_if_not_exists()`
   from both clients. See [Create a database or container](docs/migration-guide.md#create-a-database-or-container).
 * On the client and individual calls, `timeout=0` and positive values below one second give the operation one second. Retries share the remaining time.

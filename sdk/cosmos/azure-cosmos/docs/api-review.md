@@ -51,7 +51,6 @@ what changes for apps migrating to vNext.
   - [`ContainerProxy.delete_all_items_by_partition_key`](#containerproxydelete_all_items_by_partition_key) - Deleting all orders for one partition key
   - [`ContainerProxy.patch_item`](#containerproxypatch_item) - Patching an order
   - [`ContainerProxy.execute_item_batch`](#containerproxyexecute_item_batch) - Submitting a transactional batch
-  - [`ContainerProxy.semantic_rerank`](#containerproxysemantic_rerank) - Ranking documents by relevance
 - [Throughput management](#throughput-management)
   - [`get_throughput` (database and container)](#databaseproxyget_throughput) - Reading database or container capacity
   - [`begin_replace_throughput` (database and container)](#databaseproxybegin_replace_throughput) - Changing throughput or resuming a throughput change
@@ -61,6 +60,7 @@ what changes for apps migrating to vNext.
   - [`ContainerProxy.feed_range_from_partition_key`](#containerproxyfeed_range_from_partition_key) - Getting a feed range for one customer's orders
   - [`ContainerProxy.is_feed_range_subset`](#containerproxyis_feed_range_subset) - Checking which worker owns a key
 - [APIs not available in vNext](#apis-not-available-in-vnext)
+  - [`ContainerProxy.semantic_rerank`](#containerproxysemantic_rerank) - Removed semantic reranking
   - [Creating a database or container if it doesn't exist](#create-if-not-exists)
   - [`CosmosClient.get_database_account`](#cosmosclientget_database_account) - Removed; use `azure-mgmt-cosmosdb`
   - [`read_offer` (database and container)](#databaseproxyread_offer) - Removed throughput alias
@@ -109,6 +109,7 @@ The table covers changes across APIs. For client settings, see
 | Change | Who is affected | What to do instead |
 |---|---|---|
 | [`create_database_if_not_exists()` and `create_container_if_not_exists()`](#create-if-not-exists) are removed from both clients. | Apps that create databases or containers only if they don't already exist. | Create the resources before starting your app. Use `get_database_client()` and `get_container_client()` to access them. |
+| [`ContainerProxy.semantic_rerank()`](#containerproxysemantic_rerank) and `ConnectionPolicy.InferenceRequestTimeout` are removed. | Apps that use `semantic_rerank()` to rank documents by relevance. | Call a reranking service directly and configure the timeout there. |
 | An unsupported option raises `TypeError` before the request, even when set to `None` or `False`; v4 accepted many such options | Apps that pass options a call ignored | Remove the option. See the [table of options by API](#options-only-some-calls-accept). |
 | A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=-1` raises `ValueError`. Fix the argument, or catch both. |
 | `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
@@ -2122,44 +2123,6 @@ async def execute_item_batch(
     ...
 ```
 
-<a id="containerproxysemantic_rerank"></a>
-
-### `ContainerProxy.semantic_rerank`
-
-This provisional API ranks a list of documents by relevance to `context`.
-For example, an app can rank product descriptions against a customer's
-search text. The result is a `CosmosDict` with the ranked results.
-
-Use `options` for ranking settings such as `top_k` and `return_documents`.
-
-`semantic_rerank()` sends `context` and `documents` to the ranking service
-specified by `AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT`. It uses a
-Microsoft Entra ID credential and doesn't read documents from the container.
-With an account key, the call raises `CosmosHttpResponseError` before sending
-a request, even if the endpoint is missing. With an Entra ID credential, a
-missing endpoint raises `ValueError` before sending a request.
-
-`ConnectionPolicy.InferenceRequestTimeout` limits how long each attempt waits
-for a connection and for response data (5 seconds each by default). The client
-can retry a connection failure up to three times, so the whole call can take
-longer. It doesn't retry HTTP 429 or 500 responses. The client's `timeout` and
-`CosmosRuntime` settings don't apply.
-
-Closing `CosmosClient` also closes the separate HTTP client used for reranking.
-
-**Sync signature** (on the async client, await the call with the same arguments)
-
-```python
-def semantic_rerank(
-    self,
-    *,
-    context: str,
-    documents: list[str],
-    options: Optional[dict[str, Any]] = None,
-) -> CosmosDict:
-    ...
-```
-
 ## Throughput management
 
 Capacity is measured in request units per second (RU/s). A database can have
@@ -2391,6 +2354,18 @@ client, `await` the call.
 ## APIs not available in vNext
 
 These v4 APIs are not available in vNext. Each entry says what the customer app should do instead.
+
+<a id="containerproxysemantic_rerank"></a>
+
+### `ContainerProxy.semantic_rerank()`
+
+In v4, `semantic_rerank()` sent the documents you supplied to a separate
+service. It didn't read or rank documents in Cosmos DB.
+
+Neither the sync nor the async client provides this method in vNext. If your
+app ranks query results, keep the Cosmos DB query and send the results to a
+reranking service. Configure the timeout there instead of setting
+`ConnectionPolicy.InferenceRequestTimeout`.
 
 <a id="create-if-not-exists"></a>
 <a id="cosmosclientcreate_database_if_not_exists"></a>

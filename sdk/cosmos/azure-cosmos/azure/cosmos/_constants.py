@@ -24,7 +24,6 @@
 
 from typing_extensions import Literal
 
-# cspell:ignore reranker
 
 class _Constants:
     """Constants used in the azure-cosmos package"""
@@ -41,14 +40,6 @@ class _Constants:
     SESSION_TOKEN_FALSE_PROGRESS_MERGE_CONFIG: str = "AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE"
     SESSION_TOKEN_FALSE_PROGRESS_MERGE_CONFIG_DEFAULT: str = "True"
     AAD_SCOPE_OVERRIDE: str = "AZURE_COSMOS_AAD_SCOPE_OVERRIDE"
-    INFERENCE_SERVICE_DEFAULT_SCOPE = "https://dbinference.azure.com/.default"
-    SEMANTIC_RERANKER_INFERENCE_ENDPOINT: str = "AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT"
-
-    # Controls how the SDK handles invalid UTF-8 bytes in HTTP response bodies.
-    # Accepted values: "REPLACE", "IGNORE". Anything else (including unset)
-    # leaves strict decoding in effect, which is the historical default.
-    CHARSET_DECODER_ERROR_ACTION_ON_MALFORMED_INPUT: str = \
-        "AZURE_COSMOS_CHARSET_DECODER_ERROR_ACTION_ON_MALFORMED_INPUT"
 
     # Error code translations
     ERROR_TRANSLATIONS: dict[int, str] = {

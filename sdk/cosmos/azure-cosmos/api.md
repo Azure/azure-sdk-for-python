@@ -478,16 +478,6 @@ namespace azure.cosmos
 
         @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
-        def semantic_rerank(
-                self, 
-                *, 
-                context: str, 
-                documents: list[str], 
-                options: Optional[dict[str, Any]] = ...
-            ) -> CosmosDict: ...
-
-        @validate_operation_keywords(RESULT_HEADERS)
-        @distributed_trace
         def upsert_item(
                 self, 
                 body: Mapping[str, Any], 
@@ -1600,16 +1590,6 @@ namespace azure.cosmos.aio
 
         @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace_async
-        async def semantic_rerank(
-                self, 
-                *, 
-                context: str, 
-                documents: list[str], 
-                options: Optional[dict[str, Any]] = ...
-            ) -> CosmosDict: ...
-
-        @validate_operation_keywords(RESULT_HEADERS)
-        @distributed_trace_async
         async def upsert_item(
                 self, 
                 body: Mapping[str, Any], 
@@ -2518,16 +2498,6 @@ namespace azure.cosmos.container
 
         @validate_operation_keywords(RESULT_HEADERS)
         @distributed_trace
-        def semantic_rerank(
-                self, 
-                *, 
-                context: str, 
-                documents: list[str], 
-                options: Optional[dict[str, Any]] = ...
-            ) -> CosmosDict: ...
-
-        @validate_operation_keywords(RESULT_HEADERS)
-        @distributed_trace
         def upsert_item(
                 self, 
                 body: Mapping[str, Any], 
@@ -3021,7 +2991,6 @@ namespace azure.cosmos.documents
     class azure.cosmos.documents.ConnectionPolicy:
         ConnectionMode: ConnectionMode
         ExcludedLocations: list[str]
-        InferenceRequestTimeout: int
         PreferredLocations: list[str]
         ResponsePayloadOnWriteDisabled: Union[bool, None]
         RetryOptions: RetryOptions
