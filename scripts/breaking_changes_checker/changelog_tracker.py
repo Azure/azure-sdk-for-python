@@ -153,7 +153,11 @@ class ChangelogTracker(BreakingChangesTracker):
                                             current_parameters_node[param_name]
                                         )
                     stable_property_node = stable_class_nodes[self.class_name]["properties"]
-                    for property_name, property_components in class_components.get("properties", {}).items():
+                    property_nodes = class_components.get("properties", {})
+                    if stable_class_nodes[self.class_name].get("type") == "Enum":
+                        # jsondiff replaces the whole map when no enum member names are shared.
+                        property_nodes = property_nodes.get(jsondiff.replace, property_nodes)
+                    for property_name, property_components in property_nodes.items():
                         if property_name not in stable_property_node and \
                                 not isinstance(property_name, jsondiff.Symbol):
                             fa = (
