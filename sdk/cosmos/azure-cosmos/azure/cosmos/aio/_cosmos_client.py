@@ -26,6 +26,7 @@ import logging
 from typing import Any, Callable, Sequence, Optional, Union, Mapping, overload, Literal, TYPE_CHECKING, cast
 
 from azure.core import MatchConditions
+from azure.core.credentials import TokenCredential
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async
@@ -80,7 +81,7 @@ def _build_auth(credential: Any) -> CredentialDict:
     master_key, token_credential = resolve_credential(credential, allow_async=True)
     if master_key is not None:
         return {"masterKey": master_key}
-    return {"clientSecretCredential": cast(AsyncTokenCredential, token_credential)}
+    return {"clientSecretCredential": cast(Union[TokenCredential, AsyncTokenCredential], token_credential)}
 
 
 class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
@@ -97,7 +98,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :param str url: The URL of the Cosmos DB account.
     :param credential: An account key, a dictionary containing ``masterKey``, or a Microsoft Entra
         token credential. Resource-token dictionaries and permission lists are not supported.
-    :type credential: Union[str, dict[str, str], ~azure.core.credentials_async.AsyncTokenCredential]
+    :type credential: Union[str, dict[str, str], ~azure.core.credentials.TokenCredential,
+        ~azure.core.credentials_async.AsyncTokenCredential]
     :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
         LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
     :keyword float timeout: Default time limit for each operation, in seconds, including retries.
@@ -222,7 +224,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     def __init__(  # pylint: disable=missing-client-constructor-parameter-kwargs
         self,
         url: str,
-        credential: Union[str, dict[str, str], AsyncTokenCredential],
+        credential: Union[str, dict[str, str], TokenCredential, AsyncTokenCredential],
         *,
         read_consistency_strategy: Optional[str] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,

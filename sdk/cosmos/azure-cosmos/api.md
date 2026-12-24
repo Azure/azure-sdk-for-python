@@ -1633,7 +1633,7 @@ namespace azure.cosmos.aio
         def __init__(
                 self, 
                 url: str, 
-                credential: Union[str, dict[str, str], AsyncTokenCredential], 
+                credential: Union[str, dict[str, str], TokenCredential, AsyncTokenCredential], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 connection_mode: Optional[Literal[Gateway, 0]] = ..., 

@@ -110,8 +110,8 @@ The table covers changes across APIs. For client settings, see
 |---|---|---|
 | [`create_database_if_not_exists()` and `create_container_if_not_exists()`](#create-if-not-exists) are removed from both clients. | Apps that create databases or containers only if they don't already exist. | Create the resources before starting your app. Use `get_database_client()` and `get_container_client()` to access them. |
 | [`ContainerProxy.semantic_rerank()`](#containerproxysemantic_rerank) and `ConnectionPolicy.InferenceRequestTimeout` are removed. | Apps that use `semantic_rerank()` to rank documents by relevance. | Call a reranking service directly and configure the timeout there. |
-| An unsupported option raises `TypeError` before the request, even when set to `None` or `False`; v4 accepted many such options | Apps that pass options a call ignored | Remove the option. See the [table of options by API](#options-only-some-calls-accept). |
-| A bad argument raises `TypeError` when its type is wrong and `ValueError` when its value is wrong | Apps that catch one specific exception for bad input | For example, `timeout="5"` raises `TypeError` and `timeout=-1` raises `ValueError`. Fix the argument, or catch both. |
+| vNext rejects many options that v4 ignored. For example, `list_databases(content_type=None)` raises `TypeError`, but `create_item()` treats `etag=None` as omitted. | Apps that pass the same options to several methods. | Pass only the options each method supports. Don’t assume `None` or `False` is the same as omitting an option. See [Options a call doesn't support](#unsupported-settings). |
+| The exception for invalid input depends on the option and the value. For example, `timeout="5"` raises `TypeError`, while `timeout=-1` raises `ValueError`. | Apps that catch only one exception for invalid input. | Check the input before calling the method. If your app handles invalid timeouts, handle both exceptions. |
 | `response_hook`, `raw_request_hook` and `raw_response_hook` are removed | Apps that inspect or modify requests or responses | Read [headers and diagnostics](#response-headers-and-diagnostics) from the result. There is no replacement for modifying raw HTTP traffic. |
 | `create_item`, `upsert_item` and `replace_item` return an empty `CosmosDict` by default instead of the saved item | Apps that read fields such as `result["id"]` after a successful write | Pass `no_response=False` to get the saved item. See [write response options](#options-only-some-calls-accept). |
 | Deletes return an empty `CosmosDict` instead of `None` | Apps that check `result is None` | A successful call returns without raising an exception. Use `result.get_response_headers()` for the request charge. |
@@ -429,10 +429,6 @@ To find checkout reads in a trace, pass `tracing_attributes={"app.feature": "che
 on the `read_item` call and filter by `app.feature = checkout`. This labels the
 operation span; it does not rename it.
 
-If your v4 app used `network_span_namer` to name HTTP request spans, remove it
-from client creation (including `from_connection_string`) and individual calls.
-In vNext, passing it raises `TypeError`, even if its value is `None`.
-
 <a id="sdk-set-headers"></a>
 
 ### Custom headers that the SDK also sets
@@ -495,7 +491,7 @@ Use `replace_item` if a missing item must not be created.
 
 To replace an order only if it hasn’t changed since you read it, pass
 `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`,
-or pass `initial_headers={"If-Match": order["_etag"]}`. In v5 Python,
+or pass `initial_headers={"If-Match": order["_etag"]}`. In vNext,
 conflicting conditions raise `TypeError`. An empty ETag on a supported
 condition raises `ValueError`. Both clients reject `request_options` and
 `feed_options` with `TypeError`.
@@ -626,6 +622,8 @@ limit how far that region lags another.
 
 **Throttle retry settings.** For a 429 (too many requests), `retry_throttle_total`
 limits the number of retries, not counting the initial request.
+With `retry_throttle_total=0` and no other retry settings, v4 retried up to
+9 times, but vNext returns the first HTTP 429 to your app without retrying.
 `throttle_retry_wait_threshold_seconds` applies to the combined waits between
 retries. If the next wait would exceed the threshold and retries remain, the SDK
 can still make one final retry. Use [`timeout`](#timeout-settings-are-explicit-about-their-scope)
@@ -902,6 +900,7 @@ def list_databases(
     initial_headers: Optional[dict[str, str]] = None,
     throughput_bucket: Optional[int] = None,
     read_consistency_strategy: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
     continuation: Optional[str] = None,
     timeout_scope: Literal['page', 'operation'] = 'page',
     priority: Optional[Literal['High', 'Low']] = None,
@@ -1202,6 +1201,7 @@ def list_containers(
     max_item_count: Optional[int] = None,
     initial_headers: Optional[dict[str, str]] = None,
     read_consistency_strategy: Optional[str] = None,
+    utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
     continuation: Optional[str] = None,
     timeout_scope: Literal['page', 'operation'] = 'page',
     priority: Optional[Literal['High', 'Low']] = None,
@@ -1410,7 +1410,7 @@ and partition key already exists, the call raises `CosmosResourceExistsError`
 For a container partitioned by `/tenant` and `/department`, an order with no
 `department` field and an order with `"department": null` can have the same ID
 and tenant. When `create_item`, `upsert_item`, or `replace_item` takes the key
-from the order, v5 Python keeps those orders separate. To read the first order,
+from the order, vNext keeps those orders separate. To read the first order,
 pass `partition_key=["tenant-1", NonePartitionKeyValue]`. To read the second,
 pass `partition_key=["tenant-1", None]`. Import `NonePartitionKeyValue` from
 `azure.cosmos.partition_key`.
@@ -2050,7 +2050,7 @@ returns a `CosmosList` with one result per entry, in the same order. Each result
 includes `statusCode` and `requestCharge`; a delete has no item body.
 
 If the service returns a successful response with fewer or more results than
-the number of operations submitted, v5 Python raises `DecodeError` instead of
+the number of operations submitted, vNext raises `DecodeError` instead of
 returning an incomplete or inconsistent result. This does not mean the
 transaction failed. Check whether the changes were saved before submitting
 the batch again.
@@ -2064,9 +2064,10 @@ doesn't create the order. A request rejected as a whole, such as an empty batch,
 
 **A failed retry doesn't undo an earlier successful batch.** Suppose a batch
 creates a receipt and confirms `order-42`. The service saves both changes,
-but the response is lost. When vNext retries, creating the receipt fails
-with 409 because it already exists. The order update reports 424 because
-the batch failed. Neither change was committed by the retry. Both changes
+but the response is lost. If the client or your app sends the same batch
+again, creating the receipt fails with 409 because it already exists. The
+order update reports 424 because the batch failed. Neither change was
+committed by the retry. Both changes
 from the first attempt are still saved.
 
 If a batch times out, or fails with 409 or 412 on an entry you expected to

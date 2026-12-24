@@ -1,6 +1,6 @@
 # Migrate from azure-cosmos 4.x to 5.0.0b1
 
-This guide calls azure-cosmos 5.0.0b1 **vNext**.
+This guide calls azure-cosmos 4.x **v4** and azure-cosmos 5.0.0b1 **vNext**.
 
 This guide uses a `sales` database with an `orders` container partitioned by
 `/customerId`. The examples read and update order `order-42` for `customer-17`.
@@ -8,7 +8,7 @@ Substitute your own database, container, item ID, and partition key.
 
 **Before upgrading**, check whether your app uses a feature that vNext
 doesn't support. If you process the change feed, [choose where to start reading](#5-restart-the-change-feed-and-save-new-continuation-tokens)
-before switching versions. You can't resume from a 4.x continuation token.
+before switching versions. You can't resume from a v4 continuation token.
 
 Use a test account when running the [samples](../samples/README.md).
 Some examples create and delete databases.
@@ -24,7 +24,7 @@ Rust dependencies on crates.io.
 Conflict APIs are not available in vNext. If your app depends on them,
 continue using v4.
 
-Stay on 4.x for now if your app depends on any of the following and you can't
+Stay on v4 for now if your app depends on any of the following and you can't
 change that part of the app:
 
 - Containers created without a partition key.
@@ -77,12 +77,14 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `RequestTimeout`, `DBAConnectionTimeout` or `MaxBackoff` on `ConnectionPolicy` | Remove them. To limit how long opening a connection takes, set `connection_timeout` on the runtime's `ConnectionPoolOptions`. |
 | The `ConnectionRetryPolicy` import or the `ConnectionPolicy` fields `ConnectionRetryConfiguration` and `RetryNonIdempotentWrites` | Remove them. The client retries failed connections and chooses which writes to retry. |
 | `RetryOptions` with a fixed retry interval or a positional wait limit | Remove the interval and pass the wait limit by name, for example `RetryOptions(9, max_wait_time_in_seconds=30)`. |
+| `retry_throttle_total=0` | In v4, `0` used a nonzero `retry_total` if set, otherwise the retry policy's count (9 by default). In vNext, `0` disables retries for HTTP 429. To keep the previous behavior, set `retry_throttle_total` to the count v4 actually used. |
 | `retry_throttle_backoff_max` | Rename `retry_throttle_backoff_max` to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds unless you passed `0`. In that case, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's wait threshold (30 seconds by default). To preserve that behavior, use the value v4 actually used. In vNext, `0` sets the threshold to zero. |
 | `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. For HTTP 429 responses, use `retry_throttle_total` for the retry count and `throttle_retry_wait_threshold_seconds` for the combined wait threshold. These settings don't control other failures. |
 | `consistency_level` | Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
 | The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
 | `preferred_locations` or `excluded_locations` | Use a list or tuple, not a set, single string, or byte string. For example, replace `excluded_locations={"East US"}` or `excluded_locations="East US"` with `excluded_locations=["East US"]`. List preferred regions in order of preference. Remove `None` and blank entries that v4 ignored. |
-| `threshold_steps_ms` | Use one `threshold_ms` value in `availability_strategy`. |
+| `threshold_steps_ms` | Use `threshold_ms` to set how long to wait before sending an eligible read to a second region. vNext doesn't send additional hedged requests to third or later regions. |
+| Write hedging | vNext doesn’t hedge writes, even on accounts with multiple writable regions. The client can retry a write after a failure. Remove `retry_write` from your app. |
 | `proxies` or `proxy_config` | Configure the proxy in the environment and set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true` to allow it for the process. |
 | `connection_verify`, `ssl_config`, `connection_cert`, or `transport` | Remove these arguments. Make sure your environment trusts the account's certificate. |
 | `AZURE_COSMOS_CHARSET_DECODER_ERROR_ACTION_ON_MALFORMED_INPUT` | This environment variable no longer has any effect. To replace invalid UTF-8 in responses, as `REPLACE` did, set `utf8_decoding_mode="Lossy"` on the client or on a call that supports it. There is no equivalent to `IGNORE`, which dropped the invalid bytes. |
@@ -139,11 +141,12 @@ configure throttling retries ([sync](../samples/client_user_configs.py) | [async
 or use Session consistency with a connection string
 ([sync](../samples/client_from_connection_string.py) | [async](../samples/client_from_connection_string_async.py)).
 
-### Check database IDs
+### Check database and container IDs
 
 If your sync app passes properties such as `{"id": 123}` to
-`get_database_client()`, compare `database.id` with `"123"` instead of
-`123`. Both clients now store the ID as text.
+`get_database_client()` or `get_container_client()`, compare `database.id`
+or `container.id` with `"123"` instead of `123`. Both clients now store the
+ID as text. Use string IDs throughout your app.
 
 ### Create a database or container
 
@@ -193,11 +196,11 @@ key lists no paths, vNext raises `ValueError`.
 
 ### Pass container options by name
 
-If you use the synchronous Python v4 client, update these calls before
+If you use the synchronous v4 client, update these calls before
 upgrading. Both vNext clients raise `TypeError` for the calls on the left.
-The asynchronous Python v4 client already rejected them.
+The asynchronous v4 client already rejected them.
 
-| Python v4 sync | vNext |
+| v4 sync | vNext |
 |---|---|
 | `db.create_container("orders", pk, policy)` | `db.create_container("orders", pk, indexing_policy=policy)` |
 | `db.replace_container("orders", pk, policy)` | `db.replace_container("orders", pk, indexing_policy=policy)` |
@@ -243,7 +246,7 @@ with a Microsoft Entra credential. An account key doesn't work for that call.
 Replace `replace_throughput()` with `begin_replace_throughput()` and call
 `result()` on the returned poller.
 
-**Python v4**
+**v4**
 
 ```python
 throughput = orders.replace_throughput(1000)
@@ -303,7 +306,7 @@ when comparing vector tokens. If your app sets
 `AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE=false`, it continues to
 compare global progress numbers instead.
 
-Pass feed ranges returned by the client unchanged. v5 rejects malformed
+Pass feed ranges returned by the client unchanged. vNext rejects malformed
 hexadecimal bounds that v4 could accept.
 
 ## 3. Update item reads and writes
@@ -367,14 +370,14 @@ result by its ID and complete partition key, not by its position in the list. On
 Unlike `read_items`, `read_item` requires the complete partition key. Pass one
 value for each path in the order defined by the container.
 
-Suppose the container uses `/tenant` followed by `/department`. In Python v4,
+Suppose the container uses `/tenant` followed by `/department`. In v4,
 `create_item` treated a missing `department` field as JSON `null`, and Cosmos DB
-rejected the write with HTTP 400. In Python v5, `create_item`, `upsert_item`,
+rejected the write with HTTP 400. In vNext, `create_item`, `upsert_item`,
 and `replace_item` distinguish a missing field from an explicit `null` when
 they take the partition key from the order.
 
-In Python v4, `read_item` raised `TypeError` if you used `NonePartitionKeyValue`
-or `NullPartitionKeyValue` inside a partition key list. Python v5 accepts both.
+In v4, `read_item` raised `TypeError` if you used `NonePartitionKeyValue`
+or `NullPartitionKeyValue` inside a partition key list. vNext accepts both.
 The following calls read different orders even though the tenant and order ID
 are the same:
 
@@ -393,12 +396,12 @@ explicit_null = orders.read_item(
 ```
 
 If you already use `["tenant-1", None]` for an explicit `null`, keep it.
-It works in Python v4 and Python v5.
+It works in v4 and vNext.
 
 **Check how your app handles invalid partition keys.** If your app catches only
 `ValueError` or only `CosmosHttpResponseError`, review these cases before upgrading:
 
-| Value passed to `read_item` | Python v4 sync | Python v4 async | Python v5 sync and async |
+| Value passed to `read_item` | v4 sync | v4 async | vNext sync and async |
 |---|---|---|---|
 | `[]` or `float("inf")` | `CosmosHttpResponseError` (400) | `CosmosHttpResponseError` (400) | `ValueError` |
 | Two values for a single-path key, such as `["customer-17", "west"]` for `/customerId` | `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `1001`) | `CosmosHttpResponseError` (400, substatus `20101`) |
@@ -473,18 +476,18 @@ a particular substatus. For example, incrementing a string still raises
 
 ### Check conditional reads
 
-Python v4 returned the database properties even with a stale `If-Match` value.
-Python v5 rejects `If-Match`, `MatchConditions.IfNotModified`, and
+v4 returned the database properties even with a stale `If-Match` value.
+vNext rejects `If-Match`, `MatchConditions.IfNotModified`, and
 `MatchConditions.IfPresent` with `TypeError` before sending the request.
 Call `database.read()` without arguments to get the current properties.
 To read them only if they changed, use
 `database.read(etag=saved_etag, match_condition=MatchConditions.IfModified)`.
 
-Python v4 ignored `If-None-Match` in `initial_headers` on `read_item()`.
-Python v5 honors it. If the ETag matches, the result is empty. Keep the saved
+v4 ignored `If-None-Match` in `initial_headers` on `read_item()`.
+vNext honors it. If the ETag matches, the result is empty. Keep the saved
 order instead of replacing it with the empty result.
 
-You can use `MatchConditions.IfModified` in Python v4 and Python v5:
+You can use `MatchConditions.IfModified` in v4 and vNext:
 
 ```python
 result = orders.read_item(
@@ -497,39 +500,39 @@ if result:
     order = result
 ```
 
-If you used `MatchConditions.IfPresent` in Python v4 to retrieve an existing
-order, omit it in Python v5. An ordinary read returns the order or raises
+If you used `MatchConditions.IfPresent` in v4 to retrieve an existing
+order, omit it in vNext. An ordinary read returns the order or raises
 `CosmosResourceNotFoundError` (404). Don't substitute `MatchConditions.IfMissing`:
 it returns an empty result when the order **exists**.
 
-Python v4 returned the current order even when `MatchConditions.IfNotModified`
-was paired with an outdated ETag. Python v5 rejects `IfNotModified`, `IfPresent`,
+v4 returned the current order even when `MatchConditions.IfNotModified`
+was paired with an outdated ETag. vNext rejects `IfNotModified`, `IfPresent`,
 and the `If-Match` header on reads with `TypeError`. To prevent overwriting a
 newer order, pass the saved ETag with `MatchConditions.IfNotModified` on the
 write itself.
 
 ### Check conditional writes
 
-Python v5 rejects `If-None-Match` on `upsert_item` and `replace_item`, including
+vNext rejects `If-None-Match` on `upsert_item` and `replace_item`, including
 `MatchConditions.IfMissing` and `MatchConditions.IfModified`. Use `create_item`
 to avoid overwriting an existing item, or `If-Match` to protect the version you read.
 
-**Check cleanup jobs that call `delete_database()`.** Python v4 warned about
+**Check cleanup jobs that call `delete_database()`.** v4 warned about
 `MatchConditions.IfModified` but deleted the database even when the ETag matched.
-Python v5 raises `TypeError` before sending the request. To delete the database
+vNext raises `TypeError` before sending the request. To delete the database
 only if its properties haven't changed, pass `etag=saved_etag` and
 `match_condition=MatchConditions.IfNotModified`. Use `client.delete_database(name)`
 only if you intend to delete the database unconditionally.
 
 Review `initial_headers` before upgrading. vNext sends headers that
-4.x ignored. For example, Python v4 deleted the database even when
-`initial_headers` contained a stale `If-Match` value. Python v5 sends the
+v4 ignored. For example, v4 deleted the database even when
+`initial_headers` contained a stale `If-Match` value. vNext sends the
 header, so the service rejects the delete and the client raises
 `CosmosAccessConditionFailedError` (HTTP 412).
 
 Concurrent increments can also return 412 even if you didn't supply an ETag.
 
-vNext can retry a write even if you didn't enable `retry_write` in 4.x.
+vNext can retry a write even if you didn't enable `retry_write` in v4.
 
 **A create can succeed even if your app receives `CosmosResourceExistsError`
 (HTTP 409).** Suppose the service saves `order-42`, but the response is lost.
@@ -621,7 +624,7 @@ could fail with HTTP 400. vNext can resume these queries. If your app saved
 query progress in v4, start the query again after upgrading. Don't pass a
 v4 continuation token to vNext.
 
-In 4.x, `by_page("")` could restart the query and return items your app had
+In v4, `by_page("")` could restart the query and return items your app had
 already processed. In vNext, `by_page()` and `query_items()` raise `ValueError`
 if the continuation token is empty or contains only whitespace. If a saved
 token is blank, don't restart unless it's safe to process the same items again.
@@ -651,12 +654,12 @@ See how to set the buffer limit for a vector search:
 
 ## 5. Restart the change feed and save new continuation tokens
 
-**Don't pass a 4.x continuation token or a raw service ETag to vNext.** Choose a
+**Don't pass a v4 continuation token or a raw service ETag to vNext.** Choose a
 starting point for your first `LatestVersion` read:
 
 - Use `start_time="Beginning"` if you can safely process changes again.
 - Use `start_time="Now"` if you only need future changes. This can skip changes
-  made since your last 4.x poll.
+  made since your last v4 poll.
 - Pass a `datetime` as `start_time` if you have a known time from which to
   resume processing.
 
@@ -743,6 +746,11 @@ to start deleting the sample's randomly named partition in the background.
 ## 7. Replace response hooks and configure logging
 
 Remove `response_hook`, `raw_request_hook`, and `raw_response_hook`.
+If your app used a hook to change an HTTP request or response, vNext
+has no direct replacement. Use `tracing_options` to control tracing and
+`tracing_attributes` to add labels to a trace. Pass these to individual
+calls, not to `CosmosClient`. Neither changes the request or response.
+
 Successful responses expose selected headers, not every HTTP header.
 Don't depend on headers such as `Date` being present. To read the request
 charge or elapsed time, use the result directly:
@@ -828,7 +836,7 @@ If your app handles HTTP 404 or 403, check for these failures under HTTP 503
 after retries. Use `error.sub_status` on `CosmosHttpResponseError` to tell
 them apart:
 
-| HTTP 4.x returned | `error.sub_status` with HTTP 503 | Meaning |
+| HTTP status in v4 | `error.sub_status` with HTTP 503 | Meaning |
 |---|---|---|
 | 404 | `20310` | The requested session is unavailable. |
 | 403 | `20311` | The write is forbidden. |

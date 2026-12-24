@@ -25,6 +25,7 @@ from typing import Any, Optional, Union
 
 from typing_extensions import TypedDict
 
+from azure.core.credentials import TokenCredential
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.utils import CaseInsensitiveDict
 
@@ -38,7 +39,7 @@ from ..documents import ConnectionPolicy
 
 class CredentialDict(TypedDict, total=False):
     masterKey: str
-    clientSecretCredential: AsyncTokenCredential
+    clientSecretCredential: Union[TokenCredential, AsyncTokenCredential]
 
 
 class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
@@ -86,7 +87,9 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         self.availability_strategy: Optional[CrossRegionHedgingStrategy] = \
             validate_client_hedging_strategy(availability_strategy)
         self.master_key: Optional[str] = auth.get("masterKey")
-        self.aad_credentials: Optional[AsyncTokenCredential] = auth.get("clientSecretCredential")
+        self.aad_credentials: Optional[Union[TokenCredential, AsyncTokenCredential]] = auth.get(
+            "clientSecretCredential"
+        )
         self.connection_policy = connection_policy or ConnectionPolicy()
         self.__container_properties_cache: dict[str, dict[str, Any]] = {}
         self.default_headers = CaseInsensitiveDict({
