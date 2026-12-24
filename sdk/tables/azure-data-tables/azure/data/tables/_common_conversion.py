@@ -16,6 +16,11 @@ def _to_str(value):
 
 
 def _to_utc_datetime(value):
+    # Entity writes and query filters must retain the service's seventh fractional
+    # digit. A new or modified datetime has no original service value.
+    service_value = getattr(value, "tables_service_value", None)
+    if service_value:
+        return service_value
     try:
         value = value.astimezone(timezone.utc)
     except ValueError:
