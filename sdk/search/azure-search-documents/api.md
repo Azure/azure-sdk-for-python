@@ -3107,6 +3107,7 @@ namespace azure.search.documents.indexes.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+<<<<<<< HEAD
     class azure.search.documents.indexes.models.ContentUnderstandingSkill(SearchIndexerSkill, discriminator='#Microsoft.Skills.Util.ContentUnderstandingSkill'):
         chunking_properties: Optional[ContentUnderstandingSkillChunkingProperties]
         context: str
@@ -3126,12 +3127,13 @@ namespace azure.search.documents.indexes.models
                 chunking_properties: Optional[ContentUnderstandingSkillChunkingProperties] = ..., 
                 context: Optional[str] = ..., 
                 description: Optional[str] = ..., 
+<<<<<<< HEAD
                 extraction_options: Optional[list[Union[str, ContentUnderstandingSkillExtractionOptions]]] = ..., 
-                inputs: list[InputFieldMappingEntry], 
+                inputs: list[InputFieldMappingEntry],
                 model_deployment: Optional[str] = ..., 
                 model_name: Optional[str] = ..., 
                 name: Optional[str] = ..., 
-                outputs: list[OutputFieldMappingEntry]
+                outputs: List[OutputFieldMappingEntry]
             ) -> None: ...
 
         @overload

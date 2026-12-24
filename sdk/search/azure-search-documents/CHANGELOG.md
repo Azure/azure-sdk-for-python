@@ -276,6 +276,22 @@
 - Fixed resource deletes by name ignoring the requested match condition and caller-supplied ETag.
 - Fixed field builders silently discarding additional supported field properties while preserving
   their existing defaults, selected field types, and `hidden` behavior.
+=======
+## 12.1.0b3 (Unreleased)
+
+### Features Added
+
+### Breaking Changes
+
+### Bugs Fixed
+
+- Fixed `ContentUnderstandingSkill` not exposing the `model_name` and `model_deployment` properties,
+  which map to the `2026-05-01-preview` REST properties `modelName` and `modelDeployment` and enable
+  AI-generated descriptions for document-embedded images, charts, and diagrams.
+  ([#48555](https://github.com/Azure/azure-sdk-for-python/issues/48555))
+
+### Other Changes
+>>>>>>> 1b68e5565db ([Search] Add model_name and model_deployment to ContentUnderstandingSkill)
 
 ## 12.1.0b2 (2026-08-27)
 
