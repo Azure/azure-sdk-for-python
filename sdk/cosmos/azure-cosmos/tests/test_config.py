@@ -159,15 +159,15 @@ _CHANGE_FEED_RETRY_DELAYS = (0, 0.5, 1, 2, 4)
 
 
 def create_change_feed_test_item(container, item, partition_key):
-    """Retry only timed-out creates. Never upsert: it would add another feed event."""
+    """Identify this create across retries without writing another change feed event."""
+    item = {**item, "fixtureCreateId": uuid.uuid4().hex}
     for delay in _CHANGE_FEED_RETRY_DELAYS:
         if delay:
             time.sleep(delay)
         try:
             return container.create_item(body=item)
         except exceptions.CosmosResourceExistsError:
-            if not delay:
-                raise
+            # The driver can retry before Python sees the first response.
             stored = container.read_item(item["id"], partition_key=partition_key)
             if any(key not in stored or stored[key] != value for key, value in item.items()):
                 raise

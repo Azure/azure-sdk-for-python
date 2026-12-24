@@ -22,14 +22,38 @@ def test_fixture_create_recovers_after_transport_timeout(monkeypatch, first_crea
     container = Mock()
     timeout = ServiceResponseError("Request failed: 503/20003 (TransportGenerated503): operation timed out")
     container.create_item.side_effect = [timeout, CosmosResourceExistsError() if first_create_landed else item]
-    container.read_item.return_value = item
+    container.read_item.side_effect = lambda *args, **kwargs: container.create_item.call_args_list[0].kwargs["body"]
 
-    assert test_config.create_change_feed_test_item(container, item, "a") == item
-    assert container.create_item.call_args_list == [call(body=item), call(body=item)]
+    result = test_config.create_change_feed_test_item(container, item, "a")
+    sent = container.create_item.call_args_list[0].kwargs["body"]
+    assert result == (sent if first_create_landed else item)
+    assert container.create_item.call_args_list == [call(body=sent), call(body=sent)]
     if first_create_landed:
         container.read_item.assert_called_once_with("1", partition_key="a")
     else:
         container.read_item.assert_not_called()
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("difference", [{}, {"fixtureCreateId": "another-create"}, {"value": "different"}])
+def test_fixture_create_checks_conflict_on_first_response(difference):
+    container = Mock()
+    item = {"id": "1", "pk": "a", "value": "expected"}
+    container.create_item.side_effect = CosmosResourceExistsError()
+    container.read_item.side_effect = lambda *args, **kwargs: {
+        **container.create_item.call_args.kwargs["body"], "_etag": "etag", **difference
+    }
+
+    if difference:
+        with pytest.raises(CosmosResourceExistsError):
+            test_config.create_change_feed_test_item(container, item, "a")
+    else:
+        stored = test_config.create_change_feed_test_item(container, item, "a")
+        assert stored["_etag"] == "etag"
+
+    assert "fixtureCreateId" not in item
+    container.create_item.assert_called_once()
+    container.read_item.assert_called_once_with("1", partition_key="a")
 
 
 @pytest.mark.cosmosEmulator
