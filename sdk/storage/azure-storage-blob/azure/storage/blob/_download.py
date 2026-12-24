@@ -107,6 +107,20 @@ def process_content(
     return content
 
 
+def _write_all(stream: IO[bytes], data: bytes) -> int:
+    """Write a complete range, including any suffix a raw stream did not accept."""
+    size = len(data)
+    written = 0
+    while written < size:
+        count = stream.write(data if not written else memoryview(data)[written:])
+        if count is None or count == 0:
+            raise BlockingIOError("The destination stream made no write progress.")
+        if count < 0 or count > size - written:
+            raise OSError("The destination stream returned an invalid write count.")
+        written += count
+    return written
+
+
 class _ChunkDownloader(object):  # pylint: disable=too-many-instance-attributes
     def __init__(
         self,
@@ -200,9 +214,9 @@ class _ChunkDownloader(object):  # pylint: disable=too-many-instance-attributes
         if self.stream_lock:
             with self.stream_lock:  # pylint: disable=not-context-manager
                 self.stream.seek(self.stream_start + (chunk_start - self.start_index))
-                self.stream.write(chunk_data)
+                _write_all(self.stream, chunk_data)
         else:
-            self.stream.write(chunk_data)
+            _write_all(self.stream, chunk_data)
 
     def _do_optimize(self, given_range_start: int, given_range_end: int) -> bool:
         # If we have no page range list stored, then assume there's data everywhere for that page blob
@@ -875,7 +889,7 @@ class StorageStreamDownloader(Generic[T]):  # pylint: disable=too-many-instance-
         # Write the current content to the user stream
         current_remaining = len(self._current_content) - self._current_content_offset
         start = self._current_content_offset
-        count = stream.write(cast(bytes, self._current_content[start : start + current_remaining]))
+        count = _write_all(stream, cast(bytes, self._current_content[start : start + current_remaining]))
 
         self._current_content_offset += count
         self._read_offset += count
