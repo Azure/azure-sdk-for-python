@@ -68,16 +68,18 @@ class DeploymentTemplateOperations(_ScopeDependentOperations):
             # when passed through to its policies.
             _allowed_kwargs = ("user_agent", "logging_enable")
             client_kwargs = {k: v for k, v in self._service_client_kwargs.items() if k in _allowed_kwargs}
+            # The generated client follows next page links, long-running operation links and redirects from responses
+            # with the caller's token, so keep every request on Azure Machine Learning, after redirects and retries too.
+            host_check = TrustedAzureMLHostPolicy(
+                endpoint, self._service_client_kwargs.get("cloud"), ErrorTarget.DEPLOYMENT
+            )
             self.__service_client = AzureAiAssetsClient(
                 endpoint=endpoint,
                 subscription_id=self._operation_scope.subscription_id,
                 resource_group_name=self._operation_scope.resource_group_name,
                 credential=self._credential,
-                # The generated client follows next page and long-running operation links from responses with the
-                # caller's token, so keep every request on Azure Machine Learning.
-                per_call_policies=[
-                    TrustedAzureMLHostPolicy(endpoint, self._service_client_kwargs.get("cloud"), ErrorTarget.DEPLOYMENT)
-                ],
+                per_call_policies=[host_check],
+                per_retry_policies=[host_check],
                 **client_kwargs,
             )
         return self.__service_client

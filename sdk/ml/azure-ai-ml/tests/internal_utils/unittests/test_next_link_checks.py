@@ -6,7 +6,7 @@ import io
 import json
 import time
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any, List, NamedTuple
 from unittest.mock import MagicMock, Mock
 
 import pytest
@@ -22,6 +22,7 @@ from azure.ai.ml.operations._azure_openai_deployment_operations import AzureOpen
 from azure.ai.ml.operations._deployment_template_operations import DeploymentTemplateOperations
 from azure.ai.ml.operations._index_operations import IndexOperations
 from azure.core.credentials import AccessToken
+from azure.core.exceptions import HttpResponseError
 from azure.core.pipeline import PipelineContext, PipelineRequest
 from azure.core.pipeline.policies import SansIOHTTPPolicy
 from azure.core.rest import HttpRequest
@@ -68,19 +69,30 @@ def _list_azure_openai_deployments(endpoint: str, scope: Any, config: Any) -> An
     return AzureOpenAIDeploymentOperations(scope, config, _arm_client(endpoint), connections).list("connection")
 
 
+class _Redirect(NamedTuple):
+    """A response that redirects the request to another URL."""
+
+    location: str
+
+
 @pytest.fixture
 def fake_http(mocker):
-    """Serve JSON pages to the generated clients and record each request URL with its Authorization header."""
-    pages: List[Dict[str, Any]] = []
+    """Serve JSON pages or redirects, and record each request URL with its Authorization header."""
+    pages: List[Any] = []
     sent: List[tuple] = []
 
     def request(session, method, url, headers=None, **kwargs):
         sent.append((url, (headers or {}).get("Authorization")))
-        body = json.dumps(pages.pop(0) if pages else {"value": []}).encode("utf-8")
+        page = pages.pop(0) if pages else {"value": []}
         response = requests.Response()
-        response.status_code = 200
-        response.headers["Content-Type"] = "application/json"
-        response.raw = HTTPResponse(body=io.BytesIO(body), status=200, preload_content=False)
+        if isinstance(page, _Redirect):
+            status, body = 307, b""
+            response.headers["Location"] = page.location
+        else:
+            status, body = 200, json.dumps(page).encode("utf-8")
+            response.headers["Content-Type"] = "application/json"
+        response.status_code = status
+        response.raw = HTTPResponse(body=io.BytesIO(body), status=status, preload_content=False)
         response._content = body
         response.url = url
         return response
@@ -114,6 +126,13 @@ class TestRegistryAssetListNextLinks:
             next(_list_registry_models(AML_ENDPOINT).by_page(continuation_token=UNTRUSTED_URL))
         assert fake_http.sent == []
 
+    def test_does_not_follow_redirect(self, fake_http):
+        fake_http.pages.append(_Redirect(UNTRUSTED_URL))
+
+        with pytest.raises(HttpResponseError, match="redirected"):
+            list(_list_registry_models(AML_ENDPOINT))
+        assert len(fake_http.sent) == 1
+
 
 @pytest.mark.unittest
 @pytest.mark.core_sdk_test
@@ -140,6 +159,13 @@ class TestAzureOpenAIDeploymentListNextLinks:
         with pytest.raises(ValidationException, match="next page link"):
             next(deployments.by_page(continuation_token=UNTRUSTED_URL))
         assert fake_http.sent == []
+
+    def test_does_not_follow_redirect(self, fake_http, mock_workspace_scope, mock_operation_config):
+        fake_http.pages.append(_Redirect(UNTRUSTED_URL))
+
+        with pytest.raises(HttpResponseError, match="redirected"):
+            list(_list_azure_openai_deployments(ARM_ENDPOINT, mock_workspace_scope, mock_operation_config))
+        assert len(fake_http.sent) == 1
 
 
 @pytest.mark.unittest
@@ -224,3 +250,25 @@ class TestGeneratedAssetClientNextLinks:
             list(deployment_template_operations.list())
         assert len(fake_http.sent) == 1
         assert fake_http.sent[0][0].startswith(AML_ENDPOINT)
+
+    def test_index_client_follows_redirect_on_endpoint_host(self, index_operations, fake_http):
+        fake_http.pages.extend([_Redirect(AML_ENDPOINT + "/genericasset/moved"), {"value": []}])
+
+        assert list(index_operations.list()) == []
+        assert fake_http.sent[1] == (AML_ENDPOINT + "/genericasset/moved", "Bearer fake-token")
+
+    def test_index_client_does_not_follow_redirect_off_azure_ml(self, index_operations, fake_http):
+        fake_http.pages.append(_Redirect(UNTRUSTED_URL))
+
+        with pytest.raises(ValidationException, match="request URL is not trusted"):
+            list(index_operations.list())
+        assert len(fake_http.sent) == 1
+
+    def test_deployment_template_client_does_not_follow_redirect_off_azure_ml(
+        self, deployment_template_operations, fake_http
+    ):
+        fake_http.pages.append(_Redirect(UNTRUSTED_URL))
+
+        with pytest.raises(ValidationException, match="request URL is not trusted"):
+            list(deployment_template_operations.list())
+        assert len(fake_http.sent) == 1

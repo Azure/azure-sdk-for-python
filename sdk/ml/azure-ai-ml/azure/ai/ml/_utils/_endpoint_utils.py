@@ -293,10 +293,11 @@ def get_trusted_next_link(next_link: Any, first_page_url: str, target: str) -> O
 class TrustedAzureMLHostPolicy(SansIOHTTPPolicy):
     """Stop a client from sending its token to a URL outside Azure Machine Learning.
 
-    Generated clients follow next page links and long-running operation URLs from service responses, and their
-    authentication policy adds the caller's token to any HTTPS URL. Added as a per-call policy, this runs before
-    authentication and only lets a request through if it's an HTTPS URL on the client's endpoint host or on the
-    cloud's Azure Machine Learning API domain.
+    Generated clients follow next page links, long-running operation URLs and redirects from service responses, and
+    their authentication policy adds the caller's token to any HTTPS URL. Added as a per-call policy, this checks each
+    request before the pipeline runs. Added as a per-retry policy too, it checks each attempt again after redirects and
+    retries, before the authentication policy adds the token. It only lets a request through if it's an HTTPS URL on
+    the client's endpoint host or on the cloud's Azure Machine Learning API domain.
 
     :param str endpoint: The endpoint the client was created with
     :param cloud_name: The name of the client's cloud

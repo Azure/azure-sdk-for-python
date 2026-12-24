@@ -12,6 +12,7 @@ from azure.ai.ml._scope_dependent_operations import OperationConfig, OperationSc
 from azure.ai.ml._utils._endpoint_utils import get_trusted_next_link
 from azure.ai.ml.entities._autogen_entities.models import AzureOpenAIDeployment
 from azure.ai.ml.exceptions import ErrorTarget
+from azure.core.exceptions import HttpResponseError
 from azure.core.paging import ItemPaged
 from azure.core.rest import HttpRequest
 
@@ -76,7 +77,13 @@ class AzureOpenAIDeploymentOperations(_ScopeDependentOperations):
                 request = HttpRequest("GET", next_link)
             else:
                 request = HttpRequest("GET", base_url, params={"api-version": "2024-04-01-preview"})
-            response = self._service_client.send_request(request)
+            # A redirect would take the request to a host that wasn't checked, so redirects aren't followed.
+            response = self._service_client.send_request(request, permit_redirects=False)
+            if 300 <= response.status_code < 400:
+                raise HttpResponseError(
+                    message="The service redirected the list request. Redirects aren't followed when listing.",
+                    response=response,
+                )
             response.raise_for_status()
             return response
 

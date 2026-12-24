@@ -117,14 +117,17 @@ class IndexOperations(_ScopeDependentOperations):
                 cloud_name=self._cloud,
             )[WorkspaceDiscoveryUrlKey.API]
 
-            # The generated client follows next page links from responses with the caller's token, so keep every
-            # request on Azure Machine Learning. The check runs first, before any per-call policies passed in.
+            # The generated client follows next page links and redirects from responses with the caller's token, so keep
+            # every request on Azure Machine Learning. The check runs before any per-call policies passed in, and again
+            # as a per-retry policy, after redirects and retries and before the token is added.
+            host_check = TrustedAzureMLHostPolicy(endpoint, self._cloud, ErrorTarget.INDEX)
             client_kwargs = dict(self._service_client_kwargs)
-            policies = client_kwargs.pop("per_call_policies", None) or []
-            client_kwargs["per_call_policies"] = [
-                TrustedAzureMLHostPolicy(endpoint, self._cloud, ErrorTarget.INDEX),
-                *(policies if isinstance(policies, Iterable) else [policies]),
-            ]
+            for policies_key in ("per_call_policies", "per_retry_policies"):
+                policies = client_kwargs.pop(policies_key, None) or []
+                client_kwargs[policies_key] = [
+                    host_check,
+                    *(policies if isinstance(policies, Iterable) else [policies]),
+                ]
             self.__azure_ai_assets_client = AzureAiAssetsClient042024(
                 endpoint=endpoint,
                 subscription_id=self._operation_scope.subscription_id,

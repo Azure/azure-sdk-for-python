@@ -298,7 +298,13 @@ def list_registry_assets(
             request = HttpRequest("GET", next_link, headers={"Accept": "application/json"})
         else:
             request = HttpRequest("GET", url_path, params=params, headers={"Accept": "application/json"})
-        response = service_client.send_request(request)
+        # A redirect would take the request to a host that wasn't checked, so redirects aren't followed.
+        response = service_client.send_request(request, permit_redirects=False)
+        if 300 <= response.status_code < 400:
+            raise HttpResponseError(
+                message="The service redirected the list request. Redirects aren't followed when listing.",
+                response=response,
+            )
         response.raise_for_status()
         return response
 
