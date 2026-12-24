@@ -20,6 +20,7 @@ from ._models import (  # type: ignore
     ErrorDetail,
     ErrorResponse,
     FreeTrialProperties,
+    ManagedIdentity,
     ManagedServiceIdentity,
     Operation,
     OperationDisplay,
@@ -37,6 +38,8 @@ from ._models import (  # type: ignore
     SystemData,
     TrackedResource,
     UserAssignedIdentity,
+    WebBotAuthSettings,
+    WebBotAuthSettingsUpdate,
 )
 
 from ._enums import (  # type: ignore
@@ -45,10 +48,12 @@ from ._enums import (  # type: ignore
     CreatedByType,
     EnablementStatus,
     FreeTrialState,
+    IdentityType,
     ManagedServiceIdentityType,
     Origin,
     ProvisioningState,
     QuotaName,
+    WebBotAuthSigningKey,
 )
 from ._patch import __all__ as _patch_all
 from ._patch import *
@@ -61,6 +66,7 @@ __all__ = [
     "ErrorDetail",
     "ErrorResponse",
     "FreeTrialProperties",
+    "ManagedIdentity",
     "ManagedServiceIdentity",
     "Operation",
     "OperationDisplay",
@@ -78,15 +84,19 @@ __all__ = [
     "SystemData",
     "TrackedResource",
     "UserAssignedIdentity",
+    "WebBotAuthSettings",
+    "WebBotAuthSettingsUpdate",
     "ActionType",
     "CheckNameAvailabilityReason",
     "CreatedByType",
     "EnablementStatus",
     "FreeTrialState",
+    "IdentityType",
     "ManagedServiceIdentityType",
     "Origin",
     "ProvisioningState",
     "QuotaName",
+    "WebBotAuthSigningKey",
 ]
 __all__.extend([p for p in _patch_all if p not in __all__])  # pyright: ignore
 _patch_sdk()

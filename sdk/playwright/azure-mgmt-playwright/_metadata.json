@@ -1,10 +1,23 @@
 {
-  "apiVersion": "2026-02-01-preview",
+  "apiVersion": "2026-12-01-preview",
   "apiVersions": {
-    "Playwright.Management": "2026-02-01-preview"
+    "Playwright.Management": "2026-12-01-preview"
   },
-  "commit": "dfc0b2356c41c538250f3309f1a35f4cb1bf4e34",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-12-01-preview",
+      "providerNamespace": "Microsoft.LoadTestService",
+      "resourceTypes": [
+        "locations",
+        "locations/playwrightQuotas",
+        "playwrightWorkspaces",
+        "playwrightWorkspaces/quotas"
+      ]
+    }
+  ],
+  "commit": "8f4f87d181650c69b2d7206407980d315827ce40",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/loadtestservice/resource-manager/Microsoft.LoadTestService/playwright",
-  "emitterVersion": "0.61.2"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

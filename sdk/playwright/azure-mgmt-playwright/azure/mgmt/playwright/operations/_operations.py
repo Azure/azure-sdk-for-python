@@ -32,14 +32,14 @@ from azure.core.utils import case_insensitive_dict
 from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.arm_polling import ARMPolling
 
-from .. import models as _models
+from .. import models as _models, types as _types
 from .._configuration import PlaywrightMgmtClientConfiguration
 from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Deserializer, Serializer
+from .._validation import api_version_validation
 
 T = TypeVar("T")
 ClsType = Optional[Callable[[PipelineResponse[HttpRequest, HttpResponse], T, dict[str, Any]], Any]]
-JSON = MutableMapping[str, Any]
 List = list
 
 _SERIALIZER = Serializer()
@@ -50,7 +50,7 @@ def build_operations_list_request(**kwargs: Any) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -71,7 +71,7 @@ def build_playwright_workspaces_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -100,7 +100,7 @@ def build_playwright_workspaces_create_or_update_request(  # pylint: disable=nam
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -131,7 +131,7 @@ def build_playwright_workspaces_update_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -160,7 +160,7 @@ def build_playwright_workspaces_delete_request(  # pylint: disable=name-too-long
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.LoadTestService/playwrightWorkspaces/{playwrightWorkspaceName}"
     path_format_arguments = {
@@ -183,7 +183,7 @@ def build_playwright_workspaces_list_by_resource_group_request(  # pylint: disab
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -210,7 +210,7 @@ def build_playwright_workspaces_list_by_subscription_request(  # pylint: disable
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -237,7 +237,7 @@ def build_playwright_workspaces_check_name_availability_request(  # pylint: disa
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -265,7 +265,7 @@ def build_playwright_quotas_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -293,7 +293,7 @@ def build_playwright_quotas_list_by_subscription_request(  # pylint: disable=nam
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -324,7 +324,7 @@ def build_playwright_workspace_quotas_get_request(  # pylint: disable=name-too-l
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -353,7 +353,7 @@ def build_playwright_workspace_quotas_list_by_playwright_workspace_request(  # p
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-02-01-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-01-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -375,7 +375,7 @@ def build_playwright_workspace_quotas_list_by_playwright_workspace_request(  # p
     return HttpRequest(method="GET", url=_url, params=_params, headers=_headers, **kwargs)
 
 
-class Operations:
+class Operations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -439,7 +439,10 @@ class Operations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -482,7 +485,7 @@ class Operations:
         return ItemPaged(get_next, extract_data)
 
 
-class PlaywrightWorkspacesOperations:
+class PlaywrightWorkspacesOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -575,7 +578,7 @@ class PlaywrightWorkspacesOperations:
         self,
         resource_group_name: str,
         playwright_workspace_name: str,
-        resource: Union[_models.PlaywrightWorkspace, JSON, IO[bytes]],
+        resource: Union[_models.PlaywrightWorkspace, _types.PlaywrightWorkspace, IO[bytes]],
         **kwargs: Any
     ) -> Iterator[bytes]:
         error_map: MutableMapping = {
@@ -681,7 +684,7 @@ class PlaywrightWorkspacesOperations:
         self,
         resource_group_name: str,
         playwright_workspace_name: str,
-        resource: JSON,
+        resource: _types.PlaywrightWorkspace,
         *,
         content_type: str = "application/json",
         **kwargs: Any
@@ -694,7 +697,7 @@ class PlaywrightWorkspacesOperations:
         :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
         :type playwright_workspace_name: str
         :param resource: Resource create parameters. Required.
-        :type resource: JSON
+        :type resource: ~azure.mgmt.playwright.types.PlaywrightWorkspace
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -737,7 +740,7 @@ class PlaywrightWorkspacesOperations:
         self,
         resource_group_name: str,
         playwright_workspace_name: str,
-        resource: Union[_models.PlaywrightWorkspace, JSON, IO[bytes]],
+        resource: Union[_models.PlaywrightWorkspace, _types.PlaywrightWorkspace, IO[bytes]],
         **kwargs: Any
     ) -> LROPoller[_models.PlaywrightWorkspace]:
         """Create a PlaywrightWorkspace.
@@ -747,9 +750,10 @@ class PlaywrightWorkspacesOperations:
         :type resource_group_name: str
         :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
         :type playwright_workspace_name: str
-        :param resource: Resource create parameters. Is one of the following types:
-         PlaywrightWorkspace, JSON, IO[bytes] Required.
-        :type resource: ~azure.mgmt.playwright.models.PlaywrightWorkspace or JSON or IO[bytes]
+        :param resource: Resource create parameters. Is either a PlaywrightWorkspace type or a
+         IO[bytes] type. Required.
+        :type resource: ~azure.mgmt.playwright.models.PlaywrightWorkspace or
+         ~azure.mgmt.playwright.types.PlaywrightWorkspace or IO[bytes]
         :return: An instance of LROPoller that returns PlaywrightWorkspace. The PlaywrightWorkspace is
          compatible with MutableMapping
         :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.playwright.models.PlaywrightWorkspace]
@@ -807,109 +811,27 @@ class PlaywrightWorkspacesOperations:
             self._client, raw_result, get_long_running_output, polling_method  # type: ignore
         )
 
-    @overload
-    def update(
+    @api_version_validation(
+        method_added_on="2026-11-10-preview",
+        params_added_on={
+            "2026-11-10-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "playwright_workspace_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-10-preview", "2026-12-01-preview"],
+    )
+    def _update_initial(
         self,
         resource_group_name: str,
         playwright_workspace_name: str,
-        properties: _models.PlaywrightWorkspaceUpdate,
-        *,
-        content_type: str = "application/json",
+        properties: Union[_models.PlaywrightWorkspaceUpdate, _types.PlaywrightWorkspaceUpdate, IO[bytes]],
         **kwargs: Any
-    ) -> _models.PlaywrightWorkspace:
-        """Updates a Playwright workspace resource synchronously.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
-        :type playwright_workspace_name: str
-        :param properties: The resource properties to be updated. Required.
-        :type properties: ~azure.mgmt.playwright.models.PlaywrightWorkspaceUpdate
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: PlaywrightWorkspace. The PlaywrightWorkspace is compatible with MutableMapping
-        :rtype: ~azure.mgmt.playwright.models.PlaywrightWorkspace
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    def update(
-        self,
-        resource_group_name: str,
-        playwright_workspace_name: str,
-        properties: JSON,
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.PlaywrightWorkspace:
-        """Updates a Playwright workspace resource synchronously.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
-        :type playwright_workspace_name: str
-        :param properties: The resource properties to be updated. Required.
-        :type properties: JSON
-        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: PlaywrightWorkspace. The PlaywrightWorkspace is compatible with MutableMapping
-        :rtype: ~azure.mgmt.playwright.models.PlaywrightWorkspace
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @overload
-    def update(
-        self,
-        resource_group_name: str,
-        playwright_workspace_name: str,
-        properties: IO[bytes],
-        *,
-        content_type: str = "application/json",
-        **kwargs: Any
-    ) -> _models.PlaywrightWorkspace:
-        """Updates a Playwright workspace resource synchronously.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
-        :type playwright_workspace_name: str
-        :param properties: The resource properties to be updated. Required.
-        :type properties: IO[bytes]
-        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
-         Default value is "application/json".
-        :paramtype content_type: str
-        :return: PlaywrightWorkspace. The PlaywrightWorkspace is compatible with MutableMapping
-        :rtype: ~azure.mgmt.playwright.models.PlaywrightWorkspace
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
-
-    @distributed_trace
-    def update(
-        self,
-        resource_group_name: str,
-        playwright_workspace_name: str,
-        properties: Union[_models.PlaywrightWorkspaceUpdate, JSON, IO[bytes]],
-        **kwargs: Any
-    ) -> _models.PlaywrightWorkspace:
-        """Updates a Playwright workspace resource synchronously.
-
-        :param resource_group_name: The name of the resource group. The name is case insensitive.
-         Required.
-        :type resource_group_name: str
-        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
-        :type playwright_workspace_name: str
-        :param properties: The resource properties to be updated. Is one of the following types:
-         PlaywrightWorkspaceUpdate, JSON, IO[bytes] Required.
-        :type properties: ~azure.mgmt.playwright.models.PlaywrightWorkspaceUpdate or JSON or IO[bytes]
-        :return: PlaywrightWorkspace. The PlaywrightWorkspace is compatible with MutableMapping
-        :rtype: ~azure.mgmt.playwright.models.PlaywrightWorkspace
-        :raises ~azure.core.exceptions.HttpResponseError:
-        """
+    ) -> Iterator[bytes]:
         error_map: MutableMapping = {
             401: ClientAuthenticationError,
             404: ResourceNotFoundError,
@@ -922,7 +844,7 @@ class PlaywrightWorkspacesOperations:
         _params = kwargs.pop("params", {}) or {}
 
         content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-        cls: ClsType[_models.PlaywrightWorkspace] = kwargs.pop("cls", None)
+        cls: ClsType[Iterator[bytes]] = kwargs.pop("cls", None)
 
         content_type = content_type or "application/json"
         _content = None
@@ -947,19 +869,18 @@ class PlaywrightWorkspacesOperations:
         _request.url = self._client.format_url(_request.url, **path_format_arguments)
 
         _decompress = kwargs.pop("decompress", True)
-        _stream = kwargs.pop("stream", False)
+        _stream = True
         pipeline_response: PipelineResponse = self._client._pipeline.run(  # pylint: disable=protected-access
             _request, stream=_stream, **kwargs
         )
 
         response = pipeline_response.http_response
 
-        if response.status_code not in [200]:
-            if _stream:
-                try:
-                    response.read()  # Load the body in memory and close the socket
-                except (StreamConsumedError, StreamClosedError):
-                    pass
+        if response.status_code not in [200, 202]:
+            try:
+                response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
             map_error(status_code=response.status_code, response=response, error_map=error_map)
             error = _failsafe_deserialize(
                 _models.ErrorResponse,
@@ -967,15 +888,191 @@ class PlaywrightWorkspacesOperations:
             )
             raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
 
-        if _stream:
-            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
-        else:
-            deserialized = _deserialize(_models.PlaywrightWorkspace, response.json())
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
 
         if cls:
-            return cls(pipeline_response, deserialized, {})  # type: ignore
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
 
         return deserialized  # type: ignore
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        playwright_workspace_name: str,
+        properties: _models.PlaywrightWorkspaceUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.PlaywrightWorkspace]:
+        """Updates a Playwright workspace resource asynchronously.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
+        :type playwright_workspace_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.playwright.models.PlaywrightWorkspaceUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns PlaywrightWorkspace. The PlaywrightWorkspace is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.playwright.models.PlaywrightWorkspace]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        playwright_workspace_name: str,
+        properties: _types.PlaywrightWorkspaceUpdate,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.PlaywrightWorkspace]:
+        """Updates a Playwright workspace resource asynchronously.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
+        :type playwright_workspace_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.playwright.types.PlaywrightWorkspaceUpdate
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns PlaywrightWorkspace. The PlaywrightWorkspace is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.playwright.models.PlaywrightWorkspace]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    def begin_update(
+        self,
+        resource_group_name: str,
+        playwright_workspace_name: str,
+        properties: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> LROPoller[_models.PlaywrightWorkspace]:
+        """Updates a Playwright workspace resource asynchronously.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
+        :type playwright_workspace_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of LROPoller that returns PlaywrightWorkspace. The PlaywrightWorkspace is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.playwright.models.PlaywrightWorkspace]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2026-11-10-preview",
+        params_added_on={
+            "2026-11-10-preview": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "playwright_workspace_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2026-11-10-preview", "2026-12-01-preview"],
+    )
+    def begin_update(
+        self,
+        resource_group_name: str,
+        playwright_workspace_name: str,
+        properties: Union[_models.PlaywrightWorkspaceUpdate, _types.PlaywrightWorkspaceUpdate, IO[bytes]],
+        **kwargs: Any
+    ) -> LROPoller[_models.PlaywrightWorkspace]:
+        """Updates a Playwright workspace resource asynchronously.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param playwright_workspace_name: The name of the PlaywrightWorkspace. Required.
+        :type playwright_workspace_name: str
+        :param properties: The resource properties to be updated. Is either a PlaywrightWorkspaceUpdate
+         type or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.playwright.models.PlaywrightWorkspaceUpdate or
+         ~azure.mgmt.playwright.types.PlaywrightWorkspaceUpdate or IO[bytes]
+        :return: An instance of LROPoller that returns PlaywrightWorkspace. The PlaywrightWorkspace is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.LROPoller[~azure.mgmt.playwright.models.PlaywrightWorkspace]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.PlaywrightWorkspace] = kwargs.pop("cls", None)
+        polling: Union[bool, PollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = self._update_initial(
+                resource_group_name=resource_group_name,
+                playwright_workspace_name=playwright_workspace_name,
+                properties=properties,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.PlaywrightWorkspace, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: PollingMethod = cast(
+                PollingMethod, ARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(PollingMethod, NoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return LROPoller[_models.PlaywrightWorkspace].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return LROPoller[_models.PlaywrightWorkspace](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
 
     def _delete_initial(
         self, resource_group_name: str, playwright_workspace_name: str, **kwargs: Any
@@ -1149,7 +1246,10 @@ class PlaywrightWorkspacesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1239,7 +1339,10 @@ class PlaywrightWorkspacesOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1300,12 +1403,12 @@ class PlaywrightWorkspacesOperations:
 
     @overload
     def check_name_availability(
-        self, body: JSON, *, content_type: str = "application/json", **kwargs: Any
+        self, body: _types.CheckNameAvailabilityRequest, *, content_type: str = "application/json", **kwargs: Any
     ) -> _models.CheckNameAvailabilityResponse:
         """Checks if a Playwright workspace name is available globally.
 
         :param body: The CheckAvailability request. Required.
-        :type body: JSON
+        :type body: ~azure.mgmt.playwright.types.CheckNameAvailabilityRequest
         :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
          Default value is "application/json".
         :paramtype content_type: str
@@ -1334,13 +1437,16 @@ class PlaywrightWorkspacesOperations:
 
     @distributed_trace
     def check_name_availability(
-        self, body: Union[_models.CheckNameAvailabilityRequest, JSON, IO[bytes]], **kwargs: Any
+        self,
+        body: Union[_models.CheckNameAvailabilityRequest, _types.CheckNameAvailabilityRequest, IO[bytes]],
+        **kwargs: Any
     ) -> _models.CheckNameAvailabilityResponse:
         """Checks if a Playwright workspace name is available globally.
 
-        :param body: The CheckAvailability request. Is one of the following types:
-         CheckNameAvailabilityRequest, JSON, IO[bytes] Required.
-        :type body: ~azure.mgmt.playwright.models.CheckNameAvailabilityRequest or JSON or IO[bytes]
+        :param body: The CheckAvailability request. Is either a CheckNameAvailabilityRequest type or a
+         IO[bytes] type. Required.
+        :type body: ~azure.mgmt.playwright.models.CheckNameAvailabilityRequest or
+         ~azure.mgmt.playwright.types.CheckNameAvailabilityRequest or IO[bytes]
         :return: CheckNameAvailabilityResponse. The CheckNameAvailabilityResponse is compatible with
          MutableMapping
         :rtype: ~azure.mgmt.playwright.models.CheckNameAvailabilityResponse
@@ -1412,7 +1518,7 @@ class PlaywrightWorkspacesOperations:
         return deserialized  # type: ignore
 
 
-class PlaywrightQuotasOperations:
+class PlaywrightQuotasOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1551,7 +1657,10 @@ class PlaywrightQuotasOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
@@ -1594,7 +1703,7 @@ class PlaywrightQuotasOperations:
         return ItemPaged(get_next, extract_data)
 
 
-class PlaywrightWorkspaceQuotasOperations:
+class PlaywrightWorkspaceQuotasOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
         **DO NOT** instantiate this class directly.
@@ -1748,7 +1857,10 @@ class PlaywrightWorkspaceQuotasOperations:
                 )
                 _next_request_params["api-version"] = self._config.api_version
                 _request = HttpRequest(
-                    "GET", urllib.parse.urljoin(next_link, _parsed_next_link.path), params=_next_request_params
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
                 )
                 path_format_arguments = {
                     "endpoint": self._serialize.url(
