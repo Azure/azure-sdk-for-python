@@ -13,7 +13,7 @@ DESCRIPTION:
 
       1. Generates v1 of an evaluator from a single `Prompt` source.
       2. Edits the dimensions locally - drops the lowest-weight editable
-         dimension, adds a new custom dimension, and boosts the highest weight
+         dimension, adds a custom dimension with a fresh ID, and boosts the highest weight
          when weights can be configured. The `general_quality` ALWAYS-ON
          dimension is preserved.
       3. Saves the edited definition as v2 with `create_version`.
@@ -160,9 +160,18 @@ with (
                 }
             )
 
+    # Reserve IDs from v1 even when a dimension was dropped, so its history stays distinct.
+    existing_ids = {dim.id for dim in v1_definition.dimensions}
+    base_id = "wait_time_expectations_set"
+    custom_id = base_id
+    suffix = 2
+    while custom_id in existing_ids:
+        custom_id = f"{base_id}_{suffix}"
+        suffix += 1
+
     edited_dimensions.append(
         {
-            "id": "wait_time_expectations_set",
+            "id": custom_id,
             "description": (
                 "Sets clear expectations about wait time, table readiness, or confirmation "
                 "delivery so the user knows what happens next."
