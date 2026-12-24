@@ -416,7 +416,7 @@ class _MergeScenario(_SplitScenario):
             expected = {
                 ("920000", self.initial[0]["minInclusive"], self.initial[0]["maxExclusive"]),
                 ("920000", self.initial[1]["minInclusive"], boundary),
-                ("920001", boundary, self.ranges[0]["maxExclusive"]),
+                ("920001", None, None),  # The right child is wholly inside the checkpoint.
             }
             observed = {(rid, lower, upper) for rid, _, lower, upper in self.bound_requests if rid.startswith("92")}
             if self.repeat_merge:
@@ -429,6 +429,8 @@ class _MergeScenario(_SplitScenario):
                     test.assertIsNotNone(upper)
                     test.assertTrue(any(start <= lower < upper <= end for start, end in logical_bounds))
                 for rid, token, lower, upper in self.failed_checkpoints:
+                    if rid == "920001" and lower is None and upper is None:
+                        lower, upper = boundary, self.ranges[0]["maxExclusive"]
                     if rid.startswith("92") and (lower, upper) in {entry[2:] for entry in final}:
                         resumed = next(entry for entry in final if entry[2:] == (lower, upper))
                         test.assertEqual(resumed[1], token)

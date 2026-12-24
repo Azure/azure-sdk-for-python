@@ -379,9 +379,9 @@ def _build_scope_from_overlaps(
     min_inclusive = overlapping[0]["minInclusive"]
     max_exclusive = overlapping[0]["maxExclusive"]
     for overlap_range in overlapping[1:]:
-        if overlap_range["minInclusive"] < min_inclusive:
+        if routing_range.Range._compare_helper(overlap_range["minInclusive"], min_inclusive) < 0:
             min_inclusive = overlap_range["minInclusive"]
-        if overlap_range["maxExclusive"] > max_exclusive:
+        if routing_range.Range._compare_helper(overlap_range["maxExclusive"], max_exclusive) > 0:
             max_exclusive = overlap_range["maxExclusive"]
     scope = routing_range.Range(
         range_min=min_inclusive,
@@ -410,15 +410,10 @@ def _derive_initial_feedranges(
     feedranges: List[routing_range.Range] = []
     for overlap_range in overlapping:
         partition_range = routing_range.Range.PartitionKeyRangeToRange(overlap_range)
-        feedranges.append(
-            routing_range.Range(
-                range_min=max(partition_range.min, feed_range_epk.min),
-                range_max=min(partition_range.max, feed_range_epk.max),
-                isMinInclusive=True,
-                isMaxInclusive=False,
-            )
-        )
-    feedranges.sort(key=lambda feedrange_range: feedrange_range.min)
+        intersection = partition_range.intersect(feed_range_epk)
+        if intersection is not None:
+            feedranges.append(intersection)
+    feedranges.sort(key=lambda feedrange_range: routing_range._epk_key(feedrange_range.min))
     return feedranges
 
 
@@ -860,13 +855,14 @@ def _apply_feedrange_request_headers(
     head_feedrange: routing_range.Range,
     page_size_hint: Optional[int],
     inbound_continuation: Optional[str],
+    prefix_filter: Optional[Tuple[routing_range.Range, str]] = None,
 ) -> None:
     """Populate ``req_headers`` for one backend POST against
     ``head_feedrange`` and the partition currently serving it.
 
-    Routes by ``PartitionKeyRangeID`` and only adds the EPK filter
-    headers when the current feed range is a strict sub-range of the
-    partition. Page size and continuation are explicitly set or
+    Routes by ``PartitionKeyRangeID`` and adds EPK bounds for strict
+    sub-ranges or as a fallback for a partial partition key.
+    Page size and continuation are explicitly set or
     cleared so leftover state from the previous iteration cannot leak.
 
     :param req_headers: Mutable request headers to populate.
@@ -881,22 +877,32 @@ def _apply_feedrange_request_headers(
     :type page_size_hint: Optional[int]
     :param inbound_continuation: Continuation token for backend request.
     :type inbound_continuation: Optional[str]
+    :param prefix_filter: Original prefix range and serialized partial key, before partition clipping.
+    :type prefix_filter: Optional[Tuple[~azure.cosmos._routing.routing_range.Range, str]]
     """
     pkr_id = overlapping[0]["id"]
     req_headers[http_constants.HttpHeaders.PartitionKeyRangeID] = pkr_id
 
-    is_full_partition = (
-        len(overlapping) == 1
-        and head_feedrange.min == partition_scope.min
-        and head_feedrange.max == partition_scope.max
-    )
-    if is_full_partition:
+    filter_range = head_feedrange
+    if prefix_filter is not None:
+        prefix_range, partial_key = prefix_filter
+        enforced_range = partition_scope.intersect(prefix_range)
+        if len(overlapping) == 1 and enforced_range is not None and head_feedrange == enforced_range:
+            # The backend can prefer the partial key only when its fallback is the full prefix.
+            req_headers[http_constants.HttpHeaders.PartialPartitionKey] = partial_key
+            filter_range = prefix_range
+        else:
+            # A resumed leaf can cover less than the prefix after a partition merge.
+            req_headers.pop(http_constants.HttpHeaders.PartialPartitionKey, None)
+
+    if prefix_filter is None and len(overlapping) == 1 and head_feedrange == partition_scope:
         req_headers.pop(http_constants.HttpHeaders.StartEpkString, None)
         req_headers.pop(http_constants.HttpHeaders.EndEpkString, None)
+        req_headers.pop(http_constants.HttpHeaders.ReadFeedKeyType, None)
     else:
-        req_headers[http_constants.HttpHeaders.StartEpkString] = head_feedrange.min
-        req_headers[http_constants.HttpHeaders.EndEpkString] = head_feedrange.max
-    req_headers[http_constants.HttpHeaders.ReadFeedKeyType] = "EffectivePartitionKeyRange"
+        req_headers[http_constants.HttpHeaders.StartEpkString] = filter_range.min
+        req_headers[http_constants.HttpHeaders.EndEpkString] = filter_range.max
+        req_headers[http_constants.HttpHeaders.ReadFeedKeyType] = "EffectivePartitionKeyRange"
 
     if page_size_hint is not None:
         req_headers[http_constants.HttpHeaders.PageSize] = str(page_size_hint)

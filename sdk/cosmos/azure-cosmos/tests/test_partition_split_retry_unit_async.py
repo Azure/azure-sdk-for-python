@@ -1244,12 +1244,35 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
                 assert HttpHeaders.Continuation not in headers
                 assert len(seen_headers) == 1
                 assert seen_headers[0][HttpHeaders.PartitionKey] == partition_key_header
+                assert HttpHeaders.PartialPartitionKey not in seen_headers[0]
                 assert HttpHeaders.PartitionKeyRangeID not in seen_headers[0]
                 assert HttpHeaders.ReadFeedKeyType not in seen_headers[0]
                 assert HttpHeaders.StartEpkString not in seen_headers[0]
                 assert HttpHeaders.EndEpkString not in seen_headers[0]
 
         client._routing_map_provider.get_overlapping_ranges.assert_not_awaited()
+
+    async def test_queryfeed_sql_predicate_routes_by_partition_id_only_async(self):
+        client = self._create_minimal_connection()
+        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
+        client.UseMultipleWriteLocations = False
+        client.master_key = client.resource_tokens = client.client_id = None
+        client.connection_policy = MagicMock(ResponsePayloadOnWriteDisabled=False)
+        with patch("azure.cosmos.aio._cosmos_client_connection_async.base.set_session_token_header_async"), patch.object(
+            client, "_CosmosClientConnection__Post", return_value=({"Documents": [2]}, {})
+        ) as post:
+            await client.QueryFeed(
+                path="/dbs/db/colls/c1/docs",
+                collection_id="rid-c1",
+                query="SELECT VALUE COUNT(1) FROM c WHERE c.pk IN ('a', 'b')",
+                options={},
+                partition_key_range_id="7",
+            )
+        headers = post.call_args.args[3]
+        assert headers[HttpHeaders.PartitionKeyRangeID] == "7"
+        assert HttpHeaders.ReadFeedKeyType not in headers
+        assert HttpHeaders.StartEpkString not in headers
+        assert HttpHeaders.EndEpkString not in headers
 
     async def test_queryfeed_hpk_prefix_count_keeps_split_safe_epk_routing_async(self):
         """A hierarchical-key prefix still spans logical partitions and uses EPK pagination."""
@@ -1309,6 +1332,7 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         assert HttpHeaders.Continuation not in headers
         assert len(seen_headers) == 1
         assert HttpHeaders.PartitionKey not in seen_headers[0]
+        assert seen_headers[0]["x-ms-documentdb-partialpartitionkey"] == '["tenant"]'
         assert seen_headers[0][HttpHeaders.PartitionKeyRangeID] == "0"
         assert seen_headers[0][HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
         assert client._routing_map_provider.get_overlapping_ranges.await_count >= 2
@@ -1331,6 +1355,10 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
 
         async def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
             seen_request_continuations.append(req_headers.get(HttpHeaders.Continuation))
+            assert req_headers[HttpHeaders.PartitionKeyRangeID] == "0"
+            assert HttpHeaders.ReadFeedKeyType not in req_headers
+            assert HttpHeaders.StartEpkString not in req_headers
+            assert HttpHeaders.EndEpkString not in req_headers
             return {"Documents": [{"id": "doc-1"}]}, {HttpHeaders.Continuation: "legacy-next-token"}
 
         async def _noop_set_session(*args, **kwargs):

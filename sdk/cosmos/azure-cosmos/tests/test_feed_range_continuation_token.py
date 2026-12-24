@@ -758,6 +758,7 @@ class TestApplyFeedrangeRequestHeaders:
         [
             # full-partition request -> EPK headers must be cleared
             (_mk_range("10", "20"), False),
+            (_mk_range("1000", "2000"), False),
             # strict sub-range request -> EPK headers must be stamped
             (_mk_range("12", "18"), True),
         ],
@@ -767,6 +768,7 @@ class TestApplyFeedrangeRequestHeaders:
             # pre-populate with stale values to prove clear behavior
             http_constants.HttpHeaders.StartEpkString: "stale-start",
             http_constants.HttpHeaders.EndEpkString: "stale-end",
+            http_constants.HttpHeaders.ReadFeedKeyType: "stale-type",
         }
         overlapping = [{"id": "7", "minInclusive": "10", "maxExclusive": "20"}]
         partition_scope = _mk_range("10", "20")
@@ -781,13 +783,42 @@ class TestApplyFeedrangeRequestHeaders:
         )
 
         assert req_headers[http_constants.HttpHeaders.PartitionKeyRangeID] == "7"
-        assert req_headers[http_constants.HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
         if expect_epk_headers:
+            assert req_headers[http_constants.HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
             assert req_headers[http_constants.HttpHeaders.StartEpkString] == head_feedrange.min
             assert req_headers[http_constants.HttpHeaders.EndEpkString] == head_feedrange.max
         else:
+            assert http_constants.HttpHeaders.ReadFeedKeyType not in req_headers
             assert http_constants.HttpHeaders.StartEpkString not in req_headers
             assert http_constants.HttpHeaders.EndEpkString not in req_headers
+
+    def test_narrowed_continuation_then_complete_prefix_leaf(self):
+        headers = http_constants.HttpHeaders
+        prefix_filter = (_mk_range("12", "28"), '["tenant"]')
+        req_headers = {headers.PartialPartitionKey: '["tenant"]'}
+        _apply_feedrange_request_headers(
+            req_headers, [{"id": "1"}], _mk_range("10", "20"), _mk_range("16", "20"),
+            None, "resume", prefix_filter=prefix_filter,
+        )
+        assert req_headers == {
+            headers.PartitionKeyRangeID: "1",
+            headers.StartEpkString: "16",
+            headers.EndEpkString: "20",
+            headers.ReadFeedKeyType: "EffectivePartitionKeyRange",
+            headers.Continuation: "resume",
+        }
+
+        _apply_feedrange_request_headers(
+            req_headers, [{"id": "2"}], _mk_range("2000", "30"), _mk_range("20", "28"),
+            None, None, prefix_filter=prefix_filter,
+        )
+        assert req_headers == {
+            headers.PartitionKeyRangeID: "2",
+            headers.PartialPartitionKey: '["tenant"]',
+            headers.StartEpkString: "12",
+            headers.EndEpkString: "28",
+            headers.ReadFeedKeyType: "EffectivePartitionKeyRange",
+        }
 
     @pytest.mark.parametrize(
         "page_size_hint,inbound_continuation,expect_page_size,expect_continuation",
