@@ -174,8 +174,8 @@ extends:
         signBinaries: true
 ```
 
-Shared engineering templates configure the internal feeds and add the Windows
-ARM64 target. Put both toolchain pins in the package directory; see [Microsoft
+Shared engineering templates configure the Rust toolchain and Cargo feeds and
+add the Windows ARM64 target. Put both toolchain pins in the package directory; see [Microsoft
 Rust selection](#microsoft-rust-selection). Documentation (when docs are built) and
 analysis jobs install Rust regardless of which packages are targeted; wheel jobs
 install it whenever a targeted package has `signBinaries: true`. They run in the
@@ -187,8 +187,9 @@ Native builds take longer, so services using Rust set `BuildTimeoutInMinutes`
 Linux wheels build inside manylinux containers. The package's `before-all` hook
 must check `AZSDK_RUST_TOOLCHAIN` and install the requested compiler inside
 each container. In `ms` mode, require `MSRUSTUP_TOOLCHAIN`, install it with
-msrustup, and configure Cargo source replacement using the forwarded feed
-settings. In `public` mode, install rustup and use the package's public pin.
+msrustup. In `public` mode, install rustup and use the package's public pin.
+In both modes, configure Cargo source replacement using the forwarded feed
+settings.
 Reject an unset or unrecognized mode rather than falling back to public Rust.
 
 Set `UseRust: true` in the service's `tests.yml` when live-test requirements
@@ -200,16 +201,19 @@ nightly builds.
 ### Microsoft Rust selection
 
 Public CI uses standard rustup with the pin in `rust-toolchain.toml` (for
-example `1.97.0`) and fetches crates directly from crates.io. Public builds
-are not signed or released. In each public wheel build job targeting the Rust
-package, CI also builds a wheel from the produced sdist outside the checkout
-with a fresh Cargo home, using PyPI and crates.io instead of authenticated feeds.
+example `1.97.0`). Public builds are not signed or released. In each public
+wheel build job targeting the Rust package, CI also builds a wheel from the
+produced sdist outside the checkout with a fresh Cargo home and no internal
+toolchain settings.
+
+Both public and internal CI fetch crates through the authenticated
+`azure-sdk-for-rust-public` mirror of crates.io, because network-isolated 1ES
+agents cannot reach crates.io directly. Only the toolchain differs.
 
 Internal CI requires a separate `ms-rust-toolchain.toml` (for example
-`ms-prod-1.97`), selects it via `MSRUSTUP_TOOLCHAIN`, and uses the authenticated
-Cargo mirror. Only internal builds can be signed and released. CI never
+`ms-prod-1.97`) and selects it via `MSRUSTUP_TOOLCHAIN`. Only internal builds can be signed and released. CI never
 rewrites the public pin or ships the Microsoft pin file in the sdist.
-The internal installer refuses to overwrite an existing Cargo configuration.
+The feed setup refuses to overwrite an existing Cargo configuration.
 
 On Linux, Windows, and macOS, `eng/scripts/check_rust_artifacts.py` requires the
 Microsoft rustc fingerprint (`-ms-YYYYMMDD`) in internal Rust wheels and rejects

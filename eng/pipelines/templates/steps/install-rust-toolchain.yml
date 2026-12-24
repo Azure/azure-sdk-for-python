@@ -68,3 +68,8 @@ steps:
       displayName: 'Install public Rust toolchain'
       workingDirectory: $(RustWorkingDirectory)
       condition: and(succeeded(), eq(variables['AZSDK_RUST_TOOLCHAIN'], 'public'))
+
+  # Both toolchains fetch crates through the Azure Artifacts mirror; 1ES agents cannot reach crates.io.
+  - template: configure-cargo-feed.yml
+    parameters:
+      Condition: and(succeeded(), in(variables['AZSDK_RUST_TOOLCHAIN'], 'ms', 'public'))

@@ -33,11 +33,12 @@ case "${AZSDK_RUST_TOOLCHAIN:-}" in
         trap 'rm -f "$installer"' EXIT
         curl --fail --silent --show-error --location --retry 3 --output "$installer" https://sh.rustup.rs
         sh "$installer" -y --no-modify-path --default-toolchain none
-        # No default toolchain or feed configuration: rustup uses /project/rust-toolchain.toml.
+        # No default toolchain: rustup uses /project/rust-toolchain.toml.
         test "$(command -v rustc)" = "$CARGO_HOME/bin/rustc" || {
             echo 'Public rustup proxies must be first on PATH.' >&2
             exit 1
         }
+        sh scripts/configure-cargo-feed.sh
         rustc --version
         ;;
     *)

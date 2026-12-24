@@ -14,6 +14,8 @@ from tempfile import TemporaryDirectory
 
 from check_rust_artifacts import check_wheel
 
+CRATES_MIRROR = "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC"
+
 
 def verify_sdist(archive: Path, directory: Path) -> None:
     with tarfile.open(archive, "r:gz") as source:
@@ -26,7 +28,8 @@ def verify_sdist(archive: Path, directory: Path) -> None:
             sys.exit(f"{archive.name}: missing the root rust-toolchain.toml")
 
     # Use the public rustup proxies and installed compiler from this job, but no
-    # Cargo cache/configuration, Python index settings, or checkout directory.
+    # Cargo cache/configuration or checkout directory. Network-isolated agents reach
+    # crates.io and PyPI only through the job's public mirrors, so keep those.
     for parent in directory.parents:
         for name in ("config", "config.toml"):
             if (config := parent / ".cargo" / name).is_file():
@@ -38,16 +41,26 @@ def verify_sdist(archive: Path, directory: Path) -> None:
             ("CARGO_", "MSRUSTUP_", "RUSTUP_", "PIP_", "UV_", "PYTHON", "RUSTC", "RUSTFLAGS")
         )
     }
+    cargo_home = directory / "cargo"
     environment.update(
         RUSTUP_HOME=os.environ["RUSTUP_HOME"],
         PATH=os.pathsep.join((str(Path(os.environ["CARGO_HOME"]) / "bin"), os.environ["PATH"])),
-        CARGO_HOME=str(directory / "cargo"),
+        CARGO_HOME=str(cargo_home),
         PIP_CONFIG_FILE=os.devnull,
-        PIP_INDEX_URL="https://pypi.org/simple/",
+        PIP_INDEX_URL=os.environ.get("PIP_INDEX_URL", "https://pypi.org/simple/"),
         TMPDIR=str(directory),
         TMP=str(directory),
         TEMP=str(directory),
     )
+    if index := os.environ.get(f"{CRATES_MIRROR}_INDEX"):
+        environment.update(
+            {name: value for name, value in os.environ.items() if name.upper().startswith(CRATES_MIRROR)}
+        )
+        cargo_home.mkdir()
+        (cargo_home / "config.toml").write_text(
+            f'[registries.azure-sdk-for-rust-public]\nindex = "{index}"\n\n'
+            '[source.crates-io]\nreplace-with = "azure-sdk-for-rust-public"\n'
+        )
     if ca_bundle := environment.get("SSL_CERT_FILE"):
         environment.update(CARGO_HTTP_SSL_CAINFO=ca_bundle, PIP_CERT=ca_bundle)
     staged = directory / archive.name

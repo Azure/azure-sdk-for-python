@@ -169,7 +169,7 @@ steps:
       ${{ if eq(parameters.RustToolchain, 'ms') }}:
         RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN MSRUSTUP_TOOLCHAIN MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
       ${{ elseif eq(parameters.RustToolchain, 'public') }}:
-        RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN
+        RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
   # Linux Rust builds: keep the Cargo target directory between runs so unchanged dependencies
   # aren't recompiled (aarch64 compiles under QEMU). Every build container gets
@@ -216,6 +216,7 @@ steps:
         MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
         MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
         MSRUSTUP_TOOLCHAIN: $(MSRUSTUP_TOOLCHAIN)
+      ${{ if ne(parameters.RustToolchain, 'none') }}:
         # CargoAuthenticate exports the registry token and credential-provider variables.
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
@@ -236,6 +237,9 @@ steps:
           "$(Build.ArtifactStagingDirectory)" "$(RustWorkingDirectory)" "$(Agent.TempDirectory)"
       displayName: 'Rebuild Rust sdist with public sources'
       condition: and(succeeded(), eq(variables['AZSDK_RUST_TOOLCHAIN'], 'public'))
+      env:
+        CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+        CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 
   # Build containers write the cache as root. Give root-owned entries back to the agent so the
   # workspace can be cleaned. Cargo incremental state is disposable and can make the cache large.
