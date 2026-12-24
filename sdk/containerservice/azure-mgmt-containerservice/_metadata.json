@@ -1,31 +1,41 @@
 {
-  "apiVersion": "2026-10-01",
+  "apiVersion": "2026-10-02-preview",
   "apiVersions": {
-    "Microsoft.ContainerService": "2026-10-01"
+    "Microsoft.ContainerService": "2026-10-02-preview"
   },
   "resourceProviders": [
     {
-      "apiVersion": "2026-10-01",
+      "apiVersion": "2026-10-02-preview",
       "providerNamespace": "Microsoft.ContainerService",
       "resourceTypes": [
         "locations",
+        "locations/guardrailsVersions",
         "locations/meshRevisionProfiles",
+        "locations/safeguardsVersions",
+        "maintenanceWindows",
         "managedClusters",
+        "managedClusters/agentFabricMemberships",
         "managedClusters/agentPools",
         "managedClusters/agentPools/machines",
         "managedClusters/agentPools/upgradeProfiles",
+        "managedClusters/alertConfigurations",
         "managedClusters/identityBindings",
+        "managedClusters/jwtAuthenticators",
+        "managedClusters/loadBalancers",
         "managedClusters/maintenanceConfigurations",
         "managedClusters/managedNamespaces",
+        "managedClusters/meshMemberships",
         "managedClusters/meshUpgradeProfiles",
         "managedClusters/privateEndpointConnections",
         "managedClusters/trustedAccessRoleBindings",
+        "managedClusters/upgradeInsights",
         "managedClusters/upgradeProfiles",
+        "managedclustersnapshots",
         "snapshots"
       ]
     }
   ],
-  "commit": "35d1aadc2dfb3c0189bb20db583feed5c28c7c63",
+  "commit": "8a51a44afbc4660e0003de0395fdb9daab617116",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/containerservice/resource-manager/Microsoft.ContainerService/aks",
   "emitterVersion": "0.63.13",
