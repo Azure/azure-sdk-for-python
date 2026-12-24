@@ -41,14 +41,11 @@ extends:
     TestTimeoutInMinutes: 120
     # Allow two serial SBOM scans plus build time while investigating slow detection.
     SbomGenerationTimeoutInMinutes: 45
-    BuildTimeoutInMinutes: 150
+    BuildTimeoutInMinutes: 240
     # Enable Compiled CodeQL because azure-storage-extensions has C code that 
     # must be scanned
     EnableCompiledCodeql: true
-    InstallMsRustToolchain: true
-    MsRustWorkingDirectory: $(Build.SourcesDirectory)/sdk/storage/azure-storage-extensionstransfer
-    MsRustToolchainFeed: https://pkgs.dev.azure.com/azure-sdk/_packaging/azure-sdk-for-rust-org-test/nuget/v3/index.json
-    MsRustAdditionalTargets: aarch64-pc-windows-msvc
+    UseRust: true
     Artifacts:
     - name: azure-storage-blob
       safeName: azurestorageblob

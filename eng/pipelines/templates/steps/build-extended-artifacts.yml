@@ -20,15 +20,10 @@ parameters:
   - name: RunApiStubGen
     type: boolean
     default: true
-  - name: InstallMsRustToolchain
-    type: boolean
-    default: false
-  - name: MsRustWorkingDirectory
+  - name: RustToolchain
     type: string
-    default: ''
-  - name: MsRustToolchainFeed
-    type: string
-    default: ''
+    default: none
+    values: [none, ms, public]
   - name: SbomGenerationTimeoutInMinutes
     type: number
     default: 30
@@ -76,13 +71,14 @@ steps:
 
   - template: set-dev-build.yml
 
-  - ${{ if and(parameters.InstallMsRustToolchain, parameters.BuildDocs) }}:
-    - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
-      parameters:
-        ToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
-        WorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
-
   - ${{ if eq(parameters.BuildDocs, 'true') }}:
+    # Only sphinx builds the package from source; API stub generation uses the prebuilt wheel.
+    - ${{ if ne(parameters.RustToolchain, 'none') }}:
+      - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
+        parameters:
+          RustToolchain: ${{ parameters.RustToolchain }}
+          ServiceDirectory: ${{ parameters.ServiceDirectory }}
+
     - task: PythonScript@0
       displayName: 'Generate Docs'
       condition: and(succeededOrFailed(), ${{parameters.BuildDocs}})
@@ -94,9 +90,10 @@ steps:
           --checks="sphinx"
           --wheel_dir="$(Build.ArtifactStagingDirectory)"
       env:
-        ${{ if parameters.InstallMsRustToolchain }}:
+        ${{ if eq(parameters.RustToolchain, 'ms') }}:
           MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
           MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+        ${{ if ne(parameters.RustToolchain, 'none') }}:
           CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
           CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 

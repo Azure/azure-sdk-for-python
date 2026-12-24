@@ -72,15 +72,10 @@ parameters:
   - name: DisableAzureResourceCreation
     type: boolean
     default: false
-  - name: InstallMsRustToolchain
-    type: boolean
-    default: false
-  - name: MsRustWorkingDirectory
+  - name: RustToolchain
     type: string
-    default: ''
-  - name: MsRustToolchainFeed
-    type: string
-    default: ''
+    default: none
+    values: [none, ms, public]
 
 jobs:
   - job:
@@ -162,17 +157,28 @@ jobs:
                 Pool: $(Pool)
                 ${{ insert }}: ${{ parameters.EnvVars }}
 
+      # Reading pyproject.toml and Rust pins needs Python 3.11+ (tomllib); build-test.yml selects the same version later.
+      - template: /eng/pipelines/templates/steps/use-python-version.yml
+        parameters:
+          versionSpec: $(PythonVersion)
+
       # This is a heuristic to detect compiled requirements in the service 
       # directory. If compiled requirements are found, install dependencies for
       # and configure cibuildwheel. 
       - pwsh: |
           $ErrorActionPreference = 'Stop'
+          $toJson = Join-Path "$(Build.SourcesDirectory)" 'eng/scripts/toml_to_json.py'
           $found = @()
           foreach ($dir in "${{ parameters.ServiceDirectory }}".Split('|') | Where-Object { $_ }) {
             $root = Join-Path "$(Build.SourcesDirectory)" "sdk" $dir.Trim()
             if (-not (Test-Path $root)) { continue }
             $found += Get-ChildItem -Path $root -Filter pyproject.toml -Recurse -ErrorAction SilentlyContinue `
-              | Where-Object { (Get-Content $_.FullName -Raw) -match '(?m)^\[tool\.cibuildwheel\]' }
+              | Where-Object {
+                $json = python $toJson $_.FullName
+                if ($LASTEXITCODE) { throw "Could not read $($_.FullName)." }
+                $tool = ($json | ConvertFrom-Json).tool
+                $tool -and $tool.PSObject.Properties['cibuildwheel']
+              }
           }
           if ($found) {
             $found | ForEach-Object { Write-Host "Found compiled package: $($_.Directory.Name)" }
@@ -183,11 +189,11 @@ jobs:
           }
         displayName: 'Check for compiled dev requirements'
 
-      - ${{ if parameters.InstallMsRustToolchain }}:
-        - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
+      - ${{ if ne(parameters.RustToolchain, 'none') }}:
+        - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
           parameters:
-            ToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
-            WorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
+            RustToolchain: ${{ parameters.RustToolchain }}
+            ServiceDirectory: ${{ parameters.ServiceDirectory }}
             Condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
 
       - pwsh: |
@@ -198,15 +204,17 @@ jobs:
           # own [tool.cibuildwheel].environment (CFLAGS). PIP_INDEX_URL is set by the time the test step
           # runs (use-python-version.yml, then auth-dev-feed.yml inside build-test.yml).
           $passVariables = @('PIP_INDEX_URL')
-          if ($env:RUST_ENVIRONMENT_PASS) {
+          if ($env:AZSDK_RUST_TOOLCHAIN) {
             $passVariables += $env:RUST_ENVIRONMENT_PASS.Split(' ')
           }
           Write-Host "##vso[task.setvariable variable=CIBW_ENVIRONMENT_PASS_LINUX]$($passVariables -join ' ')"
         displayName: 'Configure cibuildwheel for dev requirement builds'
         condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
         env:
-          ${{ if parameters.InstallMsRustToolchain }}:
-            RUST_ENVIRONMENT_PASS: MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+          ${{ if eq(parameters.RustToolchain, 'ms') }}:
+            RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN MSRUSTUP_TOOLCHAIN MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+          ${{ elseif eq(parameters.RustToolchain, 'public') }}:
+            RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
       # Download the Python versions selected by cibuildwheel from the approved feed.
       # This test job builds only for the current machine's architecture, not ARM64.
@@ -230,9 +238,11 @@ jobs:
           CoverageArg: $(CoverageArg)
           EnvVars:
             AZURE_RUN_MODE: 'Live' #Record, Playback
-            ${{ if parameters.InstallMsRustToolchain }}:
+            ${{ if eq(parameters.RustToolchain, 'ms') }}:
               MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
               MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+              MSRUSTUP_TOOLCHAIN: $(MSRUSTUP_TOOLCHAIN)
+            ${{ if ne(parameters.RustToolchain, 'none') }}:
               CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
               CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
             ${{ insert }}: ${{ parameters.EnvVars }}
