@@ -21,6 +21,9 @@ extends:
       MaxParallel: 8
       BuildTargetingString: azure-cosmos
       ServiceDirectory: cosmos
+      InstallMsRustToolchain: true
+      MsRustWorkingDirectory: $(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos
+      MsRustToolchainFeed: https://pkgs.dev.azure.com/azure-sdk/_packaging/azure-sdk-for-rust-org-test/nuget/v3/index.json
       VariableGroups:
         - 'Test Secrets for Cosmos Live Tests - user administered'
       # Fixed-account jobs omit provisioning, its Azure login, and cleanup at template expansion.

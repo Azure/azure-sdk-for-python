@@ -8,18 +8,25 @@ correctly share the routing map cache, that clear_cache() works transparently,
 and that PKRange namedtuples are compatible with all CRUD and query operations.
 """
 
+import sys
 import unittest
 import uuid
+from unittest.mock import MagicMock
 
 import pytest
 
 import test_config
 from azure.cosmos import CosmosClient
-from azure.cosmos._routing.routing_map_provider import (
-    PartitionKeyRangeCache,
-    _shared_routing_map_cache,
-    _shared_cache_lock,
-)
+from azure.cosmos._routing.routing_map_provider import PartitionKeyRangeCache
+from azure.cosmos.exceptions import CosmosResourceNotFoundError
+
+
+def _delete_item_if_present(container, item_id, partition_key):
+    # The item may already be deleted, or its write may have failed, so "not found" is fine here.
+    try:
+        container.delete_item(item_id, partition_key=partition_key)
+    except CosmosResourceNotFoundError:
+        pass
 
 
 @pytest.mark.cosmosEmulator
@@ -34,38 +41,15 @@ class TestSharedCacheIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client1 = CosmosClient(cls.host, cls.master_key)
+        cls.addClassCleanup(cls.client1.__exit__, None, None, None)
         cls.db = cls.client1.get_database_client(cls.TEST_DATABASE_ID)
         cls.container = cls.db.get_container_client(test_config.TestConfig.TEST_MULTI_PARTITION_CONTAINER_ID)
-        # Seed data
+        # Seed data. Each delete is registered before its write, so the items are removed even if
+        # setup fails partway through. The client was registered first, so it closes last.
         for i in range(20):
-            cls.container.upsert_item({"id": f"shared-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i})
-
-    @classmethod
-    def tearDownClass(cls):
-        # Clean up seeded items
-        for i in range(20):
-            try:
-                cls.container.delete_item(f"shared-cache-item-{i}", partition_key=f"pk-{i % 5}")
-            except Exception:
-                pass
-        # Release the class-scoped client and clear the module-level shared routing-map
-        # cache so subsequent test modules in the same process start from a clean slate.
-        try:
-            cls.client1.__exit__(None, None, None)
-        except Exception:
-            pass
-        # Wipe ALL four shared-cache globals so subsequent test modules
-        # observe a clean process state — not just the routing-map dict.
-        from azure.cosmos._routing.routing_map_provider import (
-            _shared_collection_locks,
-            _shared_locks_locks,
-            _shared_cache_refcounts,
-        )
-        with _shared_cache_lock:
-            _shared_routing_map_cache.clear()
-            _shared_collection_locks.clear()
-            _shared_locks_locks.clear()
-            _shared_cache_refcounts.clear()
+            item_id, pk = f"shared-cache-item-{i}", f"pk-{i % 5}"
+            cls.addClassCleanup(_delete_item_if_present, cls.container, item_id, pk)
+            cls.container.upsert_item({"id": item_id, "pk": pk, "value": i})
 
     def _get_routing_provider(self, client):
         return client.client_connection._routing_map_provider
@@ -171,6 +155,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
             url_connection = "https://other-account.documents.azure.com:443/"
 
         dummy_cache = PartitionKeyRangeCache(DummyClient())
+        self.addCleanup(dummy_cache.release)
         dummy_cache._collection_routing_map_by_item["dummy-coll"] = "dummy-data"
 
         # Populate emulator cache
@@ -184,6 +169,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
     def test_pkrange_survives_full_crud_lifecycle(self):
         """All CRUD operations work correctly with PKRange-based routing maps."""
         crud_id = f"crud-{uuid.uuid4()}"
+        self.addCleanup(_delete_item_if_present, self.container, crud_id, "crud-pk")
 
         # Create
         item = self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"})
@@ -224,6 +210,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
         """Change feed operations work with PKRange-based routing maps."""
         # Insert a new item for change feed
         cf_id = f"cf-{uuid.uuid4()}"
+        self.addCleanup(_delete_item_if_present, self.container, cf_id, "cf-pk")
         self.container.create_item({"id": cf_id, "pk": "cf-pk", "data": "change-feed-test"})
 
         # Read change feed from beginning
@@ -237,8 +224,43 @@ class TestSharedCacheIntegration(unittest.TestCase):
         all_results = list(self.container.query_items_change_feed(start_time="Beginning"))
         self.assertTrue(len(all_results) > 0, "Cross-partition change feed should return results")
 
-        # Clean up
-        self.container.delete_item(cf_id, partition_key="cf-pk")
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("setup_fails", [False, True])
+def test_fixture_cleanup_deletes_items_and_preserves_other_client_cache(monkeypatch, setup_fails):
+    # A made-up endpoint keeps this test away from the cache that other tests use.
+    endpoint = f"https://shared-cache-test-{uuid.uuid4()}.documents.azure.com:443/"
+
+    class DummyClient:
+        url_connection = endpoint
+
+    client = MagicMock()
+    container = client.get_database_client.return_value.get_container_client.return_value
+    if setup_fails:
+        container.upsert_item.side_effect = [None] * 4 + [RuntimeError("write failed")]
+    monkeypatch.setattr(sys.modules[__name__], "CosmosClient", MagicMock(return_value=client))
+    monkeypatch.setattr(TestSharedCacheIntegration, "host", endpoint)
+    for name in ("client1", "db", "container"):
+        monkeypatch.setattr(TestSharedCacheIntegration, name, None, raising=False)
+    monkeypatch.setattr(TestSharedCacheIntegration, "test_clear_cache_triggers_repopulation", lambda self: None)
+
+    provider = PartitionKeyRangeCache(DummyClient())
+    try:
+        cache = provider._collection_routing_map_by_item
+        cache["surviving-client"] = "routing-map"
+        result = unittest.TestResult()
+
+        unittest.TestSuite([TestSharedCacheIntegration("test_clear_cache_triggers_repopulation")]).run(result)
+
+        assert len(result.errors) == int(setup_fails)
+        assert container.delete_item.call_count == (5 if setup_fails else 20)
+        client.__exit__.assert_called_once()
+        # If the fixture had removed this endpoint's shared cache, clearing it here
+        # would no longer reach the dict this provider holds.
+        provider.clear_cache()
+        assert not cache, "Fixture cleanup must keep other clients' shared cache registered"
+    finally:
+        provider.release()
 
 
 if __name__ == "__main__":

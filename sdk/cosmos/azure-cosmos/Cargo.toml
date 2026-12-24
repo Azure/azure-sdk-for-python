@@ -1,0 +1,16 @@
+[workspace]
+members = ["azure_cosmos_rust"]
+resolver = "2"
+
+[workspace.package]
+authors = ["Microsoft <azpysdkhelp@microsoft.com>"]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Azure/azure-sdk-for-python"
+rust-version = "1.97"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.dependencies]
+pyo3 = "0.22"

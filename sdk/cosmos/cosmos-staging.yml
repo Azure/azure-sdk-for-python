@@ -30,6 +30,10 @@ jobs:
       targetType: inline
       script: |
         python -m pip install ./eng/tools/azure-sdk-tools
+  - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
+    parameters:
+      WorkingDirectory: $(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos
+      ToolchainFeed: https://pkgs.dev.azure.com/azure-sdk/_packaging/azure-sdk-for-rust-org-test/nuget/v3/index.json
   - task: Bash@3
     displayName: Bash Script
     inputs:
@@ -40,6 +44,9 @@ jobs:
         azpysdk whl --pytest-args -k 'not cosmosEmulator and not cosmosMultiRegion and not cosmosCircuitBreaker and not cosmosCircuitBreakerMultiRegion and not semanticReranker' # cspell:ignore Reranker
     env:
       ACCOUNT_KEY: $(ACCOUNT_KEY) # Maps the secret variable $(token) from my-var-group
+      MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+      CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
   - task: AzurePowerShell@5
     displayName: Clean up resources
     condition: always()
