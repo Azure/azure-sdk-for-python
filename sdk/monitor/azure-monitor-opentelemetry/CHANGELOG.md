@@ -10,6 +10,8 @@
 
 ### Other Changes
 
+- Add instrumentation integration tests
+  ([#50511](https://github.com/Azure/azure-sdk-for-python/pull/50511))
 - Declare support for Python 3.15 to align with [upstream OpenTelemetry](https://github.com/open-telemetry/opentelemetry-python-contrib/pull/5238).
   ([#50475](https://github.com/Azure/azure-sdk-for-python/pull/50475))
 
