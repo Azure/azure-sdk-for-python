@@ -22,6 +22,7 @@ from .._cosmos_integers import _UInt128
 from .._cosmos_murmurhash3 import murmurhash3_128
 from .._query_aggregate_utils import _AggregatePartialClassification, _classify_aggregate_partial
 from . import routing_range
+from .routing_range import _epk_key
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -379,9 +380,9 @@ def _build_scope_from_overlaps(
     min_inclusive = overlapping[0]["minInclusive"]
     max_exclusive = overlapping[0]["maxExclusive"]
     for overlap_range in overlapping[1:]:
-        if overlap_range["minInclusive"] < min_inclusive:
+        if _epk_key(overlap_range["minInclusive"]) < _epk_key(min_inclusive):
             min_inclusive = overlap_range["minInclusive"]
-        if overlap_range["maxExclusive"] > max_exclusive:
+        if _epk_key(overlap_range["maxExclusive"]) > _epk_key(max_exclusive):
             max_exclusive = overlap_range["maxExclusive"]
     scope = routing_range.Range(
         range_min=min_inclusive,
@@ -410,15 +411,10 @@ def _derive_initial_feedranges(
     feedranges: List[routing_range.Range] = []
     for overlap_range in overlapping:
         partition_range = routing_range.Range.PartitionKeyRangeToRange(overlap_range)
-        feedranges.append(
-            routing_range.Range(
-                range_min=max(partition_range.min, feed_range_epk.min),
-                range_max=min(partition_range.max, feed_range_epk.max),
-                isMinInclusive=True,
-                isMaxInclusive=False,
-            )
-        )
-    feedranges.sort(key=lambda feedrange_range: feedrange_range.min)
+        intersection = partition_range.intersect(feed_range_epk)
+        if intersection is not None:
+            feedranges.append(intersection)
+    feedranges.sort(key=lambda feedrange_range: _epk_key(feedrange_range.min))
     return feedranges
 
 
@@ -887,8 +883,7 @@ def _apply_feedrange_request_headers(
 
     is_full_partition = (
         len(overlapping) == 1
-        and head_feedrange.min == partition_scope.min
-        and head_feedrange.max == partition_scope.max
+        and head_feedrange == partition_scope
     )
     if is_full_partition:
         req_headers.pop(http_constants.HttpHeaders.StartEpkString, None)

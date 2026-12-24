@@ -28,6 +28,7 @@ import json
 
 
 from collections import namedtuple
+from typing import Optional
 
 # ``status`` is included so callers can detect non-online ranges (e.g.
 # splitting / offline) without re-fetching the raw service payload. It is
@@ -124,6 +125,17 @@ class PartitionKeyRange(object):
     ThroughputFraction = "throughputFraction"
 
 
+def _epk_key(value: str) -> str:
+    """Canonical ordering and hash key for zero-padded EPKs.
+
+    :param str value: Effective partition key in hexadecimal.
+    :return: The unpadded key, retaining one zero for a nonempty all-zero key.
+    :rtype: str
+    """
+    # The minimum EPK ("") and its successor ("00") bound the migrated-container empty key.
+    return value.rstrip("0") or value[:1]
+
+
 class Range(object):
     """Range of a partition key."""
     # __slots__ reduces per-instance memory from ~250 bytes to ~64 bytes.
@@ -149,8 +161,8 @@ class Range(object):
         self.isMaxInclusive = isMaxInclusive
 
     def contains(self, value):
-        minToValueRelation = self.min > value
-        maxToValueRelation = self.max > value
+        minToValueRelation = self._compare_helper(self.min, value)
+        maxToValueRelation = self._compare_helper(self.max, value)
         return (
             (self.isMinInclusive and minToValueRelation <= 0) or (not self.isMinInclusive and minToValueRelation < 0)
         ) and (
@@ -255,13 +267,13 @@ class Range(object):
         return base64_bytes.decode('utf-8')
 
     def isSingleValue(self):
-        return self.isMinInclusive and self.isMaxInclusive and self.min == self.max
+        return self.isMinInclusive and self.isMaxInclusive and self._compare_helper(self.min, self.max) == 0
 
     def isEmpty(self):
-        return (not (self.isMinInclusive and self.isMaxInclusive)) and self.min == self.max
+        return (not (self.isMinInclusive and self.isMaxInclusive)) and self._compare_helper(self.min, self.max) == 0
 
     def __hash__(self):
-        return hash((self.min, self.max, self.isMinInclusive, self.isMaxInclusive))
+        return hash((_epk_key(self.min), _epk_key(self.max), self.isMinInclusive, self.isMaxInclusive))
 
     def __str__(self):
 
@@ -275,15 +287,17 @@ class Range(object):
 
     def __eq__(self, other):
         return (
-            (self.min == other.min)
-            and (self.max == other.max)
+            self._compare_helper(self.min, other.min) == 0
+            and self._compare_helper(self.max, other.max) == 0
             and (self.isMinInclusive == other.isMinInclusive)
             and (self.isMaxInclusive == other.isMaxInclusive)
         )
 
     @staticmethod
-    def _compare_helper(a: str, b: str):
-        # python 3 compatible
+    def _compare_helper(a: str, b: str) -> int:
+        # Physical HPK boundaries may be right-padded to the full key width.
+        if len(a) != len(b):
+            a, b = _epk_key(a), _epk_key(b)
         return (a > b) - (a < b)
 
     @staticmethod
@@ -304,30 +318,50 @@ class Range(object):
             return True
         return False
 
+    def intersect(self, other: 'Range') -> Optional['Range']:
+        """Intersect two ranges, preserving this range's spelling of equal bounds.
+
+        :param Range other: The range to intersect with this one.
+        :return: The common interval, or None if the ranges are disjoint.
+        :rtype: Optional[Range]
+        """
+        if not self.overlaps(self, other):
+            return None
+        low = self._compare_helper(self.min, other.min)
+        high = self._compare_helper(self.max, other.max)
+        start = self if low >= 0 else other
+        end = self if high <= 0 else other
+        return Range(
+            start.min, end.max,
+            start.isMinInclusive and (low != 0 or other.isMinInclusive),
+            end.isMaxInclusive and (high != 0 or other.isMaxInclusive),
+        )
+
     def can_merge(self, other: 'Range') -> bool:
-        if self.isSingleValue() and other.isSingleValue():
-            return self.min == other.min
-        # if share the same boundary, they can merge
-        overlap_boundary1 = self.max == other.min and self.isMaxInclusive or other.isMinInclusive
-        overlap_boundary2 = other.max == self.min and other.isMaxInclusive or self.isMinInclusive
-        if overlap_boundary1 or overlap_boundary2:
-            return True
-        return self.overlaps(self, other)
+        return (
+            (self._compare_helper(self.max, other.min) == 0 and (self.isMaxInclusive or other.isMinInclusive))
+            or (self._compare_helper(other.max, self.min) == 0 and (other.isMaxInclusive or self.isMinInclusive))
+            or self.overlaps(self, other)
+        )
 
     def merge(self, other: 'Range') -> 'Range':
         if not self.can_merge(other):
             raise ValueError("Ranges do not overlap")
-        min_val = self.min if self.min < other.min else other.min
-        max_val = self.max if self.max > other.max else other.max
-        is_min_inclusive = self.isMinInclusive if self.min < other.min else other.isMinInclusive
-        is_max_inclusive = self.isMaxInclusive if self.max > other.max else other.isMaxInclusive
-        return Range(min_val, max_val, is_min_inclusive, is_max_inclusive)
+        low = self._compare_helper(self.min, other.min)
+        high = self._compare_helper(self.max, other.max)
+        start = self if low <= 0 else other
+        end = self if high >= 0 else other
+        return Range(
+            start.min, end.max,
+            start.isMinInclusive or (low == 0 and other.isMinInclusive),
+            end.isMaxInclusive or (high == 0 and other.isMaxInclusive),
+        )
 
     def is_subset(self, parent_range: 'Range') -> bool:
         normalized_parent_range = parent_range.to_normalized_range()
         normalized_child_range = self.to_normalized_range()
-        return (normalized_parent_range.min <= normalized_child_range.min and
-                normalized_parent_range.max >= normalized_child_range.max)
+        return (_epk_key(normalized_parent_range.min) <= _epk_key(normalized_child_range.min) and
+                _epk_key(normalized_parent_range.max) >= _epk_key(normalized_child_range.max))
 
 
 def _second_range_is_after_first_range(range1, range2):
@@ -338,13 +372,8 @@ def _second_range_is_after_first_range(range1, range2):
     :return: True if range2 is entirely after range1, False if they overlap.
     :rtype: bool
     """
-    if range1.max > range2.min:
-        return False
-
-    if range2.min == range1.max and range1.isMaxInclusive and range2.isMinInclusive:
-        return False
-
-    return True
+    end, start = _epk_key(range1.max), _epk_key(range2.min)
+    return end < start or (end == start and not (range1.isMaxInclusive and range2.isMinInclusive))
 
 
 def _is_sorted_and_non_overlapping(ranges):
@@ -369,15 +398,10 @@ def _subtract_range(r, partition_key_range):
     :return: The subtract r - partition_key_range.
     :rtype: Range
     """
-    left = max(partition_key_range[PartitionKeyRange.MaxExclusive], r.min)
-
-    if left == r.min:
-        leftInclusive = r.isMinInclusive
-    else:
-        leftInclusive = False
-
-    queryRange = Range(left, r.max, leftInclusive, r.isMaxInclusive)
-    return queryRange
+    boundary = partition_key_range[PartitionKeyRange.MaxExclusive]
+    if _epk_key(boundary) <= _epk_key(r.min):
+        return r
+    return Range(boundary, r.max, True, r.isMaxInclusive)
 
 
 class PartitionKeyRangeWrapper(object):

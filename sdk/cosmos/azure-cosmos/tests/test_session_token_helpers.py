@@ -30,9 +30,19 @@ def setup():
     }
 
 def create_split_ranges():
+    # Child 3's token arrives after child 4's, leaving a temporary gap in coverage.
+    delayed_child = (("CC", "DD"), "3:1#53")
+    partial_split = [
+        (("AA", "EE"), "0:1#50"),
+        (("AA", "BB"), "1:1#51"),
+        (("BB", "CC"), "2:1#52"),
+        (("DD", "EE"), "4:1#54"),
+    ]
     return [        # split with two children
                    ([(("AA", "DD"), "0:1#51#3=52"), (("AA", "BB"),"1:1#55#3=52"), (("BB", "DD"),"2:1#54#3=52")],
                     ("AA", "DD"), "1:1#55#3=52,2:1#54#3=52"),
+                   (partial_split, ("AA", "EE"), "0:1#50,1:1#51,2:1#52,4:1#54"),
+                   (partial_split + [delayed_child], ("AA", "EE"), "1:1#51,2:1#52,3:1#53,4:1#54"),
                     # same range different partition key range ids
                    ([(("AA", "DD"), "1:1#51#3=52"), (("AA", "DD"),"0:1#55#3=52")],
                     ("AA", "DD"), "0:1#55#3=52"),
@@ -152,7 +162,7 @@ class TestSessionTokenHelpers:
         for feed_range, session_token in split_ranges:
             actual_split_ranges.append((FeedRangeInternalEpk(Range(feed_range[0], feed_range[1],
                                                 True, False)).to_dict(), session_token))
-        target_feed_range = FeedRangeInternalEpk(Range(target_feed_range[0], target_feed_range[1][1],
+        target_feed_range = FeedRangeInternalEpk(Range(target_feed_range[0], target_feed_range[1],
                                                True, False)).to_dict()
         updated_session_token = setup[COLLECTION].get_latest_session_token(actual_split_ranges, target_feed_range)
         assert updated_session_token == expected_session_token
