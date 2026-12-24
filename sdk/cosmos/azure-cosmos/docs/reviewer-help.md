@@ -20,6 +20,12 @@ order = orders.read_item(item="order-42", partition_key="customer-17")
 headers = order.get_response_headers()
 ```
 
+The **Python wrapper** checks the arguments the app passes to `read_item()`.
+The **binding** is the compiled code that translates those arguments into a
+request the **Rust driver** understands. The driver chooses where to send the
+request and when to retry it. The **gateway** receives the request and
+forwards it to the part of Cosmos DB that stores the order.
+
 ```mermaid
 flowchart LR
     subgraph Process["Customer app process"]
@@ -31,67 +37,86 @@ flowchart LR
     Gateway <--> Service["Cosmos DB service backend"]
 ```
 
-The Python wrapper, compiled binding, and Rust driver run in the same process.
-The arrows between them are function calls and results, not network requests.
-The Rust driver sends requests through the gateway. Gateway is the only
-supported connection mode.
+Inside the customer app, the arrows represent function calls and results.
+The network request starts when the Rust driver contacts the gateway.
+Gateway is the only supported connection mode.
 
 ### From the app to the service
 
 1. **Identify the item.** `get_database_client()` and `get_container_client()`
-   return proxies that use the original client's connection. They don't read
-   the database or container. In `azure\cosmos\container.py`, `read_item()`
+   return Python objects that point to `sales` and `orders`. Neither call
+   contacts Cosmos DB. In `azure\cosmos\container.py`, `read_item()`
    calls `ItemOperationClient.read()` in `azure\cosmos\_backend\item_client.py`.
 2. **Prepare the read.** The Python wrapper builds a `PreparedRead` with the
    container link, `order-42`, the partition key `customer-17`, settings, and
    headers. See `azure\cosmos\_backend\_item_request.py`. Preparing the read
-   doesn't require the container's resource ID.
-3. **Get the driver handle.** A handle lets the binding use this client's
-   driver. The first operation that needs one starts setup on a background
+   doesn't require the container's internal ID.
+3. **Check that Python and the binding agree.** Before starting the driver,
+   `_acquire()` calls `binding_settings_contract_error()` in
+   `azure\cosmos\_backend\request_settings.py`. It compares the field names
+   Python expects with those the binding reports. If one side adds a field
+   and the other doesn't, the call fails before contacting Cosmos DB.
+4. **Get the driver handle.** A handle is a Python object that refers to
+   this client's Rust driver. The first operation that needs one starts setup on a background
    thread. Concurrent operations on that client can wait for the same setup.
    Later calls reuse the handle. Time spent waiting for setup counts against
    the read's timeout.
-4. **Call the binding.** `_send_raw()` in `item_client.py` uses the prepared
+5. **Call the binding.** `_send_raw()` in `item_client.py` uses the prepared
    operation name, `read_item`, to select the function on `azure.cosmos._rust`.
    It passes the handle, the prepared read, and the remaining time.
-5. **Send the read.** In `azure_cosmos_rust\src`, `ffi\items.rs` checks the
-   operation and extracts the inputs. `wire\items.rs` uses the driver to
-   resolve the container, builds the item reference, and submits the read.
-   The driver handles routing and retries. Account and container lookups can
-   add requests before the item read. One Python call isn't necessarily one
-   gateway request.
+6. **Send the read.** In `azure_cosmos_rust\src`, `ffi\items.rs` checks the
+   operation and extracts the inputs. In `wire\items.rs`, the binding uses
+   the driver to look up the container's internal ID and how its items are
+   partitioned. It then asks the driver to read `order-42` for `customer-17`.
+   The driver may need to fetch account or container details first, so one
+   Python call can send several requests to the gateway.
 
 ### From the service back to the app
 
 For a successful read, `azure_cosmos_rust\src\wire\response.rs` converts the
-driver result into a tuple containing the status, substatus, headers, body
-bytes, and diagnostics. In `item_client.py`, `_Response` interprets the tuple
-and `_finish()` returns a `CosmosDict`. `order.get_response_headers()` reads
-the headers for that order, even if the app has since made another call.
+driver result into five values: the HTTP status, a more specific Cosmos DB
+status code, headers, the response body as bytes, and any diagnostic details.
+In `item_client.py`, `_Response` reads these values and `_finish()` returns
+the order as a `CosmosDict`, a Python dictionary that also carries response
+headers. `order.get_response_headers()` returns a copy of those headers,
+even if the app has since made another call.
+
+**What if the timeout expires just as the response arrives?** Python checks
+the time again before returning `order-42`. The read can still time out.
+For an item write or a batch of operations, once the service confirms success,
+Python returns the result rather than reporting a timeout at this last step.
 
 If the read fails, check `_map_errors()` as well as `_finish()`. A service
 response that says the order wasn't found is different from a failure to
-connect that produced no response. Don't attribute a metadata lookup's status
-or a previous operation's request charge to the item read.
+connect that produced no response. If the container lookup failed, don't
+report that the order was missing. If the read received no response, don't
+reuse the previous call's request charge.
 
 ### What changes for an async read?
 
 With an async client, the app uses `await orders.read_item(...)`. Start in
 `azure\cosmos\aio\_container.py`. Both clients use `ItemOperationClient`.
-The async path calls `read_async()` and `_send_raw_async()`, which selects
-`read_item_async` on the binding and awaits the result.
+`read_async()` calls `_send_raw_async()`, which selects `read_item_async`
+on the binding and awaits the result.
 
 Check where the app stopped waiting. Cancelling one wait for shared driver
-setup doesn't cancel setup for other operations. Cancelling a call after
-dispatch doesn't undo a request the service has already accepted.
+setup doesn't cancel setup for other operations. Once the driver sends a
+request, cancelling the wait doesn't undo work the service has accepted.
 
 ### What do two clients share?
 
-If the app creates a second `CosmosClient` on the same `CosmosRuntime`, the
-two clients share the runtime's network connection pool. Each client owns its
-own driver and session tokens. A write through the first client doesn't put
-its session token in the second client's driver. That's different from two
-container proxies obtained from the same client.
+Suppose the app now uses two `CosmosClient` instances, A and B, on the same
+`CosmosRuntime`. The runtime lets them reuse the same network connections.
+Each client still has its own Rust driver.
+
+If the app doesn't pass a `CosmosRuntime`, the client uses a default one. All
+clients that use the default runtime also share its network connections.
+
+When A updates `order-42`, Cosmos DB returns a **session token** that records
+the progress of the write in that partition. A's driver remembers the token
+so a later read using session consistency can see the update. B's driver
+doesn't inherit the token just because the clients share connections. In
+contrast, two calls to `get_container_client()` through A use the same driver.
 
 ## 2. Find the Python code for a change
 
@@ -101,22 +126,28 @@ are `aio\_cosmos_client.py`, `aio\_database.py`, and `aio\_container.py`.
 
 | If the change affects... | Start here | What to check |
 |---|---|---|
-| Client setup and close | `_cosmos_client_connection.py`, `aio\_cosmos_client_connection_async.py`, `_backend\item_client.py` | Follow `_acquire()`, `_initialize()`, and `close()`. Check concurrent first requests, setup failure, and closing the client while setup is in progress. |
-| Client and runtime settings | `_connection_policy.py`, `runtime.py`, `_backend\runtime_settings.py` | Distinguish the operation timeout from connection pool settings. Check how much time is left after setup and metadata lookup. |
-| Authentication | `_backend\credentials.py`, `_backend\_async_credential_bridge.py`, `_base.py` | The binding calls `create_scope_from_url` to determine the token scope. For an async credential, check which event loop runs `get_token()` and when the bridge is released. |
-| Arguments and settings | `_helpers\_arguments.py`, `_backend\_request_validation.py`, `_backend\request_settings.py`, `_helpers\_removed_attributes.py` | Trace a public keyword to a typed setting or header. Check that unsupported options fail before dispatch. |
-| Item reads and writes | `_backend\_item_request.py`, `_backend\_write_request.py`, `_backend\_write_body.py`, `_backend\partition_key_input.py` | For create, upsert, and replace, distinguish an explicit partition key from a request to extract it from the body. A missing key component isn't JSON `null`. |
-| Database and container requests | `_backend\_resource_request.py`, `_helpers\_resource_create.py`, `_helpers\_resource_conditions.py` | Follow `request()` or `request_async()` into the shared send path. Check the resource link, conditions, and response. A duplicate create reports a conflict. |
-| Transactional batch and partition deletion | `_backend\_batch.py`, `_backend\_write_request.py`, `_backend\item_client.py` | A batch returns per-operation results. `delete_all_items_by_partition_key()` returns an empty `CosmosDict` with headers when the service accepts the request, not when deletion finishes. |
-| Feed ranges and session tokens | `_helpers\_feed_ranges.py`, `_session_token_helpers.py`, `_vector_session_token.py` | `is_feed_range_subset()` validates the ranges and calls `_rust.is_feed_range_subset()` locally, without a driver handle. Distinguish that from fetching ranges through the driver and from combining supplied session tokens in Python. |
-| Results and diagnostics | `_cosmos_responses.py`, `diagnostics.py`, `_diagnostic_logging.py`, `_diagnostic_settings.py` | Read headers from the result or pager, not shared connection state. Check the result's `diagnostics` and the client's `diagnostics_handler` for the operation or page fetch. |
+| Client setup and close | `_cosmos_client_connection.py`, `aio\_cosmos_client_connection_async.py`, `_backend\item_client.py` | If the app closes the client during setup, `_initialize()` must release the new handle instead of saving it. Calling `close()` again must not release it twice. |
+| Client and runtime settings | `_connection_policy.py`, `runtime.py`, `_backend\runtime_settings.py` | The operation timeout covers the whole read. The runtime's HTTP request timeout limits one attempt. A retry doesn't restart the whole read's clock. |
+| Authentication | `_backend\credentials.py`, `_backend\_async_credential_bridge.py`, `_base.py` | For a token credential, the binding calls `create_scope_from_url` to identify the service the token is for. An async credential's `get_token()` must run on its original event loop. Closing the client doesn't close the app's credential. |
+| Arguments and settings | `_helpers\_arguments.py`, `_backend\_request_validation.py`, `_backend\request_settings.py`, `_helpers\_removed_attributes.py` | Does Python pass the option as a named field to the binding or put it in an HTTP request header? Unsupported options should fail before the driver sends a request. |
+| Item reads and writes | `_backend\_item_request.py`, `_backend\_write_request.py`, `_backend\_write_body.py`, `_backend\partition_key_input.py` | When the app omits `partition_key` on create, upsert, or replace, the binding extracts it from the item. An item without `customerId` differs from one with `"customerId": null`. |
+| Database and container requests | `_backend\_resource_request.py`, `_helpers\_resource_create.py`, `_helpers\_resource_conditions.py` | `request()` and `request_async()` must target the same resource. If `orders` already exists, creating it again raises `CosmosResourceExistsError` rather than returning the existing container. |
+| Transactional batch | `_backend\_batch.py`, `_backend\item_client.py` | A successful batch returns one result per operation. If an operation fails, Python can raise `CosmosBatchOperationError` with the failed operation's index and the individual responses. |
+| Partition deletion | `_backend\_write_request.py`, `_backend\item_client.py` | `delete_all_items_by_partition_key()` returns an empty `CosmosDict` with headers when the service accepts the request. This doesn't mean deletion has finished. |
+| Feed ranges and session tokens | `_helpers\_feed_ranges.py`, `_session_token_helpers.py`, `_vector_session_token.py` | A feed range is a part of a container's data. Fetching ranges uses the driver. Checking whether one range fits inside another with `is_feed_range_subset()` calls the binding locally without a driver handle. Python can also combine supplied session tokens without contacting Cosmos DB. |
+| Results and diagnostics | `_cosmos_responses.py`, `diagnostics.py`, `_diagnostic_logging.py`, `_diagnostic_settings.py` | A read keeps its own headers. A pager reports headers for the latest page it fetched. If the app sets `diagnostics_handler`, it receives a summary for each completed operation or page fetch, even when logging is off. |
 
-### Paging: who owns the next page?
+### Paging: how does the app get the next page?
 
-| Operation | Python code | What crosses the binding |
+When a query returns orders in pages, a **cursor** keeps track of the next
+page while the app runs. A **continuation token** is a value the app can save
+and use later to resume a supported operation. The app can't save the cursor
+itself and use it after a restart.
+
+| Operation | Python code | What to check |
 |---|---|---|
-| List or query databases and containers | `_helpers\_resource_paging.py`, `_backend\_resource_request.py` | Each iterator sends its continuation state with the next request. `query_databases(None)` without parameters uses the list operation. |
-| Query items or read the change feed | `_helpers\_feed_request.py`, `_helpers\_feed_paging.py`, `_helpers\_change_feed.py` | The iterator keeps an `_ItemFeedCursor` between fetches. This in-process object isn't a continuation token the app can save. Check token support for the specific operation. |
+| List or query databases and containers | `_helpers\_resource_paging.py`, `_backend\_resource_request.py` | Each iterator sends its own continuation token with the next request. `query_databases(None)` without parameters uses the list operation. |
+| Query items or read the change feed | `_helpers\_feed_request.py`, `_helpers\_feed_paging.py`, `_helpers\_change_feed.py` | The iterator keeps an `_ItemFeedCursor` between fetches. A new cursor can start from a supported continuation token. An existing cursor already knows where to continue. |
 | Read many items by ID and partition key | `_backend\_read_many.py`, `_backend\item_client.py` | The wrapper passes a separate read-many cursor back to the binding until all pages have been consumed. The app receives one `CosmosList`, not a pager. |
 
 For a paging change, follow two fetches. If the second fails or is cancelled,
@@ -127,14 +158,18 @@ For `read_items()`, match results by ID and partition key, not by position.
 Result order isn't guaranteed. Missing items are omitted. If several
 selections match the same item, it appears only once.
 
-### Throughput: distinguish submission from completion
+### Throughput: when has the change finished?
 
 Start in `_helpers\_resource_throughput.py`. `get_throughput()` looks up the
-offer, the record that holds throughput settings. For a container, an empty
-lookup or a stale identity can trigger one refresh of the container
-properties. The lookup is retried only if the resource ID changed.
+offer, the record that holds throughput settings. Suppose someone deletes
+`orders` and creates a new container with the same name. If the lookup finds
+no offer or the service reports that the container ID no longer matches,
+Python reads the container properties again. It retries the lookup only if
+the internal ID changed. If `orders` has no dedicated throughput,
+`orders.get_throughput()` returns `None`, not the database's shared settings.
 
-`begin_replace_throughput()` returns a poller that tracks the change. Keep
+`begin_replace_throughput()` returns a **poller**, an object that checks
+whether the service has finished applying the change. Keep
 the client open and call `poller.result()` to get the confirmed settings.
 With an async client, await both calls. Check the time limit for submission,
 each status read, and the app's wait separately. Resuming with the poller's
@@ -143,22 +178,25 @@ continuation token must not submit the change again.
 ## 3. Find the Rust binding code for a change
 
 Paths in this section are relative to `azure_cosmos_rust\src`. Start with
-`lib.rs`, which registers what Python can call. Compare those exports with
-`azure\cosmos\_rust.pyi` under the package root. The binding translates between
-Python and the Rust driver. The driver itself is a separate dependency.
+`lib.rs`, which lists the functions and classes Python can use. Compare their
+names and arguments with `azure\cosmos\_rust.pyi` under the package root.
+The files under `ffi` check inputs from Python. Those under `wire` build
+driver requests and convert results. `lib.rs` also makes some functions
+under `wire` available to Python directly.
 
 | Code | What to check |
 |---|---|
-| `ffi\mod.rs`, `ffi\items.rs`, `ffi\databases.rs`, `ffi\containers.rs`, `ffi\offers.rs`, `ffi\feed_ranges.rs` | Check the operation name, input types, and required fields. Not every export goes through `ffi`; see the direct registrations below. |
-| `wire\request.rs`, `wire\settings.rs`, `wire\partition_key_input.rs` | Follow paths, body bytes, typed settings, and every component of a hierarchical partition key. |
-| `wire\items.rs`, `wire\container_metadata.rs` | Check how the container is resolved by name or resource ID and which partition key definition is used for a write. |
-| `wire\databases.rs`, `wire\containers.rs`, `wire\offers.rs` | Distinguish the requested operation from a preliminary metadata or offer lookup. |
-| `wire\batch.rs`, `wire\item_feed.rs`, `wire\read_many.rs` | `lib.rs` registers batch, partition deletion, item-feed fetches, and read-many calls directly from `wire`. Check which cursor a fetch consumes and what happens on failure. |
-| `wire\feed_range.rs`, `feed_range_subset.rs` | Distinguish driver-backed range operations from comparing two supplied ranges locally. |
-| `wire\driver_runner.rs`, `wire\deadline.rs` | Check how sync and async calls run and how much of the original timeout reaches each step. |
-| `wire\response.rs`, `wire\errors.rs`, `wire\diagnostics.rs` | Match the returned shape to the Python consumer. A point read, a feed page, and a transport error don't all return the same tuple. |
-| `driver_runtime.rs`, `runtime.rs`, `credential.rs` | Follow connection pool ownership, driver handle acquisition and release, and credential callbacks. |
-| `wire\lifecycle.rs`, `ffi\items.rs` | With `test-probes` enabled, pass an `_AsyncOperationProbe` to the binding's `read_item_async` via `_debug_lifecycle` to observe the Rust operation. Normal builds don't accept this keyword. |
+| `ffi\mod.rs`, `ffi\items.rs`, `ffi\databases.rs`, `ffi\containers.rs`, `ffi\offers.rs`, `ffi\feed_ranges.rs` | Does the function reject a request prepared for a different operation? Do the sync and async functions require the same inputs? |
+| `wire\request.rs`, `wire\settings.rs`, `wire\partition_key_input.rs` | Do the request path, body, and settings match what Python sent? If the partition key has several parts, are they still in the order the container defines? |
+| `wire\items.rs`, `wire\container_metadata.rs` | If `orders` was recreated, does the write use the new container's partition key definition? |
+| `wire\databases.rs`, `wire\containers.rs`, `wire\offers.rs` | Database calls need only the database name. Replacing or deleting a container looks it up first. Does one timeout cover both steps? When reading throughput, does the binding collect every page of results? |
+| `wire\batch.rs`, `wire\item_feed.rs`, `wire\read_many.rs` | Python calls these functions directly for batches, partition deletion, item-feed pages, and `read_items()`. After a failed page fetch, could the next call skip results? |
+| `wire\feed_range.rs`, `feed_range_subset.rs` | Comparing two supplied ranges shouldn't require a network request. |
+| `wire\driver_runner.rs`, `wire\deadline.rs` | After a container lookup, does the read get only the time left from the original timeout? |
+| `wire\driver_runner.rs`, `wire\batched_completion.rs` | On Linux and macOS, finished async calls normally wait in a queue until the app's event loop collects them. Windows doesn't use this queue. Was a change to async results tested on both? |
+| `wire\response.rs`, `wire\errors.rs`, `wire\diagnostics.rs` | Does Python read the values the binding returns in the right order? Check an item, a page, and a connection failure separately. |
+| `driver_runtime.rs`, `runtime.rs`, `credential.rs` | Can two clients reuse network connections without sharing session tokens? Can one client close without interrupting the other? |
+| `wire\lifecycle.rs`, `ffi\items.rs` | In a test build with the `test-probes` feature, pass an `_AsyncOperationProbe` to the binding's `read_item_async` via `_debug_lifecycle` to observe the Rust operation. Normal builds don't accept this keyword. |
 
 ## 4. Check what ships
 
@@ -166,8 +204,8 @@ Paths here are relative to the package root.
 
 | Question | Where to look |
 |---|---|
-| Which extension does Python import? | `pyproject.toml` selects `azure_cosmos_package_builder` as the build backend. The Maturin settings name the module `azure.cosmos._rust`. |
-| Which driver and features are compiled? | The workspace `Cargo.toml` pins the published `azure_data_cosmos_driver` crate. `Cargo.lock` records the resolved version and source. `azure_cosmos_rust\Cargo.toml` selects features, and `rust-toolchain.toml` selects the toolchain. |
-| How does a wheel differ from an editable install? | `azure_cosmos_package_builder.py` stages the query-planning library for wheel builds and checks the finished wheel. Editable builds don't copy the library. `azure_cosmos_rust\query_plan_binary.rs` checks its architecture. |
-| Which sources produced the installed extension? | `azure_cosmos_rust\build_labels.rs` and `azure_cosmos_rust\build.rs` supply `_rust.__python_commit__` and `_rust.__driver_version__`. The driver label identifies a package release, not a Git commit. |
-| Where are the package version and public API recorded? | Check the package version in `pyproject.toml`, the public signatures in `api.md`, and the matching API hash in `api.metadata.yml`. |
+| Which compiled module does Python import? | `pyproject.toml` selects `azure_cosmos_package_builder` as the build backend. The settings for Maturin, the tool that builds the Rust code into a Python package, name the module `azure.cosmos._rust`. |
+| Which driver and features are compiled? | The top-level `Cargo.toml` sets the exact version of the published Rust driver, `azure_data_cosmos_driver`. `Cargo.lock` records the version and where it came from. `azure_cosmos_rust\Cargo.toml` selects features. `rust-toolchain.toml` selects the Rust compiler. Official builds replace that file with `ms-rust-toolchain.toml`. |
+| Does the Python package (wheel) include the query-planning library? | `azure_cosmos_package_builder.py` copies the library into the wheel only when `AZURE_COSMOS_QUERYPLANINTEROP_SOURCE_DIR` is set. Without it, the wheel is built without the library. Installs made with `pip install -e` don't copy it. `azure_cosmos_rust\query_plan_binary.rs` checks which processor the library was built for. |
+| Which source versions produced the installed module? | `azure_cosmos_rust\build_labels.rs` and `azure_cosmos_rust\build.rs` supply `_rust.__python_commit__` and `_rust.__driver_version__`. The driver label identifies a package release, not a Git commit. The Python label is `unknown` when the build isn't given a commit. The driver label is `unknown` when the driver doesn't come from crates.io, the public Rust package site. The release pipeline rejects that package. |
+| Where are the package version and public API recorded? | For a release, the version must match in `pyproject.toml`, `azure\cosmos\_version.py`, and `api.metadata.yml`. The public signatures are in `api.md`, and `api.metadata.yml` holds the matching API hash. |
