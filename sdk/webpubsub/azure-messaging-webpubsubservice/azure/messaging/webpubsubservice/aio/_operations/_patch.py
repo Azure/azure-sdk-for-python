@@ -27,6 +27,8 @@ from azure.core.utils import case_insensitive_dict
 from ._operations import _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated
 from ..._operations._patch import (
     JSON,
+    _CLIENT_TOKEN_ACCEPT,
+    _adapt_list_connections_callback,
     _validate_path_parameter,
     get_token_by_key,
     build_web_pub_sub_service_send_to_all_request,
@@ -115,7 +117,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
             )
         else:
             headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
-            headers.setdefault("Accept", "*/*")
+            headers.setdefault("Accept", _CLIENT_TOKEN_ACCEPT)
             kwargs["headers"] = headers
             access_token = await self._generate_client_token(
                 user_id=user_id,
@@ -146,6 +148,9 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         :keyword top: The maximum number of connections to return. If the value is not set, then all
          the connections in a group are returned. Default value is None.
         :paramtype top: int
+        :keyword cls: A callback that takes a page as a list of dictionaries and returns an iterable
+         of dictionaries to convert to GroupMember objects.
+        :paramtype cls: callable
         :return: An iterator like instance of GroupMember object
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.messaging.webpubsubservice.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -164,6 +169,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
         """
         _validate_path_parameter("group", group)
+        _adapt_list_connections_callback(kwargs)
         paged_json = self._list_connections_in_group(group=group, top=top, **kwargs)
 
         class GroupMemberPaged(AsyncItemPaged):

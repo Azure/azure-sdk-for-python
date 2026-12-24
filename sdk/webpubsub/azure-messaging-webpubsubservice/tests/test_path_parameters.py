@@ -191,19 +191,30 @@ def test_rejects_group_before_iteration(client_type, value):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "client_type,mock_type", [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)]
+    "client_type,mock_type",
+    [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)],
+    ids=["sync", "async"],
 )
-async def test_valid_group_pages_lazily(client_type, mock_type):
+@pytest.mark.parametrize("with_callback", [False, True], ids=["default", "json-page-callback"])
+async def test_valid_group_pages_lazily(client_type, mock_type, with_callback):
     def page(data):
         response = Mock(status_code=200, headers={"content-type": "application/json"}, content_type="application/json")
         response.text.return_value = json.dumps(data)
         response.json.return_value = data
         return response
 
+    first = [{"connectionId": "first", "userId": None, "metadata": {"source": "service"}}]
+    second = [{"connectionId": "second"}]
+    received_pages = []
+
+    def transform_page(items):
+        received_pages.append(json.loads(json.dumps(items)))
+        return [dict(item, userId="callback-user") for item in items]
+
     transport = mock_type()
     transport.send.side_effect = [
-        page({"value": [{"connectionId": "first"}], "nextLink": "https://example.test/api/next?continuationToken=abc"}),
-        page({"value": [{"connectionId": "second"}]}),
+        page({"value": first, "nextLink": "https://example.test/api/next?continuationToken=abc"}),
+        page({"value": second}),
     ]
     client = client_type(
         "https://example.test",
@@ -213,8 +224,10 @@ async def test_valid_group_pages_lazily(client_type, mock_type):
     )
     from azure.messaging.webpubsubservice import GroupMember
 
-    members = client.list_connections(group="team.blue", top=2)
+    options = {"cls": transform_page} if with_callback else {}
+    members = client.list_connections(group="team.blue", top=2, **options)
     transport.send.assert_not_called()
+    assert not received_pages
     if client_type is AsyncWebPubSubServiceClient:
         result = [member async for member in members]
     else:
@@ -223,6 +236,8 @@ async def test_valid_group_pages_lazily(client_type, mock_type):
     assert all(isinstance(member, GroupMember) for member in result)
     assert len(set(result)) == 2
     assert transport.send.call_count == 2
+    assert received_pages == ([first, second] if with_callback else [])
+    assert [member.user_id for member in result] == (["callback-user"] * 2 if with_callback else [None, None])
 
 
 def test_group_member_keeps_released_identity_and_read_only_properties():
@@ -268,7 +283,7 @@ async def test_client_url_and_audience_use_one_hub_segment(protocol, prefix, hub
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "headers,expected_accept",
-    [(None, "*/*"), ({"accept": "application/json"}, "application/json")],
+    [(None, "application/json, text/json"), ({"accept": "application/json"}, "application/json")],
     ids=["default-accept", "caller-accept"],
 )
 async def test_service_issued_token_uses_same_hub_segment_as_client_url(headers, expected_accept):
