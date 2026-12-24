@@ -4,6 +4,7 @@
 
 ### Bugs Fixed
 
+- Content-safety and label defect rates in the `evaluate()` aggregate metrics are rounded to 4 decimal places instead of 2, so 3 or 4 defects in 1,000 rows are reported as `0.003` or `0.004` rather than `0.0`. Rates that were rounded to two decimals, for example `0.33`, now show more digits, for example `0.3333`.
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes
