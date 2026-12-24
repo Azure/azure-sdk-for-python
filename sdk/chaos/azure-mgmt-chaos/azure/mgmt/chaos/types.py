@@ -61,7 +61,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -100,7 +100,7 @@ class ActionDependency(TypedDict, total=False):
      are: \"AnyTerminal\", \"Start\", \"Running\", \"Success\", \"Failure\", and \"Skipped\"."""
 
 
-class Capability(ProxyResource):
+class Capability(ProxyResource, total=False):
     """Model that represents a Capability resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -268,7 +268,7 @@ class ChaosTargetSimpleFilterParameters(TypedDict, total=False):
     """List of Azure availability zones to filter targets by."""
 
 
-class Connection(ProxyResource):
+class Connection(ProxyResource, total=False):
     """Model that represents a connection between a workspace and a target resource. A connection
     provisions and tracks the trust relationship that authorizes the actor to reach the Chaos
     Studio data plane for the workspace and target during fault injection.
@@ -483,7 +483,7 @@ class ErrorDetail(TypedDict, total=False):
     """The error additional info."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -509,7 +509,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class Experiment(TrackedResource):
+class Experiment(TrackedResource, total=False):
     """Model that represents a Experiment resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -763,7 +763,7 @@ class RunAfter(TypedDict, total=False):
     """Array of action dependencies. Required."""
 
 
-class Scenario(ProxyResource):
+class Scenario(ProxyResource, total=False):
     """Model that represents the scenario.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -869,7 +869,7 @@ class ScenarioActionSelector(TypedDict, total=False):
     """The value that targets must match. Supports template macro syntax. Required."""
 
 
-class ScenarioConfiguration(ProxyResource):
+class ScenarioConfiguration(ProxyResource, total=False):
     """Model that represents the scenario.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1112,7 +1112,7 @@ class SystemData(TypedDict, total=False):
     """The timestamp of resource last modification (UTC)."""
 
 
-class Target(ProxyResource):
+class Target(ProxyResource, total=False):
     """Model that represents a Target resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1168,7 +1168,7 @@ class UserAssignedIdentity(TypedDict, total=False):
     """The client ID of the assigned identity."""
 
 
-class Workspace(TrackedResource):
+class Workspace(TrackedResource, total=False):
     """Model that represents a Workspace resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

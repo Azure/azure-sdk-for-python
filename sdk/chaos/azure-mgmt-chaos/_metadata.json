@@ -3,9 +3,36 @@
   "apiVersions": {
     "Microsoft.Chaos": "2026-11-01"
   },
-  "commit": "68fc8cb679adfb12d91fdfa9b0dd960604f8c31d",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-11-01",
+      "providerNamespace": "Microsoft.Chaos",
+      "resourceTypes": [
+        "experiments",
+        "experiments/executions",
+        "locations",
+        "locations/actions",
+        "locations/actions/versions",
+        "locations/targetTypes",
+        "locations/targetTypes/capabilityTypes",
+        "scenarioTemplates",
+        "scenarioTemplates/versions",
+        "targets",
+        "targets/capabilities",
+        "workspaces",
+        "workspaces/connections",
+        "workspaces/discoveredResources",
+        "workspaces/discoveries",
+        "workspaces/evaluations",
+        "workspaces/scenarios",
+        "workspaces/scenarios/configurations",
+        "workspaces/scenarios/runs"
+      ]
+    }
+  ],
+  "commit": "8cb6d38bc79a84f32d7553d0d1a39beeb6172c7d",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/chaos/resource-manager/Microsoft.Chaos/Chaos",
-  "emitterVersion": "0.63.10",
-  "httpClientPythonVersion": "0.39.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

@@ -287,5 +287,5 @@
         "azure.mgmt.chaos.operations.ConnectionsOperations.list_all": "Microsoft.Chaos.Connections.listAll",
         "azure.mgmt.chaos.aio.operations.ConnectionsOperations.list_all": "Microsoft.Chaos.Connections.listAll"
     },
-    "CrossLanguageVersion": "1d1c840d8026"
+    "CrossLanguageVersion": "089d29c43c45"
 }

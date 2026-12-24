@@ -4260,7 +4260,7 @@ namespace azure.mgmt.chaos.types
         type: Union[str, ActionDependencyType]
 
 
-    class azure.mgmt.chaos.types.Capability(ProxyResource):
+    class azure.mgmt.chaos.types.Capability(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('CapabilityProperties', module='types')
@@ -4344,7 +4344,7 @@ namespace azure.mgmt.chaos.types
         zones: list[str]
 
 
-    class azure.mgmt.chaos.types.Connection(ProxyResource):
+    class azure.mgmt.chaos.types.Connection(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('ConnectionProperties', module='types')
@@ -4436,7 +4436,7 @@ namespace azure.mgmt.chaos.types
         target: str
 
 
-    class azure.mgmt.chaos.types.Experiment(TrackedResource):
+    class azure.mgmt.chaos.types.Experiment(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]
@@ -4508,7 +4508,7 @@ namespace azure.mgmt.chaos.types
         userAssignedIdentities: dict[str, UserAssignedIdentity]
 
 
-    class azure.mgmt.chaos.types.ProxyResource(Resource):
+    class azure.mgmt.chaos.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -4560,7 +4560,7 @@ namespace azure.mgmt.chaos.types
         items: list[ActionDependency]
 
 
-    class azure.mgmt.chaos.types.Scenario(ProxyResource):
+    class azure.mgmt.chaos.types.Scenario(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('ScenarioProperties', module='types')
@@ -4603,7 +4603,7 @@ namespace azure.mgmt.chaos.types
         value: str
 
 
-    class azure.mgmt.chaos.types.ScenarioConfiguration(ProxyResource):
+    class azure.mgmt.chaos.types.ScenarioConfiguration(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('ScenarioConfigurationProperties', module='types')
@@ -4684,7 +4684,7 @@ namespace azure.mgmt.chaos.types
         lastModifiedByType: Union[str, CreatedByType]
 
 
-    class azure.mgmt.chaos.types.Target(ProxyResource):
+    class azure.mgmt.chaos.types.Target(ProxyResource, total=False):
         key "id": str
         key "location": str
         key "name": str
@@ -4706,7 +4706,7 @@ namespace azure.mgmt.chaos.types
         type: Union[str, TargetReferenceType]
 
 
-    class azure.mgmt.chaos.types.TrackedResource(Resource):
+    class azure.mgmt.chaos.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -4727,7 +4727,7 @@ namespace azure.mgmt.chaos.types
         principalId: str
 
 
-    class azure.mgmt.chaos.types.Workspace(TrackedResource):
+    class azure.mgmt.chaos.types.Workspace(TrackedResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "location": Required[str]

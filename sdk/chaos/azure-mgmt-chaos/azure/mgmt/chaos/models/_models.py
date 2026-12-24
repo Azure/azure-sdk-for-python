@@ -863,7 +863,7 @@ class ChaosTargetListSelector(
     :ivar targets: List of Target references. Required.
     :vartype targets: list[~azure.mgmt.chaos.models.TargetReference]
     :ivar type: Enum of the selector type. Required. List selector type.
-    :vartype type: str or ~azure.mgmt.chaos.models.LIST
+    :vartype type: str or ~azure.mgmt.chaos.models.SelectorType
     """
 
     targets: list["_models.TargetReference"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -908,7 +908,7 @@ class ChaosTargetQuerySelector(
     :ivar subscription_ids: Subscription id list to scope resource query. Required.
     :vartype subscription_ids: list[str]
     :ivar type: Enum of the selector type. Required. Query selector type.
-    :vartype type: str or ~azure.mgmt.chaos.models.QUERY
+    :vartype type: str or ~azure.mgmt.chaos.models.SelectorType
     """
 
     query_string: str = rest_field(name="queryString", visibility=["read", "create", "update", "delete", "query"])
@@ -951,7 +951,7 @@ class ChaosTargetSimpleFilter(
     :vartype parameters: ~azure.mgmt.chaos.models.ChaosTargetSimpleFilterParameters
     :ivar type: Enum that discriminates between filter types. Currently only ``Simple`` type is
      supported. Required. Simple filter type.
-    :vartype type: str or ~azure.mgmt.chaos.models.SIMPLE
+    :vartype type: str or ~azure.mgmt.chaos.models.FilterType
     """
 
     parameters: Optional["_models.ChaosTargetSimpleFilterParameters"] = rest_field(
@@ -1162,7 +1162,7 @@ class ContinuousAction(
     :ivar selector_id: String that represents a selector. Required.
     :vartype selector_id: str
     :ivar type: Enum that discriminates between action models. Required. CONTINUOUS.
-    :vartype type: str or ~azure.mgmt.chaos.models.CONTINUOUS
+    :vartype type: str or ~azure.mgmt.chaos.models.ExperimentActionType
     """
 
     duration: datetime.timedelta = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -1244,7 +1244,7 @@ class DelayAction(
     :ivar duration: ISO8601 formatted string that represents a duration. Required.
     :vartype duration: ~datetime.timedelta
     :ivar type: Enum that discriminates between action models. Required. DELAY.
-    :vartype type: str or ~azure.mgmt.chaos.models.DELAY
+    :vartype type: str or ~azure.mgmt.chaos.models.ExperimentActionType
     """
 
     duration: datetime.timedelta = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -1376,7 +1376,7 @@ class DiscreteAction(
     :ivar selector_id: String that represents a selector. Required.
     :vartype selector_id: str
     :ivar type: Enum that discriminates between action models. Required. DISCRETE.
-    :vartype type: str or ~azure.mgmt.chaos.models.DISCRETE
+    :vartype type: str or ~azure.mgmt.chaos.models.ExperimentActionType
     """
 
     parameters: list["_models.KeyValuePair"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -3619,10 +3619,12 @@ class ScenarioTemplateProperties(_Model):
  
       * `%%\\{parameters.\\<name\\>\\}%%` — resolves from the parameter values supplied when the
       scenario is configured. The accepted names are declared by `parameters`.
-      * `%%\\{resourceTargeting.include.\\<dimension\\>\\}%%` — resolves from the resource targeting
+      * `%%\\{resourceTargeting.include.\\<dimension\\>\\}%%` — resolves from the resource
+        targeting
       of the scenario's configuration (for example `zones`, `locations`). The template does not
       declare these; they are dimensions of the configuration supplied at run time.
-      * `%%\\{filters.\\<dimension\\>\\}%%` — deprecated spelling of `resourceTargeting.include.`,
+      * `%%\\{filters.\\<dimension\\>\\}%%` — deprecated spelling of
+        `resourceTargeting.include.`,
       retained only so that superseded template versions keep resolving. Do not depend on it;
       the newest version of every template uses `resourceTargeting.include.`.
  
@@ -3744,10 +3746,12 @@ class ScenarioTemplateVersionProperties(_Model):
  
       * `%%\\{parameters.\\<name\\>\\}%%` — resolves from the parameter values supplied when the
       scenario is configured. The accepted names are declared by `parameters`.
-      * `%%\\{resourceTargeting.include.\\<dimension\\>\\}%%` — resolves from the resource targeting
+      * `%%\\{resourceTargeting.include.\\<dimension\\>\\}%%` — resolves from the resource
+        targeting
       of the scenario's configuration (for example `zones`, `locations`). The template does not
       declare these; they are dimensions of the configuration supplied at run time.
-      * `%%\\{filters.\\<dimension\\>\\}%%` — deprecated spelling of `resourceTargeting.include.`,
+      * `%%\\{filters.\\<dimension\\>\\}%%` — deprecated spelling of
+        `resourceTargeting.include.`,
       retained only so that superseded template versions keep resolving. Do not depend on it;
       the newest version of every template uses `resourceTargeting.include.`.
  
@@ -4498,7 +4502,7 @@ class WorkspaceDiscoveryAccessWarning(WorkspaceDiscoveryWarning, discriminator="
     :vartype message: str
     :ivar reason: Identifies neutral access-versus-absence guidance. Required. Access versus
      absence could not be determined; guidance must state both possibilities.
-    :vartype reason: str or ~azure.mgmt.chaos.models.ACCESS_INDETERMINATE
+    :vartype reason: str or ~azure.mgmt.chaos.models.WorkspaceDiscoveryWarningReason
     :ivar resource_id: The affected resource or member identity. Required.
     :vartype resource_id: str
     """
@@ -4560,7 +4564,7 @@ class WorkspaceDiscoveryPermissionWarning(WorkspaceDiscoveryWarning, discriminat
     :vartype message: str
     :ivar reason: Identifies confirmed read-authorization guidance. Required. The affected resource
      could not be read because of a confirmed authorization denial.
-    :vartype reason: str or ~azure.mgmt.chaos.models.RBAC_VALIDATION_FAILED
+    :vartype reason: str or ~azure.mgmt.chaos.models.WorkspaceDiscoveryWarningReason
     :ivar permission: The affected resource, required permissions, recommended roles, and optional
      identity details. Required.
     :vartype permission: ~azure.mgmt.chaos.models.PermissionError
@@ -4712,7 +4716,7 @@ class WorkspaceDiscoveryResourceWarning(WorkspaceDiscoveryWarning, discriminator
     :vartype message: str
     :ivar reason: Identifies confirmed missing-resource guidance. Required. The affected resource
      or configured membership was confirmed missing.
-    :vartype reason: str or ~azure.mgmt.chaos.models.TARGET_NOT_FOUND
+    :vartype reason: str or ~azure.mgmt.chaos.models.WorkspaceDiscoveryWarningReason
     :ivar resource_id: The affected resource or member identity. Required.
     :vartype resource_id: str
     """

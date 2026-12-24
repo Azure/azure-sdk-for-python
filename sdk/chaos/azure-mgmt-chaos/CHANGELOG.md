@@ -1,5 +1,13 @@
 # Release History
 
+## 3.1.0 (2026-12-24)
+
+tool can't generate changelog for this release, please update manually.
+
+### Features Added
+
+  - Package API versions: Microsoft.Chaos: `2026-11-01`.
+
 ## 3.0.0 (2026-11-04)
 
 ### Features Added
