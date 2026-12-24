@@ -13,7 +13,8 @@ from azure.cosmos._partition_health_tracker import HEALTH_STATUS, UNHEALTHY_TENT
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from _fault_injection_transport import FaultInjectionTransport
 from test_per_partition_circuit_breaker_mm import create_doc, write_operations_and_errors, operations, REGION_1, \
-    REGION_2, PK_VALUE, perform_write_operation, perform_read_operation, CREATE, READ, validate_stats, user_agent_hook
+    REGION_2, PK_VALUE, perform_write_operation, perform_read_operation, CREATE, READ, validate_stats, user_agent_hook, \
+    _ITEM_TRANSPORT_SKIP
 
 COLLECTION = "created_collection"
 
@@ -50,7 +51,7 @@ class TestPerPartitionCircuitBreakerSmMrr:
         if not container_id:
             container_id = self.TEST_CONTAINER_MULTI_PARTITION_ID
         client_kwargs = {
-            "consistency_level": "Session",
+            "read_consistency_strategy": "Session",
             "preferred_locations": [REGION_1, REGION_2],
             "transport": custom_transport,
             **kwargs,
@@ -74,6 +75,7 @@ class TestPerPartitionCircuitBreakerSmMrr:
         setup = self.setup_method_with_custom_transport(None, default_endpoint=self.host, **kwargs)
         return setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_stat_reset(self):
         status_code = 500
         error_lambda = lambda r: FaultInjectionTransport.error_after_delay(

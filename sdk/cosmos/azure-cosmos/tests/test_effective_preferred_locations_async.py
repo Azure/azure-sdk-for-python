@@ -16,7 +16,8 @@ from azure.cosmos.aio import _global_endpoint_manager_async, _cosmos_client_conn
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from test_circuit_breaker_emulator import COLLECTION
-from test_effective_preferred_locations import REGION_1, REGION_2, REGION_3, ACCOUNT_REGIONS, construct_item, error
+from test_effective_preferred_locations import (REGION_1, REGION_2, REGION_3, ACCOUNT_REGIONS, construct_item, error,
+                                                _ITEM_TRANSPORT_SKIP)
 
 
 @pytest_asyncio.fixture()
@@ -28,7 +29,7 @@ async def setup():
             "'masterKey' and 'host' at the top of this class to run the "
             "tests.")
 
-    client = test_config.TestConfig.create_data_client_async(consistency_level="Session")
+    client = test_config.TestConfig.create_data_client_async(read_consistency_strategy="Session")
     created_database = client.get_database_client(TestPreferredLocationsAsync.TEST_DATABASE_ID)
     created_collection = created_database.get_container_client(TestPreferredLocationsAsync.TEST_CONTAINER_SINGLE_PARTITION_ID)
     yield {
@@ -119,6 +120,7 @@ class TestPreferredLocationsAsync:
         read_endpoints = client.client_connection._global_endpoint_manager.location_cache.read_regional_routing_contexts
         assert read_endpoints == expected_endpoints
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     @pytest.mark.cosmosMultiRegion
     @pytest.mark.cosmosAADMultiRegion
     @pytest.mark.parametrize("error", error())

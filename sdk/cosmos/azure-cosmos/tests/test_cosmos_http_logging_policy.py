@@ -88,16 +88,16 @@ class TestCosmosHttpLogger(unittest.TestCase):
         cls.logger_filtered_diagnostic = create_logger("testloggerfiltereddiagnostic",
                                                        cls.mock_handler_filtered_diagnostic)
         cls.client_default = cosmos_client.CosmosClient(cls.host, cls.masterKey,
-                                                        consistency_level="Session",
+                                                        read_consistency_strategy="Session",
                                                         connection_policy=cls.connectionPolicy,
                                                         logger=cls.logger_default)
         cls.client_diagnostic = cosmos_client.CosmosClient(cls.host, cls.masterKey,
-                                                           consistency_level="Session",
+                                                           read_consistency_strategy="Session",
                                                            connection_policy=cls.connectionPolicy,
                                                            logger=cls.logger_diagnostic,
                                                            enable_diagnostics_logging=True)
         cls.client_filtered_diagnostic = cosmos_client.CosmosClient(cls.host, cls.masterKey,
-                                                                    consistency_level="Session",
+                                                                    read_consistency_strategy="Session",
                                                                     connection_policy=cls.connectionPolicy,
                                                                     logger=cls.logger_filtered_diagnostic,
                                                                     enable_diagnostics_logging=True)
@@ -115,7 +115,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         cls.client_grandchild_logger = cosmos_client.CosmosClient(
             cls.host,
             cls.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             connection_policy=cls.connectionPolicy,
             logger=cls.root_logger_grandchild,
             enable_diagnostics_logging=True
@@ -196,43 +196,44 @@ class TestCosmosHttpLogger(unittest.TestCase):
         database_id = test_config.unique_database_id("logging")
         container_id = "diagnostics_container_test_" + str(uuid.uuid4())
         self.client_filtered_diagnostic.create_database(id=database_id)
-        database = self.client_filtered_diagnostic.get_database_client(database_id)
-        database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
-
-        # Try to read an item that doesn't exist
         try:
+            database = self.client_filtered_diagnostic.get_database_client(database_id)
+            database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
             container = database.get_container_client(container_id)
-            container.read_item(item="nonexistent_item", partition_key="nonexistent_pk")
-        except:
-            pass
+            # Setup can log errors too, such as a throttled request that was retried. Clear them so only
+            # the read below is counted.
+            self.mock_handler_filtered_diagnostic.reset()
 
-        # Assert that the filtered logger only captured the error
-        request_log = self.mock_handler_filtered_diagnostic.messages[0]
-        response_log = self.mock_handler_filtered_diagnostic.messages[1]
-        assert response_log.status_code == 404
-        assert request_log.resource_type == "docs"
-        assert request_log.operation_type == "Read"
-        assert len(self.mock_handler_filtered_diagnostic.messages) == 2
+            # Try to read an item that doesn't exist
+            try:
+                container.read_item(item="nonexistent_item", partition_key="nonexistent_pk")
+            except:
+                pass
 
-        self.mock_handler_filtered_diagnostic.reset()
+            # Assert that the filtered logger only captured the error. Item reads log one record each.
+            error_log = self.mock_handler_filtered_diagnostic.messages[0]
+            assert error_log.status_code == 404
+            assert error_log.operation_type == "read_item"
+            assert len(self.mock_handler_filtered_diagnostic.messages) == 1
 
-        # Try to create an item with an invalid partition key
-        try:
-            container.create_item(body={"FakeProperty": "item1", "NotPk": None})
-        except:
-            pass
+            self.mock_handler_filtered_diagnostic.reset()
 
-        # Assert that the filtered logger captured the error
-        request_log = self.mock_handler_filtered_diagnostic.messages[0]
-        response_log = self.mock_handler_filtered_diagnostic.messages[1]
-        assert response_log.status_code == 400
-        assert request_log.resource_type == "docs"
-        assert request_log.operation_type == "Create"
-        assert len(self.mock_handler_filtered_diagnostic.messages) == 2
+            # Try to create an item with an invalid partition key
+            try:
+                container.create_item(body={"FakeProperty": "item1", "NotPk": None})
+            except:
+                pass
 
-        # Clean up
-        self.client_filtered_diagnostic.delete_database(database_id)
-        self.mock_handler_filtered_diagnostic.reset()
+            # Assert that the filtered logger captured the error
+            request_log = self.mock_handler_filtered_diagnostic.messages[0]
+            response_log = self.mock_handler_filtered_diagnostic.messages[1]
+            assert response_log.status_code == 400
+            assert request_log.resource_type == "docs"
+            assert request_log.operation_type == "Create"
+            assert len(self.mock_handler_filtered_diagnostic.messages) == 2
+        finally:
+            self.client_filtered_diagnostic.delete_database(database_id)
+            self.mock_handler_filtered_diagnostic.reset()
 
     def test_client_settings(self):
         # Test data
@@ -303,7 +304,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         self.client_activity_id = cosmos_client.CosmosClient(
             self.host,
             self.masterKey,
-            consistency_level="Session",
+            read_consistency_strategy="Session",
             connection_policy=self.connectionPolicy,
             logger=self.logger_activity_id,
             enable_diagnostics_logging=True
@@ -316,6 +317,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         database_id = test_config.unique_database_id("logging-activity-id")
         container_id = "container_test_activity_id_" + str(uuid.uuid4())
         database = self.client_activity_id.create_database(id=database_id)
+        self.addCleanup(self.client_activity_id.delete_database, database_id)
         container = database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
         # Reset the mock handler to clear previous messages
         self.mock_handler_activity_id.reset()
@@ -323,29 +325,29 @@ class TestCosmosHttpLogger(unittest.TestCase):
         # Upsert an item and verify the request and response activity IDs match
         item_id = str(uuid.uuid4())
         item_body = {"id": item_id, "pk": item_id}
-        container.upsert_item(body=item_body)
-
-        # Verify that the request activity ID matches the response activity ID
-        # Having the Request Activity confirms we generated one from SDK
-        # Having it match the response means it was passed successfully
-        log_record_request = self.mock_handler_activity_id.messages[0]
-        log_record_response = self.mock_handler_activity_id.messages[1]
-        assert log_record_request.activity_id == log_record_response.activity_id
+        result = container.upsert_item(body=item_body)
+        request_ids = [
+            record.activity_id for record in self.mock_handler_activity_id.messages
+            if getattr(record, "operation_type", None) == "Upsert" and record.is_request
+        ]
+        response_id = result.get_response_headers()["x-ms-activity-id"]
+        assert response_id and response_id in request_ids
 
         # Upsert another item with the custom activity ID in the initial headers
         headers = {"x-ms-activity-id": custom_activity_id}
         item_id_2 = str(uuid.uuid4())
         item_body_2 = {"id": item_id_2, "pk": item_id_2}
+        self.mock_handler_activity_id.reset()
         container.upsert_item(body=item_body_2, initial_headers=headers)
 
         # Verify that the custom activity ID does not match the request activity ID from the log record
         # Users should not be able to pass in their own activity ID.
-        log_record_request_2 = self.mock_handler_activity_id.messages[2]
+        (log_record_request_2,) = [
+            record for record in self.mock_handler_activity_id.messages
+            if getattr(record, "operation_type", None) == "Upsert" and record.is_request
+        ]
+        assert log_record_request_2.activity_id
         assert log_record_request_2.activity_id != custom_activity_id
-
-        # Clean up by deleting the database
-        self.client_activity_id.delete_database(database_id)
-        self.mock_handler_activity_id.reset()
 
     def test_logging_exceptions_with_no_response(self):
         # Create a mock handler and logger for capturing logs
@@ -392,33 +394,33 @@ class TestCosmosHttpLogger(unittest.TestCase):
             assert any(m.status_code == 502 and "on_exception" in m.funcName for m in mock_handler.messages)
 
     def test_hierarchical_logger_with_filter(self):
-        # Reset the mock handler before the test
-        self.root_mock_handler.reset()
-
-        # Attempt to read a nonexistent item
         database_id = test_config.unique_database_id("logging-hierarchical")
         container_id = "container_test_hierarchical_logger_" + str(uuid.uuid4())
         database = self.client_grandchild_logger.create_database(id=database_id)
-        container = database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
-
         try:
-            container.read_item(item="nonexistent_item", partition_key="nonexistent_pk")
-        except:
-            pass
+            container = database.create_container(id=container_id, partition_key=PartitionKey(path="/pk"))
+            # Setup can log errors too, such as a throttled request that was retried. Clear them so only
+            # the read below is counted.
+            self.root_mock_handler.reset()
 
-        # Verify that the error was logged by the root logger's mock handler
-        assert len(self.root_mock_handler.messages) == 2
-        log_record = self.root_mock_handler.messages[0]
-        assert hasattr(log_record, "status_code")
-        assert log_record.status_code == 404
-        assert log_record.name == "rootLogger.child.grandchild"
-        assert not bool(self.root_logger_grandchild.filters)
-        assert not bool(self.root_logger_child.filters)
-        assert bool(self.root_mock_handler.filters)
+            # Attempt to read a nonexistent item
+            try:
+                container.read_item(item="nonexistent_item", partition_key="nonexistent_pk")
+            except:
+                pass
 
-        # Clean up
-        self.client_grandchild_logger.delete_database(database_id)
-        self.root_mock_handler.reset()
+            # Verify that the error was logged by the root logger's mock handler. Item reads log one record each.
+            assert len(self.root_mock_handler.messages) == 1
+            log_record = self.root_mock_handler.messages[0]
+            assert hasattr(log_record, "status_code")
+            assert log_record.status_code == 404
+            assert log_record.name == "rootLogger.child.grandchild"
+            assert not bool(self.root_logger_grandchild.filters)
+            assert not bool(self.root_logger_child.filters)
+            assert bool(self.root_mock_handler.filters)
+        finally:
+            self.client_grandchild_logger.delete_database(database_id)
+            self.root_mock_handler.reset()
 
 if __name__ == "__main__":
     unittest.main()

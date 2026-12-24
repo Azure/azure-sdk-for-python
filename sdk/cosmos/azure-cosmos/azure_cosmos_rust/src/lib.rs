@@ -3,7 +3,38 @@
 
 use pyo3::prelude::*;
 
+mod credential;
+mod driver_runtime;
+mod ffi;
+mod runtime;
+mod wire;
+
 #[pymodule]
-fn _rust(_module: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<driver_runtime::RuntimeHandle>()?;
+    m.add_class::<runtime::DriverHandle>()?;
+    m.add_function(wrap_pyfunction!(
+        wire::settings::_request_settings_schema,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(driver_runtime::create_runtime, m)?)?;
+    m.add_function(wrap_pyfunction!(driver_runtime::create_runtime_async, m)?)?;
+    m.add_function(wrap_pyfunction!(runtime::acquire_driver_handle, m)?)?;
+    m.add_function(wrap_pyfunction!(runtime::release_driver_handle, m)?)?;
+    m.add_function(wrap_pyfunction!(
+        runtime::validate_runtime_configuration,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(runtime::runtime_configuration, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::read_item, m)?)?;
+    m.add_function(wrap_pyfunction!(ffi::read_item_async, m)?)?;
+    m.add(
+        "_DriverResponseError",
+        m.py().get_type_bound::<wire::_DriverResponseError>(),
+    )?;
+    m.add(
+        "_DriverTransportError",
+        m.py().get_type_bound::<wire::_DriverTransportError>(),
+    )?;
     Ok(())
 }

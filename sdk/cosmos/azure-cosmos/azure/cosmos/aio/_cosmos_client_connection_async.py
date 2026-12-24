@@ -71,6 +71,7 @@ from .._routing.feed_range_continuation import (
 )
 from ..documents import ConnectionPolicy, DatabaseAccount
 from .._constants import _Constants as Constants
+from .._backend.point_read import PointReadClient
 from .._query_advisor import get_query_advice_info
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
 from .. import http_constants, exceptions
@@ -131,7 +132,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
     _DefaultStringHashPrecision = 3
     _DefaultStringRangePrecision = -1
 
-    def __init__( # pylint: disable=too-many-statements
+    def __init__( # pylint: disable=too-many-statements, too-many-locals
             self,
             url_connection: str,
             auth: CredentialDict,
@@ -140,6 +141,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             availability_strategy: Union[bool, dict[str, Any]] = False,
             availability_strategy_max_concurrency: Optional[int] = None,
             enable_compact_utf8_item_writes: bool = False,
+            point_read_client: Optional[PointReadClient] = None,
             **kwargs: Any
     ) -> None:
         """
@@ -165,6 +167,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         )
         self.client_id = str(uuid.uuid4())
         self.url_connection = url_connection
+        self.point_read_client = point_read_client or PointReadClient(kwargs)
+        self._point_read_session = _session.Session(url_connection)
         self.availability_strategy: Union[CrossRegionHedgingStrategy, None] =\
             validate_client_hedging_strategy(availability_strategy)
         self.availability_strategy_max_concurrency: Optional[int] = availability_strategy_max_concurrency
@@ -195,7 +199,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         }
 
         throughput_bucket = kwargs.pop('throughput_bucket', None)
-        if throughput_bucket:
+        if throughput_bucket is not None:
             self.default_headers[http_constants.HttpHeaders.ThroughputBucket] = throughput_bucket
 
         priority = kwargs.pop('priority', None)
@@ -377,7 +381,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
 
         if user_defined_consistency == documents.ConsistencyLevel.Session:
             # create a Session if the user wants Session consistency
-            self.session = _session.Session(self.url_connection)
+            self.session = self._point_read_session
         else:
             self.session = None
 
@@ -3561,22 +3565,19 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         :param dict response_headers: The response headers.
         """
 
-        # if this request was made with consistency level as session, then update the session
         if response_headers is None:
             return
         # deal with delete requests
         if response_result is None:
             response_result = {}
 
-        is_session_consistency = False
-        if http_constants.HttpHeaders.ConsistencyLevel in request_headers:
-            if documents.ConsistencyLevel.Session == request_headers[http_constants.HttpHeaders.ConsistencyLevel]:
-                is_session_consistency = True
-
-        if (is_session_consistency and self.session and http_constants.HttpHeaders.SessionToken in response_headers and
+        if (http_constants.HttpHeaders.SessionToken in response_headers and
                 not base.IsMasterResource(request_headers[http_constants.HttpHeaders.ThinClientProxyResourceType])):
-            # update session
-            self.session.update_session(self, response_result, response_headers)
+            # A later read can request Session consistency even if the write used the account default.
+            if self.session is None:
+                self._point_read_session.update_session(self, response_result, response_headers)
+            elif request_headers.get(http_constants.HttpHeaders.ConsistencyLevel) == documents.ConsistencyLevel.Session:
+                self.session.update_session(self, response_result, response_headers)
 
     PartitionResolverErrorMessage = (
             "Couldn't find any partition resolvers for the database link provided. "

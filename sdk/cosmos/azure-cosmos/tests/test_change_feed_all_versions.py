@@ -45,9 +45,7 @@ def round_time():
     return utc_now - timedelta(microseconds=utc_now.microsecond)
 
 def assert_change_feed(expected, actual):
-    if len(actual) == 0:
-        assert len(expected) == len(actual)
-        return
+    assert len(expected) == len(actual)
 
     #TODO: remove this if we can add flag to get 'previous' always
     for item in actual:
@@ -115,7 +113,7 @@ class TestChangeAllVersionsFeed:
         new_documents = [{partition_key: f'pk{i}', ID: f'doc{i}'} for i in range(4)]
         created_items = []
         for document in new_documents:
-            created_item = created_collection.create_item(body=document)
+            created_item = test_config.create_change_feed_test_item(created_collection, document, document[partition_key])
             created_items.append(created_item)
         query_iterable = created_collection.query_items_change_feed(
             continuation=cont_token1,
@@ -157,10 +155,8 @@ class TestChangeAllVersionsFeed:
         list(query_iterable)
         pk_cont_token = created_collection.client_connection.last_response_headers[E_TAG]
         new_documents = [{partition_key: f'pk{i}', ID: f'doc{i}'} for i in range(4)]
-        created_items = []
         for document in new_documents:
-            created_item = created_collection.create_item(body=document)
-            created_items.append(created_item)
+            test_config.create_change_feed_test_item(created_collection, document, document[partition_key])
         query_iterable = created_collection.query_items_change_feed(
             continuation=pk_cont_token,
             mode=mode

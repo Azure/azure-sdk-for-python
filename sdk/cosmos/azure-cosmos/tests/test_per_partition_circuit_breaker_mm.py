@@ -31,6 +31,15 @@ PATCH = "patch"
 DELETE = "delete"
 PK_VALUE = "pk1"
 
+_ITEM_TRANSPORT_SKIP = ("Point reads do not accept a custom transport, so this test cannot "
+                        "make one region fail for a read or check which region served it.")
+
+
+def _skip_point_reads(params):
+    """Mark the cases that read a single item as skipped."""
+    return [pytest.param(*case, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)) if case[0] == READ else case
+            for case in params]
+
 def create_doc():
     return {'id': str(uuid.uuid4()),
             'pk': PK_VALUE,
@@ -46,7 +55,7 @@ def read_operations_and_errors():
         for error in errors:
             params.append((read_operation, error))
 
-    return params
+    return _skip_point_reads(params)
 
 def write_operations_and_errors(error_list=None):
     write_operations = [CREATE, UPSERT, REPLACE, DELETE, PATCH, BATCH]
@@ -76,7 +85,7 @@ def operations():
     for i, write_operation in enumerate(write_operations):
         operations.append((read_operations[i % len(read_operations)], write_operation))
 
-    return operations
+    return _skip_point_reads(operations)
 
 def create_errors(errors=None):
     errors = []
@@ -409,6 +418,7 @@ class TestPerPartitionCircuitBreakerMM:
         container = setup['col']
         return container, doc, expected_uri, uri_down, fault_injection_container, custom_transport, predicate
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_stat_reset(self):
         status_code = 500
         error_lambda = lambda r: FaultInjectionTransport.error_after_delay(

@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import collections
+from contextlib import contextmanager
 import asyncio
 import logging
 import os
@@ -9,6 +10,7 @@ import random
 import time
 import unittest
 import uuid
+from unittest.mock import patch
 
 from azure.core.exceptions import AzureError, ServiceRequestError, ServiceResponseError, ClientAuthenticationError
 from azure.core.pipeline.policies import AsyncRetryPolicy, RetryPolicy
@@ -151,6 +153,44 @@ async def retry_control_plane_async(operation, *args, **kwargs):
                 raise
             await asyncio.sleep(_control_plane_backoff(attempt, error))
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+_CHANGE_FEED_RETRY_DELAYS = (0, 0.5, 1, 2, 4)
+
+
+def create_change_feed_test_item(container, item, partition_key):
+    """Retry only timed-out creates. Never upsert: it would add another feed event."""
+    for delay in _CHANGE_FEED_RETRY_DELAYS:
+        if delay:
+            time.sleep(delay)
+        try:
+            return container.create_item(body=item)
+        except exceptions.CosmosResourceExistsError:
+            if not delay:
+                raise
+            stored = container.read_item(item["id"], partition_key=partition_key)
+            if any(key not in stored or stored[key] != value for key, value in item.items()):
+                raise
+            return stored
+        except CosmosHttpResponseError as error:
+            if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
+                raise
+
+
+async def delete_change_feed_test_item_async(container, item, partition_key):
+    """A missing fixture item is expected only if an earlier delete timed out."""
+    for delay in _CHANGE_FEED_RETRY_DELAYS:
+        if delay:
+            await asyncio.sleep(delay)
+        try:
+            return await container.delete_item(item=item, partition_key=partition_key)
+        except exceptions.CosmosResourceNotFoundError:
+            if delay:
+                return
+            raise
+        except CosmosHttpResponseError as error:
+            if error.status_code != 408 or delay == _CHANGE_FEED_RETRY_DELAYS[-1]:
+                raise
 
 
 class TestConfig(object):
@@ -604,6 +644,18 @@ def no_token_response_hook(raw_response):
 def token_response_hook(raw_response):
     request_headers = raw_response.http_request.headers
     assert request_headers.get(HttpHeaders.SessionToken) is not None
+
+
+@contextmanager
+def expect_read_item_session_token(token, *, asynchronous=False):
+    """Check the session token that read_item sends."""
+    from azure.cosmos import _rust
+
+    name = "read_item_async" if asynchronous else "read_item"
+    with patch.object(_rust, name, wraps=getattr(_rust, name)) as read:
+        yield
+    assert read.call_args_list
+    assert all(call.args[1].settings.session_token == token for call in read.call_args_list)
 
 
 class MockConnectionRetryPolicy(RetryPolicy):

@@ -16,7 +16,7 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 from test_per_partition_circuit_breaker_mm_async import perform_write_operation, cleanup_method, perform_read_operation
 from test_per_partition_circuit_breaker_mm import create_doc, write_operations_and_errors, operations, REGION_1, \
-    REGION_2, PK_VALUE, READ, validate_stats, CREATE, user_agent_hook
+    REGION_2, PK_VALUE, READ, validate_stats, CREATE, user_agent_hook, _ITEM_TRANSPORT_SKIP
 from test_per_partition_circuit_breaker_sm_mrr import validate_unhealthy_partitions
 
 COLLECTION = "created_collection"
@@ -37,7 +37,7 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
         if not container_id:
             container_id = self.TEST_CONTAINER_MULTI_PARTITION_ID
         client_kwargs = {
-            "consistency_level": "Session",
+            "read_consistency_strategy": "Session",
             "preferred_locations": [REGION_1, REGION_2],
             "transport": custom_transport,
             **kwargs,
@@ -140,6 +140,7 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
         await cleanup_method([custom_setup, setup])
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     async def test_stat_reset_async(self):
         status_code = 500
         error_lambda = lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(

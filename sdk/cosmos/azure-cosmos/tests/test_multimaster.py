@@ -41,7 +41,7 @@ class TestMultiMaster(unittest.TestCase):
             connectionPolicy = TestMultiMaster.connectionPolicy
             connectionPolicy.UseMultipleWriteLocations = True
             client = cosmos_client.CosmosClient(TestMultiMaster.host, TestMultiMaster.masterKey,
-                                                consistency_level="Session",
+                                                read_consistency_strategy="Session",
                                                 connection_policy=connectionPolicy)
 
             created_db = client.get_database_client(self.configs.TEST_DATABASE_ID)
@@ -107,7 +107,10 @@ class TestMultiMaster(unittest.TestCase):
     def _MockExecuteFunction(self, function, *args, **kwargs):
         self.counter += 1
         if self.counter == 1:
-            return {constants._Constants.EnableMultipleWritableLocations: self.EnableMultipleWritableLocations}, {}
+            # Fake account settings. A Session default is included so writes send a valid consistency value.
+            return {constants._Constants.EnableMultipleWritableLocations: self.EnableMultipleWritableLocations,
+                    constants._Constants.UserConsistencyPolicy: {
+                        constants._Constants.DefaultConsistencyLevel: "Session"}}, {}
         else:
             if len(args) > 0:
                 self.last_headers.append(HttpHeaders.AllowTentativeWrites in args[4].headers

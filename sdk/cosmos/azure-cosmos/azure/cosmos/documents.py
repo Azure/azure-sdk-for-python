@@ -297,14 +297,10 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         Gets or sets the proxy configuration.
     :vartype ProxyConfiguration: ~azure.cosmos.documents.ProxyConfiguration
     :ivar boolean EnableEndpointDiscovery:
-        Gets or sets endpoint discovery flag for geo-replicated database
-        accounts. When EnableEndpointDiscovery is true, the client will
-        automatically discover the current write and read locations and direct
-        the requests to the correct location taking into consideration of the
-        user's preference(if provided) as PreferredLocations.
+        Endpoint discovery is automatic. Explicitly setting this flag is not supported.
     :ivar PreferredLocations:
         Gets or sets the preferred locations for geo-replicated database
-        accounts. When EnableEndpointDiscovery is true and PreferredLocations is
+        accounts. When PreferredLocations is
         non-empty, the client will use this list to evaluate the final location,
         taking into consideration the order specified in PreferredLocations. The
         locations in this list are specified as the names of the azure Cosmos
@@ -348,6 +344,20 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
     __defaultMaxBackoff: int = 1 # seconds
     __defaultInferenceRequestTimeout: int = 5  # seconds
 
+    @property
+    def EnableEndpointDiscovery(self) -> bool:
+        """Endpoint discovery is always enabled.
+
+        :returns: True.
+        :rtype: bool
+        """
+        return True
+
+    @EnableEndpointDiscovery.setter
+    def EnableEndpointDiscovery(self, _value: bool) -> None:
+        raise TypeError("connection_policy.EnableEndpointDiscovery is not supported by this SDK; "
+                        "the SDK chooses regions from the account settings.")
+
     def __init__(self) -> None:
         # RequestTimeout is the connection timeout for all operations except database account
         self.RequestTimeout: int = self.__defaultRequestTimeout
@@ -362,7 +372,6 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         self.ConnectionMode: int = ConnectionMode.Gateway
         self.SSLConfiguration: Optional[SSLConfiguration] = None
         self.ProxyConfiguration: Optional[ProxyConfiguration] = None
-        self.EnableEndpointDiscovery: bool = True
         self.PreferredLocations: list[str] = []
         self.ExcludedLocations: Optional[list[str]] = None
         self.RetryOptions: RetryOptions = RetryOptions()
@@ -371,6 +380,19 @@ class ConnectionPolicy:  # pylint: disable=too-many-instance-attributes
         self.ConnectionRetryConfiguration: Optional["ConnectionRetryPolicy"] = None
         self.ResponsePayloadOnWriteDisabled: bool = False
         self.RetryNonIdempotentWrites: int = 0
+
+
+def _validate_endpoint_discovery(kwargs: dict[str, Any], policy: ConnectionPolicy) -> None:
+    if "enable_endpoint_discovery" in kwargs:
+        raise TypeError("enable_endpoint_discovery is not supported by this SDK; "
+                        "the SDK chooses regions from the account settings.")
+    # Catch a subclass that overrides the setting and any other object that sets it itself.
+    overridden = getattr(type(policy), "EnableEndpointDiscovery", None) not in (
+        None, ConnectionPolicy.EnableEndpointDiscovery)
+    if overridden or "EnableEndpointDiscovery" in getattr(policy, "__dict__", {}):
+        raise TypeError("connection_policy.EnableEndpointDiscovery is not supported by this SDK; "
+                        "the SDK chooses regions from the account settings.")
+
 
 class _OperationType:
     """Represents the type of the operation"""

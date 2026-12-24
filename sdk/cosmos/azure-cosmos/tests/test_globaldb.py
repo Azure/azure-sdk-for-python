@@ -6,13 +6,13 @@ import time
 import unittest
 from unittest.mock import patch
 import uuid
-from urllib.parse import urlparse
 
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
+from _failover_test_gateway import failover_gateway
 from azure.cosmos import documents, exceptions, DatabaseProxy, ContainerProxy, \
     _synchronized_request, _endpoint_discovery_retry_policy, PartitionKey, _location_cache
-from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes, ResourceType
+from azure.cosmos.http_constants import StatusCodes, SubStatusCodes, ResourceType
 from azure.core.exceptions import ServiceRequestError
 
 #   TODO: These tests need to be properly configured in the pipeline with locational endpoints.
@@ -104,66 +104,28 @@ class TestGlobalDB(unittest.TestCase):
         cls.test_coll = cls.test_db.get_container_client(cls.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
     def test_global_db_read_write_endpoints(self):
-        connection_policy = documents.ConnectionPolicy()
-        connection_policy.EnableEndpointDiscovery = False
-
-        client = cosmos_client.CosmosClient(TestGlobalDB.host, TestGlobalDB.masterKey,
-                                            connection_policy=connection_policy)
-
-        document_definition = {'id': 'doc',
+        client = self.client
+        document_definition = {'id': 'doc2',
                                'pk': 'pk',
                                'name': 'sample document',
                                'key': 'value'}
 
-        # When EnableEndpointDiscovery is False, WriteEndpoint is set to the endpoint passed while creating the client instance
         created_document = self.test_coll.create_item(document_definition)
-        self.assertEqual(client.client_connection.WriteEndpoint, TestGlobalDB.host)
-
-        # Delay to get these resources replicated to read location due to Eventual consistency
-        time.sleep(5)
-
-        read_response = self.test_coll.read_item(item=created_document, partition_key=created_document['pk'])
-        content_location = str(read_response.get_response_headers()[HttpHeaders.ContentLocation])
-
-        # When EnableEndpointDiscovery is False, ReadEndpoint is set to the endpoint passed while creating the client
-        # instance
-        assert client.client_connection.ReadEndpoint == TestGlobalDB.host
-
-        connection_policy.EnableEndpointDiscovery = True
-        document_definition['id'] = 'doc2'
-
-        client = cosmos_client.CosmosClient(TestGlobalDB.host, TestGlobalDB.masterKey,
-                                            connection_policy=connection_policy)
-
-        database = client.get_database_client(self.configs.TEST_DATABASE_ID)
-        container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-        # When EnableEndpointDiscovery is True, WriteEndpoint is set to the write endpoint
-        created_document = container.create_item(document_definition)
         if is_not_default_host(TestGlobalDB.write_location_host):
             self.assertEqual(client.client_connection.WriteEndpoint, TestGlobalDB.write_location_host)
 
         # Delay to get these resources replicated to read location due to Eventual consistency
         time.sleep(5)
 
-        read_response = container.read_item(item=created_document, partition_key=created_document['pk'])
-        content_location = str(read_response.get_response_headers()[HttpHeaders.ContentLocation])
-
-        content_location_url = urlparse(content_location)
-        write_location_url = urlparse(TestGlobalDB.write_location_host)
+        read_response = self.test_coll.read_item(item=created_document, partition_key=created_document['pk'])
+        self.assertEqual(read_response['id'], created_document['id'])
 
         # If no preferred locations is set, we return the write endpoint as ReadEndpoint for better latency performance
         if is_not_default_host(TestGlobalDB.write_location_host):
-            assert str(content_location_url.hostname) == str(write_location_url.hostname)
             assert client.client_connection.ReadEndpoint == TestGlobalDB.write_location_host
 
     def test_global_db_endpoint_discovery(self):
-        connection_policy = documents.ConnectionPolicy()
-        connection_policy.EnableEndpointDiscovery = False
-
-        read_location_client = cosmos_client.CosmosClient(self.read_location_host,
-                                                          self.masterKey,
-                                                          connection_policy=connection_policy)
+        read_location_client = cosmos_client.CosmosClient(self.read_location_host, self.masterKey)
 
         document_definition = {'id': 'doc1',
                                'name': 'sample document',
@@ -172,101 +134,27 @@ class TestGlobalDB(unittest.TestCase):
         database = read_location_client.get_database_client(self.configs.TEST_DATABASE_ID)
         container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
 
-        # Create Document will fail for the read location client since it has EnableEndpointDiscovery set to false, and hence the request will directly go to
-        # the endpoint that was used to create the client instance(which happens to be a read endpoint)
-        if is_not_default_host(self.read_location_host):
-            self.__AssertHTTPFailureWithStatus(
-                StatusCodes.FORBIDDEN,
-                SubStatusCodes.WRITE_FORBIDDEN,
-                container.create_item,
-                document_definition)
-
         # Query databases will pass for the read location client as it's a GET operation
         list(read_location_client.query_databases(
             query='SELECT * FROM root r WHERE r.id=@id',
             parameters=[{'name': '@id', 'value': self.test_db.id}]))
 
-        connection_policy.EnableEndpointDiscovery = True
-        read_location_client = cosmos_client.CosmosClient(self.read_location_host,
-                                                          self.masterKey,
-                                                          connection_policy=connection_policy)
-
-        database = read_location_client.get_database_client(self.configs.TEST_DATABASE_ID)
-        container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-        # CreateDocument call will go to the WriteEndpoint as EnableEndpointDiscovery is set to True and client will resolve the right endpoint based on the operation
+        # A client opened on a read endpoint discovers the write endpoint.
         created_document = container.create_item(document_definition)
         self.assertEqual(created_document['id'], document_definition['id'])
 
     def test_global_db_preferred_locations(self):
-        connection_policy = documents.ConnectionPolicy()
-        connection_policy.EnableEndpointDiscovery = True
-
-        client = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                            connection_policy=connection_policy)
-
-        document_definition = {'id': 'doc3',
-                               'pk': 'pk',
-                               'name': 'sample document',
-                               'key': 'value'}
-
-        database = client.get_database_client(self.configs.TEST_DATABASE_ID)
-        container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-        created_document = container.create_item(document_definition)
-        self.assertEqual(created_document['id'], document_definition['id'])
-
-        # Delay to get these resources replicated to read location due to Eventual consistency
-        time.sleep(5)
-
-        read_response = container.read_item(item=created_document, partition_key=created_document['pk'])
-        content_location = str(read_response.get_response_headers()[HttpHeaders.ContentLocation])
-
-        content_location_url = urlparse(content_location)
-        write_location_url = urlparse(self.write_location_host)
-
-        # If no preferred locations is set, we return the write endpoint as ReadEndpoint for better latency performance
-        if is_not_default_host(self.write_location_host):
-            self.assertEqual(str(content_location_url.hostname), str(write_location_url.hostname))
-            self.assertEqual(client.client_connection.ReadEndpoint, self.write_location_host)
-
-        if is_not_default_host(self.read_location2):  # Client init will fail if no read location given
-            connection_policy.PreferredLocations = [self.read_location2]
-
-            client = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                                connection_policy=connection_policy)
-
-            database = client.get_database_client(self.configs.TEST_DATABASE_ID)
-            container = database.get_container_client(self.configs.TEST_SINGLE_PARTITION_CONTAINER_ID)
-
-            document_definition['id'] = 'doc4'
-            created_document = container.create_item(document_definition)
-
-            # Delay to get these resources replicated to read location due to Eventual consistency
-            time.sleep(5)
-
-            read_response = container.read_item(item=created_document, partition_key=created_document['pk'])
-            content_location = str(read_response.get_response_headers()[HttpHeaders.ContentLocation])
-
-            content_location_url = urlparse(content_location)
-            read_location2_url = urlparse(self.read_location2_host)
-
-            # Test that the preferred location is set as ReadEndpoint instead of default write endpoint when no preference is set
-            self.assertEqual(str(content_location_url.hostname), str(read_location2_url.hostname))
-            self.assertEqual(client.client_connection.ReadEndpoint, self.read_location2_host)
+        for preferred, expected in (([], "East US"), (["West US"], "West US")):
+            with self.subTest(preferred=preferred):
+                with failover_gateway(200) as (options, attempts, item):
+                    options["preferred_locations"] = preferred
+                    with cosmos_client.CosmosClient(**options) as client:
+                        container = client.get_database_client("db").get_container_client("coll")
+                        self.assertEqual(container.read_item(item["id"], item["pk"]), item)
+                    self.assertEqual(attempts, [(expected, 200)])
 
     def test_global_db_endpoint_assignments(self):
         connection_policy = documents.ConnectionPolicy()
-        connection_policy.EnableEndpointDiscovery = False
-
-        client = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                            connection_policy=connection_policy)
-
-        # When EnableEndpointDiscovery is set to False, both Read and Write Endpoints point to endpoint passed while creating the client instance
-        self.assertEqual(client.client_connection.WriteEndpoint, self.host)
-        self.assertEqual(client.client_connection.ReadEndpoint, self.host)
-
-        connection_policy.EnableEndpointDiscovery = True
         client = cosmos_client.CosmosClient(self.host, self.masterKey,
                                             connection_policy=connection_policy)
 
@@ -379,24 +267,6 @@ class TestGlobalDB(unittest.TestCase):
             # Test that the preferred location is chosen from the WriteLocations if it's not present in the ReadLocations
             self.assertEqual(write_endpoint, self.write_location_host)
             self.assertEqual(read_endpoint, self.read_location2_host)
-
-            writable_locations = [{'name': self.write_location,
-                                   'databaseAccountEndpoint': self.write_location_host}]
-            readable_locations = [{'name': self.read_location,
-                                   'databaseAccountEndpoint': self.read_location_host},
-                                  {'name': self.read_location2,
-                                   'databaseAccountEndpoint': self.read_location2_host}]
-
-            connection_policy.EnableEndpointDiscovery = False
-            client = cosmos_client.CosmosClient(self.host, self.masterKey,
-                                                connection_policy=connection_policy)
-
-            write_endpoint, read_endpoint = client.client_connection._global_endpoint_manager.location_cache.update_location_cache(
-                writable_locations, readable_locations)
-
-            # If EnableEndpointDiscovery is False, both Read and Write Endpoints point to endpoint passed while creating the client instance
-            self.assertEqual(write_endpoint, self.host)
-            self.assertEqual(read_endpoint, self.host)
 
     def test_global_db_locational_endpoint_parser(self):
         url_endpoint = 'https://contoso.documents.azure.com:443/'

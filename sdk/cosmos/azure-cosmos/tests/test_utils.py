@@ -31,7 +31,7 @@ class TestsUtils(unittest.TestCase):
     def test_connection_string(self):
         client: CosmosClient = (azure.cosmos.CosmosClient
                                 .from_connection_string(test_config.TestConfig.connection_str,
-                                                        consistency_level="Session"))
+                                                        read_consistency_strategy="Session"))
         database_id = test_config.unique_database_id("connection-string")
         db = client.create_database(database_id)
         self.assertTrue(db is not None)

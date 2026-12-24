@@ -7,6 +7,7 @@ import uuid
 import pytest
 
 from azure.cosmos import documents
+from azure.cosmos.documents import ConnectionPolicy
 
 import azure.cosmos._retry_options as retry_options
 import azure.cosmos.exceptions as exceptions
@@ -17,44 +18,10 @@ from azure.cosmos.http_constants import HttpHeaders, StatusCodes
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos.aio import DatabaseProxy, ContainerProxy
 import azure.cosmos.aio._retry_utility_async as _retry_utility
-from azure.cosmos._retry_options import RetryOptions
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 from azure.cosmos.http_constants import ResourceType
 from azure.cosmos._constants import _Constants
 from azure.cosmos._health_check_retry_policy import HealthCheckRetryPolicy
-
-class ConnectionMode:
-    """Represents the connection mode to be used by the client."""
-    Gateway: int = 0
-    """Use the Azure Cosmos gateway to route all requests. The gateway proxies
-    requests to the right data partition.
-    """
-
-class ConnectionPolicy:
-    #Represents the Connection policy associated with a CosmosClientConnection.
-    __defaultRequestTimeout: int = 5  # seconds
-    __defaultDBAConnectionTimeout: int = 3  # seconds
-    __defaultReadTimeout: int = 65  # seconds
-    __defaultDBAReadTimeout: int = 3 # seconds
-    __defaultMaxBackoff: int = 1 # seconds
-
-    def __init__(self) -> None:
-        self.RequestTimeout: int = self.__defaultRequestTimeout
-        self.DBAConnectionTimeout: int = self.__defaultDBAConnectionTimeout
-        self.ReadTimeout: int = self.__defaultReadTimeout
-        self.DBAReadTimeout: int = self.__defaultDBAReadTimeout
-        self.MaxBackoff: int = self.__defaultMaxBackoff
-        self.ConnectionMode: int = ConnectionMode.Gateway
-        self.SSLConfiguration: Optional[SSLConfiguration] = None
-        self.ProxyConfiguration: Optional[ProxyConfiguration] = None
-        self.EnableEndpointDiscovery: bool = True
-        self.PreferredLocations: List[str] = []
-        self.ExcludedLocations = []
-        self.RetryOptions: RetryOptions = RetryOptions()
-        self.DisableSSLVerification: bool = False
-        self.UseMultipleWriteLocations: bool = False
-        self.ConnectionRetryConfiguration: Optional["ConnectionRetryPolicy"] = None
-        self.ResponsePayloadOnWriteDisabled: bool = False
 
 async def setup_method_with_custom_transport(
         custom_transport,

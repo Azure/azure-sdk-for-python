@@ -1,0 +1,343 @@
+# Copyright (c) Microsoft Corporation. All rights reserved.
+# Licensed under the MIT License.
+"""Set up and run synchronous and asynchronous point reads for a client."""
+from __future__ import annotations
+
+import asyncio  # pylint: disable=do-not-import-asyncio
+from concurrent.futures import Future, TimeoutError as FutureTimeoutError
+from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import replace
+from importlib import import_module
+import inspect
+import json
+import os
+from threading import Lock, Thread
+import time
+from types import SimpleNamespace
+
+from azure.core.exceptions import ServiceRequestError, ServiceResponseError
+from azure.core.utils import CaseInsensitiveDict
+
+from .._constants import _Constants
+from .._cosmos_responses import CosmosDict
+from ..exceptions import (
+    CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
+    CosmosResourceExistsError, CosmosResourceNotFoundError,
+)
+from ..http_constants import HttpHeaders, StatusCodes, SubStatusCodes
+from ._async_credential_bridge import AsyncTokenCredentialBridge, _is_coroutine_method
+from ._read_request import PreparedRead, binding_partition_key, normalized_key, read_settings
+from ._read_logging import ReadDiagnosticsLog
+from .read_consistency import validate_read_consistency_strategy
+from .request_settings import binding_settings_contract_error, reject_unsupported_header
+
+# Resolve these per read so the driver cannot reapply a header the request removed.
+_HEADERS_SET_PER_REQUEST = frozenset({
+    "x-ms-activity-id", "x-ms-session-token", "x-ms-dedicatedgateway-max-age", "x-ms-cosmos-priority-level",
+    "x-ms-cosmos-throughput-bucket", "x-ms-cosmos-correlated-activityid", "content-type",
+    "x-ms-cosmos-intended-collection-rid",
+})
+
+
+def _remaining(deadline):
+    if deadline is None:
+        return None
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise CosmosClientTimeoutError()
+    return seconds
+
+
+class _Response:
+    def __init__(self, raw):
+        if not isinstance(raw, tuple) or len(raw) != 5:
+            raise RuntimeError("The point-read response has an unexpected format.")
+        self.status_code, self.sub_status, headers, body, diagnostics = raw
+        self._body = bytes(body or b"")
+        self.headers = CaseInsensitiveDict(headers or {})
+        self.reason = ""
+        self.diagnostics = None if diagnostics is None else str(diagnostics)
+        charge = self.headers.get("x-ms-request-charge")
+        if charge is not None and not isinstance(charge, str):
+            self.headers["x-ms-request-charge"] = str(float(charge))
+
+    def text(self, encoding=None):
+        return self._body.decode(encoding or "utf-8", errors="replace")
+
+    def body(self):
+        return self._body
+
+    def error(self, session, resource_path):
+        cls = {404: CosmosResourceNotFoundError, 409: CosmosResourceExistsError,
+               412: CosmosAccessConditionFailedError}.get(self.status_code, CosmosHttpResponseError)
+        error = cls(status_code=self.status_code, sub_status=self.sub_status or None,
+                    response=self, message=self.text())
+        if (session is not None and error.status_code == StatusCodes.NOT_FOUND
+                and error.sub_status == SubStatusCodes.READ_SESSION_NOTAVAILABLE):
+            session.session_container.clear_session_token_for_read(resource_path)
+        return error
+
+
+def _timeout_error(exc, attributes):
+    # type() is used on purpose: isinstance() would also accept True and False as int.
+    # pylint: disable=unidiomatic-typecheck,too-many-boolean-expressions
+    if "_cosmos_timeout_throttle_status" not in attributes:
+        return CosmosClientTimeoutError(error=exc)
+    status = attributes["_cosmos_timeout_throttle_status"]
+    if (type(status) is not tuple or len(status) != 2 or type(status[0]) is not int or status[0] != 429
+            or type(status[1]) is not int or not 0 <= status[1] < 2**32):
+        raise RuntimeError("The point-read timeout included invalid throttling information.") from exc
+    throttle = CosmosHttpResponseError(
+        status_code=429, sub_status=status[1] or None,
+        message="The last completed request before the operation timeout returned HTTP 429; "
+                "response details are unavailable.",
+    )
+    return CosmosClientTimeoutError(error=throttle)
+
+
+@contextmanager
+def _map_errors(binding, deadline, diagnostics_log, session, resource_path):
+    try:
+        yield
+    except binding._DriverTransportError as exc:  # pylint: disable=protected-access
+        if getattr(exc, "_cosmos_request_not_sent", False) is True:
+            raise ServiceRequestError(message=str(exc)) from exc
+        raise ServiceResponseError(message=str(exc)) from exc
+    except binding._DriverResponseError as exc:  # pylint: disable=protected-access
+        if len(exc.args) != 1:
+            raise RuntimeError("The point-read error response has an unexpected format.") from exc
+        response = _Response(exc.args[0])
+        diagnostics_log.log(response)
+        raise response.error(session, resource_path) from exc
+    except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
+        attributes = BaseException.__dict__["__dict__"].__get__(exc)
+        if deadline is None or attributes.get("_cosmos_credential_error") is True:
+            raise
+        raise _timeout_error(exc, attributes) from exc
+
+
+def _finish(raw, connection, hook, deadline, session, diagnostics_log, resource_path):
+    response = _Response(raw)
+    diagnostics_log.log(response)
+    if response.status_code != 304 and not 200 <= response.status_code < 300:
+        raise response.error(session, resource_path)
+    headers = response.headers
+    connection.last_response_headers = headers.copy()
+    data = json.loads(response.body().decode("utf-8")) if response.body() else {}
+    result = CosmosDict(data, response_headers=headers)
+    if session and headers.get(HttpHeaders.SessionToken):
+        session.update_session(connection, result, headers)
+    _remaining(deadline)
+    if hook is not None:
+        returned = hook(headers.copy(), CosmosDict(deepcopy(data), response_headers=headers.copy()))
+        if inspect.iscoroutine(returned):
+            returned.close()
+        if inspect.isawaitable(returned) or inspect.isasyncgen(returned):
+            raise TypeError("read_item response_hook must be synchronous.")
+    return result
+
+
+class PointReadClient:
+    # This is an internal helper, not a public SDK client, so the public client rules do not apply.
+    # pylint: disable=client-accepts-api-version-keyword,missing-client-constructor-parameter-credential
+    # pylint: disable=missing-client-constructor-parameter-kwargs,client-method-missing-type-annotations
+    # pylint: disable=client-method-name-no-double-underscore,specify-parameter-names-in-call
+    # pylint: disable=too-many-instance-attributes,protected-access
+    def __init__(self, options, read_consistency_strategy=None, availability_strategy=None):
+        for name in ("consistency_level", "consistencyLevel"):
+            if name in options:
+                raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
+        self._default_timeout = options.get("timeout")
+        # None leaves hedging to the default (on). False turns it off. True or a mapping turns it on.
+        self._hedging_enabled = None if availability_strategy is None else availability_strategy is not False
+        self._log_options = {name: options.get(name) for name in
+                           ("logger", "logging_enable", "enable_diagnostics_logging")}
+        self._strategy = validate_read_consistency_strategy(read_consistency_strategy)
+        self._config = {
+            "user_agent_suffix": options.get("user_agent_suffix"),
+            "utf8_decoding_mode": options.pop("utf8_decoding_mode", None),
+            "headers": CaseInsensitiveDict(options.get("headers") or {}),
+            "aad_scope_override": os.environ.get(_Constants.AAD_SCOPE_OVERRIDE) or None,
+        }
+        self._throttle_count = options.get("retry_throttle_total")
+        self._throttle_wait = options.pop("throttle_retry_wait_threshold_seconds", None)
+        # Reject unsupported settings on the first read rather than silently ignoring them.
+        self._custom_transport = next(
+            (key for key in ("transport", "connection_cert", "ssl_config", "proxies", "proxy_config")
+             if options.get(key) is not None), None,
+        )
+        if isinstance(options.get("connection_verify"), str):
+            self._custom_transport = "connection_verify"
+        self._lock = Lock()
+        self._acquisition = None
+        self._binding = None
+        self._handle = None
+        self._bridge = None
+        self._closed = False
+
+    def _acquire(self, connection, loop):
+        _rust = import_module("azure.cosmos._rust")  # Load the extension only when a read needs it.
+
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("The Cosmos client is closed.")
+            if self._custom_transport:
+                raise TypeError(f"Point reads cannot use the {self._custom_transport} setting.")
+            if self._bridge is not None:
+                self._bridge.check_owner_loop(loop)
+            if self._acquisition is not None:
+                return _rust, self._acquisition
+            contract_error = binding_settings_contract_error(_rust)
+            if contract_error:
+                raise RuntimeError(contract_error)
+            policy = connection.connection_policy
+            credential = connection.aad_credentials
+            if connection.master_key is None and credential is None:
+                raise TypeError("Point reads require an account key or a token credential.")
+            for name in self._config["headers"]:
+                reject_unsupported_header(name)
+                if name.lower() in ("if-match", "if-none-match"):
+                    raise TypeError(f"{name} cannot be a client-wide header.")
+            config = SimpleNamespace(
+                **{**self._config, "headers": {
+                    name: value for name, value in self._config["headers"].items()
+                    if name.lower() not in _HEADERS_SET_PER_REQUEST
+                }}, preferred_locations=tuple(policy.PreferredLocations or ()),
+                excluded_locations=tuple(policy.ExcludedLocations or ()),
+                throttling_max_retry_count=(policy.RetryOptions.MaxRetryAttemptCount if self._throttle_count is None
+                                            else self._throttle_count),
+                throttling_max_retry_wait_time_seconds=(policy.RetryOptions.MaxWaitTimeInSeconds
+                                                        if self._throttle_wait is None else self._throttle_wait),
+                hedging_enabled=self._hedging_enabled,
+                hedging_threshold_ms=getattr(connection.availability_strategy, "threshold_ms", None),
+                read_consistency_strategy=self._strategy,
+            )
+            bridge = None
+            if credential is not None and loop is not None and (
+                hasattr(credential, "__aenter__") or _is_coroutine_method(credential, "get_token")
+                or _is_coroutine_method(credential, "get_token_info")
+            ):
+                bridge = AsyncTokenCredentialBridge.acquire(credential, loop=loop)
+                credential = bridge
+            future = Future()
+            self._binding, self._bridge, self._acquisition = _rust, bridge, future
+            args = (connection.url_connection, connection.master_key, config)
+            if credential is not None:
+                args += (credential,)
+            # Account discovery can request credentials. Run setup on another thread so it
+            # doesn't block the credential's event loop or hold the lock during discovery.
+            Thread(target=self._initialize, args=(future, _rust, args), daemon=True).start()
+            return _rust, future
+
+    def _initialize(self, future, binding, args):
+        try:
+            handle = binding.acquire_driver_handle(*args)
+            with self._lock:
+                if not self._closed:
+                    self._handle = handle
+                    future.set_result(handle)
+                    return
+            binding.release_driver_handle(handle)
+            raise RuntimeError("The Cosmos client is closed.")
+        except BaseException as exc:  # pylint: disable=broad-exception-caught
+            with self._lock:
+                self._acquisition = None
+                bridge, self._bridge = self._bridge, None
+            if bridge is not None:
+                bridge._close_cosmos_async_bridge()
+            future.set_exception(exc)
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            handle, self._handle = self._handle, None
+            bridge, self._bridge = self._bridge, None
+            self._acquisition = None
+        try:
+            if handle is not None:
+                self._binding.release_driver_handle(handle)
+        finally:
+            if bridge is not None:
+                bridge._close_cosmos_async_bridge()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:  # pylint: disable=broad-exception-caught
+            pass  # Never raise during interpreter shutdown or failed construction.
+
+    def _prepare(self, container, item, hook, kwargs):
+        options = kwargs.get("request_options", kwargs.get("feed_options")) or {}
+        if "timeout" not in kwargs and "timeout" not in options:
+            kwargs["timeout"] = self._default_timeout
+        connection = container.client_connection
+        defaults = CaseInsensitiveDict(connection.default_headers)
+        headers, settings, deadline = read_settings(kwargs, hook, defaults, self._config["headers"])
+        item_id = item if isinstance(item, str) else None
+        link = None if item_id is not None else item["_self"]
+        if item_id is None and not isinstance(link, str):
+            raise TypeError("An item's _self link must be a string.")
+        cached = connection._container_properties_cache.get(container.container_link, {})
+        if cached.get("_rid"):
+            headers.pop("x-ms-cosmos-intended-collection-rid", None)
+            settings = replace(settings, resource=replace(settings.resource, container_rid=cached["_rid"]))
+        strategy = settings.read_consistency_strategy or self._strategy
+        session = connection.session if strategy in (None, "Session", "Default") else None
+        if strategy == "Session" and session is None:
+            session = connection._point_read_session
+        return connection, headers, settings, deadline, item_id, link, session
+
+    @staticmethod
+    def _session_args(connection, path, pk, settings, deadline):
+        # Here None means the partition key value is JSON null. The session cache treats a plain
+        # None as "all partitions", so pass the null value inside a list.
+        if pk is None:
+            pk = [None]
+        options = {"partitionKey": pk}
+        if settings.excluded_locations is not None:
+            options["excludedLocations"] = list(settings.excluded_locations)
+        if deadline is not None:
+            options["timeout"] = _remaining(deadline)
+        return (path, pk, connection._container_properties_cache, connection._routing_map_provider, None, options)
+
+    def read(self, container, item, partition_key, hook, **kwargs):
+        diagnostics_log = ReadDiagnosticsLog(self._log_options, kwargs)
+        connection, headers, settings, deadline, item_id, link, session = self._prepare(container, item, hook, kwargs)
+        pk = normalized_key(partition_key)
+        key = binding_partition_key(pk)
+        path = link or container.container_link
+        if session is not None and not settings.session_token:
+            token = session.get_session_token(*self._session_args(connection, path, pk, settings, deadline))
+            if token:
+                settings = replace(settings, session_token=token)
+        prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
+        _remaining(deadline)
+        binding, future = self._acquire(connection, None)
+        with _map_errors(binding, deadline, diagnostics_log, session, path):
+            handle = future.result(_remaining(deadline))
+            raw = binding.read_item(handle, prepared, timeout_seconds=_remaining(deadline))
+        return _finish(raw, connection, hook, deadline, session, diagnostics_log, path)
+
+    async def read_async(self, container, item, partition_key, hook, **kwargs):
+        diagnostics_log = ReadDiagnosticsLog(self._log_options, kwargs)
+        connection, headers, settings, deadline, item_id, link, session = self._prepare(container, item, hook, kwargs)
+        pk = normalized_key(partition_key)
+        key = binding_partition_key(pk)
+        path = link or container.container_link
+        if session is not None and not settings.session_token:
+            token = await session.get_session_token_async(*self._session_args(connection, path, pk, settings, deadline))
+            if token:
+                settings = replace(settings, session_token=token)
+        prepared = PreparedRead(container.container_link, item_id, link, key, settings, headers)
+        _remaining(deadline)
+        binding, future = self._acquire(connection, asyncio.get_running_loop())
+        with _map_errors(binding, deadline, diagnostics_log, session, path):
+            if future.done():
+                handle = future.result()
+            else:
+                waiter = asyncio.wrap_future(future)
+                waiter.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+                handle = await asyncio.wait_for(asyncio.shield(waiter), _remaining(deadline))
+            raw = await binding.read_item_async(handle, prepared, timeout_seconds=_remaining(deadline))
+        return _finish(raw, connection, hook, deadline, session, diagnostics_log, path)
