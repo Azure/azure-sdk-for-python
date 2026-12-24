@@ -303,6 +303,18 @@ def test_create_rejects_invalid_body_before_sending(writes, body, error):
     assert writes.nothing_sent
 
 
+@pytest.mark.parametrize("operation", ["upsert_item", "replace_item"])
+@pytest.mark.parametrize("explicit_key", [False, True])
+@pytest.mark.parametrize("value", [NOT_A_NUMBER, float("inf"), float("-inf")])
+def test_non_finite_numbers_are_rejected_before_sending(writes, operation, explicit_key, value):
+    body = _item(measurements=[value])
+    args = (body,) if operation == "upsert_item" else ("item1", body)
+    kwargs = {"partition_key": "pk1"} if explicit_key else {}
+    with pytest.raises(ValueError):
+        writes.call(operation, *args, **kwargs)
+    assert writes.nothing_sent
+
+
 def test_create_does_not_change_the_callers_body_or_options(writes):
     original = _item()
     options = {"initialHeaders": {"x-customer": "kept"}}
@@ -903,12 +915,14 @@ def test_replace_accepts_any_mapping_body(writes, body):
     assert json.loads(prepared.body_bytes) == _item(n=1)
 
 
+@pytest.mark.parametrize("operation", ["upsert_item", "replace_item"])
 @pytest.mark.parametrize("body", [
-    '{"id": "item1", "pk": "pk1"}', b'{"id": "item1", "pk": "pk1"}', bytearray(b'{"id":"item1","pk":"pk1"}'),
-], ids=["str", "bytes", "bytearray"])
-def test_replace_rejects_an_encoded_body_before_dispatch(writes, body):
-    with pytest.raises(TypeError, match="replace_item body must be a mapping"):
-        writes.call("replace_item", "item1", body)
+    None, [], '{"id": "item1", "pk": "pk1"}', b'{"id": "item1", "pk": "pk1"}', bytearray(b'{"id":"item1","pk":"pk1"}'),
+], ids=["none", "list", "str", "bytes", "bytearray"])
+def test_non_mapping_body_is_rejected_before_dispatch(writes, operation, body):
+    args = (body,) if operation == "upsert_item" else ("item1", body)
+    with pytest.raises(TypeError, match=rf"^{operation} body must be a mapping\.$"):
+        writes.call(operation, *args)
     assert writes.nothing_sent
 
 

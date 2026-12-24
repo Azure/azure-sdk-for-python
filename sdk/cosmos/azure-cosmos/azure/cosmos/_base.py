@@ -116,10 +116,11 @@ def create_scope_from_url(url: str) -> str:
 
 
 def validate_cache_staleness_value(max_integrated_cache_staleness: Any) -> None:
-    int(max_integrated_cache_staleness)  # Will throw error if data type cant be converted to int
+    message = "max_integrated_cache_staleness_in_ms must be a non-negative integer or None."
+    if type(max_integrated_cache_staleness) is not int:  # pylint: disable=unidiomatic-typecheck
+        raise TypeError(message)
     if max_integrated_cache_staleness < 0:
-        raise ValueError("Parameter 'max_integrated_cache_staleness_in_ms' can only be an "
-                         "integer greater than or equal to zero")
+        raise ValueError(message)
 
 
 def _validate_resource(resource: Mapping[str, Any], *, resource_type: Optional[str] = None) -> None:

@@ -34,7 +34,7 @@ class PreparedResource:
     protocol_version: ClassVar[int] = 4
     op: str
     container_link: str
-    item_id: Optional[str]
+    target_id: Optional[str]
     body_bytes: bytes
     headers: dict
     settings: RequestSettings
@@ -257,11 +257,13 @@ def prepare(connection, op, link, body, options, kwargs):
         parts = link.split("/")
         if len(parts) != 4 or parts[::2] != ["dbs", "colls"] or not all(parts):
             raise ValueError("A container link must be 'dbs/<database-id>/colls/<container-id>'.")
-    target = body["_self"] if op == "replace_throughput" and body is not None else link
-    item_id = target.rstrip("/").rsplit("/", 1)[-1] if target else None
+    target_id = None
+    if op in ("read_database", "delete_database", "read_offer", "replace_throughput"):
+        target = body["_self"] if op == "replace_throughput" and body is not None else link
+        target_id = target.rstrip("/").rsplit("/", 1)[-1] if target else None
     payload = (body if isinstance(body, bytes) else
                json.dumps(body, separators=(",", ":"), allow_nan=False).encode() if body is not None else b"")
-    prepared = PreparedResource(op, link, item_id, payload, headers, settings)
+    prepared = PreparedResource(op, link, target_id, payload, headers, settings)
     return prepared, deadline, ResourceContext(connection, op, kwargs.get("_resource_metrics"))
 
 

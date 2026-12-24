@@ -784,7 +784,7 @@ pub(super) fn tuple_from_partition_key_ranges_result<'py>(
 
 /// Turn the feed range worked out for a partition key into a response tuple.
 /// The body is `{"Range":{"min", "max", "isMinInclusive", "isMaxInclusive"}}`.
-/// Input errors raise `ValueError` or `AttributeError`.
+/// Invalid partition key values raise `ValueError`.
 pub(super) fn tuple_from_feed_range_from_partition_key_result<'py>(
     py: Python<'py>,
     response_result: Result<FeedRangeFromPartitionKeyPayload, FeedRangeFromPartitionKeyError>,
@@ -1116,6 +1116,7 @@ pub(super) fn assert_same_response(expected: &Bound<'_, PyTuple>, actual: &Bound
 mod tests {
     use super::super::diagnostics::{ATTEMPT_COUNT, CAPTURE_LOG_DIAGNOSTICS, RETRY_COUNT};
     use super::*;
+    use crate::test_support::{account, connect, single_region_emulator};
     use azure_core::Bytes;
     use azure_data_cosmos_driver::models::CosmosResponseHeaders;
     use std::sync::atomic::Ordering;
@@ -1243,42 +1244,27 @@ mod tests {
     /// response, the read response, and the 409 conflict error.
     async fn create_read_and_conflict() -> (CosmosResponse, CosmosResponse, CosmosError) {
         use azure_data_cosmos_driver::{
-            in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
-            models::{
-                AccountReference, CosmosOperation, ItemReference, PartitionKey,
-                PartitionKeyDefinition,
-            },
-            options::{
-                BinaryEncodingOptions, ContentResponseOnWrite, DriverOptions,
-                OperationOptionsBuilder,
-            },
+            models::{CosmosOperation, ItemReference, PartitionKey, PartitionKeyDefinition},
+            options::{BinaryEncodingOptions, ContentResponseOnWrite, OperationOptionsBuilder},
         };
-        use std::sync::Arc;
 
-        let url = azure_core::http::Url::parse("https://telemetry.emulator.local").unwrap();
-        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
-            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-        ));
-        emulator.store().create_database("sales");
+        let (emulator, url) = single_region_emulator("telemetry.emulator.local", "sales", None);
         emulator.store().create_container(
             "sales",
             "orders",
             PartitionKeyDefinition::from("/customerId"),
         );
-        let runtime = emulator.runtime_builder().build().await.unwrap();
-        let driver = runtime
-            .create_driver(
-                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                    .with_operation_options(
-                        OperationOptionsBuilder::new()
-                            .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false))
-                            .with_content_response_on_write(ContentResponseOnWrite::Enabled)
-                            .build(),
-                    )
+
+        let driver = connect(
+            emulator.runtime_builder(),
+            account(url).with_operation_options(
+                OperationOptionsBuilder::new()
+                    .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false))
+                    .with_content_response_on_write(ContentResponseOnWrite::Enabled)
                     .build(),
-            )
-            .await
-            .unwrap();
+            ),
+        )
+        .await;
         let container = driver
             .resolve_container("sales", "orders", Default::default())
             .await

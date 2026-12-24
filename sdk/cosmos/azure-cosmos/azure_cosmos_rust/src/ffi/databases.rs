@@ -4,7 +4,7 @@
 //! Functions that create, read, delete, list and query databases.
 //!
 //! Databases belong to the account, so these functions need no container link
-//! or partition key. The database name comes from `item_id`.
+//! or partition key. The database name comes from `target_id`.
 //! Each operation has a sync form and an async form. The async form returns an
 //! awaitable.
 
@@ -22,11 +22,11 @@ pub(crate) fn create_database<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "create_database")?;
-    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
+    let (request_settings, body_bytes) = extract_account_body_inputs(prepared)?;
     run_create_database_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         body_bytes,
         "create_database",
         timeout_seconds,
@@ -43,18 +43,18 @@ pub(crate) fn create_database_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "create_database")?;
-    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
+    let (request_settings, body_bytes) = extract_account_body_inputs(prepared)?;
     run_create_database_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         body_bytes,
         "create_database_async",
         timeout_seconds,
     )
 }
 
-/// Read the database named in `item_id`. The response body is
+/// Read the database named in `target_id`. The response body is
 /// the database record.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
@@ -65,12 +65,12 @@ pub(crate) fn read_database<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "read_database")?;
-    let (database_id, modifiers) =
+    let (database_id, request_settings) =
         extract_database_prepared_inputs(prepared, READ_DATABASE_ID_REQUIRED)?;
     run_read_database_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         "read_database",
         timeout_seconds,
@@ -87,19 +87,19 @@ pub(crate) fn read_database_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "read_database")?;
-    let (database_id, modifiers) =
+    let (database_id, request_settings) =
         extract_database_prepared_inputs(prepared, READ_DATABASE_ID_REQUIRED)?;
     run_read_database_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         "read_database_async",
         timeout_seconds,
     )
 }
 
-/// Delete the database named in `item_id`.
+/// Delete the database named in `target_id`.
 #[pyfunction]
 #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
 pub(crate) fn delete_database<'py>(
@@ -109,12 +109,12 @@ pub(crate) fn delete_database<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "delete_database")?;
-    let (database_id, modifiers) =
+    let (database_id, request_settings) =
         extract_database_prepared_inputs(prepared, DELETE_DATABASE_ID_REQUIRED)?;
     run_delete_database_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         "delete_database",
         timeout_seconds,
@@ -131,12 +131,12 @@ pub(crate) fn delete_database_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "delete_database")?;
-    let (database_id, modifiers) =
+    let (database_id, request_settings) =
         extract_database_prepared_inputs(prepared, DELETE_DATABASE_ID_REQUIRED)?;
     run_delete_database_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         database_id,
         "delete_database_async",
         timeout_seconds,
@@ -155,11 +155,11 @@ pub(crate) fn list_databases<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "list_databases")?;
-    let modifiers = extract_settings(prepared)?;
+    let request_settings = extract_settings(prepared)?;
     run_list_databases_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         "list_databases",
         timeout_seconds,
     )
@@ -175,11 +175,11 @@ pub(crate) fn list_databases_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "list_databases")?;
-    let modifiers = extract_settings(prepared)?;
+    let request_settings = extract_settings(prepared)?;
     run_list_databases_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         "list_databases_async",
         timeout_seconds,
     )
@@ -197,11 +197,11 @@ pub(crate) fn query_databases<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "query_databases")?;
-    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
+    let (request_settings, body_bytes) = extract_account_body_inputs(prepared)?;
     run_query_databases_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         body_bytes,
         "query_databases",
         timeout_seconds,
@@ -218,11 +218,11 @@ pub(crate) fn query_databases_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "query_databases")?;
-    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
+    let (request_settings, body_bytes) = extract_account_body_inputs(prepared)?;
     run_query_databases_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         body_bytes,
         "query_databases_async",
         timeout_seconds,

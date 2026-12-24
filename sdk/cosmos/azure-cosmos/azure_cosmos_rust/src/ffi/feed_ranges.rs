@@ -47,14 +47,13 @@ pub(crate) fn read_feed_ranges<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "read_feed_ranges")?;
     let (container_link, force_refresh) = extract_read_feed_ranges_inputs(prepared)?;
-    let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_read_feed_ranges_operation(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        driver_handle,
         &container_link,
         force_refresh,
         "read_feed_ranges",
-        timeout,
+        timeout_seconds,
     )
 }
 
@@ -73,14 +72,13 @@ pub(crate) fn feed_range_from_partition_key<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "feed_range_from_partition_key")?;
     let (container_link, partition_key) = extract_feed_range_from_partition_key_inputs(prepared)?;
-    let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_feed_range_from_partition_key_operation(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        driver_handle,
         &container_link,
         partition_key,
         "feed_range_from_partition_key",
-        timeout,
+        timeout_seconds,
     )
 }
 
@@ -106,14 +104,13 @@ pub(crate) fn read_feed_ranges_async<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "read_feed_ranges")?;
     let (container_link, force_refresh) = extract_read_feed_ranges_inputs(prepared)?;
-    let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_read_feed_ranges_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        driver_handle,
         &container_link,
         force_refresh,
         "read_feed_ranges",
-        timeout,
+        timeout_seconds,
     )
 }
 
@@ -128,13 +125,12 @@ pub(crate) fn feed_range_from_partition_key_async<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "feed_range_from_partition_key")?;
     let (container_link, partition_key) = extract_feed_range_from_partition_key_inputs(prepared)?;
-    let timeout = crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
     run_feed_range_from_partition_key_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        driver_handle,
         &container_link,
         partition_key,
         "feed_range_from_partition_key",
-        timeout,
+        timeout_seconds,
     )
 }

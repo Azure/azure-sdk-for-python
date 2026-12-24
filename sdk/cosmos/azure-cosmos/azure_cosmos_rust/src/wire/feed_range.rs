@@ -7,7 +7,6 @@
 
 use super::partition_key_input::BindingPartitionKey;
 use std::sync::Arc;
-use std::time::Duration;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -20,7 +19,7 @@ use azure_data_cosmos_driver::{
     models::{FeedRange, PartitionKey, PartitionKeyDefinition},
 };
 
-use super::deadline::with_operation_timeout;
+use super::deadline::{parse_remaining_timeout, with_operation_timeout};
 use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
 use super::request::parse_container_link;
 use super::response::{
@@ -100,16 +99,17 @@ fn special_partition_key_range(
 /// `ContainerProxy.read_feed_ranges`.
 pub(crate) fn run_read_feed_ranges_operation<'py>(
     py: Python<'py>,
-    driver_handle: &crate::runtime::DriverHandle,
+    driver_handle: &Bound<'_, PyAny>,
     container_link: &str,
     force_refresh: bool,
     operation_name: &str,
-    timeout: Option<Duration>,
+    timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     let (database_name, container_name) = parse_container_link(container_link)?;
     run_driver_operation_sync(
         py,
-        driver_handle,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         operation_name,
         move |driver| {
             with_operation_timeout(
@@ -125,16 +125,17 @@ pub(crate) fn run_read_feed_ranges_operation<'py>(
 /// gives the same result.
 pub(crate) fn run_read_feed_ranges_operation_async<'py>(
     py: Python<'py>,
-    driver_handle: &crate::runtime::DriverHandle,
+    driver_handle: &Bound<'_, PyAny>,
     container_link: &str,
     force_refresh: bool,
     operation_name: &str,
-    timeout: Option<Duration>,
+    timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     let (database_name, container_name) = parse_container_link(container_link)?;
     run_driver_operation_async(
         py,
-        driver_handle,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         operation_name,
         move |driver| {
             with_operation_timeout(
@@ -150,17 +151,18 @@ pub(crate) fn run_read_feed_ranges_operation_async<'py>(
 /// `ContainerProxy.feed_range_from_partition_key`.
 pub(crate) fn run_feed_range_from_partition_key_operation<'py>(
     py: Python<'py>,
-    driver_handle: &crate::runtime::DriverHandle,
+    driver_handle: &Bound<'_, PyAny>,
     container_link: &str,
     partition_key_input: BindingPartitionKey,
     operation_name: &str,
-    timeout: Option<Duration>,
+    timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key_input = partition_key_input.into_feed_range_key()?;
     run_driver_operation_sync(
         py,
-        driver_handle,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         operation_name,
         move |driver| {
             with_operation_timeout(
@@ -181,17 +183,18 @@ pub(crate) fn run_feed_range_from_partition_key_operation<'py>(
 /// awaitable that gives the same result.
 pub(crate) fn run_feed_range_from_partition_key_operation_async<'py>(
     py: Python<'py>,
-    driver_handle: &crate::runtime::DriverHandle,
+    driver_handle: &Bound<'_, PyAny>,
     container_link: &str,
     partition_key_input: BindingPartitionKey,
     operation_name: &str,
-    timeout: Option<Duration>,
+    timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
+    let timeout = parse_remaining_timeout(timeout_seconds)?;
     let (database_name, container_name) = parse_container_link(container_link)?;
     let partition_key_input = partition_key_input.into_feed_range_key()?;
     run_driver_operation_async(
         py,
-        driver_handle,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         operation_name,
         move |driver| {
             with_operation_timeout(

@@ -31,7 +31,7 @@ def prepare_batch(container, operations, partition_key, kwargs, default_timeout,
     )
     return PreparedWrite(
         op, container.container_link, None, None, binding_partition_key(normalized_key(partition_key)),
-        serialize_body_to_bytes(body, ensure_ascii=not compact, allow_nan=False),
+        serialize_body_to_bytes(body, ensure_ascii=not compact),
         replace(settings, no_response=no_response), headers,
     ), deadline, len(body)
 

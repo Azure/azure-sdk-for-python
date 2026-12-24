@@ -525,7 +525,10 @@ def test_http11_runs_once_alongside_the_default_emulator_job(matrix):
     assert functional.index("$env:COSMOSFORCEHTTP11") < functional.index(
         "$env:AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED = 'false'"
     ) < functional.index("dispatch_checks.py")
-    assert "local-https:http11" in functional and "local-https:http2" in functional
+    assert "not(skipped or error or failure)" in functional
+    assert "property[@name='partition_delete_http' and @value='http11']" in functional
+    assert "'test_delete_all_items_by_partition_key_none_options'" in functional
+    assert "'test_delete_all_items_by_partition_key_none_options_async'" in functional
 
 
 def test_pipeline_wires_toxiproxy_through_existing_central_hook():

@@ -15,7 +15,7 @@ import pytest
 from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import CosmosClient, exceptions
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import assert_fields, capture_attempts, driver_handle
 from fault_injection._regional_routing import (
@@ -54,13 +54,13 @@ def test_swr_mrr_succeeds(request, regional_target, monkeypatch, case):
         assert fault_rule_hit_count(client, rule_id) == 0
         container.read()
         records.clear()
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         error, created = None, None
         try:
             created = container.create_item(item, timeout=TIMEOUT, no_response=False)
         except (exceptions.CosmosHttpResponseError, ServiceResponseError) as caught:
             error = caught
-        assert_route(before, _binding_operation_count())
+        assert_route(before, _extension_operation_count())
         hits = fault_rule_hit_count(client, rule_id)
         emit("regional_create", surface="sync", case=case, hits=hits, attempts=records,
              error_type=None if error is None else type(error).__name__, error=str(error))
@@ -81,9 +81,9 @@ def test_swr_mrr_succeeds(request, regional_target, monkeypatch, case):
         start = time.perf_counter()
         while time.perf_counter() - start < READ_SECONDS:
             records.clear()
-            before = _binding_operation_count()
+            before = _extension_operation_count()
             read = container.read_item(item_id, partition_key=item_id, timeout=TIMEOUT)
-            assert_route(before, _binding_operation_count())
+            assert_route(before, _extension_operation_count())
             assert_destination(records, read_endpoint, 200)
             assert_fields(read, item)
             reads += 1

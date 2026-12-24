@@ -25,8 +25,8 @@ use super::{
     },
     driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     request::{
-        build_operation_options, extract_body_bytes, extract_item_operation_inputs,
-        parse_container_link, with_request_ids, RequestHeadersAndOptions,
+        extract_body_bytes, extract_item_operation_inputs, parse_container_link,
+        RequestHeadersAndOptions,
     },
     response::tuple_from_result,
 };
@@ -91,7 +91,7 @@ struct PartitionRequest {
     container: String,
     key: PartitionKey,
     write: PartitionWrite,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
 }
 
 impl PartitionRequest {
@@ -102,18 +102,18 @@ impl PartitionRequest {
         operation: &'static str,
     ) -> PyResult<Self> {
         crate::ffi::validate_prepared_operation(prepared, operation)?;
-        let (link, key, mut modifiers) = extract_item_operation_inputs(prepared)?;
+        let (link, key, mut request_settings) = extract_item_operation_inputs(prepared)?;
         let (database, container) = parse_container_link(&link)?;
         let key = key.into_item_key()?.ok_or_else(|| {
             PyValueError::new_err(format!("{operation} requires an explicit partition key"))
         })?;
-        modifiers.remaining_binding_timeout = parse_remaining_timeout(timeout_seconds)?;
+        request_settings.remaining_timeout = parse_remaining_timeout(timeout_seconds)?;
         let write = if operation == DELETE_ALL {
             // Partition deletion is an empty POST. HTTP/1.1 gateways can reject it without a length.
-            modifiers
+            request_settings
                 .custom_headers
                 .remove(&HeaderName::from_static("transfer-encoding"));
-            modifiers
+            request_settings
                 .custom_headers
                 .insert(HeaderName::from_static("content-length"), "0".into());
             PartitionWrite::DeleteAll
@@ -125,7 +125,7 @@ impl PartitionRequest {
             container,
             key,
             write,
-            modifiers,
+            request_settings,
         })
     }
 
@@ -141,25 +141,11 @@ impl PartitionRequest {
         driver: Arc<CosmosDriver>,
     ) -> impl std::future::Future<Output = PyResult<BatchResult>> + Send {
         let deadline = self
-            .modifiers
-            .remaining_binding_timeout
+            .request_settings
+            .remaining_timeout
             .map(|t| tokio::time::Instant::now() + t);
         let work = async move {
-            let resolution = || {
-                build_operation_options(
-                    None,
-                    self.modifiers.excluded_regions_value.clone(),
-                    driver_time_limit(
-                        deadline,
-                        self.modifiers.configured_driver_timeout_policy.clone(),
-                    ),
-                    None,
-                    None,
-                    self.modifiers.utf8_decoding_mode,
-                    Some(azure_data_cosmos_driver::options::ReadConsistencyStrategy::Default),
-                    Default::default(),
-                )
-            };
+            let resolution = || self.request_settings.lookup_options(deadline);
             let mut container = match driver
                 .resolve_container(&self.database, &self.container, resolution())
                 .await
@@ -194,7 +180,7 @@ impl PartitionRequest {
                     }
                     (
                         CosmosOperation::batch(container, self.key).with_body(body),
-                        self.modifiers.content_response_on_write,
+                        self.request_settings.content_response_on_write,
                     )
                 }
                 PartitionWrite::DeleteAll => (
@@ -202,21 +188,11 @@ impl PartitionRequest {
                     None,
                 ),
             };
-            let operation = with_request_ids(
-                operation,
-                self.modifiers.activity_header,
-                self.modifiers.session_header,
-            );
-            let options = build_operation_options(
-                content_response,
-                self.modifiers.excluded_regions_value,
-                driver_time_limit(deadline, self.modifiers.configured_driver_timeout_policy),
-                self.modifiers.availability_strategy,
-                self.modifiers.throughput_control,
-                self.modifiers.utf8_decoding_mode,
-                None,
-                self.modifiers.custom_headers,
-            );
+            let (operation, mut options) = self
+                .request_settings
+                .into_operation(operation, content_response);
+            options.end_to_end_latency_policy =
+                driver_time_limit(deadline, options.end_to_end_latency_policy);
             check_before_send(deadline)?;
             Ok(BatchResult::Executed(
                 driver
@@ -318,15 +294,16 @@ pub(crate) fn delete_all_items_by_partition_key_async<'py>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{account, connect, single_region_emulator};
     use azure_core::http::Url;
     use azure_data_cosmos_driver::{
         fault_injection::{
             FaultInjectionConditionBuilder, FaultInjectionErrorType, FaultInjectionResultBuilder,
             FaultInjectionRule, FaultInjectionRuleBuilder, FaultOperationType,
         },
-        in_memory_emulator::{InMemoryEmulatorHttpClient, VirtualAccountConfig, VirtualRegion},
-        models::{AccountReference, ItemReference, PartitionKeyValue, PartitionKeyVersion},
-        options::{ContentResponseOnWrite, DriverOptions},
+        in_memory_emulator::InMemoryEmulatorHttpClient,
+        models::{ItemReference, PartitionKeyValue, PartitionKeyVersion},
+        options::ContentResponseOnWrite,
     };
 
     #[test]
@@ -516,26 +493,6 @@ mod tests {
         container_reads: Arc<FaultInjectionRule>,
     }
 
-    async fn new_driver(
-        emulator: &Arc<InMemoryEmulatorHttpClient>,
-        url: &Url,
-    ) -> Arc<CosmosDriver> {
-        emulator
-            .runtime_builder()
-            .build()
-            .await
-            .unwrap()
-            .create_driver(
-                DriverOptions::builder(AccountReference::with_account_key(
-                    url.clone(),
-                    "ZW11bGF0b3Ita2V5",
-                ))
-                .build(),
-            )
-            .await
-            .unwrap()
-    }
-
     impl Account {
         /// Creates the container and a client that has already looked it up.
         async fn new(paths: usize) -> Self {
@@ -544,12 +501,7 @@ mod tests {
 
         async fn with_rules(paths: usize, mut rules: Vec<Arc<FaultInjectionRule>>) -> Self {
             pyo3::Python::initialize();
-            let url = Url::parse("https://recreate.emulator.local").unwrap();
-            let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
-                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
-                    .unwrap(),
-            ));
-            emulator.store().create_database("sales");
+            let (emulator, url) = single_region_emulator("recreate.emulator.local", "sales", None);
             emulator
                 .store()
                 .create_container("sales", "orders", key_definition(paths));
@@ -570,20 +522,11 @@ mod tests {
                 .build(),
             );
             rules.push(container_reads.clone());
-            let driver = emulator
-                .runtime_builder_with_fault_rules(rules)
-                .build()
-                .await
-                .unwrap()
-                .create_driver(
-                    DriverOptions::builder(AccountReference::with_account_key(
-                        url.clone(),
-                        "ZW11bGF0b3Ita2V5",
-                    ))
-                    .build(),
-                )
-                .await
-                .unwrap();
+            let driver = connect(
+                emulator.runtime_builder_with_fault_rules(rules),
+                account(url.clone()),
+            )
+            .await;
             driver
                 .resolve_container("sales", "orders", Default::default())
                 .await
@@ -619,7 +562,7 @@ mod tests {
             key: PartitionKey,
             body: Option<&str>,
         ) -> Result<CosmosResponse, CosmosError> {
-            let driver = new_driver(&self.emulator, &self.url).await;
+            let driver = connect(self.emulator.runtime_builder(), account(self.url.clone())).await;
             let container = driver
                 .resolve_container("sales", "orders", Default::default())
                 .await
@@ -662,7 +605,7 @@ mod tests {
                 container: "orders".into(),
                 key: key(values),
                 write,
-                modifiers: RequestHeadersAndOptions::for_tests(),
+                request_settings: RequestHeadersAndOptions::for_tests(),
             };
             let expected = if values == self.cached_paths().await {
                 0
@@ -706,9 +649,9 @@ mod tests {
     #[tokio::test]
     async fn batch_waiting_to_start_uses_the_same_deadline() {
         let account = Account::new(2).await;
-        let mut modifiers = RequestHeadersAndOptions::for_tests();
+        let mut request_settings = RequestHeadersAndOptions::for_tests();
         let budget = std::time::Duration::from_secs(2);
-        modifiers.remaining_binding_timeout = Some(budget);
+        request_settings.remaining_timeout = Some(budget);
         tokio::time::pause();
         let batch = PartitionRequest {
             database: "sales".into(),
@@ -717,7 +660,7 @@ mod tests {
             write: PartitionWrite::Batch(
                 format!(r#"[{{"operationType":"Create","resourceBody":{ORDER}}}]"#).into_bytes(),
             ),
-            modifiers,
+            request_settings,
         }
         .execute(account.driver.clone());
         tokio::time::advance(budget).await;
@@ -739,8 +682,8 @@ mod tests {
             (Some(ContentResponseOnWrite::Enabled), true),
         ] {
             let account = Account::new(2).await;
-            let mut modifiers = RequestHeadersAndOptions::for_tests();
-            modifiers.content_response_on_write = setting;
+            let mut request_settings = RequestHeadersAndOptions::for_tests();
+            request_settings.content_response_on_write = setting;
             let batch = PartitionRequest {
                 database: "sales".into(),
                 container: "orders".into(),
@@ -749,7 +692,7 @@ mod tests {
                     format!(r#"[{{"operationType":"Create","resourceBody":{ORDER}}}]"#)
                         .into_bytes(),
                 ),
-                modifiers,
+                request_settings,
             };
             let result = Box::pin(batch.execute(account.driver.clone()))
                 .await

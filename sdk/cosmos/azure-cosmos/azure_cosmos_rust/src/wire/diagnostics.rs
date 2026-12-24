@@ -492,45 +492,6 @@ pub(crate) static RETRY_COUNT: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "test-probes")]
 static DIAGNOSTICS_JSON_COUNT: AtomicU64 = AtomicU64::new(0);
 
-// Temporary CI coverage probe. Keep only target categories and transport versions.
-#[cfg(feature = "test-probes")]
-static HTTP_VERSIONS: parking_lot::Mutex<std::collections::BTreeSet<(&str, &str)>> =
-    parking_lot::Mutex::new(std::collections::BTreeSet::new());
-
-#[cfg(feature = "test-probes")]
-#[pyfunction(name = "_debug_take_http_versions")]
-pub(crate) fn take_http_versions() -> Vec<(&'static str, &'static str)> {
-    std::mem::take(&mut *HTTP_VERSIONS.lock())
-        .into_iter()
-        .collect()
-}
-
-#[cfg(feature = "test-probes")]
-fn observe_http_version(request: &RequestDiagnostics) {
-    if !request.status().status_code().is_success()
-        || request.request_sent().definitely_not_sent()
-        || request
-            .fault_injection_evaluations()
-            .iter()
-            .any(|rule| rule.was_applied())
-    {
-        return;
-    }
-    let Ok(endpoint) = url::Url::parse(request.endpoint()) else {
-        return;
-    };
-    let target = match (endpoint.scheme(), endpoint.host_str()) {
-        (_, Some("inmem.emulator.local") | None) => return,
-        ("http", Some("localhost" | "127.0.0.1" | "[::1]")) => "local-http",
-        ("https", Some("localhost" | "127.0.0.1" | "[::1]")) => "local-https",
-        ("https", _) => "remote-https",
-        _ => return,
-    };
-    HTTP_VERSIONS
-        .lock()
-        .insert((target, request.transport_http_version().as_str()));
-}
-
 #[pyfunction(name = "_debug_diagnostics_json_count")]
 #[cfg(feature = "test-probes")]
 pub(crate) fn diagnostics_json_count() -> u64 {
@@ -568,6 +529,20 @@ pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String
     count_attempts(&diagnostics);
     let requests = diagnostics.requests();
     let mut summary = diagnostics.to_string();
+    if diagnostics.operation_name() == Some("begin_delete_by_partition_key") {
+        for request in requests.iter().filter(|request| {
+            request.pipeline_type().is_data_plane()
+                && request.status().status_code().is_success()
+                && !request.request_sent().definitely_not_sent()
+                && !request
+                    .fault_injection_evaluations()
+                    .iter()
+                    .any(|rule| rule.was_applied())
+        }) {
+            summary.push_str(" partition_delete_http=");
+            summary.push_str(request.transport_http_version().as_str());
+        }
+    }
     append_transport_summary(
         &mut summary,
         requests.iter().map(|request| {
@@ -587,14 +562,11 @@ pub(super) fn record_diagnostics(diagnostics: Arc<DiagnosticsContext>) -> String
 #[cfg(any(test, feature = "test-probes"))]
 pub(super) fn count_attempts(diagnostics: &DiagnosticsContext) {
     ATTEMPT_COUNT.fetch_add(diagnostics.request_count() as u64, Ordering::Relaxed);
-    let mut retries = 0;
-    for request in diagnostics.requests().iter() {
-        #[cfg(feature = "test-probes")]
-        observe_http_version(request);
-        if request.execution_context() != ExecutionContext::Initial {
-            retries += 1;
-        }
-    }
+    let retries = diagnostics
+        .requests()
+        .iter()
+        .filter(|request| request.execution_context() != ExecutionContext::Initial)
+        .count() as u64;
     RETRY_COUNT.fetch_add(retries, Ordering::Relaxed);
 }
 

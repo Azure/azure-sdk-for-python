@@ -221,7 +221,7 @@ def prepare_write(container, op, kwargs, default_timeout, client_headers=None): 
     body_bytes = b""
     if op == "patch_item":
         payload = build_patch_operations_payload(operations, filter_predicate=predicate)
-        body_bytes = serialize_body_to_bytes(payload, ensure_ascii=not compact, allow_nan=False)
+        body_bytes = serialize_body_to_bytes(payload, ensure_ascii=not compact)
     elif op not in _DELETES:
         if op == "create_item":
             body = build_create_document(body)

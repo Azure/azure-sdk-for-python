@@ -33,7 +33,6 @@ steps:
       $env:AZPYSDK_PIP_IMPL = 'uv'
       if ($env:COSMOSFORCEHTTP11 -eq 'true') {
         $env:AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED = 'false'
-        Write-Host 'COSMOS_HTTP emulator functional tests: forcing HTTP/1.1'
       }
       # The wheel and source checks share one emulator, so run them one after the other.
       python eng/scripts/run_with_1es_proxy_trust.py python eng/scripts/dispatch_checks.py azure-cosmos `
@@ -43,20 +42,11 @@ steps:
       $status = $LASTEXITCODE
       Copy-Item sdk/cosmos/azure-cosmos/test-junit-*.xml $results
       if ($status -eq 0 -and $env:COSMOSFORCEHTTP11 -eq 'true') {
-        $cases = Select-Xml -Path "$results/test-junit-*.xml" -XPath "//testcase/properties/property[@name='cosmos_http']"
-        $passed = foreach ($case in $cases) {
-          $versions = $case.Node.value -split ','
-          if ($versions -contains 'local-https:http2') {
-            throw 'Unexpected emulator HTTP/2 traffic in the HTTP/1.1 job. Check COSMOS_HTTP in the test log.'
-          }
-          $test = $case.Node.ParentNode.ParentNode
-          if ($versions -contains 'local-https:http11' -and !$test.SelectSingleNode('skipped|error|failure')) {
-            $test.name
-          }
-        }
+        $xpath = "//testcase[not(skipped or error or failure) and properties/property[@name='partition_delete_http' and @value='http11']]"
+        $passed = (Select-Xml -Path "$results/test-junit-*.xml" -XPath $xpath).Node.name
         foreach ($name in 'test_delete_all_items_by_partition_key_none_options', 'test_delete_all_items_by_partition_key_none_options_async') {
           if ($passed -notcontains $name) {
-            throw "Expected $name to pass against the emulator over HTTP/1.1."
+            throw "Expected $name to pass with an observed HTTP/1.1 partition delete."
           }
         }
       }

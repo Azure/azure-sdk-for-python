@@ -44,8 +44,8 @@ use super::{
     deadline::{deadline_error, parse_remaining_timeout, with_deadline},
     driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     request::{
-        build_operation_options, extract_item_operation_inputs, parse_container_link,
-        with_request_ids, RequestHeadersAndOptions,
+        extract_item_operation_inputs, parse_container_link, with_request_ids,
+        RequestHeadersAndOptions,
     },
     response::tuple_from_item_feed_result,
 };
@@ -139,7 +139,6 @@ struct QueryRequest {
     feed_range: Option<(String, String)>,
     query_plan_mode: Option<QueryPlanMode>,
     max_fan_out: Option<u32>,
-    continuation_limit_kb: Option<i64>,
     max_buffered_query_window: Option<u64>,
     full_text_score_scope: FullTextScoreScope,
     max_item_count: Option<MaxItemCountHint>,
@@ -453,7 +452,7 @@ async fn fetch_next_page(
     state: Arc<Mutex<CursorState>>,
     container_link: String,
     continuation: Option<String>,
-    mut modifiers: RequestHeadersAndOptions,
+    mut request_settings: RequestHeadersAndOptions,
     mut request: FeedRequest,
     plan_options: PlanOptions,
 ) -> PyResult<PageResult> {
@@ -480,7 +479,7 @@ async fn fetch_next_page(
         }));
     }
     if !matches!(&request, FeedRequest::ChangeFeed(_)) {
-        modifiers
+        request_settings
             .custom_headers
             .retain(|name, _| name.as_str() != "x-ms-continuation");
     }
@@ -497,7 +496,7 @@ async fn fetch_next_page(
         progress.container.clone()
     } else {
         let (database, name) = parse_container_link(&container_link)?;
-        let resolution = super::containers::container_resolution_options(&modifiers);
+        let resolution = request_settings.lookup_options(None);
         match driver
             .resolve_container(&database, &name, resolution.clone())
             .await
@@ -527,16 +526,9 @@ async fn fetch_next_page(
             Err(error) => return Ok((Err(error), None)),
         }
     };
-    let options = build_operation_options(
-        None,
-        modifiers.excluded_regions_value,
-        modifiers.configured_driver_timeout_policy,
-        modifiers.availability_strategy,
-        modifiers.throughput_control,
-        modifiers.utf8_decoding_mode,
-        modifiers.read_consistency_strategy,
-        modifiers.custom_headers,
-    );
+    let activity_id = request_settings.activity_id.take();
+    let session_token = request_settings.session_token.take();
+    let options = request_settings.into_operation_options(None);
     if let FeedRequest::ChangeFeed(request) = &mut request {
         if let Some(FeedRequest::ChangeFeed(previous)) = progress.as_ref().map(|p| &p.request) {
             if request.range_id.is_some()
@@ -566,11 +558,7 @@ async fn fetch_next_page(
                 request.operation(container.clone())?
             }
         };
-        operation = with_request_ids(
-            operation,
-            modifiers.activity_header,
-            modifiers.session_header,
-        );
+        operation = with_request_ids(operation, activity_id, session_token);
         let service_continuation =
             matches!(request, FeedRequest::Query(_)) && operation.is_trivial();
         let plan_options = match &request {
@@ -746,7 +734,6 @@ fn extract_feed_request(
                     ))
                 }
             },
-            continuation_limit_kb: query_settings.getattr("continuation_limit_kb")?.extract()?,
             max_buffered_query_window: query_settings
                 .getattr("max_buffered_query_window")?
                 .extract()?,
@@ -794,7 +781,7 @@ fn extract_cursor_inputs(
     Option<String>,
     BindingPartitionKey,
 )> {
-    let (link, scope, mut modifiers) = extract_item_operation_inputs(prepared)?;
+    let (link, scope, mut request_settings) = extract_item_operation_inputs(prepared)?;
     let continuation: Option<String> = prepared
         .getattr("settings")?
         .getattr("query")?
@@ -806,7 +793,7 @@ fn extract_cursor_inputs(
         // setting. Drop the header built from that setting and keep only an
         // `x-ms-continuation` header the customer app set itself.
         let name = azure_core::http::headers::HeaderName::from_static("x-ms-continuation");
-        modifiers.custom_headers.remove(&name);
+        request_settings.custom_headers.remove(&name);
         for pair in prepared
             .getattr("headers")?
             .call_method0("items")?
@@ -814,14 +801,14 @@ fn extract_cursor_inputs(
         {
             let (key, value) = pair?.extract::<(String, String)>()?;
             if key.eq_ignore_ascii_case("x-ms-continuation") {
-                modifiers.custom_headers.insert(
+                request_settings.custom_headers.insert(
                     name.clone(),
                     azure_core::http::headers::HeaderValue::from(value),
                 );
             }
         }
     }
-    Ok((link, modifiers, continuation, scope))
+    Ok((link, request_settings, continuation, scope))
 }
 
 /// Checks the inputs and builds the future that fetches the cursor's next
@@ -834,14 +821,14 @@ fn prepare_page(
 ) -> PyResult<impl Future<Output = PyResult<PageResult>> + Send + 'static> {
     let deadline =
         parse_remaining_timeout(timeout_seconds)?.map(|t| tokio::time::Instant::now() + t);
-    let (link, modifiers, token, scope) = extract_cursor_inputs(prepared)?;
+    let (link, request_settings, token, scope) = extract_cursor_inputs(prepared)?;
     let request = extract_feed_request(prepared, scope)?;
     let page = fetch_next_page(
         driver,
         cursor.state.clone(),
         link,
         token,
-        modifiers,
+        request_settings,
         request,
         PlanOptions::default(),
     );
@@ -897,6 +884,7 @@ pub(crate) fn fetch_page_with_cursor_async<'py>(
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use crate::test_support::{account, connect, emulator_with_database, single_region_emulator};
     use azure_core::http::{
         headers::{HeaderName, HeaderValue},
         Method, Request, Url,
@@ -910,10 +898,8 @@ pub(super) mod tests {
             ContainerConfig, InMemoryEmulatorHttpClient, RequestObserver, VirtualAccountConfig,
             VirtualRegion,
         },
-        models::{
-            AccountReference, ItemReference, PartitionKey, PartitionKeyDefinition, ResponseBody,
-        },
-        options::{DriverOptions, EndToEndOperationLatencyPolicy, Region},
+        models::{ItemReference, PartitionKey, PartitionKeyDefinition, ResponseBody},
+        options::{EndToEndOperationLatencyPolicy, Region},
     };
     use std::{
         borrow::Cow,
@@ -976,11 +962,7 @@ pub(super) mod tests {
         partition_count: u32,
     ) -> (Arc<InMemoryEmulatorHttpClient>, Arc<CosmosDriver>) {
         pyo3::Python::initialize();
-        let url = Url::parse("https://item-feed.emulator.local").unwrap();
-        let config =
-            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap();
-        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(config));
-        emulator.store().create_database("db");
+        let (emulator, url) = single_region_emulator("item-feed.emulator.local", "db", None);
         for name in ["c", "other"] {
             emulator.store().create_container_with_config(
                 "db",
@@ -992,20 +974,17 @@ pub(super) mod tests {
                     .unwrap(),
             );
         }
-        let runtime = emulator.runtime_builder().build().await.unwrap();
-        let account = AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5");
-        let driver = runtime
-            .create_driver(
-                DriverOptions::builder(account)
-                    .with_partition_failover_options(
-                        crate::runtime::partition_failover_options().unwrap(),
-                    )
-                    .with_fault_injection_rules(rules)
-                    .unwrap()
-                    .build(),
-            )
-            .await
-            .unwrap();
+
+        let driver = connect(
+            emulator.runtime_builder(),
+            account(url)
+                .with_partition_failover_options(
+                    crate::runtime::partition_failover_options().unwrap(),
+                )
+                .with_fault_injection_rules(rules)
+                .unwrap(),
+        )
+        .await;
         let container = driver
             .resolve_container("db", "c", Default::default())
             .await
@@ -1041,7 +1020,7 @@ pub(super) mod tests {
     /// each request.
     fn two_item_page_settings() -> RequestHeadersAndOptions {
         RequestHeadersAndOptions {
-            configured_driver_timeout_policy: Some(EndToEndOperationLatencyPolicy::new(
+            configured_timeout_policy: Some(EndToEndOperationLatencyPolicy::new(
                 Duration::from_secs(1),
             )),
             custom_headers: HashMap::from([(
@@ -1050,6 +1029,15 @@ pub(super) mod tests {
             )]),
             ..RequestHeadersAndOptions::for_tests()
         }
+    }
+
+    fn page_settings_with_token_limit() -> RequestHeadersAndOptions {
+        let mut settings = two_item_page_settings();
+        settings.custom_headers.insert(
+            HeaderName::from_static("x-ms-documentdb-responsecontinuationtokenlimitinkb"),
+            HeaderValue::from_static("1"),
+        );
+        settings
     }
 
     #[tokio::test]
@@ -1130,14 +1118,14 @@ pub(super) mod tests {
         state: Arc<Mutex<CursorState>>,
         container_link: String,
         continuation: Option<String>,
-        modifiers: RequestHeadersAndOptions,
+        request_settings: RequestHeadersAndOptions,
     ) -> PyResult<PageResult> {
         fetch_next_page(
             driver,
             state,
             container_link,
             continuation,
-            modifiers,
+            request_settings,
             query_request("SELECT * FROM c"),
             PlanOptions::default().with_query_plan_mode(QueryPlanMode::GatewayOnly),
         )
@@ -1187,7 +1175,6 @@ pub(super) mod tests {
             feed_range: None,
             query_plan_mode: None,
             max_fan_out: None,
-            continuation_limit_kb: None,
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: None,
@@ -1281,15 +1268,16 @@ pub(super) mod tests {
         request: &FeedRequest,
         token: Option<String>,
     ) -> (Option<Vec<serde_json::Value>>, Option<String>) {
-        let mut options = two_item_page_settings();
-        if let FeedRequest::Query(query) = request {
-            if let Some(limit) = query.continuation_limit_kb.filter(|limit| *limit > 0) {
-                options.custom_headers.insert(
-                    HeaderName::from_static("x-ms-documentdb-responsecontinuationtokenlimitinkb"),
-                    HeaderValue::from(limit.to_string()),
-                );
-            }
-        }
+        fetch_feed_rows_with_settings(driver, state, request, token, two_item_page_settings()).await
+    }
+
+    async fn fetch_feed_rows_with_settings(
+        driver: &Arc<CosmosDriver>,
+        state: &Arc<Mutex<CursorState>>,
+        request: &FeedRequest,
+        token: Option<String>,
+        options: RequestHeadersAndOptions,
+    ) -> (Option<Vec<serde_json::Value>>, Option<String>) {
         let (response, token) = fetch_next_page(
             driver.clone(),
             state.clone(),
@@ -1320,12 +1308,36 @@ pub(super) mod tests {
     async fn drain_feed_rows(
         driver: &Arc<CosmosDriver>,
         request: &FeedRequest,
+        token: Option<String>,
+    ) -> Vec<serde_json::Value> {
+        drain_feed_rows_with_settings(driver, request, token, two_item_page_settings).await
+    }
+
+    async fn drain_query_with_token_limit(
+        driver: &Arc<CosmosDriver>,
+        request: &QueryRequest,
+    ) -> Vec<serde_json::Value> {
+        drain_feed_rows_with_settings(
+            driver,
+            &FeedRequest::Query(request.clone()),
+            None,
+            page_settings_with_token_limit,
+        )
+        .await
+    }
+
+    async fn drain_feed_rows_with_settings(
+        driver: &Arc<CosmosDriver>,
+        request: &FeedRequest,
         mut token: Option<String>,
+        page_settings: fn() -> RequestHeadersAndOptions,
     ) -> Vec<serde_json::Value> {
         let state = Arc::new(Mutex::new(CursorState::default()));
         let mut all = Vec::new();
         for _ in 0..100 {
-            let (rows, next) = fetch_feed_rows(driver, &state, request, token).await;
+            let (rows, next) =
+                fetch_feed_rows_with_settings(driver, &state, request, token, page_settings())
+                    .await;
             token = next;
             match rows {
                 Some(rows) => all.extend(rows),
@@ -1466,23 +1478,17 @@ pub(super) mod tests {
             feed_range: None,
             query_plan_mode: None,
             max_fan_out: None,
-            continuation_limit_kb: Some(1),
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: None,
         });
-        let mut options = two_item_page_settings();
-        options.custom_headers.insert(
-            HeaderName::from_static("x-ms-documentdb-responsecontinuationtokenlimitinkb"),
-            HeaderValue::from_static("1"),
-        );
         let state = Arc::new(Mutex::new(CursorState::default()));
         let (response, token) = fetch_next_page(
             driver.clone(),
             state.clone(),
             "dbs/db/colls/c".into(),
             None,
-            options,
+            page_settings_with_token_limit(),
             request.clone(),
             PlanOptions::default(),
         )
@@ -1501,7 +1507,13 @@ pub(super) mod tests {
             }
             body => body.into_items::<serde_json::Value>().unwrap(),
         };
-        let remaining = drain_feed_rows(&driver, &request, Some(token)).await;
+        let remaining = drain_feed_rows_with_settings(
+            &driver,
+            &request,
+            Some(token),
+            page_settings_with_token_limit,
+        )
+        .await;
         let ids: Vec<_> = first
             .iter()
             .chain(&remaining)
@@ -1577,7 +1589,6 @@ pub(super) mod tests {
             feed_range: None,
             query_plan_mode: None,
             max_fan_out: None,
-            continuation_limit_kb: None,
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: None,
@@ -1585,12 +1596,10 @@ pub(super) mod tests {
         let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
         assert_eq!(rows.len(), 9);
         assert!(rows.iter().all(|row| row["tenant"] == "tenant-1"));
-        request.continuation_limit_kb = Some(1);
-        let limited_rows =
-            drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
+        let limited_rows = drain_query_with_token_limit(&driver, &request).await;
         assert_eq!(limited_rows, rows);
         request.partition_key = Some(partition_key_from_json(r#"["tenant-1","key-5"]"#).unwrap());
-        let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
+        let rows = drain_query_with_token_limit(&driver, &request).await;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["id"], "5");
         request.partition_key =
@@ -1777,7 +1786,7 @@ pub(super) mod tests {
             let (driver, rule) = setup_fault(operation, Duration::from_secs(60)).await;
             let cursor = ItemFeedCursor::default();
             let mut options = two_item_page_settings();
-            options.configured_driver_timeout_policy = None;
+            options.configured_timeout_policy = None;
             let fetch = tokio::spawn(fetch_next_query_page(
                 driver.clone(),
                 cursor.state.clone(),
@@ -2126,13 +2135,13 @@ pub(super) mod tests {
         let mut request = query_request("SELECT * FROM c");
         if let FeedRequest::Query(ref mut query) = request {
             query.partition_key = Some(PartitionKey::from("customer-501"));
-            query.continuation_limit_kb = Some(1);
         }
-        let (rows, token) = fetch_feed_rows(
+        let (rows, token) = fetch_feed_rows_with_settings(
             &driver,
             &Arc::new(Mutex::new(CursorState::default())),
             &request,
             None,
+            page_settings_with_token_limit(),
         )
         .await;
         assert!(expected_token.len() > 1024);
@@ -2154,7 +2163,6 @@ pub(super) mod tests {
             feed_range: None,
             query_plan_mode: None,
             max_fan_out: None,
-            continuation_limit_kb: None,
             max_buffered_query_window: None,
             full_text_score_scope: FullTextScoreScope::Global,
             max_item_count: Some(MaxItemCountHint::Limit(NonZeroU32::new(5).unwrap())),
@@ -2172,12 +2180,10 @@ pub(super) mod tests {
         assert_eq!(rows[0]["id"], "5");
         request.partition_key = None;
 
-        request.continuation_limit_kb = Some(1);
-        let rows = drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
+        let rows = drain_query_with_token_limit(&driver, &request).await;
         assert_eq!(rows.len(), 12);
         request.feed_range = Some(("".into(), "FF".into()));
-        let ranged_rows =
-            drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await;
+        let ranged_rows = drain_query_with_token_limit(&driver, &request).await;
         assert_eq!(ranged_rows, rows);
         let ranges = driver
             .resolve_all_partition_key_ranges(&container, false)
@@ -2187,7 +2193,7 @@ pub(super) mod tests {
         let mut all = Vec::new();
         for range in ranges {
             request.feed_range = Some((range.min_inclusive.to_hex(), range.max_exclusive.to_hex()));
-            all.extend(drain_feed_rows(&driver, &FeedRequest::Query(request.clone()), None).await);
+            all.extend(drain_query_with_token_limit(&driver, &request).await);
         }
         assert_eq!(all.len(), 12);
         let ids: BTreeSet<_> = all.iter().map(|row| row["id"].as_str().unwrap()).collect();
@@ -2241,15 +2247,13 @@ pub(super) mod tests {
         for client_strategy in [None, Some(ReadConsistencyStrategy::Session)] {
             let url = Url::parse("https://feed-consistency.emulator.local").unwrap();
             let observed = Arc::new(Requests::default());
-            let emulator = Arc::new(
-                InMemoryEmulatorHttpClient::new(
-                    VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
-                        .unwrap()
-                        .with_consistency(ConsistencyLevel::Session),
-                )
-                .with_request_observer(observed.clone()),
+            let emulator = emulator_with_database(
+                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                    .unwrap()
+                    .with_consistency(ConsistencyLevel::Session),
+                "db",
+                Some(observed.clone()),
             );
-            emulator.store().create_database("db");
             emulator.store().create_container_with_config(
                 "db",
                 "c",
@@ -2259,20 +2263,14 @@ pub(super) mod tests {
                     .build()
                     .unwrap(),
             );
-            let runtime = emulator.runtime_builder().build().await.unwrap();
+
             let mut defaults = OperationOptionsBuilder::new().build();
             defaults.read_consistency_strategy = client_strategy;
-            let driver = runtime
-                .create_driver(
-                    DriverOptions::builder(AccountReference::with_account_key(
-                        url,
-                        "ZW11bGF0b3Ita2V5",
-                    ))
-                    .with_operation_options(defaults)
-                    .build(),
-                )
-                .await
-                .unwrap();
+            let driver = connect(
+                emulator.runtime_builder(),
+                account(url).with_operation_options(defaults),
+            )
+            .await;
             let container = driver
                 .resolve_container("db", "c", Default::default())
                 .await
@@ -2402,17 +2400,15 @@ pub(super) mod tests {
         for (index, (client, request, expected)) in cases.into_iter().enumerate() {
             let url = Url::parse("https://westus.emulator.local").unwrap();
             let observed = Arc::new(Requests::default());
-            let emulator = Arc::new(
-                InMemoryEmulatorHttpClient::new(
-                    VirtualAccountConfig::new(vec![
-                        VirtualRegion::new(w, url.clone()),
-                        VirtualRegion::new(r, Url::parse("https://eastus.emulator.local").unwrap()),
-                    ])
-                    .unwrap(),
-                )
-                .with_request_observer(observed.clone()),
+            let emulator = emulator_with_database(
+                VirtualAccountConfig::new(vec![
+                    VirtualRegion::new(w, url.clone()),
+                    VirtualRegion::new(r, Url::parse("https://eastus.emulator.local").unwrap()),
+                ])
+                .unwrap(),
+                "db",
+                Some(observed.clone()),
             );
-            emulator.store().create_database("db");
             emulator.store().create_container_with_config(
                 "db",
                 "c",
@@ -2422,18 +2418,12 @@ pub(super) mod tests {
                     .build()
                     .unwrap(),
             );
-            let runtime = emulator.runtime_builder().build().await.unwrap();
-            let driver = runtime
-                .create_driver(
-                    DriverOptions::builder(AccountReference::with_account_key(
-                        url,
-                        "ZW11bGF0b3Ita2V5",
-                    ))
-                    .with_preferred_regions(vec![Region::WEST_US, Region::EAST_US])
-                    .build(),
-                )
-                .await
-                .unwrap();
+
+            let driver = connect(
+                emulator.runtime_builder(),
+                account(url).with_preferred_regions(vec![Region::WEST_US, Region::EAST_US]),
+            )
+            .await;
             let container = driver
                 .resolve_container("db", "c", Default::default())
                 .await
@@ -2695,10 +2685,10 @@ pub(super) mod tests {
                     .unwrap();
                 kwargs.set_item("settings", settings).unwrap();
                 let prepared = namespace.call((), Some(&kwargs)).unwrap();
-                let (_, modifiers, token, _) = extract_cursor_inputs(&prepared).unwrap();
+                let (_, request_settings, token, _) = extract_cursor_inputs(&prepared).unwrap();
                 assert_eq!(token.as_deref(), Some("c2.sdk-token"));
                 assert_eq!(
-                    modifiers
+                    request_settings
                         .custom_headers
                         .get(&HeaderName::from_static("x-ms-continuation"))
                         .map(|value| value.as_str()),
@@ -2733,16 +2723,9 @@ pub(super) mod tests {
         }
 
         pyo3::Python::initialize();
-        let url = Url::parse("https://headers.emulator.local").unwrap();
         let observed = Arc::new(Requests::default());
-        let emulator = Arc::new(
-            InMemoryEmulatorHttpClient::new(
-                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
-                    .unwrap(),
-            )
-            .with_request_observer(observed.clone()),
-        );
-        emulator.store().create_database("db");
+        let (emulator, url) =
+            single_region_emulator("headers.emulator.local", "db", Some(observed.clone()));
         emulator.store().create_container_with_config(
             "db",
             "c",
@@ -2752,14 +2735,8 @@ pub(super) mod tests {
                 .build()
                 .unwrap(),
         );
-        let runtime = emulator.runtime_builder().build().await.unwrap();
-        let driver = runtime
-            .create_driver(
-                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                    .build(),
-            )
-            .await
-            .unwrap();
+
+        let driver = connect(emulator.runtime_builder(), account(url)).await;
         let container = driver
             .resolve_container("db", "c", Default::default())
             .await
@@ -2778,16 +2755,11 @@ pub(super) mod tests {
         }
         // First send the change feed with only the SDK's own headers, then
         // through a cursor with the customer's headers. Both must match.
-        let driver_options = build_operation_options(
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            None,
-            options.custom_headers.clone(),
-        );
+        let driver_options = RequestHeadersAndOptions {
+            custom_headers: options.custom_headers.clone(),
+            ..Default::default()
+        }
+        .into_operation_options(None);
         let mut plan = driver
             .plan_operation(
                 request.operation(container.clone()).unwrap(),
@@ -2876,18 +2848,16 @@ pub(super) mod tests {
         let west = Url::parse("https://westus.emulator.local").unwrap();
         let east = Url::parse("https://eastus.emulator.local").unwrap();
         let hosts = Arc::new(ChangeFeedHosts::default());
-        let emulator = Arc::new(
-            InMemoryEmulatorHttpClient::new(
-                VirtualAccountConfig::new(vec![
-                    VirtualRegion::new("West US", west.clone()),
-                    VirtualRegion::new("East US", east),
-                ])
-                .unwrap()
-                .with_replication_config(ReplicationConfig::immediate()),
-            )
-            .with_request_observer(hosts.clone()),
+        let emulator = emulator_with_database(
+            VirtualAccountConfig::new(vec![
+                VirtualRegion::new("West US", west.clone()),
+                VirtualRegion::new("East US", east),
+            ])
+            .unwrap()
+            .with_replication_config(ReplicationConfig::immediate()),
+            "db",
+            Some(hosts.clone()),
         );
-        emulator.store().create_database("db");
         emulator.store().create_container_with_config(
             "db",
             "c",
@@ -2897,13 +2867,10 @@ pub(super) mod tests {
                 .build()
                 .unwrap(),
         );
-        let runtime = emulator.runtime_builder().build().await.unwrap();
-        let driver = runtime
-            .create_driver(
-                DriverOptions::builder(AccountReference::with_account_key(
-                    west,
-                    "ZW11bGF0b3Ita2V5",
-                ))
+
+        let driver = connect(
+            emulator.runtime_builder(),
+            account(west)
                 .with_preferred_regions(vec![Region::WEST_US, Region::EAST_US])
                 .with_partition_failover_options(
                     crate::runtime::partition_failover_options().unwrap(),
@@ -2914,11 +2881,9 @@ pub(super) mod tests {
                     azure_data_cosmos_driver::options::OperationOptionsBuilder::new()
                         .with_excluded_regions(excluded.iter().map(|r| r.to_string()).collect())
                         .build(),
-                )
-                .build(),
-            )
-            .await
-            .unwrap();
+                ),
+        )
+        .await;
         (driver, hosts)
     }
 
@@ -2930,7 +2895,7 @@ pub(super) mod tests {
             (Some("East US"), "westus.emulator.local"),
         ] {
             let mut options = two_item_page_settings();
-            options.excluded_regions_value = excluded.map(|r| [r.to_owned()].into_iter().collect());
+            options.excluded_regions = excluded.map(|r| [r.to_owned()].into_iter().collect());
             let (page, _) = fetch_next_page(
                 driver.clone(),
                 Arc::new(Mutex::new(CursorState::default())),

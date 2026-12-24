@@ -21,8 +21,8 @@ use azure_data_cosmos_driver::{
     },
     options::{
         AvailabilityStrategy, BinaryEncodingOptions, ContentResponseOnWrite,
-        EndToEndOperationLatencyPolicy, ExcludedRegions, OperationOptionsBuilder, PatchStrategy,
-        ReadConsistencyStrategy, ThroughputControlOptions, Utf8DecodingMode,
+        EndToEndOperationLatencyPolicy, ExcludedRegions, OperationOptions, OperationOptionsBuilder,
+        PatchStrategy, ReadConsistencyStrategy, ThroughputControlOptions, Utf8DecodingMode,
     },
 };
 
@@ -39,23 +39,24 @@ use super::partition_key_input::{extract_partition_key, BindingPartitionKey};
 /// Some settings become the typed fields below. The rest are kept as custom
 /// headers. Code for a specific call may use a custom header before the
 /// request is sent; for example, patch turns If-Match into a patch condition.
+#[derive(Default)]
 pub(crate) struct RequestHeadersAndOptions {
     /// Activity ID to send with the request.
-    pub(crate) activity_header: Option<String>,
+    pub(crate) activity_id: Option<String>,
     /// Session token to send with the request.
-    pub(crate) session_header: Option<String>,
+    pub(crate) session_token: Option<String>,
     /// `no_response=True` gives Disabled and `False` gives Enabled. `None`
     /// leaves the driver's default: create, upsert and replace skip the item,
     /// and patch returns it. Used only for writes; it does not affect reads.
     pub(crate) content_response_on_write: Option<ContentResponseOnWrite>,
     /// Regions this request must not use.
-    pub(crate) excluded_regions_value: Option<ExcludedRegions>,
+    pub(crate) excluded_regions: Option<ExcludedRegions>,
     /// Time limit from the `timeout_seconds` setting. Time already spent in
     /// the Python part of the SDK is not subtracted.
-    pub(crate) configured_driver_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
+    pub(crate) configured_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
     /// Time left from the timeout passed to this call. It covers the
     /// container lookup and the request together.
-    pub(crate) remaining_binding_timeout: Option<Duration>,
+    pub(crate) remaining_timeout: Option<Duration>,
     /// Hedging for this request. Not set: the client setting is used.
     /// Disabled: hedging is off for this call. Hedging: on, with the given
     /// threshold.
@@ -76,24 +77,8 @@ pub(crate) struct RequestHeadersAndOptions {
 
 #[cfg(test)]
 impl RequestHeadersAndOptions {
-    /// Empty request settings for tests: no headers, no options, and response
-    /// content turned on.
     pub(crate) fn for_tests() -> Self {
-        Self {
-            activity_header: None,
-            session_header: None,
-            content_response_on_write: None,
-            excluded_regions_value: None,
-            configured_driver_timeout_policy: None,
-            remaining_binding_timeout: None,
-            availability_strategy: None,
-            read_consistency_strategy: None,
-            patch_strategy: None,
-            patch_tracking_id: None,
-            throughput_control: None,
-            utf8_decoding_mode: None,
-            custom_headers: HashMap::new(),
-        }
+        Self::default()
     }
 }
 
@@ -103,8 +88,8 @@ pub(crate) fn extract_item_operation_inputs<'py>(
 ) -> PyResult<(String, BindingPartitionKey, RequestHeadersAndOptions)> {
     let container_link: String = prepared.getattr("container_link")?.extract()?;
     let partition_key = extract_partition_key(prepared)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((container_link, partition_key, modifiers))
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((container_link, partition_key, request_settings))
 }
 
 /// Copy the request body bytes.
@@ -117,15 +102,29 @@ pub(crate) fn extract_body_bytes<'py>(prepared: &Bound<'py, PyAny>) -> PyResult<
         .to_vec())
 }
 
-/// Read `item_id`, or raise `ValueError(error_message)` when it is not set.
-pub(crate) fn extract_required_item_id<'py>(
-    prepared: &Bound<'py, PyAny>,
+fn extract_required_id(
+    prepared: &Bound<'_, PyAny>,
+    field: &'static str,
     error_message: &'static str,
 ) -> PyResult<String> {
     prepared
-        .getattr("item_id")?
+        .getattr(field)?
         .extract::<Option<String>>()?
         .ok_or_else(|| PyValueError::new_err(error_message))
+}
+
+pub(crate) fn extract_required_item_id(
+    prepared: &Bound<'_, PyAny>,
+    error_message: &'static str,
+) -> PyResult<String> {
+    extract_required_id(prepared, "item_id", error_message)
+}
+
+pub(crate) fn extract_required_target_id(
+    prepared: &Bound<'_, PyAny>,
+    error_message: &'static str,
+) -> PyResult<String> {
+    extract_required_id(prepared, "target_id", error_message)
 }
 
 /// Item ID for create and upsert. Use `item_id` when it is set and not empty;
@@ -180,50 +179,75 @@ pub(super) fn with_request_ids(
     op
 }
 
-/// Build the request options from the request settings.
-///
-/// Callers pass `content_response` only for writes (including patch); `None`
-/// leaves that option unset.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn build_operation_options(
-    content_response: Option<ContentResponseOnWrite>,
-    excluded_regions: Option<ExcludedRegions>,
-    configured_driver_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
-    availability_strategy: Option<AvailabilityStrategy>,
-    throughput_control: Option<ThroughputControlOptions>,
-    utf8_decoding_mode: Option<Utf8DecodingMode>,
-    read_consistency_strategy: Option<ReadConsistencyStrategy>,
-    custom_headers: HashMap<HeaderName, HeaderValue>,
-) -> azure_data_cosmos_driver::options::OperationOptions {
-    // The Python part of the SDK reads JSON text, so binary responses are
-    // turned off.
-    let mut builder = OperationOptionsBuilder::new()
-        .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false));
-    if let Some(strategy) = read_consistency_strategy {
-        builder = builder.with_read_consistency_strategy(strategy);
+impl RequestHeadersAndOptions {
+    /// A lookup shares routing and time limits, not the request's headers,
+    /// write conditions, throughput controls or consistency override.
+    pub(super) fn lookup_options(
+        &self,
+        deadline: Option<tokio::time::Instant>,
+    ) -> OperationOptions {
+        Self {
+            excluded_regions: self.excluded_regions.clone(),
+            configured_timeout_policy: super::deadline::driver_time_limit(
+                deadline,
+                self.configured_timeout_policy.clone(),
+            ),
+            availability_strategy: self.availability_strategy,
+            utf8_decoding_mode: self.utf8_decoding_mode,
+            read_consistency_strategy: Some(ReadConsistencyStrategy::Default),
+            ..Self::default()
+        }
+        .into_operation_options(None)
     }
-    if let Some(mode) = utf8_decoding_mode {
-        builder = builder.with_utf8_decoding_mode(mode);
+
+    pub(super) fn into_operation(
+        mut self,
+        op: CosmosOperation,
+        content_response: Option<ContentResponseOnWrite>,
+    ) -> (CosmosOperation, OperationOptions) {
+        let op = with_request_ids(op, self.activity_id.take(), self.session_token.take());
+        if !op.is_read_only() {
+            self.read_consistency_strategy = None;
+        }
+        (op, self.into_operation_options(content_response))
     }
-    if let Some(cr) = content_response {
-        builder = builder.with_content_response_on_write(cr);
+
+    pub(super) fn into_operation_options(
+        self,
+        content_response: Option<ContentResponseOnWrite>,
+    ) -> OperationOptions {
+        // The Python part of the SDK reads JSON text, so binary responses are
+        // turned off.
+        let mut builder = OperationOptionsBuilder::new()
+            .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false));
+        if let Some(strategy) = self.read_consistency_strategy {
+            builder = builder.with_read_consistency_strategy(strategy);
+        }
+        if let Some(mode) = self.utf8_decoding_mode {
+            builder = builder.with_utf8_decoding_mode(mode);
+        }
+        if let Some(cr) = content_response {
+            builder = builder.with_content_response_on_write(cr);
+        }
+        if let Some(regions) = self.excluded_regions {
+            builder = builder.with_excluded_regions(regions);
+        }
+        if let Some(policy) = self.configured_timeout_policy {
+            builder = builder.with_end_to_end_latency_policy(policy);
+        }
+        if let Some(strategy) = self.availability_strategy {
+            builder = builder.with_availability_strategy(strategy);
+        }
+        if let Some(control) = self.throughput_control {
+            builder = builder.with_throughput_control(control);
+        }
+        if !self.custom_headers.is_empty() {
+            builder = builder.with_custom_headers(self.custom_headers);
+        }
+        let mut options = builder.build();
+        options.patch_strategy = self.patch_strategy;
+        options
     }
-    if let Some(regions) = excluded_regions {
-        builder = builder.with_excluded_regions(regions);
-    }
-    if let Some(policy) = configured_driver_timeout_policy {
-        builder = builder.with_end_to_end_latency_policy(policy);
-    }
-    if let Some(strategy) = availability_strategy {
-        builder = builder.with_availability_strategy(strategy);
-    }
-    if let Some(control) = throughput_control {
-        builder = builder.with_throughput_control(control);
-    }
-    if !custom_headers.is_empty() {
-        builder = builder.with_custom_headers(custom_headers);
-    }
-    builder.build()
 }
 
 /// Convert one JSON value into one partition key value.
@@ -488,20 +512,19 @@ pub(crate) fn extract_database_prepared_inputs<'py>(
     prepared: &Bound<'py, PyAny>,
     error_message: &'static str,
 ) -> PyResult<(String, RequestHeadersAndOptions)> {
-    let database_id = extract_required_item_id(prepared, error_message)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, modifiers))
+    let database_id = extract_required_target_id(prepared, error_message)?;
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((database_id, request_settings))
 }
 
-/// Read the database ID and request settings for listing or querying
-/// containers.
-pub(crate) fn extract_container_feed_prepared_inputs<'py>(
+/// Read the database ID and request settings for creating, listing or querying containers.
+pub(crate) fn extract_database_link_inputs<'py>(
     prepared: &Bound<'py, PyAny>,
 ) -> PyResult<(String, RequestHeadersAndOptions)> {
     let link: String = prepared.getattr("container_link")?.extract()?;
     let database_id = parse_database_link(&link)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, modifiers))
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((database_id, request_settings))
 }
 
 /// Read the database ID, container ID and request settings for reading,
@@ -511,8 +534,8 @@ pub(crate) fn extract_container_point_prepared_inputs<'py>(
 ) -> PyResult<(String, String, RequestHeadersAndOptions)> {
     let link: String = prepared.getattr("container_link")?.extract()?;
     let (database_id, container_id) = parse_container_link(&link)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, container_id, modifiers))
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((database_id, container_id, request_settings))
 }
 
 /// Parse `dbs/<db>` into a database name.
@@ -918,7 +941,7 @@ mod tests {
                 .set_item("settings", crate::wire::settings::test_settings(py))
                 .unwrap();
             attributes.set_item("headers", PyDict::new(py)).unwrap();
-            attributes.set_item("item_id", "db1").unwrap();
+            attributes.set_item("target_id", "db1").unwrap();
             let prepared = py
                 .import("types")
                 .unwrap()
@@ -927,12 +950,12 @@ mod tests {
                 .call((), Some(&attributes))
                 .unwrap();
 
-            let (database_id, modifiers) =
+            let (database_id, request_settings) =
                 extract_database_prepared_inputs(&prepared, "database id required")
                     .expect("database extraction must succeed");
 
             assert_eq!(database_id, "db1");
-            assert!(modifiers.custom_headers.is_empty());
+            assert!(request_settings.custom_headers.is_empty());
         });
     }
 }

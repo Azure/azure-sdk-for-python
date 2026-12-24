@@ -33,7 +33,6 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
         )?)?;
         m.add_function(wrap_pyfunction!(wire::operation_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::attempt_count, m)?)?;
-        m.add_function(wrap_pyfunction!(wire::take_http_versions, m)?)?;
         m.add_function(wrap_pyfunction!(wire::diagnostics_json_count, m)?)?;
         m.add_function(wrap_pyfunction!(wire::retry_count, m)?)?;
         m.add_class::<wire::lifecycle::AsyncOperationProbe>()?;
@@ -67,7 +66,7 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(runtime::acquire_driver_handle, m)?)?;
     m.add_function(wrap_pyfunction!(runtime::release_driver_handle, m)?)?;
     m.add_function(wrap_pyfunction!(
-        runtime::validate_runtime_configuration,
+        runtime::reject_unsupported_client_settings,
         m
     )?)?;
     m.add_function(wrap_pyfunction!(runtime::runtime_configuration, m)?)?;

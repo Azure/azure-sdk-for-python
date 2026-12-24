@@ -1483,6 +1483,7 @@ also raises `TypeError`.
 |---|---|
 | On v4 sync, `read_item(id, pk, False)` set [`populate_query_metrics`](#populate-query-metrics-on-writes) to `False`. | Use `read_item(id, pk)`. |
 | In v4, passing `item=""` returned HTTP 401. In vNext, the Python wrapper raises `ValueError` before sending the request. | Pass a nonempty item ID. If your app handles HTTP 401 for an empty ID, check the ID before calling `read_item()` instead. |
+| **`max_integrated_cache_staleness_in_ms` must be a non-negative integer or `None`.** v4 accepted `5.0` and `True`. vNext raises `TypeError` for both before sending the request. | Pass a whole number of milliseconds, such as `5`. `0` or `None` sends no cache-age limit. |
 | **Hedging is on by default for eligible point reads.** vNext can try one additional region. It rejects `threshold_steps_ms`, which v4 accepted. | Use `threshold_ms` to change the delay, not to enable hedging. Use `False` to turn it off. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps). |
 
 <a id="partitionless-containers"></a>
@@ -1774,7 +1775,7 @@ order**: properties omitted from `order` are removed.
 | **Only `body` can be positional.** On v4 sync, `upsert_item(order, True)` set the deprecated `populate_query_metrics` option. v4 async already rejected a second positional argument. | Use `upsert_item(order)` on either vNext client. Drop the metrics option rather than passing it by name; it does not apply to a write. |
 | **Invalid bodies now raise `TypeError` consistently.** v4 raised `AttributeError` for a list or JSON string. For `None`, v4 sync raised `ValueError` and v4 async raised `TypeError`. | Pass a mapping such as `order`, not `json.dumps(order)`. |
 | **A missing or empty `id` now raises `ValueError`.** v4 sent the write and the service returned HTTP 400. | Supply a non-empty `id`; upsert does not generate one. |
-| **`NaN` or infinity now raises `ValueError` when the SDK takes the partition key from the body.** v4 returned HTTP 400. With an explicitly supplied partition key, vNext can still return HTTP 400. | Use finite numbers in the order. Do not rely on every invalid number producing a service error. |
+| **`NaN` and infinity now raise `ValueError` before the write**, even when you pass the partition key separately. v4 sent the item and the service returned HTTP 400. | Neither value is a valid JSON number. Check numeric input before writing. Don’t rely on catching a service error. |
 
 **Method signature for sync and async clients**
 
@@ -1821,7 +1822,7 @@ order and returns 404 rather than overwriting its successor.
 | **vNext checks `If-Match` in `initial_headers`.** v4 ignored the header and overwrote the item. If the ETag is stale, the service rejects that attempt and vNext raises `CosmosAccessConditionFailedError` (412). See [lost write responses](#lost-write-response). | Use `etag=order["_etag"], match_condition=MatchConditions.IfNotModified` to reject a stale replacement in both versions. |
 | **`If-None-Match` is rejected.** v4 replaced the order even when the ETag matched. vNext raises `TypeError` before sending the write. | To replace only the version you read, use `etag=order["_etag"], match_condition=MatchConditions.IfNotModified`. |
 | **The body must be a mapping.** A list, `None`, `str`, `bytes` or `bytearray` raises `TypeError` instead of v4's `AttributeError`. | Pass a `dict` to both standalone and batch replacements. If you have a JSON object as text, use `json.loads` first. |
-| **When the SDK reads the partition key from the body, `NaN` or infinity raises `ValueError`.** v4 returned HTTP 400. | Supply finite numbers. If you supply the partition key separately, invalid JSON can still produce HTTP 400. |
+| **`NaN` and infinity now raise `ValueError` before the write**, even when you pass the partition key separately. v4 sent the item and the service returned HTTP 400. | Neither value is a valid JSON number. Check numeric input before writing. Don’t rely on catching a service error. |
 | **Only `item` and `body` can be positional.** On v4 sync, the third argument in `replace_item(id, body, False)` was `populate_query_metrics`. v4 async already rejected it. | Use `replace_item(id, body)`. Drop the metrics option rather than passing it by name. |
 
 **Method signature for sync and async clients**

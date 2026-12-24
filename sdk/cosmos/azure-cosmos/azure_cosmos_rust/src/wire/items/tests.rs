@@ -2,23 +2,22 @@
 // Licensed under the MIT License.
 
 use super::*;
+use crate::test_support::{account, connect, emulator_with_database, single_region_emulator};
 use crate::wire::response::tuple_from_result;
 use azure_core::http::{
     headers::{HeaderName, HeaderValue},
     Method, Request, Url,
 };
 use azure_data_cosmos_driver::{
-    driver::{CosmosDriverRuntime, CosmosDriverRuntimeBuilder},
+    driver::CosmosDriverRuntime,
     in_memory_emulator::{
         ConsistencyLevel, ContainerConfig, InMemoryEmulatorHttpClient, RequestObserver,
         VirtualAccountConfig, VirtualRegion, WriteMode,
     },
-    models::{
-        AccountReference, FeedRange, PartitionKeyDefinition, PartitionKeyVersion, ResponseBody,
-    },
+    models::{FeedRange, PartitionKeyDefinition, PartitionKeyVersion, ResponseBody},
     options::{
-        BinaryEncodingOptions, ContentResponseOnWrite, DriverOptions, DriverOptionsBuilder,
-        OperationOptionsBuilder, ReadConsistencyStrategy, Region, ThrottlingRetryOptionsBuilder,
+        BinaryEncodingOptions, ContentResponseOnWrite, OperationOptionsBuilder,
+        ReadConsistencyStrategy, Region, ThrottlingRetryOptionsBuilder,
         ThroughputControlOptionsBuilder,
     },
 };
@@ -87,22 +86,21 @@ async fn seeded_driver_with_emulator() -> (
     pyo3::Python::initialize();
     let url = Url::parse("https://read.emulator.local").unwrap();
     let requests = Arc::new(Requests::default());
-    let emulator = Arc::new(
-        InMemoryEmulatorHttpClient::new(
-            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
-                .unwrap()
-                .with_consistency(ConsistencyLevel::Strong),
-        )
-        .with_request_observer(requests.clone()),
+    let emulator = emulator_with_database(
+        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+            .unwrap()
+            .with_consistency(ConsistencyLevel::Strong),
+        "db1",
+        Some(requests.clone()),
     );
-    emulator.store().create_database("db1");
     emulator
         .store()
         .create_container("db1", "coll1", PartitionKeyDefinition::from("/pk"));
+
     let runtime = emulator.runtime_builder().build().await.unwrap();
     let driver = runtime
         .create_driver(
-            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
+            account(url)
                 .with_partition_failover_options(
                     crate::runtime::partition_failover_options().unwrap(),
                 )
@@ -144,16 +142,21 @@ async fn read(
 ) -> Result<CosmosResponse, CosmosError> {
     execute_item_on_driver(
         driver.clone(),
-        "db1".into(),
-        "coll1".into(),
-        Some(PartitionKey::from("pk-1")),
-        target,
-        Vec::new(),
-        settings,
-        false,
-        |item, _| CosmosOperation::read_item(item),
+        ItemCall {
+            container_link: "dbs/db1/colls/coll1",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("pk-1")),
+            request_settings: settings,
+            target,
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::read_item(item),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
 }
@@ -389,11 +392,7 @@ async fn transport_failure_marks_only_definitely_unsent_requests() {
         (FaultInjectionErrorType::ConnectionError, true),
         (FaultInjectionErrorType::ResponseTimeout, false),
     ] {
-        let url = Url::parse("https://item-transport.emulator.local").unwrap();
-        let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
-            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-        ));
-        emulator.store().create_database("db");
+        let (emulator, url) = single_region_emulator("item-transport.emulator.local", "db", None);
         emulator
             .store()
             .create_container("db", "c", PartitionKeyDefinition::from("/pk"));
@@ -412,30 +411,29 @@ async fn transport_failure_marks_only_definitely_unsent_requests() {
             )
             .build(),
         );
-        let runtime = emulator
-            .runtime_builder_with_fault_rules(vec![fault.clone()])
-            .build()
-            .await
-            .unwrap();
-        let driver = runtime
-            .create_driver(
-                DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                    .build(),
-            )
-            .await
-            .unwrap();
+
+        let driver = connect(
+            emulator.runtime_builder_with_fault_rules(vec![fault.clone()]),
+            account(url),
+        )
+        .await;
         let result = execute_item_on_driver(
             driver,
-            "db".into(),
-            "c".into(),
-            None,
-            "item".into(),
-            br#"{"id":"item","pk":"A"}"#.to_vec(),
-            RequestHeadersAndOptions::for_tests(),
-            true,
-            |item, body| CosmosOperation::create_item(item).with_body(body),
+            ItemCall {
+                container_link: "dbs/db/colls/c",
+                partition_key: BindingPartitionKey::Extract,
+                request_settings: RequestHeadersAndOptions::for_tests(),
+                target: "item".into(),
+                body_bytes: br#"{"id":"item","pk":"A"}"#.to_vec(),
+                operation_name: "create_item",
+                honor_content_response: true,
+                #[cfg(feature = "test-probes")]
+                include_fault_diagnostics: false,
+                build_op: |item, body| CosmosOperation::create_item(item).with_body(body),
+            },
             None,
         )
+        .unwrap()
         .await
         .unwrap();
         assert!(fault.hit_count() > 0);
@@ -460,11 +458,7 @@ async fn create_that_times_out_before_reaching_the_service_can_be_retried() {
     };
 
     pyo3::Python::initialize();
-    let url = Url::parse("https://create-timeout.emulator.local").unwrap();
-    let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
-        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-    ));
-    emulator.store().create_database("db");
+    let (emulator, url) = single_region_emulator("create-timeout.emulator.local", "db", None);
     emulator
         .store()
         .create_container("db", "c", PartitionKeyDefinition::from("/pk"));
@@ -483,35 +477,34 @@ async fn create_that_times_out_before_reaching_the_service_can_be_retried() {
         )
         .build(),
     );
-    let driver = emulator
-        .runtime_builder_with_fault_rules(vec![delay.clone()])
-        .build()
-        .await
-        .unwrap()
-        .create_driver(
-            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                .build(),
-        )
-        .await
-        .unwrap();
+    let driver = connect(
+        emulator.runtime_builder_with_fault_rules(vec![delay.clone()]),
+        account(url),
+    )
+    .await;
     let run = |op: &'static str| {
         let driver = driver.clone();
         async move {
             execute_item_on_driver(
                 driver,
-                "db".into(),
-                "c".into(),
-                Some(PartitionKey::from("A")),
-                "item".into(),
-                br#"{"id":"item","pk":"A"}"#.to_vec(),
-                RequestHeadersAndOptions::for_tests(),
-                false,
-                move |item, body| match op {
-                    "create" => CosmosOperation::create_item(item).with_body(body),
-                    _ => CosmosOperation::read_item(item),
+                ItemCall {
+                    container_link: "dbs/db/colls/c",
+                    partition_key: BindingPartitionKey::Components(PartitionKey::from("A")),
+                    request_settings: RequestHeadersAndOptions::for_tests(),
+                    target: "item".into(),
+                    body_bytes: br#"{"id":"item","pk":"A"}"#.to_vec(),
+                    operation_name: "test_item",
+                    honor_content_response: false,
+                    #[cfg(feature = "test-probes")]
+                    include_fault_diagnostics: false,
+                    build_op: move |item, body| match op {
+                        "create" => CosmosOperation::create_item(item).with_body(body),
+                        _ => CosmosOperation::read_item(item),
+                    },
                 },
                 None,
             )
+            .unwrap()
             .await
             .unwrap()
         }
@@ -549,15 +542,12 @@ impl RequestObserver for ReplacementPaths {
 #[tokio::test]
 async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     pyo3::Python::initialize();
-    let url = Url::parse("https://single-call.emulator.local").unwrap();
     let replacements = Arc::new(ReplacementPaths::default());
-    let emulator = Arc::new(
-        InMemoryEmulatorHttpClient::new(
-            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-        )
-        .with_request_observer(replacements.clone()),
+    let (emulator, url) = single_region_emulator(
+        "single-call.emulator.local",
+        "db",
+        Some(replacements.clone()),
     );
-    emulator.store().create_database("db");
     emulator.store().create_container_with_config(
         "db",
         "c",
@@ -567,19 +557,16 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
             .build()
             .unwrap(),
     );
-    let runtime = emulator.runtime_builder().build().await.unwrap();
-    let driver = runtime
-        .create_driver(
-            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                .with_operation_options(
-                    OperationOptionsBuilder::new()
-                        .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false))
-                        .build(),
-                )
+
+    let driver = connect(
+        emulator.runtime_builder(),
+        account(url).with_operation_options(
+            OperationOptionsBuilder::new()
+                .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false))
                 .build(),
-        )
-        .await
-        .unwrap();
+        ),
+    )
+    .await;
     for (build, body) in [
         (
             CosmosOperation::create_item as fn(ItemReference) -> CosmosOperation,
@@ -596,16 +583,21 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     ] {
         let result = execute_item_on_driver(
             driver.clone(),
-            "db".into(),
-            "c".into(),
-            None,
-            "item".into(),
-            body.to_vec(),
-            RequestHeadersAndOptions::for_tests(),
-            true,
-            |item, body| build(item).with_body(body),
+            ItemCall {
+                container_link: "dbs/db/colls/c",
+                partition_key: BindingPartitionKey::Extract,
+                request_settings: RequestHeadersAndOptions::for_tests(),
+                target: "item".into(),
+                body_bytes: body.to_vec(),
+                operation_name: "test_item",
+                honor_content_response: true,
+                #[cfg(feature = "test-probes")]
+                include_fault_diagnostics: false,
+                build_op: |item, body| build(item).with_body(body),
+            },
             None,
         )
+        .unwrap()
         .await
         .unwrap()
         .unwrap();
@@ -613,31 +605,41 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     }
     execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        Some(PartitionKey::from("A")),
-        "item".into(),
-        br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
-        RequestHeadersAndOptions::for_tests(),
-        true,
-        |item, body| CosmosOperation::patch_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("A")),
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "item".into(),
+            body_bytes: br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
+            operation_name: "patch_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::patch_item(item).with_body(body),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap();
     let read = execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        Some(PartitionKey::from("A")),
-        "item".into(),
-        Vec::new(),
-        RequestHeadersAndOptions::for_tests(),
-        false,
-        |item, _| CosmosOperation::read_item(item),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("A")),
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "item".into(),
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::read_item(item),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap();
@@ -658,16 +660,21 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     guarded.content_response_on_write = Some(ContentResponseOnWrite::Disabled);
     let replaced = execute_item_on_driver(
         driver.clone(),
-        "unused-database".into(),
-        "unused-container".into(),
-        None,
-        ItemTarget::from_self_link("dbs/db/colls/c/docs/item/").unwrap(),
-        br#"{"id":"item","pk":"A","n":2}"#.to_vec(),
-        guarded,
-        true,
-        |item, body| CosmosOperation::replace_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/unused-database/colls/unused-container",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: guarded,
+            target: ItemTarget::from_self_link("dbs/db/colls/c/docs/item/").unwrap(),
+            body_bytes: br#"{"id":"item","pk":"A","n":2}"#.to_vec(),
+            operation_name: "replace_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::replace_item(item).with_body(body),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap();
@@ -682,16 +689,21 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
         .insert(HeaderName::from_static("if-match"), HeaderValue::from(etag));
     let rejected = execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        None,
-        "item".into(),
-        br#"{"id":"item","pk":"A","n":3}"#.to_vec(),
-        stale,
-        true,
-        |item, body| CosmosOperation::replace_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: stale,
+            target: "item".into(),
+            body_bytes: br#"{"id":"item","pk":"A","n":3}"#.to_vec(),
+            operation_name: "replace_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::replace_item(item).with_body(body),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap_err();
@@ -701,19 +713,24 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     // The explicit key is used as given, so the emulator rejects a body with a different key.
     let mismatched_key = execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        Some(PartitionKey::from("B")),
-        "other".into(),
-        br#"{"id":"other","pk":"A"}"#.to_vec(),
-        RequestHeadersAndOptions::for_tests(),
-        true,
-        |item, body| {
-            assert_eq!(item.partition_key(), &PartitionKey::from("B"));
-            CosmosOperation::create_item(item).with_body(body)
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("B")),
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "other".into(),
+            body_bytes: br#"{"id":"other","pk":"A"}"#.to_vec(),
+            operation_name: "create_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item: ItemReference, body| {
+                assert_eq!(item.partition_key(), &PartitionKey::from("B"));
+                CosmosOperation::create_item(item).with_body(body)
+            },
         },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap_err();
@@ -722,83 +739,108 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
 
     let mut timed = RequestHeadersAndOptions::for_tests();
     let budget = std::time::Duration::from_millis(1);
-    timed.remaining_binding_timeout = Some(budget);
+    timed.remaining_timeout = Some(budget);
     let deadline = tokio::time::Instant::now() + budget;
     let pending = execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        None,
-        "expired".into(),
-        br#"{"id":"expired","pk":"A"}"#.to_vec(),
-        timed,
-        true,
-        |_, _| panic!("Expired preparation must not construct an item"),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: timed,
+            target: "expired".into(),
+            body_bytes: br#"{"id":"expired","pk":"A"}"#.to_vec(),
+            operation_name: "test_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |_, _| panic!("Expired preparation must not construct an item"),
+        },
         Some(deadline),
-    );
+    )
+    .unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     let expired = pending.await.unwrap_err();
     Python::attach(|py| assert!(expired.is_instance_of::<PyTimeoutError>(py)));
 
     execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        Some(PartitionKey::from("A")),
-        "item".into(),
-        Vec::new(),
-        RequestHeadersAndOptions::for_tests(),
-        false,
-        |item, _| CosmosOperation::delete_item(item),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("A")),
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "item".into(),
+            body_bytes: Vec::new(),
+            operation_name: "delete_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::delete_item(item),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap();
     let missing_item = execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        Some(PartitionKey::from("A")),
-        "item".into(),
-        Vec::new(),
-        RequestHeadersAndOptions::for_tests(),
-        false,
-        |item, _| CosmosOperation::read_item(item),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("A")),
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "item".into(),
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::read_item(item),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap_err();
     assert_eq!(u16::from(missing_item.status().status_code()), 404);
     execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        None,
-        "item".into(),
-        br#"{"id":"item","pk":"A","n":7}"#.to_vec(),
-        RequestHeadersAndOptions::for_tests(),
-        true,
-        |item, body| CosmosOperation::create_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "item".into(),
+            body_bytes: br#"{"id":"item","pk":"A","n":7}"#.to_vec(),
+            operation_name: "create_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::create_item(item).with_body(body),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap();
     replacements.0.lock().unwrap().clear();
     let stale_target = execute_item_on_driver(
         driver.clone(),
-        "unused-database".into(),
-        "unused-container".into(),
-        None,
-        ItemTarget::from_self_link(self_link).unwrap(),
-        br#"{"id":"item","pk":"A","n":8}"#.to_vec(),
-        RequestHeadersAndOptions::for_tests(),
-        true,
-        |item, body| CosmosOperation::replace_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/unused-database/colls/unused-container",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: ItemTarget::from_self_link(self_link).unwrap(),
+            body_bytes: br#"{"id":"item","pk":"A","n":8}"#.to_vec(),
+            operation_name: "replace_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::replace_item(item).with_body(body),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap_err();
@@ -810,16 +852,21 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     );
     let recreated = execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "c".into(),
-        Some(PartitionKey::from("A")),
-        "item".into(),
-        Vec::new(),
-        RequestHeadersAndOptions::for_tests(),
-        false,
-        |item, _| CosmosOperation::read_item(item),
+        ItemCall {
+            container_link: "dbs/db/colls/c",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("A")),
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "item".into(),
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::read_item(item),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
     .unwrap();
@@ -833,16 +880,21 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
 
     let missing_container = execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "missing".into(),
-        None,
-        "item".into(),
-        br#"{"id":"item","pk":"A"}"#.to_vec(),
-        RequestHeadersAndOptions::for_tests(),
-        true,
-        |_, _| panic!("Metadata failure must not construct or execute an item"),
+        ItemCall {
+            container_link: "dbs/db/colls/missing",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: RequestHeadersAndOptions::for_tests(),
+            target: "item".into(),
+            body_bytes: br#"{"id":"item","pk":"A"}"#.to_vec(),
+            operation_name: "test_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |_, _| panic!("Metadata failure must not construct or execute an item"),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap_err();
     Python::attach(|py| {
@@ -857,40 +909,6 @@ async fn all_six_item_operations_run_and_keep_lookup_errors_separate() {
     });
 }
 
-/// Starts an in-memory account with one region at `host` and a database "db".
-fn single_region_emulator(
-    host: &str,
-    observer: Option<Arc<dyn RequestObserver>>,
-) -> (Arc<InMemoryEmulatorHttpClient>, Url) {
-    let url = Url::parse(&format!("https://{host}")).unwrap();
-    let mut emulator = InMemoryEmulatorHttpClient::new(
-        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-    );
-    if let Some(observer) = observer {
-        emulator = emulator.with_request_observer(observer);
-    }
-    let emulator = Arc::new(emulator);
-    emulator.store().create_database("db");
-    (emulator, url)
-}
-
-fn account(url: Url) -> DriverOptionsBuilder {
-    DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-}
-
-async fn connect(
-    runtime: CosmosDriverRuntimeBuilder,
-    options: DriverOptionsBuilder,
-) -> Arc<CosmosDriver> {
-    runtime
-        .build()
-        .await
-        .unwrap()
-        .create_driver(options.build())
-        .await
-        .unwrap()
-}
-
 /// Creates an item in "db/orders". The key is read from the body.
 async fn create_order(
     driver: &Arc<CosmosDriver>,
@@ -900,16 +918,21 @@ async fn create_order(
 ) -> Result<CosmosResponse, CosmosError> {
     execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "orders".into(),
-        None,
-        id.into(),
-        body,
-        settings,
-        true,
-        |item, body| CosmosOperation::create_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/db/colls/orders",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: settings,
+            target: id.into(),
+            body_bytes: body,
+            operation_name: "create_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::create_item(item).with_body(body),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
 }
@@ -923,16 +946,21 @@ async fn read_order(
 ) -> Result<CosmosResponse, CosmosError> {
     execute_item_on_driver(
         driver.clone(),
-        "db".into(),
-        "orders".into(),
-        Some(PartitionKey::from(key.to_owned())),
-        id.into(),
-        Vec::new(),
-        settings,
-        false,
-        |item, _| CosmosOperation::read_item(item),
+        ItemCall {
+            container_link: "dbs/db/colls/orders",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from(key.to_owned())),
+            request_settings: settings,
+            target: id.into(),
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::read_item(item),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap()
 }
@@ -1000,10 +1028,7 @@ async fn create_uses_driver_topology_mode_and_cached_session_policy() {
         .unwrap()
         .with_write_mode(write_mode)
         .with_consistency(ConsistencyLevel::Session);
-        let emulator = Arc::new(
-            InMemoryEmulatorHttpClient::new(config).with_request_observer(observed.clone()),
-        );
-        emulator.store().create_database("db");
+        let emulator = emulator_with_database(config, "db", Some(observed.clone()));
         emulator.store().create_container(
             "db",
             "orders",
@@ -1029,7 +1054,7 @@ async fn create_uses_driver_topology_mode_and_cached_session_policy() {
         for (index, id) in ["first", "cached", "explicit"].into_iter().enumerate() {
             let mut settings = RequestHeadersAndOptions::for_tests();
             if index == 2 {
-                settings.session_header = saved_token.clone();
+                settings.session_token = saved_token.clone();
             }
             let body = serde_json::to_vec(&serde_json::json!({
                 "id": id, "customerId": "customer-17"
@@ -1074,7 +1099,7 @@ async fn create_uses_driver_topology_mode_and_cached_session_policy() {
 #[tokio::test]
 async fn create_v1_keys_match_long_and_unicode_routing_vectors() {
     pyo3::Python::initialize();
-    let (emulator, url) = single_region_emulator("create-v1.emulator.local", None);
+    let (emulator, url) = single_region_emulator("create-v1.emulator.local", "db", None);
     let definition =
         PartitionKeyDefinition::from("/customerId").with_version(PartitionKeyVersion::V1);
     emulator.store().create_container_with_config(
@@ -1118,20 +1143,25 @@ async fn create_v1_keys_match_long_and_unicode_routing_vectors() {
         .unwrap();
         let created = execute_item_on_driver(
             driver.clone(),
-            "db".into(),
-            "orders".into(),
-            None,
-            id.clone().into(),
-            body,
-            RequestHeadersAndOptions::for_tests(),
-            true,
-            |item, body| {
-                let range = FeedRange::for_partition(item.partition_key().clone(), &definition);
-                assert_eq!(range.min_inclusive().to_hex(), expected);
-                CosmosOperation::create_item(item).with_body(body)
+            ItemCall {
+                container_link: "dbs/db/colls/orders",
+                partition_key: BindingPartitionKey::Extract,
+                request_settings: RequestHeadersAndOptions::for_tests(),
+                target: id.clone().into(),
+                body_bytes: body,
+                operation_name: "create_item",
+                honor_content_response: true,
+                #[cfg(feature = "test-probes")]
+                include_fault_diagnostics: false,
+                build_op: |item: ItemReference, body| {
+                    let range = FeedRange::for_partition(item.partition_key().clone(), &definition);
+                    assert_eq!(range.min_inclusive().to_hex(), expected);
+                    CosmosOperation::create_item(item).with_body(body)
+                },
             },
             None,
         )
+        .unwrap()
         .await
         .unwrap()
         .unwrap();
@@ -1293,7 +1323,7 @@ async fn create_quoted_key_paths_preserve_partition_key_headers() {
         for suppressed in [false, true] {
             let observed = Arc::new(Keys::default());
             let (emulator, url) =
-                single_region_emulator("quoted-keys.emulator.local", Some(observed.clone()));
+                single_region_emulator("quoted-keys.emulator.local", "db", Some(observed.clone()));
             emulator.store().create_container(
                 "db",
                 "orders",
@@ -1349,7 +1379,7 @@ async fn create_compact_utf8_preserves_body_bytes_and_escaped_key() {
     pyo3::Python::initialize();
     let observed = Arc::new(Writes::default());
     let (emulator, url) =
-        single_region_emulator("compact-body.emulator.local", Some(observed.clone()));
+        single_region_emulator("compact-body.emulator.local", "db", Some(observed.clone()));
     emulator
         .store()
         .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
@@ -1394,8 +1424,11 @@ async fn filtered_increment_reaches_transport_as_patch_with_condition() {
     }
     pyo3::Python::initialize();
     let observed = Arc::new(ItemRequests::default());
-    let (emulator, url) =
-        single_region_emulator("filtered-patch.emulator.local", Some(observed.clone()));
+    let (emulator, url) = single_region_emulator(
+        "filtered-patch.emulator.local",
+        "db",
+        Some(observed.clone()),
+    );
     emulator
         .store()
         .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
@@ -1414,16 +1447,21 @@ async fn filtered_increment_reaches_transport_as_patch_with_condition() {
     settings.patch_strategy = Some(azure_data_cosmos_driver::options::PatchStrategy::ServerSide);
     let _response = execute_item_on_driver(
         driver,
-        "db".into(),
-        "orders".into(),
-        Some(PartitionKey::from("pk")),
-        "item".into(),
-        body.to_vec(),
-        settings,
-        true,
-        |item, body| CosmosOperation::patch_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/db/colls/orders",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("pk")),
+            request_settings: settings,
+            target: "item".into(),
+            body_bytes: body.to_vec(),
+            operation_name: "patch_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::patch_item(item).with_body(body),
+        },
         None,
     )
+    .unwrap()
     .await
     .unwrap();
     // Only checks what is sent. The emulator's handling of the condition is
@@ -1456,8 +1494,11 @@ async fn surrogate_bodies_reach_write_transport_without_reencoding() {
     }
     pyo3::Python::initialize();
     let observed = Arc::new(WriteBodies::default());
-    let (emulator, url) =
-        single_region_emulator("surrogate-body.emulator.local", Some(observed.clone()));
+    let (emulator, url) = single_region_emulator(
+        "surrogate-body.emulator.local",
+        "db",
+        Some(observed.clone()),
+    );
     emulator
         .store()
         .create_container("db", "orders", PartitionKeyDefinition::from("/customerId"));
@@ -1476,16 +1517,21 @@ async fn surrogate_bodies_reach_write_transport_without_reencoding() {
     ] {
         let result = execute_item_on_driver(
             driver.clone(),
-            "db".into(),
-            "orders".into(),
-            None,
-            id.clone().into(),
-            body.to_vec(),
-            RequestHeadersAndOptions::for_tests(),
-            true,
-            |item, body| build(item).with_body(body),
+            ItemCall {
+                container_link: "dbs/db/colls/orders",
+                partition_key: BindingPartitionKey::Extract,
+                request_settings: RequestHeadersAndOptions::for_tests(),
+                target: id.clone().into(),
+                body_bytes: body.to_vec(),
+                operation_name: "test_item",
+                honor_content_response: true,
+                #[cfg(feature = "test-probes")]
+                include_fault_diagnostics: false,
+                build_op: |item, body| build(item).with_body(body),
+            },
             None,
         )
+        .unwrap()
         .await
         .expect("lone surrogates outside the key must not stop the request");
         // The emulator's JSON parser rejects the body. That error comes back
@@ -1537,7 +1583,7 @@ async fn create_preserves_duplicate_error_body_and_minimal_response_headers() {
     pyo3::Python::initialize();
     let observed = Arc::new(CreateRequests::default());
     let (emulator, url) =
-        single_region_emulator("create-review.emulator.local", Some(observed.clone()));
+        single_region_emulator("create-review.emulator.local", "db", Some(observed.clone()));
     emulator.store().create_container(
         "db",
         "orders",
@@ -1648,7 +1694,7 @@ async fn create_lookup_and_write_share_one_deadline() {
         (1250, 0, false, 0),
         (750, 500, false, 1),
     ] {
-        let (emulator, url) = single_region_emulator("create-deadline.emulator.local", None);
+        let (emulator, url) = single_region_emulator("create-deadline.emulator.local", "db", None);
         emulator
             .store()
             .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
@@ -1669,17 +1715,22 @@ async fn create_lookup_and_write_share_one_deadline() {
         .await;
         let budget = Duration::from_secs(1);
         let mut settings = RequestHeadersAndOptions::for_tests();
-        settings.remaining_binding_timeout = Some(budget);
+        settings.remaining_timeout = Some(budget);
         let started = tokio::time::Instant::now();
         let outcome = timed_item_future(
             driver,
-            "dbs/db/colls/orders",
-            BindingPartitionKey::Extract,
-            "order".into(),
-            br#"{"id":"order","pk":"A"}"#.to_vec(),
-            settings,
-            true,
-            |item, body| CosmosOperation::create_item(item).with_body(body),
+            ItemCall {
+                container_link: "dbs/db/colls/orders",
+                partition_key: BindingPartitionKey::Extract,
+                request_settings: settings,
+                target: "order".into(),
+                body_bytes: br#"{"id":"order","pk":"A"}"#.to_vec(),
+                operation_name: "create_item",
+                honor_content_response: true,
+                #[cfg(feature = "test-probes")]
+                include_fault_diagnostics: false,
+                build_op: |item, body| CosmosOperation::create_item(item).with_body(body),
+            },
         )
         .unwrap()
         .await;
@@ -1717,7 +1768,7 @@ async fn patch_lookup_and_write_share_one_deadline() {
         (1250, 0, false, 0),
         (750, 500, false, 1),
     ] {
-        let (emulator, url) = single_region_emulator("patch-deadline.emulator.local", None);
+        let (emulator, url) = single_region_emulator("patch-deadline.emulator.local", "db", None);
         emulator
             .store()
             .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
@@ -1747,18 +1798,23 @@ async fn patch_lookup_and_write_share_one_deadline() {
         .await;
         let budget = Duration::from_secs(1);
         let mut settings = RequestHeadersAndOptions::for_tests();
-        settings.remaining_binding_timeout = Some(budget);
+        settings.remaining_timeout = Some(budget);
         settings.patch_strategy = Some(PatchStrategy::ServerSide);
         let started = tokio::time::Instant::now();
         let outcome = timed_item_future(
             driver,
-            "dbs/db/colls/orders",
-            BindingPartitionKey::Components(PartitionKey::from("A")),
-            "order".into(),
-            br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
-            settings,
-            true,
-            |item, body| CosmosOperation::patch_item(item).with_body(body),
+            ItemCall {
+                container_link: "dbs/db/colls/orders",
+                partition_key: BindingPartitionKey::Components(PartitionKey::from("A")),
+                request_settings: settings,
+                target: "order".into(),
+                body_bytes: br#"{"operations":[{"op":"incr","path":"/n","value":1}]}"#.to_vec(),
+                operation_name: "patch_item",
+                honor_content_response: true,
+                #[cfg(feature = "test-probes")]
+                include_fault_diagnostics: false,
+                build_op: |item, body| CosmosOperation::patch_item(item).with_body(body),
+            },
         )
         .unwrap()
         .await;
@@ -1807,6 +1863,7 @@ async fn create_whose_response_is_lost_after_commit_keeps_the_item() {
             let observed = Arc::new(WriteCount::default());
             let (emulator, url) = single_region_emulator(
                 "lost-create-response.emulator.local",
+                "db",
                 Some(observed.clone()),
             );
             emulator
@@ -1926,15 +1983,13 @@ async fn read_consistency_defaults_do_not_change_writes() {
     for expected in ["Eventual", "LatestCommitted"] {
         let url = Url::parse("https://consistency-default.emulator.local").unwrap();
         let observed = Arc::new(Requests::default());
-        let emulator = Arc::new(
-            InMemoryEmulatorHttpClient::new(
-                VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
-                    .unwrap()
-                    .with_consistency(ConsistencyLevel::Session),
-            )
-            .with_request_observer(observed.clone()),
+        let emulator = emulator_with_database(
+            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())])
+                .unwrap()
+                .with_consistency(ConsistencyLevel::Session),
+            "db",
+            Some(observed.clone()),
         );
-        emulator.store().create_database("db");
         emulator.store().create_container(
             "db",
             "orders",
@@ -1978,6 +2033,80 @@ async fn read_consistency_defaults_do_not_change_writes() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn read_hedging_override_applies_to_the_first_container_lookup() {
+    use azure_data_cosmos_driver::{
+        fault_injection::FaultOperationType,
+        options::{AvailabilityStrategy, HedgeThreshold, HedgingStrategy},
+    };
+    use std::time::Duration;
+
+    // The process-wide override takes precedence over both settings under test.
+    const SWITCH: &str = "AZURE_COSMOS_HEDGING_ENABLED";
+    if std::env::var_os(SWITCH).is_some() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env_remove(SWITCH)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        return;
+    }
+
+    let enabled = AvailabilityStrategy::Hedging(HedgingStrategy::new(
+        HedgeThreshold::new(Duration::from_millis(100)).unwrap(),
+    ));
+    let disabled = AvailabilityStrategy::Disabled;
+    for (client, request, expected) in [
+        (enabled, Some(disabled), 1),
+        (disabled, Some(enabled), 2),
+        (disabled, None, 1),
+        (enabled, None, 2),
+    ] {
+        let east = Url::parse("https://east.emulator.local").unwrap();
+        let west = Url::parse("https://west.emulator.local").unwrap();
+        let emulator = emulator_with_database(
+            VirtualAccountConfig::new(vec![
+                VirtualRegion::new("East US", east.clone()),
+                VirtualRegion::new("West US", west),
+            ])
+            .unwrap(),
+            "db1",
+            None,
+        );
+        emulator
+            .store()
+            .create_container("db1", "coll1", PartitionKeyDefinition::from("/pk"));
+        let lookup = delay_rule(
+            "slow lookup",
+            FaultOperationType::MetadataReadContainer,
+            Duration::from_secs(2),
+        );
+        let driver = connect(
+            emulator.runtime_builder_with_fault_rules(vec![lookup.clone()]),
+            account(east)
+                .with_preferred_regions(vec![Region::EAST_US, Region::WEST_US])
+                .with_operation_options(
+                    OperationOptionsBuilder::new()
+                        .with_availability_strategy(client)
+                        .build(),
+                ),
+        )
+        .await;
+        let settings = RequestHeadersAndOptions {
+            availability_strategy: request,
+            ..Default::default()
+        };
+        let result = read(&driver, "missing".into(), settings).await;
+        assert_eq!(status_of(&result), 404);
+        assert_eq!(
+            lookup.hit_count(),
+            expected,
+            "client={client:?}, request={request:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn item_exclusions_apply_to_cold_metadata_without_item_conditions() {
     #[derive(Debug, Default)]
@@ -2001,17 +2130,15 @@ async fn item_exclusions_apply_to_cold_metadata_without_item_conditions() {
     let east = Url::parse("https://eastus.emulator.local").unwrap();
     let west = Url::parse("https://westus.emulator.local").unwrap();
     let observed = Arc::new(ContainerLookups::default());
-    let emulator = Arc::new(
-        InMemoryEmulatorHttpClient::new(
-            VirtualAccountConfig::new(vec![
-                VirtualRegion::new("East US", east.clone()),
-                VirtualRegion::new("West US", west),
-            ])
-            .unwrap(),
-        )
-        .with_request_observer(observed.clone()),
+    let emulator = emulator_with_database(
+        VirtualAccountConfig::new(vec![
+            VirtualRegion::new("East US", east.clone()),
+            VirtualRegion::new("West US", west),
+        ])
+        .unwrap(),
+        "db",
+        Some(observed.clone()),
     );
-    emulator.store().create_database("db");
     for name in ["baseline", "excluded"] {
         emulator.store().create_container(
             "db",
@@ -2031,20 +2158,25 @@ async fn item_exclusions_apply_to_cold_metadata_without_item_conditions() {
             HeaderValue::from("\"old\""),
         );
         if name == "excluded" {
-            settings.excluded_regions_value = Some([Region::WEST_US].into_iter().collect());
+            settings.excluded_regions = Some([Region::WEST_US].into_iter().collect());
         }
         let result = execute_item_on_driver(
             driver.clone(),
-            "db".into(),
-            name.into(),
-            None,
-            "missing".into(),
-            br#"{"id":"missing","pk":"A"}"#.to_vec(),
-            settings,
-            true,
-            |item, body| CosmosOperation::replace_item(item).with_body(body),
+            ItemCall {
+                container_link: &format!("dbs/db/colls/{name}"),
+                partition_key: BindingPartitionKey::Extract,
+                request_settings: settings,
+                target: "missing".into(),
+                body_bytes: br#"{"id":"missing","pk":"A"}"#.to_vec(),
+                operation_name: "replace_item",
+                honor_content_response: true,
+                #[cfg(feature = "test-probes")]
+                include_fault_diagnostics: false,
+                build_op: |item, body| CosmosOperation::replace_item(item).with_body(body),
+            },
             None,
         )
+        .unwrap()
         .await
         .unwrap();
         assert_eq!(status_of(&result), 404);
@@ -2128,21 +2260,19 @@ async fn create_exclusion_matrix_observes_metadata_and_write_routes() {
         for (index, (client, request, metadata, multi_write)) in cases.iter().enumerate() {
             let west = Url::parse("https://westus.emulator.local").unwrap();
             let observed = Arc::new(Routes::default());
-            let emulator = Arc::new(
-                InMemoryEmulatorHttpClient::new(
-                    VirtualAccountConfig::new(vec![
-                        VirtualRegion::new("West US", west.clone()),
-                        VirtualRegion::new(
-                            "East US",
-                            Url::parse("https://eastus.emulator.local").unwrap(),
-                        ),
-                    ])
-                    .unwrap()
-                    .with_write_mode(write_mode),
-                )
-                .with_request_observer(observed.clone()),
+            let emulator = emulator_with_database(
+                VirtualAccountConfig::new(vec![
+                    VirtualRegion::new("West US", west.clone()),
+                    VirtualRegion::new(
+                        "East US",
+                        Url::parse("https://eastus.emulator.local").unwrap(),
+                    ),
+                ])
+                .unwrap()
+                .with_write_mode(write_mode),
+                "db",
+                Some(observed.clone()),
             );
-            emulator.store().create_database("db");
             emulator
                 .store()
                 .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
@@ -2153,7 +2283,7 @@ async fn create_exclusion_matrix_observes_metadata_and_write_routes() {
             .await;
             let mut settings = RequestHeadersAndOptions::for_tests();
             // The caller passes the client list when the request has none.
-            settings.excluded_regions_value =
+            settings.excluded_regions =
                 Some(request.as_ref().unwrap_or(client).iter().cloned().collect());
             let response = create_order(
                 &driver,
@@ -2201,15 +2331,11 @@ async fn throttled_driver_with_slow_lookup(lookup_delay: std::time::Duration) ->
     pyo3::Python::initialize();
     // Each test uses its own account address so the tests do not share any
     // cached account or container state when they run at the same time.
-    let url = Url::parse(&format!(
-        "https://throttled-{}.emulator.local",
-        lookup_delay.as_millis()
-    ))
-    .unwrap();
-    let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
-        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-    ));
-    emulator.store().create_database("db1");
+    let (emulator, url) = single_region_emulator(
+        &format!("throttled-{}.emulator.local", lookup_delay.as_millis()),
+        "db1",
+        None,
+    );
     emulator
         .store()
         .create_container("db1", "coll1", PartitionKeyDefinition::from("/pk"));
@@ -2242,33 +2368,28 @@ async fn throttled_driver_with_slow_lookup(lookup_delay: std::time::Duration) ->
             .build(),
     )
     .build();
-    emulator
-        .runtime_builder_with_fault_rules(vec![Arc::new(slow_lookup), Arc::new(throttled_read)])
-        .build()
-        .await
-        .unwrap()
-        .create_driver(
-            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                // With less than 100 ms left, the driver retries a 429 without waiting.
-                // On a fast machine, the default limits (18 retries, 270 s of counted
-                // waits) can run out in that last 100 ms, and the read then ends with
-                // the 429 instead of a timeout. No limit is reached before the deadline.
-                .with_operation_options(
-                    OperationOptionsBuilder::new()
-                        .with_throttling_retry_options(
-                            ThrottlingRetryOptionsBuilder::new()
-                                .with_max_retry_count(u32::MAX)
-                                .with_max_retry_wait_time(std::time::Duration::from_secs(
-                                    24 * 60 * 60,
-                                ))
-                                .build(),
-                        )
-                        .build(),
-                )
-                .build(),
-        )
-        .await
-        .unwrap()
+    connect(
+        emulator.runtime_builder_with_fault_rules(vec![
+            Arc::new(slow_lookup),
+            Arc::new(throttled_read),
+        ]),
+        account(url)
+            // With less than 100 ms left, the driver retries a 429 without waiting.
+            // On a fast machine, the default limits (18 retries, 270 s of counted
+            // waits) can run out in that last 100 ms, and the read then ends with
+            // the 429 instead of a timeout. No limit is reached before the deadline.
+            .with_operation_options(
+                OperationOptionsBuilder::new()
+                    .with_throttling_retry_options(
+                        ThrottlingRetryOptionsBuilder::new()
+                            .with_max_retry_count(u32::MAX)
+                            .with_max_retry_wait_time(std::time::Duration::from_secs(24 * 60 * 60))
+                            .build(),
+                    )
+                    .build(),
+            ),
+    )
+    .await
 }
 
 /// Prepare the read before returning its future, as the Python entry points do.
@@ -2278,16 +2399,21 @@ fn timed_read(
 ) -> impl Future<Output = ItemResult> {
     timed_item_future(
         driver,
-        "dbs/db1/colls/coll1",
-        BindingPartitionKey::Components(PartitionKey::from("pk-1")),
-        "item-1".into(),
-        Vec::new(),
-        RequestHeadersAndOptions {
-            remaining_binding_timeout: Some(timeout),
-            ..RequestHeadersAndOptions::for_tests()
+        ItemCall {
+            container_link: "dbs/db1/colls/coll1",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("pk-1")),
+            request_settings: RequestHeadersAndOptions {
+                remaining_timeout: Some(timeout),
+                ..RequestHeadersAndOptions::for_tests()
+            },
+            target: "item-1".into(),
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::read_item(item),
         },
-        false,
-        |item, _| CosmosOperation::read_item(item),
     )
     .unwrap()
 }
@@ -2365,15 +2491,9 @@ async fn orders_on_pk() -> (
     Arc<AllRequests>,
 ) {
     pyo3::Python::initialize();
-    let url = Url::parse("https://recreate.emulator.local").unwrap();
     let requests = Arc::new(AllRequests::default());
-    let emulator = Arc::new(
-        InMemoryEmulatorHttpClient::new(
-            VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-        )
-        .with_request_observer(requests.clone()),
-    );
-    emulator.store().create_database("db");
+    let (emulator, url) =
+        single_region_emulator("recreate.emulator.local", "db", Some(requests.clone()));
     emulator
         .store()
         .create_container("db", "orders", PartitionKeyDefinition::from("/PK"));
@@ -2543,11 +2663,7 @@ async fn a_write_right_after_a_recreate_is_sent_again_with_the_new_key_path() {
     };
 
     pyo3::Python::initialize();
-    let url = Url::parse("https://recreate-write.emulator.local").unwrap();
-    let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
-        VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
-    ));
-    emulator.store().create_database("db");
+    let (emulator, url) = single_region_emulator("recreate-write.emulator.local", "db", None);
     emulator
         .store()
         .create_container("db", "orders", PartitionKeyDefinition::from("/PK"));
@@ -2573,17 +2689,11 @@ async fn a_write_right_after_a_recreate_is_sent_again_with_the_new_key_path() {
         .build(),
     );
     key_mismatch.disable();
-    let driver = emulator
-        .runtime_builder_with_fault_rules(vec![key_mismatch.clone()])
-        .build()
-        .await
-        .unwrap()
-        .create_driver(
-            DriverOptions::builder(AccountReference::with_account_key(url, "ZW11bGF0b3Ita2V5"))
-                .build(),
-        )
-        .await
-        .unwrap();
+    let driver = connect(
+        emulator.runtime_builder_with_fault_rules(vec![key_mismatch.clone()]),
+        account(url),
+    )
+    .await;
     let first = create_order(
         &driver,
         "first",
@@ -2619,7 +2729,7 @@ async fn refreshing_after_a_key_mismatch_uses_only_the_time_left() {
     use std::time::Duration;
 
     pyo3::Python::initialize();
-    let (emulator, url) = single_region_emulator("refresh-deadline.emulator.local", None);
+    let (emulator, url) = single_region_emulator("refresh-deadline.emulator.local", "db", None);
     emulator
         .store()
         .create_container("db", "orders", PartitionKeyDefinition::from("/pk"));
@@ -2667,16 +2777,21 @@ async fn refreshing_after_a_key_mismatch_uses_only_the_time_left() {
     mismatch.enable();
 
     let mut settings = RequestHeadersAndOptions::for_tests();
-    settings.remaining_binding_timeout = Some(Duration::from_secs(2));
+    settings.remaining_timeout = Some(Duration::from_secs(2));
     let result = timed_item_future(
         driver,
-        "dbs/db/colls/orders",
-        BindingPartitionKey::Extract,
-        "next".into(),
-        br#"{"id":"next","pk":"B"}"#.to_vec(),
-        settings,
-        true,
-        |item, body| CosmosOperation::create_item(item).with_body(body),
+        ItemCall {
+            container_link: "dbs/db/colls/orders",
+            partition_key: BindingPartitionKey::Extract,
+            request_settings: settings,
+            target: "next".into(),
+            body_bytes: br#"{"id":"next","pk":"B"}"#.to_vec(),
+            operation_name: "create_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, body| CosmosOperation::create_item(item).with_body(body),
+        },
     )
     .unwrap()
     .await

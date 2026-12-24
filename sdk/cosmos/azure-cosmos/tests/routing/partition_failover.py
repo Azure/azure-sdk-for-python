@@ -27,8 +27,7 @@ def _capture_attempts(monkeypatch, records, asynchronous, handle, operation):
     def record(payload):
         for row in data_plane_attempts(payload):
             assert row["region"], f"No region for a {op} request"
-            records.append({"region": row["region"], "driver_status_code": row["status"],
-                            "sub_status_code": row["sub_status"]})
+            records.append(row)
 
     def record_error(error):
         record(getattr(error, "_cosmos_fault_diagnostics", None))
@@ -158,7 +157,7 @@ async def exercise(monkeypatch, *, asynchronous, policy, operation, multi_write=
                     result = await call(container.create_item, {"id": new_id, "pk": key}, no_response=False)
                     assert result["id"] == new_id
                 assert result["pk"] == key
-                assert records and records[-1]["driver_status_code"] in (200, 201)
+                assert records and records[-1]["status"] in (200, 201)
                 return [r["region"].replace(" ", "").lower() for r in records]
 
             home, alternate = (region.replace(" ", "").lower() for region in (primary, secondary))
@@ -173,7 +172,7 @@ async def exercise(monkeypatch, *, asynchronous, policy, operation, multi_write=
                     destinations = await send(affected, simulated=policy == "ppaf")
                     if policy == "ppaf":
                         assert destinations == [home, alternate], (destinations, [home, alternate])
-                        assert records[0]["driver_status_code"] == status and records[0]["sub_status_code"] == 3
+                        assert records[0]["status"] == status and records[0]["sub_status"] == 3
                 except CosmosHttpResponseError as error:
                     if policy != "ppcb" or error.status_code != status:
                         raise
@@ -191,7 +190,7 @@ async def exercise(monkeypatch, *, asynchronous, policy, operation, multi_write=
             if policy == "ppaf":
                 _rust._debug_set_fault_injection_rule_enabled(handle, "alternate-forbidden", True)
                 assert await send(affected) == [alternate, home]
-                assert records[0]["driver_status_code"] == 403 and records[0]["sub_status_code"] == 3
+                assert records[0]["status"] == 403 and records[0]["sub_status"] == 3
                 assert await send(affected) == [home]
             if policy == "ppcb":
                 deadline = time.monotonic() + 30

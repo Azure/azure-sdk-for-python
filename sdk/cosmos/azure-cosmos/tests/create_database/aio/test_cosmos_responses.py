@@ -4,22 +4,14 @@
 # license information.
 # -------------------------------------------------------------------------
 """Check what the async client's create_database returns, with and without ``return_properties=True``."""
-import os
 import unittest
 import uuid
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from azure.cosmos.aio import CosmosClient
 from azure.cosmos.aio._database import DatabaseProxy
-
-
-HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
-KEY = os.environ.get(
-    "ACCOUNT_KEY",
-    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
-)
+from config.clients import create_setup_client_async
 
 
 @pytest.mark.cosmosEmulator
@@ -27,8 +19,9 @@ KEY = os.environ.get(
 class TestCosmosResponsesAsync(unittest.IsolatedAsyncioTestCase):
 
     async def asyncSetUp(self):
-        self.client = CosmosClient(HOST, KEY)
+        self.client = create_setup_client_async()
         self.addAsyncCleanup(self.client.close)
+        await self.client.__aenter__()
 
     async def test_create_database_headers_async(self):
         """With ``return_properties=True``, the response headers come back populated.
@@ -66,7 +59,7 @@ def test_response_resources_cleaned_up_before_clients_close(monkeypatch, asserti
     properties = MagicMock()
     properties.get_response_headers.return_value = {} if assertion_fails else {"header": "value"}
     client.create_database = AsyncMock(return_value=(MagicMock(), properties))
-    monkeypatch.setitem(globals(), "CosmosClient", lambda *args: client)
+    monkeypatch.setitem(globals(), "create_setup_client_async", lambda: client)
     result = unittest.TestResult()
 
     TestCosmosResponsesAsync("test_create_database_headers_async").run(result)

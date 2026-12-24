@@ -14,7 +14,7 @@ from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import exceptions
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count_async
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count_async
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import assert_fields, capture_attempts, driver_handle
 from fault_injection._regional_routing import (
@@ -55,13 +55,13 @@ def test_swr_mrr_succeeds_async(request, regional_target, monkeypatch, case):
             assert await fault_rule_hit_count_async(client, rule_id) == 0
             await container.read()
             records.clear()
-            before = _binding_operation_count()
+            before = _extension_operation_count()
             error, created = None, None
             try:
                 created = await container.create_item(item, timeout=TIMEOUT, no_response=False)
             except (exceptions.CosmosHttpResponseError, ServiceResponseError) as caught:
                 error = caught
-            assert_route(before, _binding_operation_count())
+            assert_route(before, _extension_operation_count())
             hits = await fault_rule_hit_count_async(client, rule_id)
             emit("regional_create", surface="async", case=case, hits=hits, attempts=records,
                  error_type=None if error is None else type(error).__name__, error=str(error))
@@ -82,9 +82,9 @@ def test_swr_mrr_succeeds_async(request, regional_target, monkeypatch, case):
             start = time.perf_counter()
             while time.perf_counter() - start < READ_SECONDS:
                 records.clear()
-                before = _binding_operation_count()
+                before = _extension_operation_count()
                 read = await container.read_item(item_id, partition_key=item_id, timeout=TIMEOUT)
-                assert_route(before, _binding_operation_count())
+                assert_route(before, _extension_operation_count())
                 assert_destination(records, read_endpoint, 200)
                 assert_fields(read, item)
                 reads += 1

@@ -276,22 +276,22 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
             })
             .transpose()?;
     let throughput_control = read_throughput_control(&settings, &mut custom_headers)?;
-    let activity_header = optional_setting::<String>(&settings, "activity_id")?.or(activity_id);
-    let session_header = optional_setting::<String>(&settings, "session_token")?.or(session_token);
+    let activity_id = optional_setting::<String>(&settings, "activity_id")?.or(activity_id);
+    let session_token = optional_setting::<String>(&settings, "session_token")?.or(session_token);
     let no_response = optional_setting::<bool>(&settings, "no_response")?;
     let excluded = optional_setting::<Vec<String>>(&settings, "excluded_locations")?;
     let configured_timeout_seconds = optional_setting::<f64>(&settings, "timeout_seconds")?;
-    let configured_driver_timeout_policy =
+    let configured_timeout_policy =
         super::deadline::parse_remaining_timeout(configured_timeout_seconds)?
             .map(EndToEndOperationLatencyPolicy::new);
     let availability_strategy = read_hedging(&settings.getattr("hedging")?)?;
     Ok(RequestHeadersAndOptions {
-        activity_header,
-        session_header,
+        activity_id,
+        session_token,
         content_response_on_write: no_response.map(|skip| ContentResponseOnWrite::from(!skip)),
-        excluded_regions_value: excluded.map(|regions| regions.into_iter().collect()),
-        configured_driver_timeout_policy,
-        remaining_binding_timeout: None,
+        excluded_regions: excluded.map(|regions| regions.into_iter().collect()),
+        configured_timeout_policy,
+        remaining_timeout: None,
         availability_strategy,
         read_consistency_strategy,
         patch_strategy: None,
@@ -542,6 +542,31 @@ pub(super) mod tests {
             .unwrap();
         request.set_item("headers", PyDict::new(py)).unwrap();
         namespace(py, &request)
+    }
+
+    #[test]
+    fn query_settings_send_a_continuation_limit_only_when_set() {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let request = prepared(py, "query_items");
+            let header =
+                HeaderName::from_static("x-ms-documentdb-responsecontinuationtokenlimitinkb");
+            assert!(!extract_settings(&request)
+                .unwrap()
+                .custom_headers
+                .contains_key(&header));
+            request
+                .getattr("settings")
+                .unwrap()
+                .getattr("query")
+                .unwrap()
+                .setattr("continuation_limit_kb", 2)
+                .unwrap();
+            assert_eq!(
+                extract_settings(&request).unwrap().custom_headers[&header].as_str(),
+                "2"
+            );
+        });
     }
 
     #[test]

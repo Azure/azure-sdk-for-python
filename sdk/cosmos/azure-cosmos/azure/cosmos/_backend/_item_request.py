@@ -401,7 +401,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
         validate_cache_staleness_value(max_age)
         headers.pop("x-ms-dedicatedgateway-max-age", None)
         # A value of 0 sends no header, as in earlier versions.
-        if type(max_age) is int and max_age == 0:  # pylint: disable=unidiomatic-typecheck
+        if max_age == 0:
             max_age = None
     regions = options.get("excludedLocations")
     validate_locations(regions, "excluded_locations")

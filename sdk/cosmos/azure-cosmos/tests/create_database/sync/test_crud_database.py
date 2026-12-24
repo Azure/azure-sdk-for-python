@@ -4,20 +4,13 @@
 # license information.
 # -------------------------------------------------------------------------
 """Check database throughput and the rules for database ids."""
-import os
 import unittest
 import uuid
 
 import pytest
 
-from azure.cosmos import CosmosClient
+from config.clients import create_setup_client
 from config.settings import unique_database_id
-
-HOST = os.environ.get("ACCOUNT_HOST", "https://localhost:8081/")
-KEY = os.environ.get(
-    "ACCOUNT_KEY",
-    "C2y6yDjf5/R+ob0N8A7Cgv30VRDJIWEHLM+4QDU5DE2nQ9nDuVTqobD4b8mGGyPMbIZnqyMsEcaGQy67XIw/Jw==",
-)
 
 
 @pytest.mark.cosmosLong
@@ -25,7 +18,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.key_client = CosmosClient(HOST, KEY)
+        cls.key_client = create_setup_client()
 
     @classmethod
     def tearDownClass(cls):
@@ -46,6 +39,7 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
             id=database_id,
             offer_throughput=offer_throughput
         )
+        self.addCleanup(self.key_client.delete_database, database_id)
         self.assertEqual(created_db.id, database_id)
 
         offer = created_db.get_throughput()
@@ -54,13 +48,12 @@ class TestCRUDDatabaseOperations(unittest.TestCase):
         new_offer_throughput = 2000
         offer = created_db.begin_replace_throughput(new_offer_throughput).result()
         self.assertEqual(offer.offer_throughput, new_offer_throughput)
-        self.key_client.delete_database(created_db.id)
 
 
 @pytest.mark.cosmosLong
 class TestDatabaseIdValidation(unittest.TestCase):
     def setUp(self):
-        self.key_client = CosmosClient(HOST, KEY)
+        self.key_client = create_setup_client()
         self.addCleanup(self.key_client.close)
 
     def test_id_validation(self):

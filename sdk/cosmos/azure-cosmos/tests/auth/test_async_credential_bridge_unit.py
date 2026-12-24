@@ -37,13 +37,13 @@ def bridges(monkeypatch):
         captured.append(bridge)
         return object()
 
-    binding = SimpleNamespace(
+    extension = SimpleNamespace(
         _request_settings_schema=_request_settings_schema,
         acquire_driver_handle=acquire,
         release_driver_handle=Mock(),
         read_item_async=AsyncMock(return_value=(200, 0, {}, b'{"id":"item"}', None)),
     )
-    monkeypatch.setitem(sys.modules, "azure.cosmos._rust", binding)
+    monkeypatch.setitem(sys.modules, "azure.cosmos._rust", extension)
     return captured
 
 

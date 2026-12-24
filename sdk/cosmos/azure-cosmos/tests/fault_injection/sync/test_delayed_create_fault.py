@@ -13,7 +13,7 @@ import pytest
 
 from azure.cosmos import CosmosClient, exceptions
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import OPERATION_TIMEOUT, assert_control, assert_failure, assert_route, create_rule, emit
 
 pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection]
@@ -35,7 +35,7 @@ def test_throws_injected_error(owned_target, inject):
         container = client.get_database_client(database_id).get_container_client(owned_container.id)
         container.read()
         assert fault_rule_hit_count(client, rule_id) == 0
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         start = time.perf_counter()
         error = None
         returned = None
@@ -44,7 +44,7 @@ def test_throws_injected_error(owned_target, inject):
         except exceptions.CosmosHttpResponseError as caught:
             error = caught
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         hits = fault_rule_hit_count(client, rule_id)
         emit("operation", surface="sync", inject=inject, rule_id=rule_id,
              database_id=database_id, item=item,

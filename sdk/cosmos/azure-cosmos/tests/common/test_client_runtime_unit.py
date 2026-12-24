@@ -438,10 +438,10 @@ from azure.cosmos import _rust
 # _runtime_configuration() returns None until the default runtime is built.
 assert _rust._runtime_configuration() is None
 for config in (None, SimpleNamespace(operation_timeout_seconds=2)):
-    assert _rust._validate_runtime_configuration(config) is None
+    assert _rust._reject_unsupported_client_settings(config) is None
     assert _rust._runtime_configuration() is None
 try:
-    _rust._validate_runtime_configuration(SimpleNamespace(proxy_allowed=True))
+    _rust._reject_unsupported_client_settings(SimpleNamespace(proxy_allowed=True))
 except ValueError as error:
     assert "CosmosRuntime" in str(error)
 else:

@@ -7,8 +7,6 @@ from contextlib import ExitStack, contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-from common.http_coverage import record_gateway_fallback
-
 
 # HTTP/2 frames: an empty SETTINGS frame, and a GOAWAY frame with error code HTTP_1_1_REQUIRED.
 _EMPTY_SETTINGS = bytes([0, 0, 0, 4, 0, 0, 0, 0, 0])
@@ -186,8 +184,6 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
-            if self.server.refused_http2 and self.request_version == "HTTP/1.1" and 200 <= status < 300:
-                record_gateway_fallback()
 
         def log_message(self, *args):
             pass

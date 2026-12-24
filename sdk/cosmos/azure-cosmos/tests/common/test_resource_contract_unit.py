@@ -93,6 +93,7 @@ def test_create_read_and_delete_database(case):
     deleted = case.call(case.client.delete_database(proxy))
     assert deleted == {} and deleted.get_response_headers()["x-ms-activity-id"] == "deleted"
     assert case.operations == ["create_database", "read_database", "delete_database"]
+    assert all(request.target_id == DATABASE["id"] for request, _ in case.requests[1:])
 
 
 def test_database_read_keeps_malformed_response(case):
@@ -106,7 +107,10 @@ def test_database_read_keeps_malformed_response(case):
 def test_container_crud_preserves_payload_and_properties(case):
     case.reply(CONTAINER, status=201)
     proxy = case.call(case.database.create_container(CONTAINER["id"], partition_key=PartitionKey("/pk")))
-    create = json.loads(case.requests[-1][0].body_bytes)
+    request = case.requests[-1][0]
+    assert request.container_link == f"dbs/{case.database.id}"
+    assert request.target_id is None
+    create = json.loads(request.body_bytes)
     assert create["id"] == proxy.id and create["partitionKey"]["paths"] == ["/pk"]
     case.reply(CONTAINER)
     assert case.call(proxy.read()) == CONTAINER
@@ -633,7 +637,7 @@ def test_replace_throughput_targets_offer_for_resource_self_link(case, kind):
     assert case.operations == ["read_" + kind, "get_throughput", "replace_throughput"]
     assert json.loads(case.requests[1][0].body_bytes)["parameters"][0]["value"] == props["_self"]
     replacement = case.requests[2][0]
-    assert replacement.item_id == OFFER["id"]
+    assert replacement.target_id == OFFER["id"]
     assert json.loads(replacement.body_bytes) == {**OFFER, "content": {"offerThroughput": 1200}}
 
 
@@ -831,7 +835,7 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
         ("begin_replace_throughput", 3, 3.75), ("read_offer", 1, 1.25), ("read_offer", 1, 1.25)
     ]
     assert case.operations[-3:] == ["replace_throughput", "read_offer", "read_offer"]
-    assert all(p.item_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
+    assert all(p.target_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
 
 
 @pytest.mark.asyncio
@@ -971,7 +975,7 @@ async def test_resume_throughput_poller_on_new_client(case, kind, properties):
     assert result.get_response_headers()["x-ms-request-charge"] == "6"
     assert result.diagnostics.request_count == 3
     assert resumed.operations == [f"read_{kind}", "get_throughput", "read_offer"]
-    assert resumed.requests[-1][0].item_id == OFFER["id"]
+    assert resumed.requests[-1][0].target_id == OFFER["id"]
 
 
 def _autoscale_content(increment):

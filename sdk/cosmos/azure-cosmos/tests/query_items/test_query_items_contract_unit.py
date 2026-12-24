@@ -36,8 +36,8 @@ def test_malformed_query_page_keeps_last_delivered_token(query):
     assert query.next_page(pages)
     token = pages.continuation_token
     assert token
-    binding = query.compiled_module
-    fetch = binding.fetch_page_with_cursor_async if query.async_mode else binding.fetch_page_with_cursor
+    extension = query.compiled_module
+    fetch = extension.fetch_page_with_cursor_async if query.async_mode else extension.fetch_page_with_cursor
     fetch.side_effect = [(200, 0, {}, b'{"Documents":', None)]
     with pytest.raises(DecodeError) as caught:
         query.next_page(pages)
@@ -694,8 +694,8 @@ def test_empty_pages_share_deadline_and_add_their_charge_to_the_next_page(query)
 @pytest.mark.parametrize("missing", [0, 1], ids=["empty-response", "response-with-results"])
 def test_query_omits_incomplete_page_charge(query, missing):
     query.pages = [[], [{"id": "a"}], [{"id": "b"}], None]
-    binding = query.compiled_module
-    fetch = binding.fetch_page_with_cursor_async if query.async_mode else binding.fetch_page_with_cursor
+    extension = query.compiled_module
+    fetch = extension.fetch_page_with_cursor_async if query.async_mode else extension.fetch_page_with_cursor
     original = fetch.side_effect
 
     def fetch_page(*args, **kwargs):

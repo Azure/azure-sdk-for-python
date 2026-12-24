@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 import azure.cosmos
-from common.http_coverage import child_setup
 
 # When set to a number of seconds, every new process prints the stacks of its threads
 # once after that many seconds, to show where a slow process is waiting.
@@ -50,6 +49,5 @@ def sdk_python_command(code: str, *args: str) -> list[str]:
         "import azure.cosmos\n"
         f"sys.path[:0] = {[str(package_root), str(package_root / 'tests')]!r}\n"
         + _stack_dump_code()
-        + child_setup()
     )
     return [sys.executable, "-I", "-c", setup_code + code, *args]

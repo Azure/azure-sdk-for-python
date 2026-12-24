@@ -5,7 +5,7 @@
 //! patch. Each has a sync form and an async form.
 
 use super::*;
-use crate::wire::{execute_item_operation_async, execute_item_operation_sync};
+use crate::wire::{execute_item_operation_async, execute_item_operation_sync, ItemCall};
 use azure_core::http::headers::HeaderName;
 use azure_data_cosmos_driver::models::{
     CosmosOperation, ItemReference, PatchInstructions, PatchTrackingId, Precondition,
@@ -62,10 +62,10 @@ fn extract_parsed_attr<T: FromStr>(
 /// - An If-Match header is taken out of the custom headers and returned as a
 ///   typed condition. An empty value raises ValueError.
 fn patch_precondition(
-    modifiers: &mut RequestHeadersAndOptions,
+    request_settings: &mut RequestHeadersAndOptions,
     body: &[u8],
 ) -> PyResult<Option<Precondition>> {
-    if modifiers
+    if request_settings
         .custom_headers
         .contains_key(&HeaderName::from_static("if-none-match"))
     {
@@ -86,10 +86,12 @@ fn patch_precondition(
         PatchStrategy::Auto
     };
     // Leaving this unset would let AZURE_COSMOS_PATCH_STRATEGY override Python's default.
-    let strategy = *modifiers.patch_strategy.get_or_insert(default_strategy);
-    modifiers.patch_tracking_id =
-        effective_tracking_id(strategy, payload, modifiers.patch_tracking_id);
-    modifiers
+    let strategy = *request_settings
+        .patch_strategy
+        .get_or_insert(default_strategy);
+    request_settings.patch_tracking_id =
+        effective_tracking_id(strategy, payload, request_settings.patch_tracking_id);
+    request_settings
         .custom_headers
         .remove(&HeaderName::from_static("if-match"))
         .map(|value| {
@@ -146,37 +148,32 @@ fn patch_operation(
 struct PatchInputs {
     container_link: String,
     partition_key: BindingPartitionKey,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     target: ItemTarget,
     body_bytes: PyBackedBytes,
     precondition: Option<Precondition>,
 }
 
-fn prepare_patch(
-    prepared: &Bound<'_, PyAny>,
-    timeout_seconds: Option<f64>,
-) -> PyResult<PatchInputs> {
+fn prepare_patch(prepared: &Bound<'_, PyAny>) -> PyResult<PatchInputs> {
     validate_prepared_operation(prepared, "patch_item")?;
     let BodyInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        mut request_settings,
         body_bytes,
     } = extract_body_inputs(prepared)?;
     let target = item_target(prepared, || {
         extract_required_item_id(prepared, PATCH_ITEM_ID_REQUIRED)
     })?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
-    modifiers.patch_strategy =
+    request_settings.patch_strategy =
         extract_parsed_attr::<PatchStrategy>(prepared, "patch_strategy", |error| {
             error.to_string()
         })?;
-    modifiers.patch_tracking_id =
+    request_settings.patch_tracking_id =
         extract_parsed_attr::<PatchTrackingId>(prepared, "patch_tracking_id", |error| {
             format!("Invalid patch_tracking_id: {error}")
         })?;
-    let precondition = patch_precondition(&mut modifiers, &body_bytes)?;
+    let precondition = patch_precondition(&mut request_settings, &body_bytes)?;
     if matches!(partition_key, BindingPartitionKey::Extract) {
         return Err(PyValueError::new_err(
             "patch_item requires an explicit partition key",
@@ -185,18 +182,17 @@ fn prepare_patch(
     Ok(PatchInputs {
         container_link,
         partition_key,
-        modifiers,
+        request_settings,
         target,
         body_bytes,
         precondition,
     })
 }
 
-/// Defines the Python function `$name` on top of `$body`. Test-probe builds
-/// accept one extra keyword, `include_fault_diagnostics`; normal builds do not
-/// know about it, so passing it there raises a `TypeError`.
+/// Test builds accept `include_fault_diagnostics` and, for async reads only,
+/// `_debug_lifecycle`. Customer builds accept neither keyword.
 macro_rules! test_probe_entry_point {
-    ($(#[$doc:meta])* $name:ident => $body:ident -> $ret:ident) => {
+    ($(#[$doc:meta])* $name:ident => $body:ident -> $ret:ident $(, $probe:ident)?) => {
         $(#[$doc])*
         #[cfg(not(feature = "test-probes"))]
         #[pyfunction]
@@ -213,13 +209,14 @@ macro_rules! test_probe_entry_point {
         $(#[$doc])*
         #[cfg(feature = "test-probes")]
         #[pyfunction]
-        #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_fault_diagnostics=false))]
+        #[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_fault_diagnostics=false $(, $probe=None)?))]
         pub(crate) fn $name<'py>(
             py: Python<'py>,
             driver_handle: &Bound<'_, PyAny>,
             prepared: &Bound<'py, PyAny>,
             timeout_seconds: Option<f64>,
             include_fault_diagnostics: bool,
+            $($probe: Option<PyRef<'py, crate::wire::lifecycle::AsyncOperationProbe>>,)?
         ) -> PyResult<Bound<'py, $ret>> {
             $body(
                 py,
@@ -227,6 +224,7 @@ macro_rules! test_probe_entry_point {
                 prepared,
                 timeout_seconds,
                 include_fault_diagnostics,
+                $($probe.map(|probe| probe.state.clone()),)?
             )
         }
     };
@@ -250,26 +248,27 @@ fn create_item_impl<'py>(
     let ItemBodyInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         item_id,
         body_bytes,
     } = extract_create_body_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_sync(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        item_id.into(),
-        body_bytes,
-        "create_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        include_fault_diagnostics,
-        |item_ref, body| CosmosOperation::create_item(item_ref).with_body(body),
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target: item_id.into(),
+            body_bytes,
+            operation_name: "create_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics,
+            build_op: |item_ref, body| CosmosOperation::create_item(item_ref).with_body(body),
+        },
+        timeout_seconds,
     )
 }
 
@@ -290,26 +289,27 @@ fn upsert_item_impl<'py>(
     let ItemBodyInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         item_id,
         body_bytes,
     } = extract_create_body_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_sync(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        item_id.into(),
-        body_bytes,
-        "upsert_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        include_fault_diagnostics,
-        |item_ref, body| CosmosOperation::upsert_item(item_ref).with_body(body),
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target: item_id.into(),
+            body_bytes,
+            operation_name: "upsert_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics,
+            build_op: |item_ref, body| CosmosOperation::upsert_item(item_ref).with_body(body),
+        },
+        timeout_seconds,
     )
 }
 
@@ -334,28 +334,29 @@ pub(crate) fn replace_item<'py>(
     let BodyInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         body_bytes,
     } = extract_body_inputs(prepared)?;
     let target = item_target(prepared, || {
         extract_required_item_id(prepared, REPLACE_ITEM_ID_REQUIRED)
     })?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_sync(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        body_bytes,
-        "replace_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        false,
-        |item_ref, body| CosmosOperation::replace_item(item_ref).with_body(body),
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes,
+            operation_name: "replace_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item_ref, body| CosmosOperation::replace_item(item_ref).with_body(body),
+        },
+        timeout_seconds,
     )
 }
 
@@ -373,29 +374,30 @@ pub(crate) fn delete_item<'py>(
     let ItemInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         target,
     } = extract_item_inputs(
         prepared,
         DELETE_ITEM_ID_REQUIRED,
         DELETE_ITEM_PARTITION_KEY_REQUIRED,
     )?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_sync(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        Vec::new(),
-        "delete_item",
-        false,
-        #[cfg(feature = "test-probes")]
-        false,
-        |item_ref, _| CosmosOperation::delete_item(item_ref),
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes: Vec::new(),
+            operation_name: "delete_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item_ref, _| CosmosOperation::delete_item(item_ref),
+        },
+        timeout_seconds,
     )
 }
 
@@ -416,25 +418,26 @@ fn read_item_impl<'py>(
     let ItemInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         target,
     } = extract_read_item_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_sync(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        Vec::new(),
-        "read_item",
-        false,
-        #[cfg(feature = "test-probes")]
-        include_fault_diagnostics,
-        |item_ref, _| CosmosOperation::read_item(item_ref),
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics,
+            build_op: |item_ref, _| CosmosOperation::read_item(item_ref),
+        },
+        timeout_seconds,
     )
 }
 
@@ -454,26 +457,31 @@ pub(crate) fn patch_item<'py>(
     let PatchInputs {
         container_link,
         partition_key,
-        modifiers,
+        request_settings,
         target,
         body_bytes,
         precondition,
-    } = prepare_patch(prepared, timeout_seconds)?;
-    let tracking_id = modifiers.patch_tracking_id;
+    } = prepare_patch(prepared)?;
+    let tracking_id = request_settings.patch_tracking_id;
 
     execute_item_operation_sync(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        body_bytes,
-        "patch_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        false,
-        move |item_ref, body| patch_operation(item_ref, body, precondition.clone(), tracking_id),
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes,
+            operation_name: "patch_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: move |item_ref, body| {
+                patch_operation(item_ref, body, precondition.clone(), tracking_id)
+            },
+        },
+        timeout_seconds,
     )
 }
 
@@ -493,28 +501,29 @@ fn create_item_async_impl<'py>(
     let ItemBodyInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         item_id,
         body_bytes,
     } = extract_create_body_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        item_id.into(),
-        body_bytes,
-        "create_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        include_fault_diagnostics,
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target: item_id.into(),
+            body_bytes,
+            operation_name: "create_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics,
+            build_op: |item_ref, body| CosmosOperation::create_item(item_ref).with_body(body),
+        },
+        timeout_seconds,
         #[cfg(feature = "test-probes")]
         None,
-        |item_ref, body| CosmosOperation::create_item(item_ref).with_body(body),
     )
 }
 
@@ -534,28 +543,29 @@ fn upsert_item_async_impl<'py>(
     let ItemBodyInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         item_id,
         body_bytes,
     } = extract_create_body_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        item_id.into(),
-        body_bytes,
-        "upsert_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        include_fault_diagnostics,
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target: item_id.into(),
+            body_bytes,
+            operation_name: "upsert_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics,
+            build_op: |item_ref, body| CosmosOperation::upsert_item(item_ref).with_body(body),
+        },
+        timeout_seconds,
         #[cfg(feature = "test-probes")]
         None,
-        |item_ref, body| CosmosOperation::upsert_item(item_ref).with_body(body),
     )
 }
 
@@ -572,30 +582,31 @@ pub(crate) fn replace_item_async<'py>(
     let BodyInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         body_bytes,
     } = extract_body_inputs(prepared)?;
     let target = item_target(prepared, || {
         extract_required_item_id(prepared, REPLACE_ITEM_ID_REQUIRED)
     })?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        body_bytes,
-        "replace_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        false,
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes,
+            operation_name: "replace_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item_ref, body| CosmosOperation::replace_item(item_ref).with_body(body),
+        },
+        timeout_seconds,
         #[cfg(feature = "test-probes")]
         None,
-        |item_ref, body| CosmosOperation::replace_item(item_ref).with_body(body),
     )
 }
 
@@ -612,70 +623,38 @@ pub(crate) fn delete_item_async<'py>(
     let ItemInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         target,
     } = extract_item_inputs(
         prepared,
         DELETE_ITEM_ID_REQUIRED,
         DELETE_ITEM_PARTITION_KEY_REQUIRED,
     )?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        Vec::new(),
-        "delete_item",
-        false,
-        #[cfg(feature = "test-probes")]
-        false,
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes: Vec::new(),
+            operation_name: "delete_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item_ref, _| CosmosOperation::delete_item(item_ref),
+        },
+        timeout_seconds,
         #[cfg(feature = "test-probes")]
         None,
-        |item_ref, _| CosmosOperation::delete_item(item_ref),
     )
 }
 
-/// Async form of `read_item`. Returns an awaitable that gives the same result.
-#[cfg(not(feature = "test-probes"))]
-#[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
-pub(crate) fn read_item_async<'py>(
-    py: Python<'py>,
-    driver_handle: &Bound<'_, PyAny>,
-    prepared: &Bound<'py, PyAny>,
-    timeout_seconds: Option<f64>,
-) -> PyResult<Bound<'py, PyAny>> {
-    read_item_async_impl(py, driver_handle, prepared, timeout_seconds)
-}
-
-/// Async form of `read_item`. Returns an awaitable that gives the same result.
-/// Test-probe builds also accept `include_fault_diagnostics` and
-/// `_debug_lifecycle`, a probe that records whether the read was scheduled,
-/// running, completed or dropped.
-#[cfg(feature = "test-probes")]
-#[pyfunction]
-#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None, include_fault_diagnostics=false, _debug_lifecycle=None))]
-pub(crate) fn read_item_async<'py>(
-    py: Python<'py>,
-    driver_handle: &Bound<'_, PyAny>,
-    prepared: &Bound<'py, PyAny>,
-    timeout_seconds: Option<f64>,
-    include_fault_diagnostics: bool,
-    _debug_lifecycle: Option<PyRef<'py, crate::wire::lifecycle::AsyncOperationProbe>>,
-) -> PyResult<Bound<'py, PyAny>> {
-    read_item_async_impl(
-        py,
-        driver_handle,
-        prepared,
-        timeout_seconds,
-        include_fault_diagnostics,
-        _debug_lifecycle.map(|probe| probe.state.clone()),
-    )
+test_probe_entry_point! {
+    /// Async form of `read_item`. Returns an awaitable that gives the same result.
+    read_item_async => read_item_async_impl -> PyAny, _debug_lifecycle
 }
 
 fn read_item_async_impl<'py>(
@@ -692,27 +671,28 @@ fn read_item_async_impl<'py>(
     let ItemInputs {
         container_link,
         partition_key,
-        mut modifiers,
+        request_settings,
         target,
     } = extract_read_item_inputs(prepared)?;
-    modifiers.remaining_binding_timeout =
-        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
 
     execute_item_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        Vec::new(),
-        "read_item",
-        false,
-        #[cfg(feature = "test-probes")]
-        include_fault_diagnostics,
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics,
+            build_op: |item_ref, _| CosmosOperation::read_item(item_ref),
+        },
+        timeout_seconds,
         #[cfg(feature = "test-probes")]
         lifecycle_probe,
-        |item_ref, _| CosmosOperation::read_item(item_ref),
     )
 }
 
@@ -728,28 +708,33 @@ pub(crate) fn patch_item_async<'py>(
     let PatchInputs {
         container_link,
         partition_key,
-        modifiers,
+        request_settings,
         target,
         body_bytes,
         precondition,
-    } = prepare_patch(prepared, timeout_seconds)?;
-    let tracking_id = modifiers.patch_tracking_id;
+    } = prepare_patch(prepared)?;
+    let tracking_id = request_settings.patch_tracking_id;
 
     execute_item_operation_async(
         py,
-        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        &container_link,
-        partition_key,
-        modifiers,
-        target,
-        body_bytes,
-        "patch_item",
-        true,
-        #[cfg(feature = "test-probes")]
-        false,
+        driver_handle,
+        ItemCall {
+            container_link: &container_link,
+            partition_key,
+            request_settings,
+            target,
+            body_bytes,
+            operation_name: "patch_item",
+            honor_content_response: true,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: move |item_ref, body| {
+                patch_operation(item_ref, body, precondition.clone(), tracking_id)
+            },
+        },
+        timeout_seconds,
         #[cfg(feature = "test-probes")]
         None,
-        move |item_ref, body| patch_operation(item_ref, body, precondition.clone(), tracking_id),
     )
 }
 

@@ -242,10 +242,10 @@ class OperationContext:
 
 
 @contextmanager
-def _map_errors(binding, deadline, context):
+def _map_errors(extension, deadline, context):
     try:
         yield
-    except binding._DriverTransportError as exc:  # pylint: disable=protected-access
+    except extension._DriverTransportError as exc:  # pylint: disable=protected-access
         record_transport_failure(
             getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None),
             getattr(exc, "_cosmos_offer_metrics", None),
@@ -255,7 +255,7 @@ def _map_errors(binding, deadline, context):
         if context.operation == "patch_item":
             error.patch_tracking_id = getattr(exc, "patch_tracking_id", None)
         raise error from exc
-    except binding._DriverResponseError as exc:  # pylint: disable=protected-access
+    except extension._DriverResponseError as exc:  # pylint: disable=protected-access
         if len(exc.args) != 1:
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
         response = _Response(exc.args[0])
@@ -286,7 +286,7 @@ def _map_errors(binding, deadline, context):
         error = _timeout_error(exc, attributes)
         error.patch_tracking_id = attributes.get("patch_tracking_id")
         raise error from exc
-    except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
+    except getattr(extension, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":
             raise UnsupportedQueryError.from_driver(exc) from exc
         raise
@@ -352,7 +352,7 @@ class ItemOperationClient:
         self._lock = Lock()
         self._metadata_locks = WeakValueDictionary()
         self._acquisition = None
-        self._binding = None
+        self._extension = None
         self._handle = None
         self._bridge = None
         self._closed = False
@@ -425,21 +425,21 @@ class ItemOperationClient:
                     bridge._close_cosmos_async_bridge()
                 raise
             # _initialize takes this same lock before completing the shared future.
-            self._binding, self._bridge, self._acquisition = _rust, bridge, future
+            self._extension, self._bridge, self._acquisition = _rust, bridge, future
             return _rust, future
 
-    def _initialize(self, future, binding, args, runtime=None):
+    def _initialize(self, future, extension, args, runtime=None):
         try:
-            configure_packaged_query_plan_interop(binding)
+            configure_packaged_query_plan_interop(extension)
             # Without a runtime, the driver uses the shared default runtime.
-            handle = (binding.acquire_driver_handle(*args) if runtime is None
-                      else binding.acquire_driver_handle(*args, runtime=runtime))
+            handle = (extension.acquire_driver_handle(*args) if runtime is None
+                      else extension.acquire_driver_handle(*args, runtime=runtime))
             with self._lock:
                 if not self._closed:
                     self._handle = handle
                     future.set_result(handle)
                     return
-            binding.release_driver_handle(handle)
+            extension.release_driver_handle(handle)
             raise RuntimeError("The Cosmos client is closed.")
         except BaseException as exc:  # pylint: disable=broad-exception-caught
             with self._lock:
@@ -458,7 +458,7 @@ class ItemOperationClient:
             self._acquisition = None
         try:
             if handle is not None:
-                self._binding.release_driver_handle(handle)
+                self._extension.release_driver_handle(handle)
         finally:
             if bridge is not None:
                 bridge._close_cosmos_async_bridge()
@@ -486,7 +486,7 @@ class ItemOperationClient:
         args = self._refresh_args(container_link, rid, options)
         if args is None:
             return False
-        return self._binding.refresh_container_if_recreated(*args)
+        return self._extension.refresh_container_if_recreated(*args)
 
     async def refresh_recreated_container_async(self, container_link, rid, options):
         """Refresh a cached container after a read detects that it was recreated.
@@ -500,7 +500,7 @@ class ItemOperationClient:
         args = self._refresh_args(container_link, rid, options)
         if args is None:
             return False
-        return await self._binding.refresh_container_if_recreated_async(*args)
+        return await self._extension.refresh_container_if_recreated_async(*args)
 
     def _refresh_args(self, container_link, rid, options):
         with self._lock:
@@ -549,15 +549,15 @@ class ItemOperationClient:
 
     def _send_raw(self, connection, prepared, deadline, context, *, feed_state=None, **options):
         _remaining(deadline)
-        binding, future = self._acquire(connection, None)
-        with _map_errors(binding, deadline, context):
-            cursor = feed_state.ensure_cursor(binding) if feed_state is not None else None
+        extension, future = self._acquire(connection, None)
+        with _map_errors(extension, deadline, context):
+            cursor = feed_state.ensure_cursor(extension) if feed_state is not None else None
             handle = _wait_for_handle(future, deadline)
             if cursor is not None:
-                return binding.fetch_page_with_cursor(
+                return extension.fetch_page_with_cursor(
                     handle, prepared, cursor, timeout_seconds=_remaining(deadline)
                 )
-            send = getattr(binding, prepared.op)
+            send = getattr(extension, prepared.op)
             return send(handle, prepared, **options, timeout_seconds=_remaining(deadline))
 
     async def read_async(self, container, item, partition_key, **kwargs):
@@ -574,10 +574,10 @@ class ItemOperationClient:
     async def _send_raw_async(self, connection, prepared, deadline, context, *,
                               feed_state=None, enforce_timeout=False, **options):
         _remaining(deadline)
-        binding, future = self._acquire(connection, asyncio.get_running_loop())
-        with _map_errors(binding, deadline, context):
+        extension, future = self._acquire(connection, asyncio.get_running_loop())
+        with _map_errors(extension, deadline, context):
             if feed_state is not None:
-                cursor = feed_state.ensure_cursor(binding)
+                cursor = feed_state.ensure_cursor(extension)
             if future.done():
                 handle = future.result()
             else:
@@ -594,11 +594,11 @@ class ItemOperationClient:
                 handle = future.result()
             remaining = _remaining(deadline)
             if feed_state is not None:
-                operation = binding.fetch_page_with_cursor_async(
+                operation = extension.fetch_page_with_cursor_async(
                     handle, prepared, cursor, timeout_seconds=remaining
                 )
             else:
-                send = getattr(binding, prepared.op + "_async")
+                send = getattr(extension, prepared.op + "_async")
                 operation = send(handle, prepared, **options, timeout_seconds=remaining)
             try:
                 if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:

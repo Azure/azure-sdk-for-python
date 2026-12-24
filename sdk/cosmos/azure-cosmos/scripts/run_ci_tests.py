@@ -34,7 +34,6 @@ CARGO_TEST_RUNS = (
 PROBE_FUNCTIONS = (
     "_debug_operation_count",
     "_debug_attempt_count",
-    "_debug_take_http_versions",
     "_debug_diagnostics_json_count",
     "_debug_retry_count",
     "_debug_fault_injection_rule_hit_count",

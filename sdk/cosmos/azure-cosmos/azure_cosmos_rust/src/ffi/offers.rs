@@ -23,18 +23,18 @@ pub(crate) fn get_throughput<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "get_throughput")?;
-    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
+    let (request_settings, body_bytes) = extract_account_body_inputs(prepared)?;
     run_get_throughput_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         body_bytes,
         "get_throughput",
         timeout_seconds,
     )
 }
 
-/// Replace the offer whose resource id is in `item_id` with the
+/// Replace the offer whose resource id is in `target_id` with the
 /// offer in `body_bytes`. The response body is the updated offer
 /// record, not an `Offers` list. The updated record is always requested, even if
 /// the request settings ask for no response content.
@@ -48,14 +48,14 @@ pub(crate) fn replace_throughput<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     super::validate_prepared_operation(prepared, "replace_throughput")?;
     let OfferReplaceInputs {
-        modifiers,
+        request_settings,
         offer_id,
         body_bytes,
     } = extract_replace_throughput_inputs(prepared)?;
     run_offer_operation(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         offer_id,
         Some(body_bytes),
         "replace_throughput",
@@ -73,11 +73,11 @@ pub(crate) fn get_throughput_async<'py>(
     timeout_seconds: Option<f64>,
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "get_throughput")?;
-    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
+    let (request_settings, body_bytes) = extract_account_body_inputs(prepared)?;
     run_get_throughput_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         body_bytes,
         "get_throughput_async",
         timeout_seconds,
@@ -95,14 +95,14 @@ pub(crate) fn replace_throughput_async<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     super::validate_prepared_operation(prepared, "replace_throughput")?;
     let OfferReplaceInputs {
-        modifiers,
+        request_settings,
         offer_id,
         body_bytes,
     } = extract_replace_throughput_inputs(prepared)?;
     run_offer_operation_async(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
-        modifiers,
+        request_settings,
         offer_id,
         Some(body_bytes),
         "replace_throughput_async",
@@ -123,7 +123,7 @@ pub(crate) fn read_offer<'py>(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         extract_settings(prepared)?,
-        extract_required_item_id(prepared, "read_offer requires an offer id")?,
+        extract_required_target_id(prepared, "read_offer requires an offer id")?,
         None,
         "read_offer",
         timeout_seconds,
@@ -143,7 +143,7 @@ pub(crate) fn read_offer_async<'py>(
         py,
         &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
         extract_settings(prepared)?,
-        extract_required_item_id(prepared, "read_offer requires an offer id")?,
+        extract_required_target_id(prepared, "read_offer requires an offer id")?,
         None,
         "read_offer_async",
         timeout_seconds,
@@ -165,7 +165,7 @@ class OfferRequest:
     op = "get_throughput"
     headers = {"x-app": "retained"}
     body_bytes = b'{"query":"SELECT * FROM c"}'
-    item_id = "offer-rid"
+    target_id = "offer-rid"
 
     @property
     def container_link(self):
@@ -191,10 +191,10 @@ class OfferRequest:
         pyo3::Python::initialize();
         Python::attach(|py| {
             let prepared = prepared_offer(py);
-            let (modifiers, body) = extract_account_body_inputs(&prepared).unwrap();
+            let (request_settings, body) = extract_account_body_inputs(&prepared).unwrap();
             assert_eq!(body, br#"{"query":"SELECT * FROM c"}"#);
             assert_eq!(
-                modifiers.custom_headers[&HeaderName::from_static("x-app")].as_str(),
+                request_settings.custom_headers[&HeaderName::from_static("x-app")].as_str(),
                 "retained",
             );
             let OfferReplaceInputs {
@@ -263,7 +263,7 @@ class OfferRequest:
                 .is_instance_of::<PyTypeError>(py));
 
             let prepared = prepared_offer(py);
-            prepared.setattr("item_id", py.None()).unwrap();
+            prepared.setattr("target_id", py.None()).unwrap();
             assert!(extract_replace_throughput_inputs(&prepared)
                 .err()
                 .unwrap()

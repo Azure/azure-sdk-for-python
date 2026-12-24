@@ -233,11 +233,11 @@ def _request_settings_schema() -> dict[str, tuple[str, ...]]:
     }
 
 
-def binding_settings_contract_error(binding: Any) -> Optional[str]:
+def binding_settings_contract_error(extension: Any) -> Optional[str]:
     """Return an error message if the compiled module's settings fields are missing or don't match, otherwise None.
 
-    :param binding: Compiled module to check.
-    :type binding: typing.Any
+    :param extension: Compiled module to check.
+    :type extension: typing.Any
     :return: Compatibility error message, or None if the schemas agree.
     :rtype: str or None
     """
@@ -245,7 +245,7 @@ def binding_settings_contract_error(binding: Any) -> Optional[str]:
         "The installed azure-cosmos package could not verify support for request settings. "
         "Reinstall the package and try again."
     )
-    exported = getattr(binding, "_request_settings_schema", None)
+    exported = getattr(extension, "_request_settings_schema", None)
     if exported is None:
         return message
     actual = exported()

@@ -13,7 +13,7 @@ from azure.core.exceptions import ServiceRequestError, ServiceResponseError
 from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime, _rust, exceptions
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import assert_fields, capture_attempts, driver_handle
 from fault_injection._regional_routing import (
@@ -151,7 +151,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
 
         async def measured(operation, *args, **kwargs):
             records.clear()
-            before = _binding_operation_count()
+            before = _extension_operation_count()
             started = time.monotonic()
             error, returned = None, None
             try:
@@ -159,7 +159,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             except (ServiceRequestError, ServiceResponseError, exceptions.CosmosHttpResponseError) as caught:
                 error = caught
             elapsed = time.monotonic() - started
-            assert_route(before, _binding_operation_count())
+            assert_route(before, _extension_operation_count())
             assert records, "No attempt details were recorded"
             attempts.extend(records)
             emit(

@@ -12,15 +12,12 @@ from config import resources
 from config.settings import TestSettings
 from azure.cosmos import CosmosClient as CosmosSyncClient
 
-pytest_plugins = ["common.http_reporting"]
-
 # Tests may pass fault_rules only when this is set and the package was built with test probes.
 os.environ["COSMOS_ENABLE_FAULT_INJECTION"] = "1"
 
 _PROBE_FUNCTIONS = (
     "_debug_operation_count",
     "_debug_attempt_count",
-    "_debug_take_http_versions",
     "_debug_diagnostics_json_count",
     "_debug_retry_count",
     "_debug_fault_injection_rule_hit_count",

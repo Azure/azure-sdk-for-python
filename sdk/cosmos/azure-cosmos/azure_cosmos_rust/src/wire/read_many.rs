@@ -12,9 +12,7 @@ use super::{
     },
     driver_runner::{run_prepared_driver_operation_async, run_prepared_driver_operation_sync},
     partition_key_input::extract_partition_key,
-    request::{
-        build_operation_options, parse_container_link, with_request_ids, RequestHeadersAndOptions,
-    },
+    request::{parse_container_link, RequestHeadersAndOptions},
     response::read_many_page,
     settings::extract_settings,
 };
@@ -117,21 +115,7 @@ impl Request {
         let mut progress = match self {
             Self::Next(progress) => progress,
             Self::First(database, container_name, items, max_fan_out, settings) => {
-                let resolution = || {
-                    build_operation_options(
-                        None,
-                        settings.excluded_regions_value.clone(),
-                        driver_time_limit(
-                            deadline,
-                            settings.configured_driver_timeout_policy.clone(),
-                        ),
-                        None,
-                        None,
-                        settings.utf8_decoding_mode,
-                        Some(azure_data_cosmos_driver::options::ReadConsistencyStrategy::Default),
-                        Default::default(),
-                    )
-                };
+                let resolution = || settings.lookup_options(deadline);
                 let mut container = match driver
                     .resolve_container(&database, &container_name, resolution())
                     .await
@@ -166,20 +150,9 @@ impl Request {
                     ));
                 }
                 remember_used_container(driver, &database, &container_name, &container);
-                let options = build_operation_options(
-                    None,
-                    settings.excluded_regions_value,
-                    settings.configured_driver_timeout_policy,
-                    settings.availability_strategy,
-                    settings.throughput_control,
-                    settings.utf8_decoding_mode,
-                    settings.read_consistency_strategy,
-                    settings.custom_headers,
-                );
-                let operation = with_request_ids(
+                let (operation, options) = settings.into_operation(
                     CosmosOperation::read_many(container.clone(), ItemScope::Items(items)),
-                    settings.activity_header,
-                    settings.session_header,
+                    None,
                 );
                 check_before_send(deadline)?;
                 let mut plan_options = PlanOptions::default();

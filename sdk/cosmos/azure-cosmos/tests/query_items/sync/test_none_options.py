@@ -14,6 +14,7 @@ import uuid
 
 import pytest
 from common.partition_delete import assert_remaining_items, partition_delete_enabled
+from common.partition_delete import check_partition_delete_http11 as check_partition_delete_http11
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client, create_setup_client
@@ -78,6 +79,7 @@ class TestNoneOptions(unittest.TestCase):
         items = list(pager)
         assert len(items) >= 1
 
+    @pytest.mark.usefixtures("check_partition_delete_http11")
     def test_delete_all_items_by_partition_key_none_options(self):
         pk_value = "delete-pk"
         for _ in range(2):

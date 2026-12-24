@@ -158,7 +158,7 @@ fn enabled() -> bool {
 
 impl ClientSettings {
     fn from_python(config: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
-        validate_runtime_configuration(config)?;
+        reject_unsupported_client_settings(config)?;
         let Some(config) = config else {
             return Ok(Self::default());
         };
@@ -264,9 +264,11 @@ pub(crate) fn runtime_context() -> &'static RuntimeContext {
 }
 
 /// Reject unsupported client configuration without initializing a runtime.
-#[pyfunction(name = "_validate_runtime_configuration")]
+#[pyfunction(name = "_reject_unsupported_client_settings")]
 #[pyo3(signature = (config=None))]
-pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+pub(crate) fn reject_unsupported_client_settings(
+    config: Option<&Bound<'_, PyAny>>,
+) -> PyResult<()> {
     if let Some(config) = config {
         crate::wire::settings::reject_consistency_level(config)?;
         #[cfg(not(feature = "test-probes"))]
@@ -1274,10 +1276,10 @@ class Config:
                 .and_then(|cls| cls.call0())
                 .expect("Config() should construct");
 
-            let error = super::validate_runtime_configuration(Some(&config)).unwrap_err();
+            let error = super::reject_unsupported_client_settings(Some(&config)).unwrap_err();
             assert!(error.is_instance_of::<PyValueError>(py));
             assert!(error.to_string().contains("CosmosRuntime"));
-            assert!(super::validate_runtime_configuration(None).is_ok());
+            assert!(super::reject_unsupported_client_settings(None).is_ok());
         });
     }
 

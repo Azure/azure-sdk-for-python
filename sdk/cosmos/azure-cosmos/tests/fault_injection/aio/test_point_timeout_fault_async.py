@@ -12,7 +12,7 @@ from azure.core.exceptions import ServiceResponseError
 from azure.cosmos import exceptions
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count_async
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count_async
 from _fault_evidence import set_rule_enabled
 from fault_injection._delayed_create import assert_control, assert_route, emit
 from fault_injection._point_timeout import (
@@ -47,7 +47,7 @@ async def test_point_read_operation_timeout_async(owned_target, monkeypatch, inj
         await container.read(timeout=30)
         assert await fault_rule_hit_count_async(client, rule_id) == 0
         budgets = capture_read_budget(monkeypatch, asynchronous=True)
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         error, returned = None, None
         start = time.perf_counter()
         try:
@@ -57,7 +57,7 @@ async def test_point_read_operation_timeout_async(owned_target, monkeypatch, inj
                 ServiceResponseError, TimeoutError) as caught:
             error = caught
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         hits = await fault_rule_hit_count_async(client, rule_id)
         emit("point_timeout", surface="async", inject=inject, database_id=database_id,
              rule_id=rule_id, elapsed=elapsed, hits=hits, budgets=budgets,
@@ -99,7 +99,7 @@ async def test_database_read_operation_timeout_async(
         budgets = capture_read_budget(
             monkeypatch, asynchronous=True, operation="read_database"
         )
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         error, returned = None, None
         set_rule_enabled(client, rule_id, True)
         start = time.perf_counter()
@@ -119,7 +119,7 @@ async def test_database_read_operation_timeout_async(
             set_rule_enabled(client, rule_id, False)
         elapsed = time.perf_counter() - start
         hits = await fault_rule_hit_count_async(client, rule_id)
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         emit(
             "database_read_timeout",
             surface="async",

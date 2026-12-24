@@ -45,19 +45,17 @@ def encode_json_to_utf8(json_body: str) -> bytes:
         return normalized.encode("utf-8", "backslashreplace")
 
 
-def serialize_body_to_bytes(
-    body: Any, *, ensure_ascii: bool = True, allow_nan: bool = True
-) -> bytes:
+def serialize_body_to_bytes(body: Any, *, ensure_ascii: bool = True) -> bytes:
     """Return the exact bytes to put in the request body.
 
     :param body: A dictionary, list, tuple, string, bytes, bytearray or None.
     :type body: Any
     :keyword bool ensure_ascii: Escape non-ASCII characters when serializing JSON.
-    :keyword bool allow_nan: Allow NaN and infinity when serializing JSON.
     :returns: Bytes and bytearrays retain their contents. Strings and serialized
         JSON are encoded as UTF-8. None produces an empty body.
     :rtype: bytes
     :raises TypeError: when ``body`` is not one of the accepted shapes.
+    :raises ValueError: when a JSON number is NaN or infinite.
     """
     if body is None:
         return b""
@@ -71,7 +69,7 @@ def serialize_body_to_bytes(
                 body,
                 separators=_COMPACT_SEPARATORS,
                 ensure_ascii=ensure_ascii,
-                allow_nan=allow_nan,
+                allow_nan=False,
             )
         )
     raise TypeError(
@@ -136,9 +134,7 @@ def serialize_document(
     """
     if operation not in ("create_item", "upsert_item", "replace_item"):
         raise ValueError(f"Cannot serialize a document for {operation!r}.")
-    encoded = serialize_body_to_bytes(
-        body, ensure_ascii=not compact_utf8, allow_nan=operation != "create_item"
-    )
+    encoded = serialize_body_to_bytes(body, ensure_ascii=not compact_utf8)
     body_id = dict.get(body, "id")
     if isinstance(body_id, str) and body_id:
         # Use a plain str, even if the caller passed a str subclass.

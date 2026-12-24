@@ -71,9 +71,9 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
     def is_query(self):
         return self.config.operation == "query_items"
 
-    def ensure_cursor(self, binding):
+    def ensure_cursor(self, extension):
         if self.cursor is None:
-            cursor = binding._ItemFeedCursor()  # pylint: disable=protected-access
+            cursor = extension._ItemFeedCursor()  # pylint: disable=protected-access
             if not hasattr(cursor, "can_retry_setup") or (self.is_query and not hasattr(cursor, "query_continuation")):
                 raise RuntimeError("The installed azure-cosmos package is missing a component needed to read "
                                    "item pages. Reinstall the package and try again.")

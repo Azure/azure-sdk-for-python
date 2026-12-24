@@ -56,14 +56,14 @@ def test_customer_wheel_rejects_fault_rules_even_with_test_switch(monkeypatch, c
 
 
 @pytest.mark.parametrize("acquire", [False, True])
-def test_customer_wheel_rejects_fault_rules_in_runtime_settings(monkeypatch, acquire):
+def test_customer_wheel_rejects_fault_rules_in_client_settings(monkeypatch, acquire):
     monkeypatch.setenv("COSMOS_ENABLE_FAULT_INJECTION", "1")
     config = SimpleNamespace(fault_injection_rules=[object()])
     with pytest.raises(ValueError, match="fault_injection_rules are not supported"):
         if acquire:
             _rust.acquire_driver_handle("https://127.0.0.1:1/", "a2V5", config=config)
         else:
-            _rust._validate_runtime_configuration(config)
+            _rust._reject_unsupported_client_settings(config)
 
 
 @pytest.mark.parametrize("operation", ["create_item", "create_item_async", "read_item", "read_item_async"])

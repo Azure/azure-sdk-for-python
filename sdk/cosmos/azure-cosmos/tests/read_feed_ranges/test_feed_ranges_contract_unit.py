@@ -92,8 +92,13 @@ def service(request, monkeypatch):
     return _Service(request.param, monkeypatch)
 
 
-def test_read_feed_ranges_is_lazy_and_reads_once(service):
-    pager = service.proxy.read_feed_ranges()
+@pytest.mark.parametrize("options", [
+    pytest.param({}, id="default"),
+    pytest.param({"tracing_options": {"enabled": False}}, id="disabled-option"),
+    pytest.param({"tracing_attributes": {"app.operation": "split-work"}}, id="attributes"),
+])
+def test_read_feed_ranges_is_lazy_and_reads_once(service, options):
+    pager = service.proxy.read_feed_ranges(**options)
     assert service.sent == []
     assert service.collect(pager) == EXPECTED
     [(prepared, _)] = service.sent

@@ -82,35 +82,24 @@ async fn fixture() -> Arc<CosmosDriver> {
 fn read_future(
     driver: Arc<CosmosDriver>,
 ) -> impl Future<Output = PyResult<Result<CosmosResponse, CosmosError>>> + Send + 'static {
-    let modifiers = RequestHeadersAndOptions {
-        activity_header: None,
-        session_header: None,
-        content_response_on_write: ContentResponseOnWrite::Enabled,
-        excluded_regions_value: None,
-        driver_timeout_policy: None,
-        operation_timeout: None,
-        availability_strategy: None,
-        read_consistency_strategy: None,
-        patch_strategy: None,
-        custom_headers: Default::default(),
-    };
-    let future = with_operation_timeout(
-        None,
-        execute_item_on_driver(
-            driver,
-            "sales".to_owned(),
-            "orders".to_owned(),
-            Some(PartitionKey::from("customer-17")),
-            ItemTarget::Name("order-17".to_owned()),
-            Vec::new(),
-            modifiers,
-            false,
-            false,
-            |item, _| CosmosOperation::read_item(item),
-        ),
-    );
+    let future = timed_item_future(
+        driver,
+        ItemCall {
+            container_link: "dbs/sales/colls/orders",
+            partition_key: BindingPartitionKey::Components(PartitionKey::from("customer-17")),
+            request_settings: RequestHeadersAndOptions::default(),
+            target: ItemTarget::Name("order-17".to_owned()),
+            body_bytes: Vec::new(),
+            operation_name: "read_item",
+            honor_content_response: false,
+            #[cfg(feature = "test-probes")]
+            include_fault_diagnostics: false,
+            build_op: |item, _| CosmosOperation::read_item(item),
+        },
+    )
+    .unwrap();
     let future = super::super::lifecycle::LifecycleFuture::new(future, None).unwrap();
-    async move { future.run().await? }
+    future.run()
 }
 
 async fn reads(driver: &Arc<CosmosDriver>, count: usize, concurrency: usize, expected: &[u8]) {

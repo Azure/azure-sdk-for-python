@@ -172,9 +172,12 @@ def test_cache_staleness_is_sent_only_when_positive(point_read, value, expected)
     assert "x-ms-dedicatedgateway-max-age" not in point_read.prepared.headers
 
 
-@pytest.mark.parametrize("value,error", [("", ValueError), ([], TypeError), (False, TypeError), (0.0, TypeError)])
+@pytest.mark.parametrize("value,error", [
+    ("", TypeError), ("5", TypeError), ([], TypeError), (False, TypeError), (True, TypeError),
+    (0.0, TypeError), (1.5, TypeError), (-1, ValueError),
+])
 def test_invalid_cache_staleness_is_not_treated_as_unset(point_read, value, error):
-    with pytest.raises(error):
+    with pytest.raises(error, match="max_integrated_cache_staleness_in_ms must be a non-negative integer"):
         point_read.call("item", "pk", max_integrated_cache_staleness_in_ms=value)
     point_read.assert_nothing_sent()
 
@@ -862,7 +865,7 @@ def test_low_level_read_accepts_every_supported_strategy(method, strategy):
 
 def _refresh_client(handle="handle", client_timeout=None):
     client = ItemOperationClient({"timeout": client_timeout})
-    client._binding = SimpleNamespace(
+    client._extension = SimpleNamespace(
         refresh_container_if_recreated=Mock(return_value=True),
         refresh_container_if_recreated_async=AsyncMock(return_value=True),
     )
@@ -877,8 +880,8 @@ def _refresh(client, use_async, rid, options):
 
 
 def _refresh_call(client, use_async):
-    driver = client._binding
-    return driver.refresh_container_if_recreated_async if use_async else driver.refresh_container_if_recreated
+    extension = client._extension
+    return extension.refresh_container_if_recreated_async if use_async else extension.refresh_container_if_recreated
 
 
 @pytest.mark.parametrize("use_async", [False, True])
