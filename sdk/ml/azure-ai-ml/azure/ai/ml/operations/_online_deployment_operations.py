@@ -13,8 +13,8 @@ from marshmallow.exceptions import ValidationError as SchemaValidationError
 
 from azure.ai.ml._exception_helper import log_and_raise_error
 from azure.ai.ml._local_endpoints import LocalEndpointMode
-from azure.ai.ml._restclient.arm_ml_service.models import DeploymentLogsRequest
 from azure.ai.ml._restclient.arm_ml_service import MachineLearningServicesMgmtClient as ServiceClient042023Preview
+from azure.ai.ml._restclient.arm_ml_service.models import DeploymentLogsRequest
 from azure.ai.ml._scope_dependent_operations import (
     OperationConfig,
     OperationsContainer,
@@ -25,6 +25,7 @@ from azure.ai.ml._telemetry import ActivityType, monitor_with_activity
 from azure.ai.ml._utils._arm_id_utils import AMLVersionedArmId
 from azure.ai.ml._utils._azureml_polling import AzureMLPolling
 from azure.ai.ml._utils._endpoint_utils import upload_dependencies, validate_scoring_script
+from azure.ai.ml._utils._executable_utils import find_executable_on_path
 from azure.ai.ml._utils._logger_utils import OpsLogger
 from azure.ai.ml._utils._package_utils import package_deployment
 from azure.ai.ml.constants._common import ARM_ID_PREFIX, AzureMLResourceType, LROConfigurations
@@ -133,7 +134,11 @@ class OnlineDeploymentOperations(_ScopeDependentOperations):
             if local:
                 if local_enable_gpu:
                     try:
-                        subprocess.run("nvidia-smi", check=True)
+                        # Started by name, nvidia-smi could run from the current directory on Windows.
+                        nvidia_smi = find_executable_on_path("nvidia-smi")
+                        if nvidia_smi is None:
+                            raise FileNotFoundError("nvidia-smi isn't installed in a directory on PATH.")
+                        subprocess.run([nvidia_smi], check=True)
                     except Exception as ex:
                         raise LocalDeploymentGPUNotAvailable(
                             msg=(

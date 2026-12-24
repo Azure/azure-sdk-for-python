@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -19,6 +20,7 @@ from test_utilities.artifact_fixtures import (
 )
 
 from azure.ai.ml._utils._artifact_utils import ArtifactCache, _is_reserved_windows_name, _run_azure_cli
+from azure.ai.ml._utils._executable_utils import find_executable_on_path
 from azure.ai.ml.entities._component._additional_includes import AdditionalIncludes
 
 pytestmark = [pytest.mark.unittest, pytest.mark.core_sdk_test]
@@ -252,7 +254,7 @@ def test_windows_download_uses_cli_python(
     python = tmp_path / python_path
     python.touch()
     mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(launcher_path.relative_to(tmp_path)))
+    mocker.patch(f"{_MODULE}.find_executable_on_path", return_value=str(launcher_path))
     mocker.stop(artifact_cache.check_artifact_extension)
     write_package = download.side_effect
     download.side_effect = lambda command, **kwargs: (
@@ -301,7 +303,7 @@ def test_windows_download_rejects_unusable_batch_launcher(
         monkeypatch.setenv("AZURE_CLI_PATH", cli_path if cli_path == "bin" else str(candidate))
     mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
     launcher_path = tmp_path / directory / launcher
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(launcher_path))
+    mocker.patch(f"{_MODULE}.find_executable_on_path", return_value=str(launcher_path))
 
     with pytest.raises(RuntimeError, match="ahead of it on PATH") as exc:
         artifact_cache.set(**_PARAMETERS)
@@ -309,19 +311,58 @@ def test_windows_download_rejects_unusable_batch_launcher(
     download.assert_not_called()
 
 
-def test_windows_download_does_not_infer_installer_from_working_directory(
-    artifact_cache, download, tmp_path, monkeypatch, mocker
-):
+@pytest.mark.parametrize("launcher", [os.path.join(".", "az.cmd"), "az.exe", "az"])
+def test_cli_runner_rejects_launcher_in_working_directory(tmp_path, monkeypatch, mocker, launcher):
     directory = tmp_path / "bin"
     directory.mkdir()
     monkeypatch.chdir(directory)
+    (directory / "az.exe").touch()
     (tmp_path / "python.exe").touch()
     mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=os.path.join(".", "az.cmd"))
+    run = mocker.patch(f"{_MODULE}.subprocess.run")
 
-    with pytest.raises(RuntimeError, match="Unsupported Windows Azure CLI launcher"):
-        artifact_cache.set(**_PARAMETERS)
-    download.assert_not_called()
+    with pytest.raises(RuntimeError, match="must be an absolute path"):
+        _run_azure_cli([launcher, "artifacts", "--help", "--yes"])
+    run.assert_not_called()
+
+
+def _planted_and_installed_program(tmp_path, monkeypatch, name):
+    name = name + ".exe" if os.name == "nt" else name
+    working_directory = tmp_path / "repo"
+    working_directory.mkdir()
+    (working_directory / name).write_bytes(b"")
+    program = tmp_path / "installed" / name
+    program.parent.mkdir()
+    program.write_bytes(b"")
+    program.chmod(0o755)
+    monkeypatch.chdir(working_directory)
+    monkeypatch.setenv("PATH", str(program.parent))
+    return program
+
+
+def test_download_runs_azure_cli_from_path(artifact_cache, download, tmp_path, monkeypatch, mocker):
+    az = _planted_and_installed_program(tmp_path, monkeypatch, "az")
+    mocker.patch(f"{_MODULE}.find_executable_on_path", wraps=find_executable_on_path)
+
+    artifact_cache.set(**_PARAMETERS)
+
+    assert Path(download.call_args.args[0][0]) == az
+
+
+def test_git_origin_lookup_runs_git_from_path(tmp_path, monkeypatch, mocker):
+    git = _planted_and_installed_program(tmp_path, monkeypatch, "git")
+    run = mocker.patch(
+        f"{_MODULE}.subprocess.run",
+        return_value=mocker.Mock(returncode=0, stdout="https://dev.azure.com/org/project/_git/repo\n"),
+    )
+
+    assert ArtifactCache.get_organization_project_by_git() == ("https://dev.azure.com/org", "project")
+    assert Path(run.call_args.args[0][0]) == git
+
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    with pytest.raises(RuntimeError, match="git isn't installed"):
+        ArtifactCache.get_organization_project_by_git()
+    run.assert_called_once()
 
 
 def test_invalid_cache_is_replaced(artifact_cache, download):
@@ -371,7 +412,7 @@ def test_cache_does_not_hide_storage_errors(artifact_cache, download, mocker):
 
 
 def test_download_reports_missing_azure_cli(artifact_cache, download, mocker):
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=None)
+    mocker.patch(f"{_MODULE}.find_executable_on_path", return_value=None)
     with pytest.raises(RuntimeError, match="Azure CLI is required"):
         artifact_cache.set(**_PARAMETERS)
     download.assert_not_called()
@@ -382,12 +423,12 @@ def test_new_cache_instance_can_read_cached_artifact_without_cli(artifact_cache,
     path = artifact_cache.set(**_PARAMETERS)
     monkeypatch.setattr(ArtifactCache, "_instance", None)
     check = mocker.patch.object(ArtifactCache, "check_artifact_extension")
-    which = mocker.patch(f"{_MODULE}.shutil.which", return_value=None)
+    find_executable = mocker.patch(f"{_MODULE}.find_executable_on_path", return_value=None)
     download.reset_mock()
 
     assert ArtifactCache().get(**_PARAMETERS) == path
     check.assert_not_called()
-    which.assert_not_called()
+    find_executable.assert_not_called()
     download.assert_not_called()
 
 

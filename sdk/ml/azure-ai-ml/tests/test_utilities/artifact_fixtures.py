@@ -12,7 +12,6 @@ import pytest
 
 from azure.ai.ml._utils._artifact_utils import ArtifactCache
 
-
 _MODULE = "azure.ai.ml._utils._artifact_utils"
 _OVERRIDE = "AZURE_DEVOPS_EXT_ARTIFACTTOOL_OVERRIDE_PATH"
 _PARAMETERS = {
@@ -40,7 +39,9 @@ def artifact_cache(tmp_path, monkeypatch, mocker):
     mocker.patch.object(ArtifactCache, "check_artifact_extension")
     # Identity's import-time platform detection can run uname on Linux.
     mocker.patch("azure.identity.DefaultAzureCredential", side_effect=AssertionError("Unexpected credential access"))
-    mocker.patch(f"{_MODULE}.shutil.which", return_value="az.exe" if os.name == "nt" else "az")
+    mocker.patch(
+        f"{_MODULE}.find_executable_on_path", return_value=str(tmp_path / ("az.exe" if os.name == "nt" else "az"))
+    )
     mocker.patch(f"{_MODULE}.subprocess.run", side_effect=AssertionError("Unexpected process"))
     mocker.patch.object(
         ArtifactCache, "get_organization_project_by_git", return_value=(_PARAMETERS["organization"], "test project")

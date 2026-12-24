@@ -23,7 +23,6 @@ from test_utilities.artifact_fixtures import (
 from azure.ai.ml._utils._artifact_utils import ArtifactCache
 from azure.core.exceptions import HttpResponseError
 
-
 pytestmark = [pytest.mark.unittest, pytest.mark.core_sdk_test]
 
 
@@ -282,7 +281,7 @@ def test_windows_retry_uses_artifact_tool_override(artifact_cache, download, tmp
     python = tmp_path / "python.exe"
     python.touch()
     mocker.patch(f"{_MODULE}.os", wraps=os, environ=os.environ).name = "nt"
-    mocker.patch(f"{_MODULE}.shutil.which", return_value=str(tmp_path / "bin" / "az.cmd"))
+    mocker.patch(f"{_MODULE}.find_executable_on_path", return_value=str(tmp_path / "bin" / "az.cmd"))
     write_package = download.side_effect
     fallback = mocker.patch.object(artifact_cache, "_redirect_artifacts_tool_path")
     download.side_effect = [

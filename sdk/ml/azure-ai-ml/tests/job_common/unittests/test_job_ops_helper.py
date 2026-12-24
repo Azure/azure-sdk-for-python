@@ -1,8 +1,10 @@
+import os
 import re
 import time
 from collections import OrderedDict
 from datetime import datetime, timedelta, timezone
 from io import StringIO
+from pathlib import Path
 from typing import Dict
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
@@ -21,6 +23,7 @@ from azure.ai.ml.exceptions import ValidationException
 from azure.ai.ml.operations._job_ops_helper import (
     _get_sorted_filtered_logs,
     _incremental_print,
+    get_git_properties,
     get_job_output_uris_from_dataplane,
     has_pat_token,
     list_logs,
@@ -115,6 +118,29 @@ class TestJobOpsHelper:
         assert has_pat_token("https://mypattoken@dev.azure.com/<organization>/<project>/_git/<repo>")
         assert not has_pat_token("https://dev.azure.com/organization/project/_apis/pipelines/1/runs")
         assert not has_pat_token("https://learn.microsoft.com/en-us/ai/?tabs=developer")
+
+    def test_get_git_properties_runs_git_from_path(self, tmp_path: Path, monkeypatch) -> None:
+        name = "git.exe" if os.name == "nt" else "git"
+        repository = tmp_path / "repo"
+        repository.mkdir()
+        (repository / name).write_bytes(b"")
+        git = tmp_path / "bin" / name
+        git.parent.mkdir()
+        git.write_bytes(b"")
+        git.chmod(0o755)
+        monkeypatch.chdir(repository)
+        monkeypatch.setenv("PATH", str(git.parent))
+        check_output = Mock(return_value=b"true\n")
+        monkeypatch.setattr("azure.ai.ml.operations._job_ops_helper.subprocess.check_output", check_output)
+
+        get_git_properties()
+
+        assert {Path(call.args[0][0]) for call in check_output.call_args_list} == {git}
+
+        monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+        check_output.reset_mock()
+        get_git_properties()
+        check_output.assert_not_called()
 
     @pytest.mark.parametrize(
         "data_type,model_type",
