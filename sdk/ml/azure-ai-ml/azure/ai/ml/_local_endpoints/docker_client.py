@@ -36,6 +36,11 @@ DEFAULT_LABELS: Dict = {
     LocalEndpointConstants.LABEL_KEY_AZUREML_PORT: "",
 }
 
+# The scoring server of a local deployment has no authentication, so its port is only published on this address.
+_LOCAL_DEPLOYMENT_HOST_IP = "127.0.0.1"
+# Host IP addresses of ports published on all network interfaces, as containers created by earlier versions do.
+_ALL_INTERFACES_HOST_IPS = ("", "0.0.0.0", "::")
+
 
 class DockerClient(object):
     """Client for interacting with User's Docker environment for local
@@ -91,7 +96,6 @@ class DockerClient(object):
             labels=labels,
             detach=True,
             tty=True,
-            publish_all_ports=True,
         )
 
     # pylint: disable=client-method-has-more-than-5-positional-arguments
@@ -201,7 +205,8 @@ class DockerClient(object):
             environment=environment,
             detach=True,
             tty=True,
-            publish_all_ports=True,
+            # Publish only the scoring port, on a host port that Docker picks, and only on this machine.
+            ports={f"{azureml_port}/tcp": (_LOCAL_DEPLOYMENT_HOST_IP, None)},
             device_requests=device_requests,
         )
         if local_endpoint_mode == LocalEndpointMode.VSCodeDevContainer:
@@ -507,8 +512,9 @@ def get_scoring_uri_from_container(
     :return: container scoring_uri
     :rtype: str
     """
+    host = "localhost"
     port = 5001
-    # Example container.ports: {'5001/tcp': [{'HostIp': '0.0.0.0', 'HostPort': '5001'}],
+    # Example container.ports: {'5001/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '32768'}],
     # '8883/tcp': None, '8888/tcp': None }
     if container is not None and container.ports is not None:
         azureml_port = container.labels["azureml-port"]
@@ -517,9 +523,33 @@ def get_scoring_uri_from_container(
                 for address in host_addresses:
                     if "HostPort" in address:
                         port = address["HostPort"]
+                        host = _get_scoring_host(container, address.get("HostIp") or "")
                         break
     # TODO: resolve scoring path correctly
-    return f"http://localhost:{port}/score"
+    return f"http://{host}:{port}/score"
+
+
+def _get_scoring_host(
+    container: "docker.models.containers.Container",  # type: ignore[name-defined]
+    host_ip: str,
+) -> str:
+    """Returns the host of the scoring_uri of a container, from the host IP address its scoring port is published on.
+
+    :param container: container of local Deployment
+    :type container: docker.models.containers.Container
+    :param host_ip: host IP address that the scoring port is published on
+    :type host_ip: str
+    :return: the host IP address, or ``localhost`` if the port is published on all network interfaces
+    :rtype: str
+    """
+    if host_ip in _ALL_INTERFACES_HOST_IPS:
+        module_logger.warning(
+            "\nContainer '%s' publishes the scoring port of the local deployment on all network interfaces, so other "
+            "machines can call it. Create the local deployment again to publish the port only on this machine.\n",
+            container.name,
+        )
+        return "localhost"
+    return f"[{host_ip}]" if ":" in host_ip else host_ip
 
 
 def _get_image_name(endpoint_name: str, deployment_name: str) -> str:

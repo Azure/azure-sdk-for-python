@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from azure.ai.ml._local_endpoints import LocalEndpointMode
-from azure.ai.ml._local_endpoints.docker_client import DockerClient
+from azure.ai.ml._local_endpoints.docker_client import DockerClient, get_scoring_uri_from_container
 from azure.ai.ml._local_endpoints.vscode_debug.vscode_client import VSCodeClient
 from azure.ai.ml.constants._endpoint import LocalEndpointConstants
 from azure.ai.ml.exceptions import MultipleLocalDeploymentsFoundError
@@ -119,6 +119,9 @@ class TestLocalEndpointDockerClient:
         mock_container2.reload.assert_called_once()
         mock_endpoint_docker_client._client.api.build.assert_called_once()
         mock_endpoint_docker_client._client.containers.create.assert_called_once()
+        _, kwargs = mock_internal_docker_client.containers.create.call_args
+        assert kwargs["ports"] == {"5001/tcp": ("127.0.0.1", None)}
+        assert "publish_all_ports" not in kwargs
 
     def test_create_byoc(
         self,
@@ -157,6 +160,9 @@ class TestLocalEndpointDockerClient:
         mock_container2.reload.assert_called_once()
         mock_endpoint_docker_client._client.api.build.assert_not_called()
         mock_endpoint_docker_client._client.containers.create.assert_called_once()
+        _, kwargs = mock_internal_docker_client.containers.create.call_args
+        assert kwargs["ports"] == {"8501/tcp": ("127.0.0.1", None)}
+        assert "publish_all_ports" not in kwargs
 
     def test_create_with_vscode(
         self,
@@ -197,6 +203,20 @@ class TestLocalEndpointDockerClient:
         mock_endpoint_docker_client._client.api.build.assert_called_once()
         mock_endpoint_docker_client._client.containers.create.assert_called_once()
 
+    def test_create_endpoint_does_not_publish_ports(
+        self, mock_internal_docker_client, mock_endpoint_docker_client, endpoint_name
+    ):
+        mock_endpoint_docker_client.create_endpoint(
+            endpoint_name=endpoint_name,
+            endpoint_metadata="{}",
+            build_directory="build",
+            image_name="image",
+            dockerfile_path="Dockerfile",
+        )
+        _, kwargs = mock_internal_docker_client.containers.run.call_args
+        assert "publish_all_ports" not in kwargs
+        assert "ports" not in kwargs
+
     def test_delete(self, mock_endpoint_docker_client, mock_container1, endpoint_name, deployment_name):
         mock_container1.reset_mock()
         mock_endpoint_docker_client.delete(endpoint_name=endpoint_name, deployment_name=deployment_name)
@@ -227,6 +247,29 @@ class TestLocalEndpointDockerClient:
             mock_endpoint_docker_client.get_scoring_uri(endpoint_name=endpoint_name)
         mock_endpoint_docker_client._client.containers.list.assert_called_once()
         mock_endpoint_docker_client._client.containers.get.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "ports, expected_scoring_uri, warns",
+        [
+            pytest.param(
+                {"5001/tcp": [{"HostIp": "127.0.0.1", "HostPort": "32768"}], "8888/tcp": None},
+                "http://127.0.0.1:32768/score",
+                False,
+                id="this-machine-only",
+            ),
+            pytest.param(
+                {"5001/tcp": [{"HostIp": "0.0.0.0", "HostPort": "32768"}, {"HostIp": "::", "HostPort": "32768"}]},
+                "http://localhost:32768/score",
+                True,
+                id="all-interfaces",
+            ),
+        ],
+    )
+    def test_get_scoring_uri_from_container(self, mock_container1, ports, expected_scoring_uri, warns):
+        mock_container1.ports = ports
+        with patch("azure.ai.ml._local_endpoints.docker_client.module_logger") as mock_logger:
+            assert get_scoring_uri_from_container(mock_container1) == expected_scoring_uri
+        assert mock_logger.warning.called == warns
 
     def test_get_logs_with_deployment(self, mock_endpoint_docker_client, endpoint_name, deployment_name):
         mock_endpoint_docker_client.logs(
