@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 import time
 from typing import Any, Dict, Iterator, Optional, Tuple, Union
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from azure.core.credentials import AccessToken, AccessTokenInfo, TokenProvider
 from azure.core.exceptions import ServiceRequestError
@@ -65,11 +65,21 @@ def _paging_origin(url: str) -> Tuple[str, int]:
 
 def _validate_continuation(vault_url: str, link: Optional[str]) -> None:
     origin = _paging_origin(vault_url)
-    if link is not None:
-        # The generated pager joins the link with its path. A network-path reference
-        # would replace the authority during that join.
-        if _paging_origin(link) != origin or urlparse(link).path.startswith("//"):
-            raise ValueError(_PAGING_URL_ERROR)
+    if link is None or link == "":
+        return
+    if not isinstance(link, str):
+        raise ValueError(_PAGING_URL_ERROR)
+    try:
+        parsed = urlparse(link)
+    except ValueError:
+        raise ValueError(_PAGING_URL_ERROR) from None
+    # The generated pager joins a link with its own path. Network-path references and a
+    # path beginning with // can replace the authority during that join.
+    if (parsed.netloc and not parsed.scheme) or parsed.path.startswith("//"):
+        raise ValueError(_PAGING_URL_ERROR)
+    resolved = urljoin(vault_url.rstrip("/") + "/", link) if not parsed.scheme else link
+    if _paging_origin(resolved) != origin:
+        raise ValueError(_PAGING_URL_ERROR)
 
 
 def _validate_request_url(request: PipelineRequest) -> None:

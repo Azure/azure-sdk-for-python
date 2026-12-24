@@ -85,7 +85,7 @@ class AsyncKeyVaultClientBase(object):
 
     def _get_pages(
         self,
-        operation: Callable[..., AsyncItemPaged[_Model]],
+        operation: Callable[..., AsyncItemPaged[Any]],
         *args: Any,
         cls: Callable[[List[_Model]], List[_T]],
         **kwargs: Any,
@@ -94,10 +94,9 @@ class AsyncKeyVaultClientBase(object):
             kwargs["_paging_vault_url"] = self.vault_url
         # Generated return annotations describe the models before the cls conversion.
         pager = cast(AsyncItemPaged[_T], operation(*args, cls=cls, **kwargs))
-        if not self._custom_pipeline:
-            return pager
 
-        # Caller-supplied pipelines can replace the SDK's authentication policy.
+        # Validate tokens before the generated pager can resolve them, including when
+        # caller-supplied pipelines replace the SDK's authentication policy.
         async def get_next(token: Optional[str]) -> Tuple[Optional[str], AsyncIterator[_T]]:
             _validate_continuation(self.vault_url, token)
             pages = cast(AsyncPageIterator[_T], pager.by_page(continuation_token=token))

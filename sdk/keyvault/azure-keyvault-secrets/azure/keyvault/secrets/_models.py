@@ -4,7 +4,7 @@
 # ------------------------------------
 from datetime import datetime
 
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from ._generated import models as _models
 from ._shared import parse_key_vault_id
@@ -50,6 +50,10 @@ class SecretProperties(object):
             previous_version=getattr(secret_item, "previous_version", None),
             tags=secret_item.tags,
         )
+
+    @classmethod
+    def _from_secret_items(cls, items: List[_models.SecretItem]) -> List["SecretProperties"]:
+        return [cls._from_secret_item(item) for item in items]
 
     @property
     def content_type(self) -> Optional[str]:
@@ -343,6 +347,10 @@ class DeletedSecret(object):
             recovery_id=deleted_secret_item.recovery_id,
             scheduled_purge_date=deleted_secret_item.scheduled_purge_date,
         )
+
+    @classmethod
+    def _from_deleted_secret_items(cls, items: List[_models.DeletedSecretItem]) -> List["DeletedSecret"]:
+        return [cls._from_deleted_secret_item(item) for item in items]
 
     @property
     def name(self) -> Optional[str]:
