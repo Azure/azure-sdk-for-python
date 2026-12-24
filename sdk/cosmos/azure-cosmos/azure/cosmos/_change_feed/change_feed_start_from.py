@@ -195,5 +195,5 @@ class ChangeFeedStartFromPointInTime(ChangeFeedStartFromInternal):
         if point_in_time_ms is None:
             raise ValueError(f"Invalid change feed start from {cls._point_in_time_ms_property_name} ")
 
-        point_in_time = datetime.fromtimestamp(point_in_time_ms).astimezone(timezone.utc)
+        point_in_time = datetime.fromtimestamp(point_in_time_ms / 1000, tz=timezone.utc)
         return ChangeFeedStartFromPointInTime(point_in_time)

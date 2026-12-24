@@ -121,6 +121,7 @@ class ChangeFeedIterable(AsyncPageIterator):
     async def _initialize_change_feed_fetcher(self) -> None:
         change_feed_state_context = self._options.pop("changeFeedStateContext")
         conn_properties = await self._options.pop("containerProperties")
+        change_feed_state_context["partitionKeyDefinition"] = conn_properties.get("partitionKey")
         if change_feed_state_context.get("partitionKey"):
             change_feed_state_context["partitionKey"] = await change_feed_state_context.pop("partitionKey")
             change_feed_state_context["partitionKeyFeedRange"] =\
