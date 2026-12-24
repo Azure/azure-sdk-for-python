@@ -19,6 +19,7 @@ from ._operations import BinaryHardeningOperations  # type: ignore
 from ._operations import CryptoCertificatesOperations  # type: ignore
 from ._operations import CryptoKeysOperations  # type: ignore
 from ._operations import CvesOperations  # type: ignore
+from ._operations import LatestCvesOperations  # type: ignore
 from ._operations import PasswordHashesOperations  # type: ignore
 from ._operations import SbomComponentsOperations  # type: ignore
 from ._operations import SummariesOperations  # type: ignore
@@ -37,6 +38,7 @@ __all__ = [
     "CryptoCertificatesOperations",
     "CryptoKeysOperations",
     "CvesOperations",
+    "LatestCvesOperations",
     "PasswordHashesOperations",
     "SbomComponentsOperations",
     "SummariesOperations",

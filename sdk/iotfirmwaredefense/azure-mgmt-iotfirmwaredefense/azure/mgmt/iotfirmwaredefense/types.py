@@ -42,7 +42,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -59,7 +59,7 @@ class ProxyResource(Resource):
     """
 
 
-class Firmware(ProxyResource):
+class Firmware(ProxyResource, total=False):
     """Firmware definition.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -237,7 +237,7 @@ class SystemData(TypedDict, total=False):
     """The timestamp of resource last modification (UTC)."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -263,7 +263,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class Workspace(TrackedResource):
+class Workspace(TrackedResource, total=False):
     """Firmware analysis workspace.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
