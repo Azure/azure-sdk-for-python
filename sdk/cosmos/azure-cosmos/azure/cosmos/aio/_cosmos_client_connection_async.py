@@ -2423,7 +2423,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         path = base.GetPathFromLink(database_or_container_link, http_constants.ResourceType.Document)
         collection_id = base.GetResourceIdOrFullNameFromLink(database_or_container_link)
 
-        # Shared dict for header capture — overwritten each page fetch
+        # The dispatcher keeps these options, while each fetch receives a private copy.
+        query_options = dict(options)
         response_headers: CaseInsensitiveDict = CaseInsensitiveDict()
 
         async def fetch_fn(options: Mapping[str, Any]) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
@@ -2439,6 +2440,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                     lambda _, b: b,
                     query,
                     new_options,
+                    query_options=query_options,
                     response_hook=response_hook,
                     response_headers=response_headers,
                     **kwargs
@@ -2449,7 +2451,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         return CosmosAsyncItemPaged(
             self,
             query,
-            options,
+            query_options,
             fetch_function=fetch_fn,
             collection_link=database_or_container_link,
             page_iterator_class=query_iterable.QueryIterable,
@@ -3017,6 +3019,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         response_hook: Optional[Callable[[Mapping[str, Any], dict[str, Any]], None]] = None,
         is_query_plan: bool = False,
         response_headers: Optional[CaseInsensitiveDict] = None,
+        query_options: Optional[dict[str, Any]] = None,
         **kwargs: Any
     ) -> list[dict[str, Any]]:
         """Query for more than one Azure Cosmos resources.
@@ -3183,6 +3186,8 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                 feed_range_epk = partition_key_obj._get_epk_range_for_prefix_partition_key(partition_key_value)
 
         if feed_range_epk is not None:
+            if query_options is not None:
+                query_options["_query_scope"] = feed_range_epk
             if id_ is None:
                 raise ValueError("resource_id is required for feed_range continuation.")
             # The None-check above already narrows ``id_`` to ``str`` for the

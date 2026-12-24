@@ -6,7 +6,6 @@
 from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context.multi_execution_aggregator import _MultiExecutionContextAggregator
 from azure.cosmos._execution_context import document_producer
-from azure.cosmos._routing import routing_range
 from azure.cosmos import exceptions
 
 # pylint: disable=protected-access
@@ -58,6 +57,7 @@ class _NonStreamingOrderByContextAggregator(_QueryExecutionContextBase):
                 if exceptions._partition_range_is_gone(e):
                     # repairing document producer context on partition split
                     self._repair_document_producer()
+                    break  # Repair already rebuilt every target, including pending siblings.
                 else:
                     raise
             except StopIteration:
@@ -149,9 +149,6 @@ class _NonStreamingOrderByContextAggregator(_QueryExecutionContextBase):
         )
 
     def _get_target_partition_key_range(self):
-        query_ranges = self._partitioned_query_ex_info.get_query_ranges()
-        return self._routing_provider.get_overlapping_ranges(
-            self._resource_link,
-            [routing_range.Range.ParseFromDict(range_as_dict) for range_as_dict in query_ranges],
-            self._options
+        return self._partitioned_query_ex_info.get_target_ranges(
+            self._routing_provider, self._resource_link, self._options
         )

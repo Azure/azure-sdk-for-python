@@ -10,6 +10,9 @@
 
 #### Bugs Fixed
 
+* Fixed sync and async item queries that could return results outside the requested feed range or hierarchical partition key prefix when falling back to a gateway query plan.
+  See [PR 50508](https://github.com/Azure/azure-sdk-for-python/pull/50508).
+
 #### Other Changes
 
 ### 4.17.2 (2026-12-15)
