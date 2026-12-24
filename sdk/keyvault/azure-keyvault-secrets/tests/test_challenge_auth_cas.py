@@ -25,6 +25,7 @@ from test_challenge_auth import (
     HttpChallenge,
     HttpChallengeCache,
     get_random_url,
+    warm_token,
 )
 
 HEADER = 'Bearer authorization="https://authority.net/tenant", resource=https://vault.azure.net'
@@ -107,7 +108,7 @@ async def test_failed_request_preserves_concurrent_challenge(is_async, token_typ
     credential = Mock(spec_set=[method], **{method: token_mock})
     policy = (AsyncChallengeAuthPolicy if is_async else ChallengeAuthPolicy)(credential)
     if warm:
-        policy._token = token_type("token", time.time() + 3600)
+        warm_token(policy, url, token_type("token", time.time() + 3600))
     replacement = HttpChallenge(
         url, HEADER if replacement_valid else HEADER.replace("vault.azure.net", "other.example")
     )
@@ -180,7 +181,7 @@ def test_eviction_candidate_is_origin_bound(target):
     original = HttpChallenge(url, HEADER)
     HttpChallengeCache.set_challenge_for_url(url, original)
     policy = ChallengeAuthPolicy(Mock(spec_set=["get_token"]))
-    policy._token = AccessToken("token", time.time() + 3600)
+    warm_token(policy, url, AccessToken("token", time.time() + 3600))
     request = PipelineRequest(HttpRequest("GET", url), PipelineContext(None))
     policy.on_request(request)
     request.http_request.url = urls[target]
@@ -301,7 +302,7 @@ async def test_retry_resets_eviction_candidate_to_observed_absence(is_async):
     original = HttpChallenge(url, HEADER)
     HttpChallengeCache.set_challenge_for_url(url, original)
     policy = (AsyncChallengeAuthPolicy if is_async else ChallengeAuthPolicy)(Mock(spec_set=["get_token"]))
-    policy._token = AccessToken("token", time.time() + 3600)
+    warm_token(policy, url, AccessToken("token", time.time() + 3600))
     request = PipelineRequest(HttpRequest("PUT", url, content=b"payload"), PipelineContext(None))
     if is_async:
         await policy.on_request(request)

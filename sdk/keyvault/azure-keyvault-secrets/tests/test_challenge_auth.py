@@ -29,6 +29,7 @@ from azure.core.pipeline.policies import (
 from azure.core.rest import HttpRequest
 from azure.keyvault.secrets._shared import ChallengeAuthPolicy, HttpChallenge, HttpChallengeCache
 from azure.keyvault.secrets._shared.async_challenge_auth_policy import AsyncChallengeAuthPolicy, await_result
+from azure.keyvault.secrets._shared.challenge_auth_policy import _BoundToken, _request_origin
 
 TOKEN_TYPES = [AccessToken, AccessTokenInfo]
 CHALLENGE = 'Bearer authorization="https://authority.net/tenant", resource=https://vault.azure.net'
@@ -121,7 +122,7 @@ async def test_cached_challenge_respects_consumer_verification(
     else:
         await await_result(producer_pipeline.run, HttpRequest("GET", url))
     assert producer_token.call_count == 1
-    assert HttpChallengeCache.get_challenge_for_url(url) is not None
+    assert (HttpChallengeCache.get_challenge_for_url(url) is None) == producer_fails
 
     consumer_token = (AsyncMock if consumer_async else Mock)(
         return_value=token_type("consumer-token", time.time() + 3600)
@@ -135,7 +136,14 @@ async def test_cached_challenge_respects_consumer_verification(
         policies=[consumer], transport=Mock(send=consumer_send)
     )
     request = HttpRequest("GET", url)
-    if verify is False or resource == "https://example.test":
+    if producer_fails:
+        # Failed discovery must leave the next client to discover its own challenge.
+        await await_result(consumer_pipeline.run, request)
+        consumer_token.assert_not_called()
+        assert consumer_send.call_count == 1
+        assert "Authorization" not in request.headers
+        assert HttpChallengeCache.get_challenge_for_url(url) is None
+    elif verify is False or resource == "https://example.test":
         await await_result(consumer_pipeline.run, request)
         assert consumer_token.call_args.args == (scope,)
         assert request.headers["Authorization"] == "Bearer consumer-token"
@@ -151,6 +159,86 @@ async def test_cached_challenge_respects_consumer_verification(
         assert consumer._token is None
 
 
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("isolated_challenge_cache")
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("token_type", TOKEN_TYPES)
+@pytest.mark.parametrize("change", ["same", "origin", "scope", "tenant", "claims", "unbound"])
+async def test_token_reuse_requires_matching_context(is_async, token_type, change):
+    url = get_random_url()
+    method = "get_token" if token_type is AccessToken else "get_token_info"
+    acquire = (AsyncMock if is_async else Mock)(return_value=token_type("sample", time.time() + 3600))
+    credential = Mock(spec_set=[method], **{method: acquire})
+    policy = (AsyncChallengeAuthPolicy if is_async else ChallengeAuthPolicy)(credential)
+    challenge = HttpChallenge(url, CHALLENGE)
+    HttpChallengeCache.set_challenge_for_url(url, challenge)
+    await await_result(policy.on_request, PipelineRequest(HttpRequest("GET", url), PipelineContext(None)))
+    assert acquire.call_count == 1
+
+    target = get_random_url() if change == "origin" else url + "/next"
+    current = HttpChallenge(target, CHALLENGE)
+    if change == "tenant":
+        current.tenant_id = "new-tenant"
+    elif change == "claims":
+        current.claims = "{}"
+    elif change == "scope":
+        current._parameters["scope"] = "https://vault.azure.net/second"
+    elif change == "unbound":
+        policy._token = token_type("unbound", time.time() + 3600)
+    HttpChallengeCache.set_challenge_for_url(target, current)
+    await await_result(policy.on_request, PipelineRequest(HttpRequest("GET", target), PipelineContext(None)))
+    assert acquire.call_count == (1 if change == "same" else 2)
+    if change == "claims":
+        options = acquire.call_args.kwargs.get("options", acquire.call_args.kwargs)
+        assert options["claims"] == "{}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("isolated_challenge_cache")
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("refresh", ["expiry", "refresh_on"])
+async def test_bound_token_preserves_refresh_behavior(is_async, refresh):
+    url = get_random_url()
+    HttpChallengeCache.set_challenge_for_url(url, HttpChallenge(url, CHALLENGE))
+    now = int(time.time())
+    first = AccessTokenInfo(
+        "first",
+        now + 60 if refresh == "expiry" else now + 3600,
+        refresh_on=now - 1 if refresh == "refresh_on" else None,
+    )
+    acquire = (AsyncMock if is_async else Mock)(side_effect=[first, AccessTokenInfo("second", now + 3600)])
+    credential = Mock(spec_set=["get_token_info"], get_token_info=acquire)
+    policy = (AsyncChallengeAuthPolicy if is_async else ChallengeAuthPolicy)(credential)
+    for _ in range(3):
+        await await_result(policy.on_request, PipelineRequest(HttpRequest("GET", url), PipelineContext(None)))
+    assert acquire.call_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("isolated_challenge_cache")
+@pytest.mark.parametrize("is_async", [False, True])
+@pytest.mark.parametrize("replacement", [False, True])
+async def test_failed_acquisition_removes_only_observed_challenge(is_async, replacement):
+    url = get_random_url()
+    updated = HttpChallenge(url, CHALLENGE) if replacement else None
+
+    def fail(*args, **kwargs):
+        if updated is not None:
+            HttpChallengeCache.set_challenge_for_url(url, updated)
+        raise RuntimeError("credential unavailable")
+
+    acquire = (AsyncMock if is_async else Mock)(side_effect=fail)
+    credential = Mock(spec_set=["get_token"], get_token=acquire)
+    policy = (AsyncChallengeAuthPolicy if is_async else ChallengeAuthPolicy)(credential)
+    HttpChallengeCache.set_challenge_for_url(url, HttpChallenge(url, CHALLENGE))
+    request = PipelineRequest(HttpRequest("GET", url), PipelineContext(None))
+    with pytest.raises(RuntimeError, match="credential unavailable"):
+        await await_result(policy.on_request, request)
+    assert "Authorization" not in request.http_request.headers
+    assert policy._token is None
+    assert HttpChallengeCache.get_challenge_for_url(url) is updated
+
+
 def empty_challenge_cache(fn):
     @functools.wraps(fn)
     def wrapper(**kwargs):
@@ -159,6 +247,13 @@ def empty_challenge_cache(fn):
         return fn(**kwargs)
 
     return wrapper
+
+
+def warm_token(policy, url, token):
+    """Seed a usable token for this fixture's accepted challenge, not an unbound credential result."""
+    challenge = HttpChallengeCache.get_challenge_for_url(url)
+    scope = challenge.get_scope() or challenge.get_resource() + "/.default"
+    policy._token = _BoundToken(token, (_request_origin(url), scope, challenge.tenant_id), challenge.claims)
 
 
 def get_random_url():
@@ -179,7 +274,7 @@ def test_rejects_backslash_authority(authority, cache_state, verify_challenge_re
     if cache_state != "empty":
         HttpChallengeCache.set_challenge_for_url(url, HttpChallenge(url, CHALLENGE))
     if cache_state == "token":
-        policy._token = AccessToken("cached-token", time.time() + 3600)
+        warm_token(policy, url, AccessToken("cached-token", time.time() + 3600))
     cached = HttpChallengeCache._cache.copy()
 
     for _ in range(2):
@@ -224,7 +319,7 @@ def test_request_url_validation_preserves_cached_urls(url):
     HttpChallengeCache.set_challenge_for_url(url, challenge)
     credential = Mock(spec_set=["get_token"])
     policy = ChallengeAuthPolicy(credential, verify_challenge_resource=False)
-    policy._token = AccessToken("cached-token", time.time() + 3600)
+    warm_token(policy, url, AccessToken("cached-token", time.time() + 3600))
 
     for _ in range(2):
         request = PipelineRequest(HttpRequest("GET", url), PipelineContext(None))
@@ -433,7 +528,7 @@ def test_cached_challenge_resource_is_verified(token_type, cached_token, request
     )
     policy = ChallengeAuthPolicy(credential)
     if cached_token:
-        policy._token = token_type("cached-token", time.time() + 3600)
+        warm_token(policy, url, token_type("cached-token", time.time() + 3600))
     transport = Mock(send=Mock(side_effect=AssertionError("unexpected transport call")))
     request = HttpRequest("POST", url, content=b"secret")
 
@@ -544,7 +639,7 @@ def test_malformed_challenge_flow_clears_cache(header, consecutive):
     credential = Mock(spec_set=["get_token"])
     policy = ChallengeAuthPolicy(credential)
     request = PipelineRequest(HttpRequest("GET", url), PipelineContext(None))
-    policy._token = AccessToken("token", time.time() + 3600)
+    warm_token(policy, url, AccessToken("token", time.time() + 3600))
     policy.on_request(request)
     response = PipelineResponse(
         request.http_request, Mock(status_code=401, headers={"WWW-Authenticate": header}), request.context
@@ -957,12 +1052,12 @@ async def test_missing_challenge_header_clears_cache_and_rediscovers(
     policy_type = AsyncChallengeAuthPolicy if is_async else ChallengeAuthPolicy
     policy = policy_type(credential, verify_challenge_resource=verify_challenge_resource)
     if cached_token:
-        policy._token = token_type("accepted-token", time.time() + 3600)
+        warm_token(policy, url, token_type("accepted-token", time.time() + 3600))
     recovery_policy = (
         policy_type(credential, verify_challenge_resource=verify_challenge_resource) if fresh_policy else policy
     )
     if fresh_policy:
-        recovery_policy._token = token_type("warm-token", time.time() + 3600)
+        warm_token(recovery_policy, url, token_type("warm-token", time.time() + 3600))
     missing = Mock(status_code=401, headers={})
     sent_requests = []
 

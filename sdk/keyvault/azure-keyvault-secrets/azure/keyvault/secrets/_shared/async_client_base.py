@@ -3,14 +3,16 @@
 # Licensed under the MIT License.
 # ------------------------------------
 import sys
-from typing import Any
+from typing import Any, AsyncIterator, Callable, List, Optional, Tuple, TypeVar, cast
 
+from azure.core.async_paging import AsyncItemPaged, AsyncPageIterator
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.pipeline.policies import HttpLoggingPolicy
 from azure.core.rest import AsyncHttpResponse, HttpRequest
 from azure.core.tracing.decorator_async import distributed_trace_async
 
 from . import AsyncChallengeAuthPolicy
+from .challenge_auth_policy import _validate_continuation
 from .client_base import ApiVersion, DEFAULT_VERSION, _format_api_version, _SERIALIZER
 from .._sdk_moniker import SDK_MONIKER
 from .._generated.aio import KeyVaultClient as _KeyVaultClient
@@ -20,6 +22,10 @@ if sys.version_info < (3, 9):
     from typing import Awaitable
 else:
     from collections.abc import Awaitable
+
+
+_Model = TypeVar("_Model")
+_T = TypeVar("_T")
 
 
 class AsyncKeyVaultClientBase(object):
@@ -41,6 +47,7 @@ class AsyncKeyVaultClientBase(object):
             self._vault_url = vault_url.strip(" /")
 
             client = kwargs.get("generated_client")
+            self._custom_pipeline = any(kwargs.get(k) is not None for k in ("generated_client", "pipeline", "policies"))
             if client:
                 # caller provided a configured client -> only models left to initialize
                 self._client = client
@@ -75,6 +82,33 @@ class AsyncKeyVaultClientBase(object):
     @property
     def vault_url(self) -> str:
         return self._vault_url
+
+    def _get_pages(
+        self,
+        operation: Callable[..., AsyncItemPaged[Any]],
+        *args: Any,
+        cls: Callable[[List[_Model]], List[_T]],
+        **kwargs: Any,
+    ) -> AsyncItemPaged[_T]:
+        if not self._custom_pipeline:
+            kwargs["_paging_vault_url"] = self.vault_url
+        # Generated return annotations describe the models before the cls conversion.
+        pager = cast(AsyncItemPaged[_T], operation(*args, cls=cls, **kwargs))
+
+        # Validate tokens before the generated pager can resolve them, including when
+        # caller-supplied pipelines replace the SDK's authentication policy.
+        async def get_next(token: Optional[str]) -> Tuple[Optional[str], AsyncIterator[_T]]:
+            _validate_continuation(self.vault_url, token)
+            pages = cast(AsyncPageIterator[_T], pager.by_page(continuation_token=token))
+            page = await pages.__anext__()
+            return pages.continuation_token, page
+
+        async def extract_data(
+            result: Tuple[Optional[str], AsyncIterator[_T]],
+        ) -> Tuple[Optional[str], AsyncIterator[_T]]:
+            return result
+
+        return AsyncItemPaged(get_next, extract_data)
 
     async def __aenter__(self) -> "AsyncKeyVaultClientBase":
         await self._client.__aenter__()
