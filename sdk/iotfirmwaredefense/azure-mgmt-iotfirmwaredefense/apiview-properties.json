@@ -17,6 +17,7 @@
         "azure.mgmt.iotfirmwaredefense.models.CryptoKeySummaryResource": "Microsoft.IoTFirmwareDefense.CryptoKeySummaryResource",
         "azure.mgmt.iotfirmwaredefense.models.CveComponent": "Microsoft.IoTFirmwareDefense.CveComponent",
         "azure.mgmt.iotfirmwaredefense.models.CveLink": "Microsoft.IoTFirmwareDefense.CveLink",
+        "azure.mgmt.iotfirmwaredefense.models.CveModification": "Microsoft.IoTFirmwareDefense.CveModification",
         "azure.mgmt.iotfirmwaredefense.models.CveResource": "Microsoft.IoTFirmwareDefense.CveResource",
         "azure.mgmt.iotfirmwaredefense.models.CveResult": "Microsoft.IoTFirmwareDefense.CveResult",
         "azure.mgmt.iotfirmwaredefense.models.CveSummary": "Microsoft.IoTFirmwareDefense.CveSummary",
@@ -34,6 +35,9 @@
         "azure.mgmt.iotfirmwaredefense.models.FunctionCall": "Microsoft.IoTFirmwareDefense.FunctionCall",
         "azure.mgmt.iotfirmwaredefense.models.GenerateUploadUrlRequest": "Microsoft.IoTFirmwareDefense.GenerateUploadUrlRequest",
         "azure.mgmt.iotfirmwaredefense.models.KevProperties": "Microsoft.IoTFirmwareDefense.KevProperties",
+        "azure.mgmt.iotfirmwaredefense.models.LatestCveResource": "Microsoft.IoTFirmwareDefense.LatestCveResource",
+        "azure.mgmt.iotfirmwaredefense.models.LatestCveResult": "Microsoft.IoTFirmwareDefense.LatestCveResult",
+        "azure.mgmt.iotfirmwaredefense.models.LatestCveSummaryResource": "Microsoft.IoTFirmwareDefense.LatestCveSummaryResource",
         "azure.mgmt.iotfirmwaredefense.models.Operation": "Azure.ResourceManager.CommonTypes.Operation",
         "azure.mgmt.iotfirmwaredefense.models.OperationDisplay": "Azure.ResourceManager.CommonTypes.OperationDisplay",
         "azure.mgmt.iotfirmwaredefense.models.PairedKey": "Microsoft.IoTFirmwareDefense.PairedKey",
@@ -68,7 +72,10 @@
         "azure.mgmt.iotfirmwaredefense.models.CryptoKeyType": "Microsoft.IoTFirmwareDefense.CryptoKeyType",
         "azure.mgmt.iotfirmwaredefense.models.ExploitMaturityLevel": "Microsoft.IoTFirmwareDefense.ExploitMaturityLevel",
         "azure.mgmt.iotfirmwaredefense.models.RansomwareCampaignUse": "Microsoft.IoTFirmwareDefense.RansomwareCampaignUse",
+        "azure.mgmt.iotfirmwaredefense.models.ChangeStatus": "Microsoft.IoTFirmwareDefense.ChangeStatus",
+        "azure.mgmt.iotfirmwaredefense.models.RiskTrend": "Microsoft.IoTFirmwareDefense.RiskTrend",
         "azure.mgmt.iotfirmwaredefense.models.SummaryType": "Microsoft.IoTFirmwareDefense.SummaryType",
+        "azure.mgmt.iotfirmwaredefense.models.RescanStatus": "Microsoft.IoTFirmwareDefense.RescanStatus",
         "azure.mgmt.iotfirmwaredefense.operations.Operations.list": "Azure.ResourceManager.Operations.list",
         "azure.mgmt.iotfirmwaredefense.aio.operations.Operations.list": "Azure.ResourceManager.Operations.list",
         "azure.mgmt.iotfirmwaredefense.operations.FirmwaresOperations.get": "Microsoft.IoTFirmwareDefense.Firmwares.get",
@@ -103,6 +110,8 @@
         "azure.mgmt.iotfirmwaredefense.aio.operations.CryptoKeysOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.CryptoKeys.listByFirmware",
         "azure.mgmt.iotfirmwaredefense.operations.CvesOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.Cves.listByFirmware",
         "azure.mgmt.iotfirmwaredefense.aio.operations.CvesOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.Cves.listByFirmware",
+        "azure.mgmt.iotfirmwaredefense.operations.LatestCvesOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.LatestCves.listByFirmware",
+        "azure.mgmt.iotfirmwaredefense.aio.operations.LatestCvesOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.LatestCves.listByFirmware",
         "azure.mgmt.iotfirmwaredefense.operations.PasswordHashesOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.PasswordHashes.listByFirmware",
         "azure.mgmt.iotfirmwaredefense.aio.operations.PasswordHashesOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.PasswordHashes.listByFirmware",
         "azure.mgmt.iotfirmwaredefense.operations.SbomComponentsOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.SbomComponents.listByFirmware",
@@ -118,5 +127,5 @@
         "azure.mgmt.iotfirmwaredefense.operations.UnsafeFunctionCallsOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.UnsafeFunctionCalls.listByFirmware",
         "azure.mgmt.iotfirmwaredefense.aio.operations.UnsafeFunctionCallsOperations.list_by_firmware": "Microsoft.IoTFirmwareDefense.UnsafeFunctionCalls.listByFirmware"
     },
-    "CrossLanguageVersion": "f13592507223"
+    "CrossLanguageVersion": "c5147b1f4405"
 }
