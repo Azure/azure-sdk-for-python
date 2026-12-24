@@ -76,11 +76,12 @@ def main():
     args = parser.parse_args()
     if not args.directory.is_dir():
         sys.exit(f"Artifact directory does not exist: {args.directory}")
-    # Each built package has its own artifact folder; a package that wasn't targeted has none.
     rust_artifacts = args.directory / args.rust_package.name if args.rust_package else None
     wheels = sorted(args.directory.rglob("*.whl"))
     errors = [error for path in wheels for error in check_wheel(path, args.toolchain, path.parent == rust_artifacts)]
-    if rust_artifacts and rust_artifacts.is_dir() and not any(path.parent == rust_artifacts for path in wheels):
+    # Package targeting deletes PackageInfo files for packages this run does not build.
+    targeted = rust_artifacts and (args.directory / "PackageInfo" / f"{rust_artifacts.name}.json").is_file()
+    if targeted and not any(path.parent == rust_artifacts for path in wheels):
         errors.append(f"No Rust wheels built for {rust_artifacts.name}")
     errors += [error for path in sorted(args.directory.rglob("*.tar.gz")) for error in check_sdist(path)]
     if errors:

@@ -85,7 +85,6 @@ outside the checkout. Internal CI uses the channel in `ms-rust-toolchain.toml`; 
 internal wheels can be signed and released. Internal contributors can select
 that channel locally with msrustup by setting `MSRUSTUP_TOOLCHAIN=ms-prod-1.97`.
 See [Microsoft Rust selection](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/packaging.md#microsoft-rust-selection).
-Published artifacts remain wheels only; this package does not publish an sdist.
 
 ### Package version
 

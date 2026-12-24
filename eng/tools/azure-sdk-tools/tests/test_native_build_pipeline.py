@@ -703,12 +703,20 @@ def test_known_rust_wheel_fails_without_provenance_marker(tmp_path):
     assert "no identifiable Rust binary" in result.stderr
 
 
-def test_artifact_check_requires_rust_wheels_only_when_the_package_was_built(tmp_path):
-    assert run_artifact_check(tmp_path, "--toolchain", "public", "--rust-package", "pkg").returncode == 0
-    (tmp_path / "pkg").mkdir()
+@pytest.mark.parametrize(
+    "targeted,artifact_folder,passes",
+    [(False, False, True), (False, True, True), (True, False, False), (True, True, False)],
+)
+def test_artifact_check_requires_rust_wheels_when_the_package_is_targeted(tmp_path, targeted, artifact_folder, passes):
+    if targeted:
+        (tmp_path / "PackageInfo").mkdir()
+        (tmp_path / "PackageInfo" / "pkg.json").write_text('{"Name": "pkg"}')
+    if artifact_folder:
+        (tmp_path / "pkg").mkdir()
     result = run_artifact_check(tmp_path, "--toolchain", "public", "--rust-package", "pkg")
-    assert result.returncode != 0
-    assert "No Rust wheels built for pkg" in result.stderr
+    assert (result.returncode == 0) is passes, result.stderr
+    if not passes:
+        assert "No Rust wheels built for pkg" in result.stderr
 
 
 @pytest.mark.parametrize("mode", ["ms", "public"])
