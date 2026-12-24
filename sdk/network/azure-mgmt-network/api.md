@@ -178,6 +178,7 @@ namespace azure.mgmt.network
                 subscription_id: str, 
                 base_url: Optional[str] = None, 
                 *, 
+                api_version: str = ..., 
                 cloud_setting: Optional[AzureClouds] = ..., 
                 polling_interval: Optional[int] = ..., 
                 **kwargs: Any
@@ -283,7 +284,6 @@ namespace azure.mgmt.network
             ) -> LROPoller[VpnProfileResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'resource_group_name', 'bastion_host_name', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         def begin_get_active_sessions(
                 self, 
                 resource_group_name: str, 
@@ -325,7 +325,6 @@ namespace azure.mgmt.network
             ) -> LROPoller[ItemPaged[BastionShareableLink]]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'location', 'domain_name_label', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         def check_dns_name_availability(
                 self, 
                 location: str, 
@@ -370,7 +369,6 @@ namespace azure.mgmt.network
             ) -> ItemPaged[BastionSessionState]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'providerport', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         def express_route_provider_port(
                 self, 
                 providerport: str, 
@@ -563,7 +561,6 @@ namespace azure.mgmt.network
             ) -> HttpResponse: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_wan_name', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         def supported_security_providers(
                 self, 
                 resource_group_name: str, 
@@ -751,6 +748,7 @@ namespace azure.mgmt.network.aio
                 subscription_id: str, 
                 base_url: Optional[str] = None, 
                 *, 
+                api_version: str = ..., 
                 cloud_setting: Optional[AzureClouds] = ..., 
                 polling_interval: Optional[int] = ..., 
                 **kwargs: Any
@@ -856,7 +854,6 @@ namespace azure.mgmt.network.aio
             ) -> AsyncLROPoller[VpnProfileResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'resource_group_name', 'bastion_host_name', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         async def begin_get_active_sessions(
                 self, 
                 resource_group_name: str, 
@@ -898,7 +895,6 @@ namespace azure.mgmt.network.aio
             ) -> AsyncLROPoller[AsyncItemPaged[BastionShareableLink]]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'location', 'domain_name_label', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         async def check_dns_name_availability(
                 self, 
                 location: str, 
@@ -943,7 +939,6 @@ namespace azure.mgmt.network.aio
             ) -> AsyncItemPaged[BastionSessionState]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'providerport', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         async def express_route_provider_port(
                 self, 
                 providerport: str, 
@@ -1136,7 +1131,6 @@ namespace azure.mgmt.network.aio
             ) -> Awaitable[AsyncHttpResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-05-01', params_added_on={'2025-05-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_wan_name', 'accept']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
         async def supported_security_providers(
                 self, 
                 resource_group_name: str, 
@@ -1192,6 +1186,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[AddressPrefixSet]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'application_security_group_name', 'address_prefix_set_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1201,6 +1196,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'application_security_group_name', 'address_prefix_set_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1210,6 +1206,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AddressPrefixSet: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'application_security_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1839,6 +1836,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[AuthenticationPolicy]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'authentication_policy_name']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def delete(
                 self, 
                 resource_group_name: str, 
@@ -1847,6 +1845,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'authentication_policy_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1855,6 +1854,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AuthenticationPolicy: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1862,6 +1862,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[AuthenticationPolicy]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> AsyncItemPaged[AuthenticationPolicy]: ...
 
         @overload
@@ -2343,6 +2344,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[Commit]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_manager_name', 'commit_name']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2352,6 +2354,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_manager_name', 'commit_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2361,6 +2364,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> Commit: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_manager_name', 'top', 'skip_token', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -2607,6 +2611,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[ConnectionPolicy]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_hub_name', 'connection_policy_name']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -2616,6 +2621,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_hub_name', 'connection_policy_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -2625,6 +2631,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> ConnectionPolicy: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_hub_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -2870,7 +2877,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> DdosCustomPolicy: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -2878,7 +2885,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[DdosCustomPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> AsyncItemPaged[DdosCustomPolicy]: ...
 
         @overload
@@ -3181,7 +3188,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[ExpressRouteCircuitAuthorization]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def list_keys(
                 self, 
                 resource_group_name: str, 
@@ -3389,7 +3396,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'failover_test_type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'failover_test_type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_circuit_link_failover_all_tests_details(
                 self, 
                 resource_group_name: str, 
@@ -3401,7 +3408,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[List[ExpressRouteLinkFailoverAllTestsDetails]]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_circuit_link_failover_single_test_details(
                 self, 
                 resource_group_name: str, 
@@ -3444,7 +3451,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[ExpressRouteCircuitsRoutesTableSummaryListResult]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_start_circuit_link_failover_test(
                 self, 
                 resource_group_name: str, 
@@ -4141,7 +4148,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_failover_all_tests_details(
                 self, 
                 resource_group_name: str, 
@@ -4153,7 +4160,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[List[ExpressRouteFailoverTestDetails]]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_failover_single_test_details(
                 self, 
                 resource_group_name: str, 
@@ -4165,7 +4172,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[List[ExpressRouteFailoverSingleTestDetails]]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_resiliency_information(
                 self, 
                 resource_group_name: str, 
@@ -4176,7 +4183,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[GatewayResiliencyInformation]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_routes_information(
                 self, 
                 resource_group_name: str, 
@@ -4187,7 +4194,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[GatewayRouteSetsInformation]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_start_site_failover_test(
                 self, 
                 resource_group_name: str, 
@@ -4327,6 +4334,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[ExpressRouteLagAuthorization]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'authorization_name']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -4336,6 +4344,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'authorization_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -4345,6 +4354,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> ExpressRouteLagAuthorization: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -4353,6 +4363,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[ExpressRouteLagAuthorization]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'authorization_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         async def list_keys(
                 self, 
                 resource_group_name: str, 
@@ -4404,6 +4415,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[ExpressRouteLag]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -4445,6 +4457,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> GenerateExpressRouteLagsLOAResult: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -4453,6 +4466,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> ExpressRouteLag: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'link_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def links_get(
                 self, 
                 resource_group_name: str, 
@@ -4462,6 +4476,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> ExpressRouteLagLink: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def links_list(
                 self, 
                 resource_group_name: str, 
@@ -4470,9 +4485,11 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[ExpressRouteLagLink]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(self, **kwargs: Any) -> AsyncItemPaged[ExpressRouteLag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -4480,6 +4497,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[ExpressRouteLag]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'link_name', 'member_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def members_get(
                 self, 
                 resource_group_name: str, 
@@ -4490,6 +4508,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> ExpressRouteLagMember: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'link_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def members_list(
                 self, 
                 resource_group_name: str, 
@@ -4629,7 +4648,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[ExpressRoutePortAuthorization]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_port_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_port_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def list_keys(
                 self, 
                 resource_group_name: str, 
@@ -5222,6 +5241,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[FirewallPolicyKubeSelectorGroup]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_policy_name', 'kube_selector_group_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -5231,6 +5251,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_policy_name', 'kube_selector_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -5240,6 +5261,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> FirewallPolicyKubeSelectorGroup: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_policy_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -5424,6 +5446,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[FirstPartyServiceTag]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'first_party_service_tag_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -5465,6 +5488,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[FirstPartyServiceTag]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'first_party_service_tag_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -5473,6 +5497,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> FirstPartyServiceTag: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -5480,6 +5505,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[FirstPartyServiceTag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> AsyncItemPaged[FirstPartyServiceTag]: ...
 
 
@@ -5868,6 +5894,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_node_availability(
                 self, 
                 resource_group_name: str, 
@@ -5909,6 +5936,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> InterconnectGroup: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def delete(
                 self, 
                 resource_group_name: str, 
@@ -5917,6 +5945,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -5925,6 +5954,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> InterconnectGroup: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -5932,6 +5962,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncItemPaged[InterconnectGroup]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> AsyncItemPaged[InterconnectGroup]: ...
 
         @overload
@@ -6637,7 +6668,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(params_added_on={'2025-07-01': ['detail_level']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(params_added_on={'2025-07-01': ['detail_level']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -8433,6 +8464,39 @@ namespace azure.mgmt.network.aio.operations
                 **kwargs
             ) -> None: ...
 
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                network_security_perimeter_name: str, 
+                parameters: NetworkSecurityPerimeter, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[NetworkSecurityPerimeter]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                network_security_perimeter_name: str, 
+                parameters: NetworkSecurityPerimeter, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[NetworkSecurityPerimeter]: ...
+
+        @overload
+        async def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                network_security_perimeter_name: str, 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> AsyncLROPoller[NetworkSecurityPerimeter]: ...
+
         @distributed_trace_async
         async def begin_delete(
                 self, 
@@ -8442,39 +8506,6 @@ namespace azure.mgmt.network.aio.operations
                 force_deletion: Optional[bool] = ..., 
                 **kwargs: Any
             ) -> AsyncLROPoller[None]: ...
-
-        @overload
-        async def create_or_update(
-                self, 
-                resource_group_name: str, 
-                network_security_perimeter_name: str, 
-                parameters: NetworkSecurityPerimeter, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> NetworkSecurityPerimeter: ...
-
-        @overload
-        async def create_or_update(
-                self, 
-                resource_group_name: str, 
-                network_security_perimeter_name: str, 
-                parameters: NetworkSecurityPerimeter, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> NetworkSecurityPerimeter: ...
-
-        @overload
-        async def create_or_update(
-                self, 
-                resource_group_name: str, 
-                network_security_perimeter_name: str, 
-                parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> NetworkSecurityPerimeter: ...
 
         @distributed_trace_async
         async def get(
@@ -8617,7 +8648,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_virtual_appliance_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_virtual_appliance_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_abort_migration(
                 self, 
                 resource_group_name: str, 
@@ -8996,7 +9027,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[ConnectionAnalyzer]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_connection_analyzers_delete(
                 self, 
                 resource_group_name: str, 
@@ -9006,7 +9037,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_connection_analyzers_query(
                 self, 
                 resource_group_name: str, 
@@ -9354,7 +9385,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[VerificationIPFlowResult]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def connection_analyzers_get(
                 self, 
                 resource_group_name: str, 
@@ -9364,7 +9395,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> ConnectionAnalyzer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def connection_analyzers_list(
                 self, 
                 resource_group_name: str, 
@@ -12564,6 +12595,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'subgroup_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -12573,6 +12605,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> Subgroup: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -13565,6 +13598,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[VirtualNetworkApplianceCapability]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_appliance_name', 'capability_name']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -13574,6 +13608,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_appliance_name', 'capability_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -13583,6 +13618,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> VirtualNetworkApplianceCapability: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_appliance_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -14186,7 +14222,7 @@ namespace azure.mgmt.network.aio.operations
             ) -> AsyncLROPoller[BgpPeerStatusListResult]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_gateway_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_gateway_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         async def begin_get_effective_routes(
                 self, 
                 resource_group_name: str, 
@@ -17080,12 +17116,15 @@ namespace azure.mgmt.network.models
         enable_l4_client_ip_preservation: Optional[bool]
         host_name: Optional[str]
         pick_host_name_from_backend_address: Optional[bool]
+        pick_server_name_indication_from_backend_address: Optional[bool]
         port: Optional[int]
         probe: Optional[SubResource]
         protocol: Optional[Union[str, ApplicationGatewayProtocol]]
         provisioning_state: Optional[Union[str, ProvisioningState]]
         timeout: Optional[int]
         trusted_root_certificates: Optional[list[SubResource]]
+        validate_cert_chain_and_expiry: Optional[bool]
+        validate_sni: Optional[bool]
 
         @overload
         def __init__(
@@ -17094,11 +17133,14 @@ namespace azure.mgmt.network.models
                 enable_l4_client_ip_preservation: Optional[bool] = ..., 
                 host_name: Optional[str] = ..., 
                 pick_host_name_from_backend_address: Optional[bool] = ..., 
+                pick_server_name_indication_from_backend_address: Optional[bool] = ..., 
                 port: Optional[int] = ..., 
                 probe: Optional[SubResource] = ..., 
                 protocol: Optional[Union[str, ApplicationGatewayProtocol]] = ..., 
                 timeout: Optional[int] = ..., 
-                trusted_root_certificates: Optional[list[SubResource]] = ...
+                trusted_root_certificates: Optional[list[SubResource]] = ..., 
+                validate_cert_chain_and_expiry: Optional[bool] = ..., 
+                validate_sni: Optional[bool] = ...
             ) -> None: ...
 
         @overload
@@ -17830,7 +17872,9 @@ namespace azure.mgmt.network.models
         match: Optional[ApplicationGatewayProbeHealthResponseMatch]
         path: Optional[str]
         pick_host_name_from_backend_http_settings: Optional[bool]
+        pick_server_name_indication_from_backend_settings: Optional[bool]
         protocol: Optional[Union[str, ApplicationGatewayProtocol]]
+        server_name_indication: Optional[str]
         timeout: Optional[int]
 
         @overload
@@ -17844,7 +17888,9 @@ namespace azure.mgmt.network.models
                 match: Optional[ApplicationGatewayProbeHealthResponseMatch] = ..., 
                 path: Optional[str] = ..., 
                 pick_host_name_from_backend_http_settings: Optional[bool] = ..., 
+                pick_server_name_indication_from_backend_settings: Optional[bool] = ..., 
                 protocol: Optional[Union[str, ApplicationGatewayProtocol]] = ..., 
+                server_name_indication: Optional[str] = ..., 
                 timeout: Optional[int] = ...
             ) -> None: ...
 
@@ -18148,9 +18194,11 @@ namespace azure.mgmt.network.models
         path: Optional[str]
         pick_host_name_from_backend_http_settings: Optional[bool]
         pick_host_name_from_backend_settings: Optional[bool]
+        pick_server_name_indication_from_backend_settings: Optional[bool]
         port: Optional[int]
         protocol: Optional[Union[str, ApplicationGatewayProtocol]]
         provisioning_state: Optional[Union[str, ProvisioningState]]
+        server_name_indication: Optional[str]
         timeout: Optional[int]
         unhealthy_threshold: Optional[int]
 
@@ -18166,8 +18214,10 @@ namespace azure.mgmt.network.models
                 path: Optional[str] = ..., 
                 pick_host_name_from_backend_http_settings: Optional[bool] = ..., 
                 pick_host_name_from_backend_settings: Optional[bool] = ..., 
+                pick_server_name_indication_from_backend_settings: Optional[bool] = ..., 
                 port: Optional[int] = ..., 
                 protocol: Optional[Union[str, ApplicationGatewayProtocol]] = ..., 
+                server_name_indication: Optional[str] = ..., 
                 timeout: Optional[int] = ..., 
                 unhealthy_threshold: Optional[int] = ...
             ) -> None: ...
@@ -26682,15 +26732,19 @@ namespace azure.mgmt.network.models
 
 
     class azure.mgmt.network.models.HubIPAddresses(_Model):
+        private_i_pv6_address: Optional[str]
         private_ip_address: Optional[str]
         public_i_ps: Optional[HubPublicIPAddresses]
+        public_i_pv6_s: Optional[HubPublicIPAddresses]
 
         @overload
         def __init__(
                 self, 
                 *, 
+                private_i_pv6_address: Optional[str] = ..., 
                 private_ip_address: Optional[str] = ..., 
-                public_i_ps: Optional[HubPublicIPAddresses] = ...
+                public_i_ps: Optional[HubPublicIPAddresses] = ..., 
+                public_i_pv6_s: Optional[HubPublicIPAddresses] = ...
             ) -> None: ...
 
         @overload
@@ -27355,6 +27409,8 @@ namespace azure.mgmt.network.models
         tags: dict[str, str]
         type: str
 
+        def __getattr__(self, name: str) -> Any: ...
+
         @overload
         def __init__(
                 self, 
@@ -27367,6 +27423,12 @@ namespace azure.mgmt.network.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+        def __setattr__(
+                self, 
+                key: str, 
+                value: Any
+            ) -> None: ...
 
 
     class azure.mgmt.network.models.InterconnectGroupNodeAvailability(_Model):
@@ -29698,8 +29760,21 @@ namespace azure.mgmt.network.models
 
 
     class azure.mgmt.network.models.NetworkSecurityPerimeterProperties(_Model):
+        create_mode: Optional[Union[str, NspCreateMode]]
         perimeter_guid: Optional[str]
         provisioning_state: Optional[Union[str, NspProvisioningState]]
+        remote_perimeter_id: Optional[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                create_mode: Optional[Union[str, NspCreateMode]] = ..., 
+                remote_perimeter_id: Optional[str] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.network.models.NetworkSecurityRulesEvaluationResult(_Model):
@@ -30299,6 +30374,11 @@ namespace azure.mgmt.network.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.network.models.NspCreateMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DEFAULT = "Default"
+        GEO_LINKED_PERIMETER = "GeoLinkedPerimeter"
 
 
     class azure.mgmt.network.models.NspLink(SecurityPerimeterProxyResource):
@@ -32309,24 +32389,6 @@ namespace azure.mgmt.network.models
                 self, 
                 *, 
                 id: Optional[str] = ...
-            ) -> None: ...
-
-        @overload
-        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
-
-
-    class azure.mgmt.network.models.ProxyResourceVirtualNetworkApplianceCapabilityProperties(ArmProxyResource):
-        id: str
-        name: str
-        properties: Optional[VirtualNetworkApplianceCapabilityProperties]
-        system_data: SystemData
-        type: str
-
-        @overload
-        def __init__(
-                self, 
-                *, 
-                properties: Optional[VirtualNetworkApplianceCapabilityProperties] = ...
             ) -> None: ...
 
         @overload
@@ -35068,6 +35130,8 @@ namespace azure.mgmt.network.models
         properties: Optional[SubgroupProperties]
         type: str
 
+        def __getattr__(self, name: str) -> Any: ...
+
         @overload
         def __init__(
                 self, 
@@ -35079,6 +35143,12 @@ namespace azure.mgmt.network.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+        def __setattr__(
+                self, 
+                key: str, 
+                value: Any
+            ) -> None: ...
 
 
     class azure.mgmt.network.models.SubgroupNodeAvailabilityEntry(_Model):
@@ -36337,11 +36407,11 @@ namespace azure.mgmt.network.models
             ) -> None: ...
 
 
-    class azure.mgmt.network.models.VirtualNetworkApplianceCapability(ProxyResourceVirtualNetworkApplianceCapabilityProperties):
+    class azure.mgmt.network.models.VirtualNetworkApplianceCapability(ArmProxyResource):
         id: str
         kind: str
         name: str
-        properties: VirtualNetworkApplianceCapabilityProperties
+        properties: Optional[VirtualNetworkApplianceCapabilityProperties]
         system_data: SystemData
         type: str
 
@@ -38952,6 +39022,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[AddressPrefixSet]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'application_security_group_name', 'address_prefix_set_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -38961,6 +39032,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'application_security_group_name', 'address_prefix_set_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -38970,6 +39042,7 @@ namespace azure.mgmt.network.operations
             ) -> AddressPrefixSet: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'application_security_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -39599,6 +39672,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[AuthenticationPolicy]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'authentication_policy_name']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def delete(
                 self, 
                 resource_group_name: str, 
@@ -39607,6 +39681,7 @@ namespace azure.mgmt.network.operations
             ) -> None: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'authentication_policy_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -39615,6 +39690,7 @@ namespace azure.mgmt.network.operations
             ) -> AuthenticationPolicy: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -39622,6 +39698,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[AuthenticationPolicy]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> ItemPaged[AuthenticationPolicy]: ...
 
         @overload
@@ -40103,6 +40180,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[Commit]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_manager_name', 'commit_name']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -40112,6 +40190,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_manager_name', 'commit_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -40121,6 +40200,7 @@ namespace azure.mgmt.network.operations
             ) -> Commit: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_manager_name', 'top', 'skip_token', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -40367,6 +40447,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[ConnectionPolicy]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_hub_name', 'connection_policy_name']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -40376,6 +40457,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_hub_name', 'connection_policy_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -40385,6 +40467,7 @@ namespace azure.mgmt.network.operations
             ) -> ConnectionPolicy: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_hub_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -40630,7 +40713,7 @@ namespace azure.mgmt.network.operations
             ) -> DdosCustomPolicy: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -40638,7 +40721,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[DdosCustomPolicy]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> ItemPaged[DdosCustomPolicy]: ...
 
         @overload
@@ -40941,7 +41024,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[ExpressRouteCircuitAuthorization]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_keys(
                 self, 
                 resource_group_name: str, 
@@ -41149,7 +41232,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'failover_test_type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'failover_test_type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_circuit_link_failover_all_tests_details(
                 self, 
                 resource_group_name: str, 
@@ -41161,7 +41244,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[List[ExpressRouteLinkFailoverAllTestsDetails]]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_circuit_link_failover_single_test_details(
                 self, 
                 resource_group_name: str, 
@@ -41204,7 +41287,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[ExpressRouteCircuitsRoutesTableSummaryListResult]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'circuit_name', 'link_type', 'circuit_test_category', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_start_circuit_link_failover_test(
                 self, 
                 resource_group_name: str, 
@@ -41901,7 +41984,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'type', 'fetch_latest', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_failover_all_tests_details(
                 self, 
                 resource_group_name: str, 
@@ -41913,7 +41996,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[List[ExpressRouteFailoverTestDetails]]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'failover_test_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_failover_single_test_details(
                 self, 
                 resource_group_name: str, 
@@ -41925,7 +42008,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[List[ExpressRouteFailoverSingleTestDetails]]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_resiliency_information(
                 self, 
                 resource_group_name: str, 
@@ -41936,7 +42019,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[GatewayResiliencyInformation]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'attempt_refresh', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_routes_information(
                 self, 
                 resource_group_name: str, 
@@ -41947,7 +42030,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[GatewayRouteSetsInformation]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_gateway_name', 'peering_location', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_start_site_failover_test(
                 self, 
                 resource_group_name: str, 
@@ -42087,6 +42170,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[ExpressRouteLagAuthorization]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'authorization_name']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -42096,6 +42180,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'authorization_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -42105,6 +42190,7 @@ namespace azure.mgmt.network.operations
             ) -> ExpressRouteLagAuthorization: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -42113,6 +42199,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[ExpressRouteLagAuthorization]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'authorization_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def list_keys(
                 self, 
                 resource_group_name: str, 
@@ -42164,6 +42251,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[ExpressRouteLag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -42205,6 +42293,7 @@ namespace azure.mgmt.network.operations
             ) -> GenerateExpressRouteLagsLOAResult: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -42213,6 +42302,7 @@ namespace azure.mgmt.network.operations
             ) -> ExpressRouteLag: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'link_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def links_get(
                 self, 
                 resource_group_name: str, 
@@ -42222,6 +42312,7 @@ namespace azure.mgmt.network.operations
             ) -> ExpressRouteLagLink: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def links_list(
                 self, 
                 resource_group_name: str, 
@@ -42230,9 +42321,11 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[ExpressRouteLagLink]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(self, **kwargs: Any) -> ItemPaged[ExpressRouteLag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -42240,6 +42333,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[ExpressRouteLag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'link_name', 'member_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def members_get(
                 self, 
                 resource_group_name: str, 
@@ -42250,6 +42344,7 @@ namespace azure.mgmt.network.operations
             ) -> ExpressRouteLagMember: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_lag_name', 'link_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def members_list(
                 self, 
                 resource_group_name: str, 
@@ -42389,7 +42484,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[ExpressRoutePortAuthorization]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_port_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2026-01-01', params_added_on={'2026-01-01': ['api_version', 'subscription_id', 'resource_group_name', 'express_route_port_name', 'authorization_name', 'accept']}, api_versions_list=['2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_keys(
                 self, 
                 resource_group_name: str, 
@@ -42982,6 +43077,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[FirewallPolicyKubeSelectorGroup]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_policy_name', 'kube_selector_group_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -42991,6 +43087,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_policy_name', 'kube_selector_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -43000,6 +43097,7 @@ namespace azure.mgmt.network.operations
             ) -> FirewallPolicyKubeSelectorGroup: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'firewall_policy_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -43184,6 +43282,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[FirstPartyServiceTag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'first_party_service_tag_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -43225,6 +43324,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[FirstPartyServiceTag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'first_party_service_tag_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -43233,6 +43333,7 @@ namespace azure.mgmt.network.operations
             ) -> FirstPartyServiceTag: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -43240,6 +43341,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[FirstPartyServiceTag]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> ItemPaged[FirstPartyServiceTag]: ...
 
 
@@ -43628,6 +43730,7 @@ namespace azure.mgmt.network.operations
             ) -> None: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_node_availability(
                 self, 
                 resource_group_name: str, 
@@ -43669,6 +43772,7 @@ namespace azure.mgmt.network.operations
             ) -> InterconnectGroup: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def delete(
                 self, 
                 resource_group_name: str, 
@@ -43677,6 +43781,7 @@ namespace azure.mgmt.network.operations
             ) -> None: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -43685,6 +43790,7 @@ namespace azure.mgmt.network.operations
             ) -> InterconnectGroup: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -43692,6 +43798,7 @@ namespace azure.mgmt.network.operations
             ) -> ItemPaged[InterconnectGroup]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list_all(self, **kwargs: Any) -> ItemPaged[InterconnectGroup]: ...
 
         @overload
@@ -44397,7 +44504,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(params_added_on={'2025-07-01': ['detail_level']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(params_added_on={'2025-07-01': ['detail_level']}, api_versions_list=['2025-05-01', '2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -46193,6 +46300,39 @@ namespace azure.mgmt.network.operations
                 **kwargs
             ) -> None: ...
 
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                network_security_perimeter_name: str, 
+                parameters: NetworkSecurityPerimeter, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[NetworkSecurityPerimeter]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                network_security_perimeter_name: str, 
+                parameters: NetworkSecurityPerimeter, 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[NetworkSecurityPerimeter]: ...
+
+        @overload
+        def begin_create_or_update(
+                self, 
+                resource_group_name: str, 
+                network_security_perimeter_name: str, 
+                parameters: IO[bytes], 
+                *, 
+                content_type: str = "application/json", 
+                **kwargs: Any
+            ) -> LROPoller[NetworkSecurityPerimeter]: ...
+
         @distributed_trace
         def begin_delete(
                 self, 
@@ -46202,39 +46342,6 @@ namespace azure.mgmt.network.operations
                 force_deletion: Optional[bool] = ..., 
                 **kwargs: Any
             ) -> LROPoller[None]: ...
-
-        @overload
-        def create_or_update(
-                self, 
-                resource_group_name: str, 
-                network_security_perimeter_name: str, 
-                parameters: NetworkSecurityPerimeter, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> NetworkSecurityPerimeter: ...
-
-        @overload
-        def create_or_update(
-                self, 
-                resource_group_name: str, 
-                network_security_perimeter_name: str, 
-                parameters: NetworkSecurityPerimeter, 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> NetworkSecurityPerimeter: ...
-
-        @overload
-        def create_or_update(
-                self, 
-                resource_group_name: str, 
-                network_security_perimeter_name: str, 
-                parameters: IO[bytes], 
-                *, 
-                content_type: str = "application/json", 
-                **kwargs: Any
-            ) -> NetworkSecurityPerimeter: ...
 
         @distributed_trace
         def get(
@@ -46377,7 +46484,7 @@ namespace azure.mgmt.network.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_virtual_appliance_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_virtual_appliance_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_abort_migration(
                 self, 
                 resource_group_name: str, 
@@ -46756,7 +46863,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[ConnectionAnalyzer]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_connection_analyzers_delete(
                 self, 
                 resource_group_name: str, 
@@ -46766,7 +46873,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_connection_analyzers_query(
                 self, 
                 resource_group_name: str, 
@@ -47114,7 +47221,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[VerificationIPFlowResult]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'connection_analyzer_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def connection_analyzers_get(
                 self, 
                 resource_group_name: str, 
@@ -47124,7 +47231,7 @@ namespace azure.mgmt.network.operations
             ) -> ConnectionAnalyzer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'network_watcher_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def connection_analyzers_list(
                 self, 
                 resource_group_name: str, 
@@ -50324,6 +50431,7 @@ namespace azure.mgmt.network.operations
             ) -> None: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'subgroup_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -50333,6 +50441,7 @@ namespace azure.mgmt.network.operations
             ) -> Subgroup: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2025-07-01', params_added_on={'2025-07-01': ['api_version', 'subscription_id', 'resource_group_name', 'interconnect_group_name', 'accept']}, api_versions_list=['2025-07-01', '2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -51325,6 +51434,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[VirtualNetworkApplianceCapability]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_appliance_name', 'capability_name']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -51334,6 +51444,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_appliance_name', 'capability_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -51343,6 +51454,7 @@ namespace azure.mgmt.network.operations
             ) -> VirtualNetworkApplianceCapability: ...
 
         @distributed_trace
+        @api_version_validation(method_added_on='2026-03-01', params_added_on={'2026-03-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_appliance_name', 'accept']}, api_versions_list=['2026-03-01', '2026-05-01', '2026-07-01'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -51946,7 +52058,7 @@ namespace azure.mgmt.network.operations
             ) -> LROPoller[BgpPeerStatusListResult]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_gateway_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01'])
+        @api_version_validation(method_added_on='2025-09-01', params_added_on={'2025-09-01': ['api_version', 'subscription_id', 'resource_group_name', 'virtual_network_gateway_name', 'accept']}, api_versions_list=['2025-09-01', '2026-01-01', '2026-03-01', '2026-05-01', '2026-07-01'])
         def begin_get_effective_routes(
                 self, 
                 resource_group_name: str, 
@@ -53793,7 +53905,7 @@ namespace azure.mgmt.network.types
         addressPrefixType: Union[str, AddressPrefixType]
 
 
-    class azure.mgmt.network.types.AddressPrefixSet(ProxyResource):
+    class azure.mgmt.network.types.AddressPrefixSet(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -53856,7 +53968,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.AdminRuleCollection(ChildResource):
+    class azure.mgmt.network.types.AdminRuleCollection(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -53903,7 +54015,7 @@ namespace azure.mgmt.network.types
         serviceEndpoint: str
 
 
-    class azure.mgmt.network.types.ApplicationGateway(Resource):
+    class azure.mgmt.network.types.ApplicationGateway(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -53932,7 +54044,7 @@ namespace azure.mgmt.network.types
         propertyValues: list[str]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayAdvancedRoutingConditionSet(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayAdvancedRoutingConditionSet(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -53952,7 +54064,7 @@ namespace azure.mgmt.network.types
         routingConditions: list[ApplicationGatewayAdvancedRoutingCondition]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayAdvancedRoutingMap(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayAdvancedRoutingMap(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -53990,7 +54102,7 @@ namespace azure.mgmt.network.types
         pattern: str
 
 
-    class azure.mgmt.network.types.ApplicationGatewayAdvancedRoutingRule(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayAdvancedRoutingRule(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54028,7 +54140,7 @@ namespace azure.mgmt.network.types
         name: str
 
 
-    class azure.mgmt.network.types.ApplicationGatewayAuthenticationCertificate(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayAuthenticationCertificate(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54062,7 +54174,7 @@ namespace azure.mgmt.network.types
         ipAddress: str
 
 
-    class azure.mgmt.network.types.ApplicationGatewayBackendAddressPool(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayBackendAddressPool(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54082,7 +54194,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayBackendHttpSettings(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayBackendHttpSettings(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54132,7 +54244,7 @@ namespace azure.mgmt.network.types
         validateSNI: bool
 
 
-    class azure.mgmt.network.types.ApplicationGatewayBackendSettings(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayBackendSettings(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54149,20 +54261,26 @@ namespace azure.mgmt.network.types
         key "enableL4ClientIpPreservation": bool
         key "hostName": str
         key "pickHostNameFromBackendAddress": bool
+        key "pickServerNameIndicationFromBackendAddress": bool
         key "port": int
         key "probe": ForwardRef('SubResource', module='types')
         key "protocol": Union[str, ApplicationGatewayProtocol]
         key "provisioningState": Union[str, ProvisioningState]
         key "timeout": int
+        key "validateCertChainAndExpiry": bool
+        key "validateSNI": bool
         enableL4ClientIpPreservation: bool
         hostName: str
         pickHostNameFromBackendAddress: bool
+        pickServerNameIndicationFromBackendAddress: bool
         port: int
         probe: SubResource
         protocol: Union[str, ApplicationGatewayProtocol]
         provisioningState: Union[str, ProvisioningState]
         timeout: int
         trustedRootCertificates: list[SubResource]
+        validateCertChainAndExpiry: bool
+        validateSNI: bool
 
 
     class azure.mgmt.network.types.ApplicationGatewayClientAuthConfiguration(TypedDict, total=False):
@@ -54188,7 +54306,7 @@ namespace azure.mgmt.network.types
         statusCode: Union[str, ApplicationGatewayCustomErrorStatusCode]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayEntraJWTValidationConfig(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayEntraJWTValidationConfig(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54231,7 +54349,7 @@ namespace azure.mgmt.network.types
         id: str
 
 
-    class azure.mgmt.network.types.ApplicationGatewayFrontendIPConfiguration(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayFrontendIPConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54259,7 +54377,7 @@ namespace azure.mgmt.network.types
         subnet: SubResource
 
 
-    class azure.mgmt.network.types.ApplicationGatewayFrontendPort(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayFrontendPort(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54297,7 +54415,7 @@ namespace azure.mgmt.network.types
         headerValueMatcher: HeaderValueMatcher
 
 
-    class azure.mgmt.network.types.ApplicationGatewayHttpListener(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayHttpListener(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54333,7 +54451,7 @@ namespace azure.mgmt.network.types
         sslProfile: SubResource
 
 
-    class azure.mgmt.network.types.ApplicationGatewayIPConfiguration(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayIPConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54353,7 +54471,7 @@ namespace azure.mgmt.network.types
         subnet: SubResource
 
 
-    class azure.mgmt.network.types.ApplicationGatewayListener(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayListener(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54382,7 +54500,7 @@ namespace azure.mgmt.network.types
         sslProfile: SubResource
 
 
-    class azure.mgmt.network.types.ApplicationGatewayLoadDistributionPolicy(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayLoadDistributionPolicy(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54403,7 +54521,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayLoadDistributionTarget(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayLoadDistributionTarget(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54438,7 +54556,9 @@ namespace azure.mgmt.network.types
         key "match": ForwardRef('ApplicationGatewayProbeHealthResponseMatch', module='types')
         key "path": str
         key "pickHostNameFromBackendHttpSettings": bool
+        key "pickServerNameIndicationFromBackendSettings": bool
         key "protocol": Union[str, ApplicationGatewayProtocol]
+        key "serverNameIndication": str
         key "timeout": int
         backendAddressPool: SubResource
         backendHttpSettings: SubResource
@@ -54447,11 +54567,13 @@ namespace azure.mgmt.network.types
         match: ApplicationGatewayProbeHealthResponseMatch
         path: str
         pickHostNameFromBackendHttpSettings: bool
+        pickServerNameIndicationFromBackendSettings: bool
         protocol: Union[str, ApplicationGatewayProtocol]
+        serverNameIndication: str
         timeout: int
 
 
-    class azure.mgmt.network.types.ApplicationGatewayPathRule(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayPathRule(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54482,7 +54604,7 @@ namespace azure.mgmt.network.types
         rewriteRuleSet: SubResource
 
 
-    class azure.mgmt.network.types.ApplicationGatewayPrivateEndpointConnection(SubResourceModel):
+    class azure.mgmt.network.types.ApplicationGatewayPrivateEndpointConnection(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54506,7 +54628,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayPrivateLinkConfiguration(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayPrivateLinkConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54525,7 +54647,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayPrivateLinkIpConfiguration(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayPrivateLinkIpConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54551,7 +54673,7 @@ namespace azure.mgmt.network.types
         subnet: SubResource
 
 
-    class azure.mgmt.network.types.ApplicationGatewayProbe(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayProbe(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54579,9 +54701,11 @@ namespace azure.mgmt.network.types
         key "path": str
         key "pickHostNameFromBackendHttpSettings": bool
         key "pickHostNameFromBackendSettings": bool
+        key "pickServerNameIndicationFromBackendSettings": bool
         key "port": int
         key "protocol": Union[str, ApplicationGatewayProtocol]
         key "provisioningState": Union[str, ProvisioningState]
+        key "serverNameIndication": str
         key "timeout": int
         key "unhealthyThreshold": int
         enableProbeProxyProtocolHeader: bool
@@ -54592,9 +54716,11 @@ namespace azure.mgmt.network.types
         path: str
         pickHostNameFromBackendHttpSettings: bool
         pickHostNameFromBackendSettings: bool
+        pickServerNameIndicationFromBackendSettings: bool
         port: int
         protocol: Union[str, ApplicationGatewayProtocol]
         provisioningState: Union[str, ProvisioningState]
+        serverNameIndication: str
         timeout: int
         unhealthyThreshold: int
 
@@ -54660,7 +54786,7 @@ namespace azure.mgmt.network.types
         webApplicationFirewallConfiguration: ApplicationGatewayWebApplicationFirewallConfiguration
 
 
-    class azure.mgmt.network.types.ApplicationGatewayRedirectConfiguration(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayRedirectConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54689,7 +54815,7 @@ namespace azure.mgmt.network.types
         urlPathMaps: list[SubResource]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayRequestRoutingRule(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayRequestRoutingRule(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54758,7 +54884,7 @@ namespace azure.mgmt.network.types
         variable: str
 
 
-    class azure.mgmt.network.types.ApplicationGatewayRewriteRuleSet(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayRewriteRuleSet(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54775,7 +54901,7 @@ namespace azure.mgmt.network.types
         rewriteRules: list[ApplicationGatewayRewriteRule]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayRoutingRule(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayRoutingRule(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54814,7 +54940,7 @@ namespace azure.mgmt.network.types
         tier: Union[str, ApplicationGatewayTier]
 
 
-    class azure.mgmt.network.types.ApplicationGatewaySslCertificate(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewaySslCertificate(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54853,7 +54979,7 @@ namespace azure.mgmt.network.types
         policyType: Union[str, ApplicationGatewaySslPolicyType]
 
 
-    class azure.mgmt.network.types.ApplicationGatewaySslProfile(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewaySslProfile(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54876,7 +55002,7 @@ namespace azure.mgmt.network.types
         trustedClientCertificates: list[SubResource]
 
 
-    class azure.mgmt.network.types.ApplicationGatewayTrustedClientCertificate(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayTrustedClientCertificate(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54900,7 +55026,7 @@ namespace azure.mgmt.network.types
         validatedCertData: str
 
 
-    class azure.mgmt.network.types.ApplicationGatewayTrustedRootCertificate(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayTrustedRootCertificate(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -54931,7 +55057,7 @@ namespace azure.mgmt.network.types
         reroute: bool
 
 
-    class azure.mgmt.network.types.ApplicationGatewayUrlPathMap(SubResource):
+    class azure.mgmt.network.types.ApplicationGatewayUrlPathMap(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55002,7 +55128,7 @@ namespace azure.mgmt.network.types
         webCategories: list[str]
 
 
-    class azure.mgmt.network.types.ApplicationSecurityGroup(Resource):
+    class azure.mgmt.network.types.ApplicationSecurityGroup(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -55030,7 +55156,7 @@ namespace azure.mgmt.network.types
         privateEndpointId: str
 
 
-    class azure.mgmt.network.types.ArmProxyResource(ArmResource):
+    class azure.mgmt.network.types.ArmProxyResource(ArmResource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -55052,7 +55178,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.AuthenticationPolicy(Resource):
+    class azure.mgmt.network.types.AuthenticationPolicy(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -55131,7 +55257,7 @@ namespace azure.mgmt.network.types
         state: str
 
 
-    class azure.mgmt.network.types.AzureFirewall(Resource):
+    class azure.mgmt.network.types.AzureFirewall(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -55162,7 +55288,7 @@ namespace azure.mgmt.network.types
         targetFqdns: list[str]
 
 
-    class azure.mgmt.network.types.AzureFirewallApplicationRuleCollection(SubResource):
+    class azure.mgmt.network.types.AzureFirewallApplicationRuleCollection(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55197,7 +55323,7 @@ namespace azure.mgmt.network.types
         minCapacity: int
 
 
-    class azure.mgmt.network.types.AzureFirewallIPConfiguration(SubResource):
+    class azure.mgmt.network.types.AzureFirewallIPConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55251,7 +55377,7 @@ namespace azure.mgmt.network.types
         translatedPort: str
 
 
-    class azure.mgmt.network.types.AzureFirewallNatRuleCollection(SubResource):
+    class azure.mgmt.network.types.AzureFirewallNatRuleCollection(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55286,7 +55412,7 @@ namespace azure.mgmt.network.types
         sourceIpGroups: list[str]
 
 
-    class azure.mgmt.network.types.AzureFirewallNetworkRuleCollection(SubResource):
+    class azure.mgmt.network.types.AzureFirewallNetworkRuleCollection(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55386,7 +55512,7 @@ namespace azure.mgmt.network.types
         startTime: str
 
 
-    class azure.mgmt.network.types.BackendAddressPool(SubResourceModel):
+    class azure.mgmt.network.types.BackendAddressPool(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55420,7 +55546,7 @@ namespace azure.mgmt.network.types
         virtualNetwork: SubResource
 
 
-    class azure.mgmt.network.types.BastionHost(Resource):
+    class azure.mgmt.network.types.BastionHost(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -55441,7 +55567,7 @@ namespace azure.mgmt.network.types
         zones: list[str]
 
 
-    class azure.mgmt.network.types.BastionHostIPConfiguration(SubResource):
+    class azure.mgmt.network.types.BastionHostIPConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55533,7 +55659,7 @@ namespace azure.mgmt.network.types
         tokens: list[str]
 
 
-    class azure.mgmt.network.types.BgpConnection(SubResourceModel):
+    class azure.mgmt.network.types.BgpConnection(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55604,7 +55730,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.Commit(ChildResource):
+    class azure.mgmt.network.types.Commit(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55636,7 +55762,7 @@ namespace azure.mgmt.network.types
         targetLocations: list[str]
 
 
-    class azure.mgmt.network.types.CommonProxyResource(CommonResource):
+    class azure.mgmt.network.types.CommonProxyResource(CommonResource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -55658,7 +55784,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.CommonTrackedResource(CommonResource):
+    class azure.mgmt.network.types.CommonTrackedResource(CommonResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -55892,7 +56018,7 @@ namespace azure.mgmt.network.types
         workspaceResourceId: str
 
 
-    class azure.mgmt.network.types.ConnectionPolicy(ProxyResource):
+    class azure.mgmt.network.types.ConnectionPolicy(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -55920,14 +56046,14 @@ namespace azure.mgmt.network.types
         keyLength: int
 
 
-    class azure.mgmt.network.types.ConnectionSharedKey(SubResource):
+    class azure.mgmt.network.types.ConnectionSharedKey(SubResource, total=False):
         key "id": str
         key "value": Required[str]
         id: str
         value: str
 
 
-    class azure.mgmt.network.types.ConnectionSharedKeyResult(SubResourceModel):
+    class azure.mgmt.network.types.ConnectionSharedKeyResult(SubResourceModel, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('SharedKeyProperties', module='types')
@@ -55945,7 +56071,7 @@ namespace azure.mgmt.network.types
         preferredIPVersion: Union[str, PreferredIPVersion]
 
 
-    class azure.mgmt.network.types.ConnectivityConfiguration(ChildResource):
+    class azure.mgmt.network.types.ConnectivityConfiguration(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56029,12 +56155,12 @@ namespace azure.mgmt.network.types
         resourceId: str
 
 
-    class azure.mgmt.network.types.Container(SubResource):
+    class azure.mgmt.network.types.Container(SubResource, total=False):
         key "id": str
         id: str
 
 
-    class azure.mgmt.network.types.ContainerNetworkInterface(SubResource):
+    class azure.mgmt.network.types.ContainerNetworkInterface(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56047,7 +56173,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ContainerNetworkInterfaceConfiguration(SubResource):
+    class azure.mgmt.network.types.ContainerNetworkInterfaceConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56114,7 +56240,7 @@ namespace azure.mgmt.network.types
         ipAddresses: list[str]
 
 
-    class azure.mgmt.network.types.CustomIpPrefix(Resource):
+    class azure.mgmt.network.types.CustomIpPrefix(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -56164,7 +56290,7 @@ namespace azure.mgmt.network.types
         signedMessage: str
 
 
-    class azure.mgmt.network.types.DdosCustomPolicy(Resource):
+    class azure.mgmt.network.types.DdosCustomPolicy(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -56191,7 +56317,7 @@ namespace azure.mgmt.network.types
         resourceGuid: str
 
 
-    class azure.mgmt.network.types.DdosDetectionRule(SubResource):
+    class azure.mgmt.network.types.DdosDetectionRule(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56225,7 +56351,7 @@ namespace azure.mgmt.network.types
         countryCode: str
 
 
-    class azure.mgmt.network.types.DdosMitigationRule(SubResource):
+    class azure.mgmt.network.types.DdosMitigationRule(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": Required[str]
@@ -56250,7 +56376,7 @@ namespace azure.mgmt.network.types
         udpDefaultMitigations: DdosUdpDefaultMitigations
 
 
-    class azure.mgmt.network.types.DdosProtectionPlan(TrackedResourceWithOptionalLocation):
+    class azure.mgmt.network.types.DdosProtectionPlan(TrackedResourceWithOptionalLocation, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -56368,7 +56494,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.Delegation(SubResource):
+    class azure.mgmt.network.types.Delegation(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56421,7 +56547,7 @@ namespace azure.mgmt.network.types
         servers: list[str]
 
 
-    class azure.mgmt.network.types.DscpConfiguration(Resource):
+    class azure.mgmt.network.types.DscpConfiguration(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -56509,7 +56635,7 @@ namespace azure.mgmt.network.types
         pacFilePort: int
 
 
-    class azure.mgmt.network.types.ExpressRouteCircuit(Resource):
+    class azure.mgmt.network.types.ExpressRouteCircuit(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -56527,7 +56653,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ExpressRouteCircuitAuthorization(SubResourceModel):
+    class azure.mgmt.network.types.ExpressRouteCircuitAuthorization(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56540,7 +56666,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ExpressRouteCircuitConnection(SubResourceModel):
+    class azure.mgmt.network.types.ExpressRouteCircuitConnection(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56570,7 +56696,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.ExpressRouteCircuitPeering(SubResourceModel):
+    class azure.mgmt.network.types.ExpressRouteCircuitPeering(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56720,7 +56846,7 @@ namespace azure.mgmt.network.types
         secondarybytesOut: int
 
 
-    class azure.mgmt.network.types.ExpressRouteConnection(SubResource):
+    class azure.mgmt.network.types.ExpressRouteConnection(SubResource, total=False):
         key "id": str
         key "name": Required[str]
         key "properties": ForwardRef('ExpressRouteConnectionProperties', module='types')
@@ -56753,7 +56879,7 @@ namespace azure.mgmt.network.types
         routingWeight: int
 
 
-    class azure.mgmt.network.types.ExpressRouteCrossConnection(Resource):
+    class azure.mgmt.network.types.ExpressRouteCrossConnection(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -56769,7 +56895,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ExpressRouteCrossConnectionPeering(SubResource):
+    class azure.mgmt.network.types.ExpressRouteCrossConnectionPeering(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -56850,7 +56976,7 @@ namespace azure.mgmt.network.types
         wasSimulationSuccessful: bool
 
 
-    class azure.mgmt.network.types.ExpressRouteGateway(Resource):
+    class azure.mgmt.network.types.ExpressRouteGateway(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -56890,7 +57016,7 @@ namespace azure.mgmt.network.types
         min: int
 
 
-    class azure.mgmt.network.types.ExpressRouteLag(Resource):
+    class azure.mgmt.network.types.ExpressRouteLag(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -56908,7 +57034,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ExpressRouteLagAuthorization(ProxyResourceWithReadOnlyID):
+    class azure.mgmt.network.types.ExpressRouteLagAuthorization(ProxyResourceWithReadOnlyID, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57025,7 +57151,7 @@ namespace azure.mgmt.network.types
         tags: dict[str, str]
 
 
-    class azure.mgmt.network.types.ExpressRouteLink(SubResource):
+    class azure.mgmt.network.types.ExpressRouteLink(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57079,7 +57205,7 @@ namespace azure.mgmt.network.types
         routerName: str
 
 
-    class azure.mgmt.network.types.ExpressRoutePort(Resource):
+    class azure.mgmt.network.types.ExpressRoutePort(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -57097,7 +57223,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ExpressRoutePortAuthorization(SubResourceModel):
+    class azure.mgmt.network.types.ExpressRoutePortAuthorization(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57185,7 +57311,7 @@ namespace azure.mgmt.network.types
         sasUrl: str
 
 
-    class azure.mgmt.network.types.FirewallPolicy(Resource):
+    class azure.mgmt.network.types.FirewallPolicy(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -57210,7 +57336,7 @@ namespace azure.mgmt.network.types
         name: str
 
 
-    class azure.mgmt.network.types.FirewallPolicyDraft(Resource):
+    class azure.mgmt.network.types.FirewallPolicyDraft(Resource, total=False):
         key "id": str
         key "location": str
         key "name": str
@@ -57314,7 +57440,7 @@ namespace azure.mgmt.network.types
         mode: Union[str, FirewallPolicyIntrusionDetectionStateType]
 
 
-    class azure.mgmt.network.types.FirewallPolicyKubeSelectorGroup(SubResourceModel):
+    class azure.mgmt.network.types.FirewallPolicyKubeSelectorGroup(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57408,7 +57534,7 @@ namespace azure.mgmt.network.types
         protocolType: Union[str, FirewallPolicyRuleApplicationProtocolType]
 
 
-    class azure.mgmt.network.types.FirewallPolicyRuleCollectionGroup(SubResourceModel):
+    class azure.mgmt.network.types.FirewallPolicyRuleCollectionGroup(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57421,7 +57547,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.FirewallPolicyRuleCollectionGroupDraft(SubResourceModel):
+    class azure.mgmt.network.types.FirewallPolicyRuleCollectionGroupDraft(SubResourceModel, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('FirewallPolicyRuleCollectionGroupDraftProperties', module='types')
@@ -57487,7 +57613,7 @@ namespace azure.mgmt.network.types
         certificateAuthority: FirewallPolicyCertificateAuthority
 
 
-    class azure.mgmt.network.types.FirstPartyServiceTag(Resource):
+    class azure.mgmt.network.types.FirstPartyServiceTag(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -57514,7 +57640,7 @@ namespace azure.mgmt.network.types
         value: str
 
 
-    class azure.mgmt.network.types.FlowLog(Resource):
+    class azure.mgmt.network.types.FlowLog(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -57593,7 +57719,7 @@ namespace azure.mgmt.network.types
         targetResourceId: str
 
 
-    class azure.mgmt.network.types.FrontendIPConfiguration(SubResourceModel):
+    class azure.mgmt.network.types.FrontendIPConfiguration(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57725,9 +57851,13 @@ namespace azure.mgmt.network.types
 
     class azure.mgmt.network.types.HubIPAddresses(TypedDict, total=False):
         key "privateIPAddress": str
+        key "privateIPv6Address": str
         key "publicIPs": ForwardRef('HubPublicIPAddresses', module='types')
+        key "publicIPv6s": ForwardRef('HubPublicIPAddresses', module='types')
         privateIPAddress: str
+        privateIPv6Address: str
         publicIPs: HubPublicIPAddresses
+        publicIPv6s: HubPublicIPAddresses
 
 
     class azure.mgmt.network.types.HubIPConfigurationPropertiesFormat(TypedDict, total=False):
@@ -57743,7 +57873,7 @@ namespace azure.mgmt.network.types
         subnet: Subnet
 
 
-    class azure.mgmt.network.types.HubIpConfiguration(SubResourceModel):
+    class azure.mgmt.network.types.HubIpConfiguration(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57775,7 +57905,7 @@ namespace azure.mgmt.network.types
         nextHopType: str
 
 
-    class azure.mgmt.network.types.HubRouteTable(SubResourceModel):
+    class azure.mgmt.network.types.HubRouteTable(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57797,7 +57927,7 @@ namespace azure.mgmt.network.types
         routes: list[HubRoute]
 
 
-    class azure.mgmt.network.types.HubVirtualNetworkConnection(SubResource):
+    class azure.mgmt.network.types.HubVirtualNetworkConnection(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57839,7 +57969,7 @@ namespace azure.mgmt.network.types
         skip: int
 
 
-    class azure.mgmt.network.types.IPConfiguration(SubResource):
+    class azure.mgmt.network.types.IPConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57858,7 +57988,7 @@ namespace azure.mgmt.network.types
         tunnelIpAddresses: list[str]
 
 
-    class azure.mgmt.network.types.IPConfigurationProfile(SubResource):
+    class azure.mgmt.network.types.IPConfigurationProfile(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57909,7 +58039,7 @@ namespace azure.mgmt.network.types
         sourcePorts: list[str]
 
 
-    class azure.mgmt.network.types.InboundNatPool(SubResource):
+    class azure.mgmt.network.types.InboundNatPool(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57943,7 +58073,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.InboundNatRule(SubResourceModel):
+    class azure.mgmt.network.types.InboundNatRule(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -57983,7 +58113,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.InboundSecurityRule(SubResourceModel):
+    class azure.mgmt.network.types.InboundSecurityRule(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -58030,7 +58160,7 @@ namespace azure.mgmt.network.types
         sourceResourceId: str
 
 
-    class azure.mgmt.network.types.InterconnectGroup(Resource):
+    class azure.mgmt.network.types.InterconnectGroup(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58063,7 +58193,7 @@ namespace azure.mgmt.network.types
         id: str
 
 
-    class azure.mgmt.network.types.IpAllocation(Resource):
+    class azure.mgmt.network.types.IpAllocation(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58097,7 +58227,7 @@ namespace azure.mgmt.network.types
         virtualNetwork: SubResource
 
 
-    class azure.mgmt.network.types.IpGroup(Resource):
+    class azure.mgmt.network.types.IpGroup(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58130,7 +58260,7 @@ namespace azure.mgmt.network.types
         tag: str
 
 
-    class azure.mgmt.network.types.IpamPool(CommonTrackedResource):
+    class azure.mgmt.network.types.IpamPool(CommonTrackedResource, total=False):
         key "etag": str
         key "id": str
         key "location": Required[str]
@@ -58248,7 +58378,7 @@ namespace azure.mgmt.network.types
         values: list[str]
 
 
-    class azure.mgmt.network.types.LoadBalancer(Resource):
+    class azure.mgmt.network.types.LoadBalancer(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -58332,7 +58462,7 @@ namespace azure.mgmt.network.types
         publicIPAddress: SubResource
 
 
-    class azure.mgmt.network.types.LoadBalancingRule(SubResourceModel):
+    class azure.mgmt.network.types.LoadBalancingRule(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -58375,7 +58505,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.LocalNetworkGateway(Resource):
+    class azure.mgmt.network.types.LocalNetworkGateway(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58532,7 +58662,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.NatGateway(Resource):
+    class azure.mgmt.network.types.NatGateway(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58627,7 +58757,7 @@ namespace azure.mgmt.network.types
         source: str
 
 
-    class azure.mgmt.network.types.NetworkGroup(ChildResource):
+    class azure.mgmt.network.types.NetworkGroup(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -58653,7 +58783,7 @@ namespace azure.mgmt.network.types
         resourceGuid: str
 
 
-    class azure.mgmt.network.types.NetworkIntentPolicy(Resource):
+    class azure.mgmt.network.types.NetworkIntentPolicy(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58674,7 +58804,7 @@ namespace azure.mgmt.network.types
         sourceNetworkIntentPolicy: NetworkIntentPolicy
 
 
-    class azure.mgmt.network.types.NetworkInterface(Resource):
+    class azure.mgmt.network.types.NetworkInterface(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -58703,7 +58833,7 @@ namespace azure.mgmt.network.types
         internalFqdn: str
 
 
-    class azure.mgmt.network.types.NetworkInterfaceIPConfiguration(SubResourceModel):
+    class azure.mgmt.network.types.NetworkInterfaceIPConfiguration(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -58800,7 +58930,7 @@ namespace azure.mgmt.network.types
         workloadType: str
 
 
-    class azure.mgmt.network.types.NetworkInterfaceTapConfiguration(SubResourceModel):
+    class azure.mgmt.network.types.NetworkInterfaceTapConfiguration(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -58820,7 +58950,7 @@ namespace azure.mgmt.network.types
         virtualNetworkTap: VirtualNetworkTap
 
 
-    class azure.mgmt.network.types.NetworkManager(Resource):
+    class azure.mgmt.network.types.NetworkManager(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58848,7 +58978,7 @@ namespace azure.mgmt.network.types
         targetLocations: list[str]
 
 
-    class azure.mgmt.network.types.NetworkManagerConnection(ChildResource):
+    class azure.mgmt.network.types.NetworkManagerConnection(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -58897,7 +59027,7 @@ namespace azure.mgmt.network.types
         subscriptions: list[str]
 
 
-    class azure.mgmt.network.types.NetworkManagerRoutingConfiguration(ChildResource):
+    class azure.mgmt.network.types.NetworkManagerRoutingConfiguration(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -58933,7 +59063,7 @@ namespace azure.mgmt.network.types
         networkGroupId: str
 
 
-    class azure.mgmt.network.types.NetworkProfile(Resource):
+    class azure.mgmt.network.types.NetworkProfile(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -58977,7 +59107,7 @@ namespace azure.mgmt.network.types
         sourceKubeSelectorGroups: list[str]
 
 
-    class azure.mgmt.network.types.NetworkSecurityGroup(Resource):
+    class azure.mgmt.network.types.NetworkSecurityGroup(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -59007,7 +59137,7 @@ namespace azure.mgmt.network.types
         subnets: list[Subnet]
 
 
-    class azure.mgmt.network.types.NetworkSecurityPerimeter(SecurityPerimeterTrackedResource):
+    class azure.mgmt.network.types.NetworkSecurityPerimeter(SecurityPerimeterTrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -59024,13 +59154,17 @@ namespace azure.mgmt.network.types
 
 
     class azure.mgmt.network.types.NetworkSecurityPerimeterProperties(TypedDict, total=False):
+        key "createMode": Union[str, NspCreateMode]
         key "perimeterGuid": str
         key "provisioningState": Union[str, NspProvisioningState]
+        key "remotePerimeterId": str
+        createMode: Union[str, NspCreateMode]
         perimeterGuid: str
         provisioningState: Union[str, NspProvisioningState]
+        remotePerimeterId: str
 
 
-    class azure.mgmt.network.types.NetworkVirtualAppliance(Resource):
+    class azure.mgmt.network.types.NetworkVirtualAppliance(Resource, total=False):
         key "etag": str
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -59067,7 +59201,7 @@ namespace azure.mgmt.network.types
         properties: NetworkVirtualApplianceCommitMigrationProperties
 
 
-    class azure.mgmt.network.types.NetworkVirtualApplianceConnection(SubResource):
+    class azure.mgmt.network.types.NetworkVirtualApplianceConnection(SubResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('NetworkVirtualApplianceConnectionProperties', module='types')
@@ -59183,7 +59317,7 @@ namespace azure.mgmt.network.types
         networkInterfaceConfigurations: list[VirtualApplianceNetworkInterfaceConfiguration]
 
 
-    class azure.mgmt.network.types.NetworkWatcher(Resource):
+    class azure.mgmt.network.types.NetworkWatcher(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -59215,7 +59349,7 @@ namespace azure.mgmt.network.types
         targetResourceId: str
 
 
-    class azure.mgmt.network.types.NspAccessRule(SecurityPerimeterProxyResource):
+    class azure.mgmt.network.types.NspAccessRule(SecurityPerimeterProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('NspAccessRuleProperties', module='types')
@@ -59242,7 +59376,7 @@ namespace azure.mgmt.network.types
         subscriptions: list[SubscriptionId]
 
 
-    class azure.mgmt.network.types.NspAssociation(SecurityPerimeterProxyResource):
+    class azure.mgmt.network.types.NspAssociation(SecurityPerimeterProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('NspAssociationProperties', module='types')
@@ -59268,7 +59402,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, NspProvisioningState]
 
 
-    class azure.mgmt.network.types.NspLink(SecurityPerimeterProxyResource):
+    class azure.mgmt.network.types.NspLink(SecurityPerimeterProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('NspLinkProperties', module='types')
@@ -59300,7 +59434,7 @@ namespace azure.mgmt.network.types
         status: Union[str, NspLinkStatus]
 
 
-    class azure.mgmt.network.types.NspLoggingConfiguration(SecurityPerimeterProxyResource):
+    class azure.mgmt.network.types.NspLoggingConfiguration(SecurityPerimeterProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('NspLoggingConfigurationProperties', module='types')
@@ -59319,7 +59453,7 @@ namespace azure.mgmt.network.types
         version: str
 
 
-    class azure.mgmt.network.types.NspProfile(SecurityPerimeterProxyResource):
+    class azure.mgmt.network.types.NspProfile(SecurityPerimeterProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('NspProfileProperties', module='types')
@@ -59378,7 +59512,7 @@ namespace azure.mgmt.network.types
         order: Union[str, FirewallPolicyIDPSQuerySortOrder]
 
 
-    class azure.mgmt.network.types.OutboundRule(SubResourceModel):
+    class azure.mgmt.network.types.OutboundRule(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59423,7 +59557,7 @@ namespace azure.mgmt.network.types
         selectorMatchOperator: Union[str, OwaspCrsExclusionEntrySelectorMatchOperator]
 
 
-    class azure.mgmt.network.types.P2SConnectionConfiguration(SubResource):
+    class azure.mgmt.network.types.P2SConnectionConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59457,7 +59591,7 @@ namespace azure.mgmt.network.types
         vpnConnectionIds: list[str]
 
 
-    class azure.mgmt.network.types.P2SVpnGateway(TrackedResourceWithSettableIdOptionalLocation):
+    class azure.mgmt.network.types.P2SVpnGateway(TrackedResourceWithSettableIdOptionalLocation, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -59624,7 +59758,7 @@ namespace azure.mgmt.network.types
         tags: dict[str, str]
 
 
-    class azure.mgmt.network.types.PeerExpressRouteCircuitConnection(SubResourceModel):
+    class azure.mgmt.network.types.PeerExpressRouteCircuitConnection(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59718,7 +59852,7 @@ namespace azure.mgmt.network.types
         properties: PrivateDnsZonePropertiesFormat
 
 
-    class azure.mgmt.network.types.PrivateDnsZoneGroup(SubResource):
+    class azure.mgmt.network.types.PrivateDnsZoneGroup(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59741,7 +59875,7 @@ namespace azure.mgmt.network.types
         recordSets: list[RecordSet]
 
 
-    class azure.mgmt.network.types.PrivateEndpoint(Resource):
+    class azure.mgmt.network.types.PrivateEndpoint(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -59759,7 +59893,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.PrivateEndpointConnection(SubResourceModel):
+    class azure.mgmt.network.types.PrivateEndpointConnection(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59824,7 +59958,7 @@ namespace azure.mgmt.network.types
         subnet: Subnet
 
 
-    class azure.mgmt.network.types.PrivateLinkService(Resource):
+    class azure.mgmt.network.types.PrivateLinkService(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -59842,7 +59976,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.PrivateLinkServiceConnection(SubResource):
+    class azure.mgmt.network.types.PrivateLinkServiceConnection(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59878,7 +60012,7 @@ namespace azure.mgmt.network.types
         status: str
 
 
-    class azure.mgmt.network.types.PrivateLinkServiceIpConfiguration(SubResource):
+    class azure.mgmt.network.types.PrivateLinkServiceIpConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59928,15 +60062,15 @@ namespace azure.mgmt.network.types
         visibility: PrivateLinkServicePropertiesVisibility
 
 
-    class azure.mgmt.network.types.PrivateLinkServicePropertiesAutoApproval(ResourceSet):
+    class azure.mgmt.network.types.PrivateLinkServicePropertiesAutoApproval(ResourceSet, total=False):
         subscriptions: list[str]
 
 
-    class azure.mgmt.network.types.PrivateLinkServicePropertiesVisibility(ResourceSet):
+    class azure.mgmt.network.types.PrivateLinkServicePropertiesVisibility(ResourceSet, total=False):
         subscriptions: list[str]
 
 
-    class azure.mgmt.network.types.Probe(SubResourceModel):
+    class azure.mgmt.network.types.Probe(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -59997,19 +60131,6 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ProxyResourceVirtualNetworkApplianceCapabilityProperties(ArmProxyResource):
-        key "id": str
-        key "name": str
-        key "properties": ForwardRef('VirtualNetworkApplianceCapabilityProperties', module='types')
-        key "systemData": ForwardRef('SystemData', module='types')
-        key "type": str
-        id: str
-        name: str
-        properties: VirtualNetworkApplianceCapabilityProperties
-        systemData: SystemData
-        type: str
-
-
     class azure.mgmt.network.types.ProxyResourceWithReadOnlyID(TypedDict, total=False):
         key "id": str
         key "name": str
@@ -60019,7 +60140,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.PublicIPAddress(Resource):
+    class azure.mgmt.network.types.PublicIPAddress(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -60094,7 +60215,7 @@ namespace azure.mgmt.network.types
         tier: Union[str, PublicIPAddressSkuTier]
 
 
-    class azure.mgmt.network.types.PublicIPPrefix(Resource):
+    class azure.mgmt.network.types.PublicIPPrefix(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -60195,7 +60316,7 @@ namespace azure.mgmt.network.types
         radiusServerSecret: str
 
 
-    class azure.mgmt.network.types.ReachabilityAnalysisIntent(CommonProxyResource):
+    class azure.mgmt.network.types.ReachabilityAnalysisIntent(CommonProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[ReachabilityAnalysisIntentProperties]
@@ -60221,7 +60342,7 @@ namespace azure.mgmt.network.types
         sourceResourceId: str
 
 
-    class azure.mgmt.network.types.ReachabilityAnalysisRun(CommonProxyResource):
+    class azure.mgmt.network.types.ReachabilityAnalysisRun(CommonProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[ReachabilityAnalysisRunProperties]
@@ -60294,7 +60415,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ResourceNavigationLink(SubResource):
+    class azure.mgmt.network.types.ResourceNavigationLink(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60327,7 +60448,7 @@ namespace azure.mgmt.network.types
         enabled: bool
 
 
-    class azure.mgmt.network.types.Route(SubResourceModel):
+    class azure.mgmt.network.types.Route(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60340,7 +60461,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.RouteFilter(TrackedResourceWithSettableIdOptionalLocation):
+    class azure.mgmt.network.types.RouteFilter(TrackedResourceWithSettableIdOptionalLocation, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -60364,7 +60485,7 @@ namespace azure.mgmt.network.types
         rules: list[RouteFilterRule]
 
 
-    class azure.mgmt.network.types.RouteFilterRule(SubResource):
+    class azure.mgmt.network.types.RouteFilterRule(SubResource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -60388,7 +60509,7 @@ namespace azure.mgmt.network.types
         routeFilterRuleType: Union[str, RouteFilterRuleType]
 
 
-    class azure.mgmt.network.types.RouteMap(ReadOnlySubResourceModel):
+    class azure.mgmt.network.types.RouteMap(ReadOnlySubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60438,7 +60559,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.RouteTable(Resource):
+    class azure.mgmt.network.types.RouteTable(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -60489,7 +60610,7 @@ namespace azure.mgmt.network.types
         vnetRoutes: VnetRoute
 
 
-    class azure.mgmt.network.types.RoutingIntent(SubResourceModel):
+    class azure.mgmt.network.types.RoutingIntent(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60517,7 +60638,7 @@ namespace azure.mgmt.network.types
         nextHop: str
 
 
-    class azure.mgmt.network.types.RoutingRule(ChildResource):
+    class azure.mgmt.network.types.RoutingRule(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60532,7 +60653,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.RoutingRuleCollection(ChildResource):
+    class azure.mgmt.network.types.RoutingRuleCollection(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60587,7 +60708,7 @@ namespace azure.mgmt.network.types
         type: Union[str, RoutingRuleDestinationType]
 
 
-    class azure.mgmt.network.types.ScopeConnection(ChildResource):
+    class azure.mgmt.network.types.ScopeConnection(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60613,7 +60734,7 @@ namespace azure.mgmt.network.types
         tenantId: str
 
 
-    class azure.mgmt.network.types.SecurityAdminConfiguration(ChildResource):
+    class azure.mgmt.network.types.SecurityAdminConfiguration(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60645,7 +60766,7 @@ namespace azure.mgmt.network.types
         targetResourceId: str
 
 
-    class azure.mgmt.network.types.SecurityPartnerProvider(Resource):
+    class azure.mgmt.network.types.SecurityPartnerProvider(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -60672,7 +60793,7 @@ namespace azure.mgmt.network.types
         virtualHub: SubResource
 
 
-    class azure.mgmt.network.types.SecurityPerimeterProxyResource(SecurityPerimeterResource):
+    class azure.mgmt.network.types.SecurityPerimeterProxyResource(SecurityPerimeterResource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -60694,7 +60815,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.SecurityPerimeterTrackedResource(SecurityPerimeterResource):
+    class azure.mgmt.network.types.SecurityPerimeterTrackedResource(SecurityPerimeterResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -60708,7 +60829,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.SecurityRule(SubResourceModel):
+    class azure.mgmt.network.types.SecurityRule(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60750,7 +60871,7 @@ namespace azure.mgmt.network.types
         sourcePortRanges: list[str]
 
 
-    class azure.mgmt.network.types.SecurityUserConfiguration(ChildResource):
+    class azure.mgmt.network.types.SecurityUserConfiguration(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60779,7 +60900,7 @@ namespace azure.mgmt.network.types
         networkGroupId: str
 
 
-    class azure.mgmt.network.types.SecurityUserRule(ChildResource):
+    class azure.mgmt.network.types.SecurityUserRule(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60794,7 +60915,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.SecurityUserRuleCollection(ChildResource):
+    class azure.mgmt.network.types.SecurityUserRuleCollection(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60837,7 +60958,7 @@ namespace azure.mgmt.network.types
         sources: list[AddressPrefixItem]
 
 
-    class azure.mgmt.network.types.ServiceAssociationLink(SubResource):
+    class azure.mgmt.network.types.ServiceAssociationLink(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60870,7 +60991,7 @@ namespace azure.mgmt.network.types
         serviceName: str
 
 
-    class azure.mgmt.network.types.ServiceEndpointPolicy(Resource):
+    class azure.mgmt.network.types.ServiceEndpointPolicy(Resource, total=False):
         key "etag": str
         key "id": str
         key "kind": str
@@ -60888,7 +61009,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.ServiceEndpointPolicyDefinition(SubResourceModel):
+    class azure.mgmt.network.types.ServiceEndpointPolicyDefinition(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -60933,7 +61054,7 @@ namespace azure.mgmt.network.types
         service: str
 
 
-    class azure.mgmt.network.types.ServiceGateway(SecurityPerimeterTrackedResource):
+    class azure.mgmt.network.types.ServiceGateway(SecurityPerimeterTrackedResource, total=False):
         key "etag": str
         key "id": str
         key "location": Required[str]
@@ -61049,7 +61170,7 @@ namespace azure.mgmt.network.types
         filterName: str
 
 
-    class azure.mgmt.network.types.SignaturesOverrides(WritableResource):
+    class azure.mgmt.network.types.SignaturesOverrides(WritableResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('SignaturesOverridesProperties', module='types')
@@ -61069,7 +61190,7 @@ namespace azure.mgmt.network.types
         name: Union[str, BastionHostSkuName]
 
 
-    class azure.mgmt.network.types.StaticCidr(CommonProxyResource):
+    class azure.mgmt.network.types.StaticCidr(CommonProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('StaticCidrProperties', module='types')
@@ -61094,7 +61215,7 @@ namespace azure.mgmt.network.types
         totalNumberOfIPAddresses: str
 
 
-    class azure.mgmt.network.types.StaticMember(ChildResource):
+    class azure.mgmt.network.types.StaticMember(ChildResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -61145,7 +61266,7 @@ namespace azure.mgmt.network.types
         id: str
 
 
-    class azure.mgmt.network.types.SubResourceModel(SubResource):
+    class azure.mgmt.network.types.SubResourceModel(SubResource, total=False):
         key "id": str
         key "name": str
         key "type": str
@@ -61154,7 +61275,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.Subgroup(SubResourceModel):
+    class azure.mgmt.network.types.Subgroup(SubResourceModel, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('SubgroupProperties', module='types')
@@ -61184,7 +61305,7 @@ namespace azure.mgmt.network.types
         virtualMachines: list[SubResource]
 
 
-    class azure.mgmt.network.types.Subnet(SubResourceModel):
+    class azure.mgmt.network.types.Subnet(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -61239,7 +61360,7 @@ namespace azure.mgmt.network.types
         id: str
 
 
-    class azure.mgmt.network.types.SwapResource(ProxyResourceWithReadOnlyID):
+    class azure.mgmt.network.types.SwapResource(ProxyResourceWithReadOnlyID, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('SwapResourceProperties', module='types')
@@ -61389,7 +61510,7 @@ namespace azure.mgmt.network.types
         tags: dict[str, str]
 
 
-    class azure.mgmt.network.types.VM(Resource):
+    class azure.mgmt.network.types.VM(Resource, total=False):
         key "id": str
         key "location": str
         key "name": str
@@ -61420,7 +61541,7 @@ namespace azure.mgmt.network.types
         targetResourceId: str
 
 
-    class azure.mgmt.network.types.VerifierWorkspace(CommonTrackedResource):
+    class azure.mgmt.network.types.VerifierWorkspace(CommonTrackedResource, total=False):
         key "etag": str
         key "id": str
         key "location": Required[str]
@@ -61503,7 +61624,7 @@ namespace azure.mgmt.network.types
         publicIpAddressV6: str
 
 
-    class azure.mgmt.network.types.VirtualApplianceSite(SubResourceModel):
+    class azure.mgmt.network.types.VirtualApplianceSite(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -61534,7 +61655,7 @@ namespace azure.mgmt.network.types
         vendor: str
 
 
-    class azure.mgmt.network.types.VirtualHub(TrackedResourceWithSettableIdOptionalLocation):
+    class azure.mgmt.network.types.VirtualHub(TrackedResourceWithSettableIdOptionalLocation, total=False):
         key "etag": str
         key "id": str
         key "kind": str
@@ -61612,7 +61733,7 @@ namespace azure.mgmt.network.types
         routes: list[VirtualHubRoute]
 
 
-    class azure.mgmt.network.types.VirtualHubRouteTableV2(SubResource):
+    class azure.mgmt.network.types.VirtualHubRouteTableV2(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -61639,7 +61760,7 @@ namespace azure.mgmt.network.types
         nextHops: list[str]
 
 
-    class azure.mgmt.network.types.VirtualNetwork(Resource):
+    class azure.mgmt.network.types.VirtualNetwork(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -61657,7 +61778,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.VirtualNetworkAppliance(Resource):
+    class azure.mgmt.network.types.VirtualNetworkAppliance(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -61689,7 +61810,7 @@ namespace azure.mgmt.network.types
         provisioningState: Union[str, ProvisioningState]
 
 
-    class azure.mgmt.network.types.VirtualNetworkApplianceIpConfiguration(SubResource):
+    class azure.mgmt.network.types.VirtualNetworkApplianceIpConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -61745,7 +61866,7 @@ namespace azure.mgmt.network.types
         enforcement: Union[str, VirtualNetworkEncryptionEnforcement]
 
 
-    class azure.mgmt.network.types.VirtualNetworkGateway(Resource):
+    class azure.mgmt.network.types.VirtualNetworkGateway(Resource, total=False):
         key "etag": str
         key "extendedLocation": ForwardRef('ExtendedLocation', module='types')
         key "id": str
@@ -61777,7 +61898,7 @@ namespace azure.mgmt.network.types
         bounds: VirtualNetworkGatewayAutoScaleBounds
 
 
-    class azure.mgmt.network.types.VirtualNetworkGatewayConnection(Resource):
+    class azure.mgmt.network.types.VirtualNetworkGatewayConnection(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -61858,7 +61979,7 @@ namespace azure.mgmt.network.types
         tunnelIpAddress: str
 
 
-    class azure.mgmt.network.types.VirtualNetworkGatewayIPConfiguration(SubResource):
+    class azure.mgmt.network.types.VirtualNetworkGatewayIPConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -61898,7 +62019,7 @@ namespace azure.mgmt.network.types
         state: Union[str, VirtualNetworkGatewayMigrationState]
 
 
-    class azure.mgmt.network.types.VirtualNetworkGatewayNatRule(SubResourceModel):
+    class azure.mgmt.network.types.VirtualNetworkGatewayNatRule(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -61924,7 +62045,7 @@ namespace azure.mgmt.network.types
         type: Union[str, VpnNatRuleType]
 
 
-    class azure.mgmt.network.types.VirtualNetworkGatewayPolicyGroup(SubResource):
+    class azure.mgmt.network.types.VirtualNetworkGatewayPolicyGroup(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62021,7 +62142,7 @@ namespace azure.mgmt.network.types
         tier: Union[str, VirtualNetworkGatewaySkuTier]
 
 
-    class azure.mgmt.network.types.VirtualNetworkPeering(SubResourceModel):
+    class azure.mgmt.network.types.VirtualNetworkPeering(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62108,7 +62229,7 @@ namespace azure.mgmt.network.types
         virtualNetworkPeerings: list[VirtualNetworkPeering]
 
 
-    class azure.mgmt.network.types.VirtualNetworkTap(Resource):
+    class azure.mgmt.network.types.VirtualNetworkTap(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -62138,7 +62259,7 @@ namespace azure.mgmt.network.types
         resourceGuid: str
 
 
-    class azure.mgmt.network.types.VirtualRouter(Resource):
+    class azure.mgmt.network.types.VirtualRouter(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -62159,7 +62280,7 @@ namespace azure.mgmt.network.types
         minCapacity: int
 
 
-    class azure.mgmt.network.types.VirtualRouterPeering(SubResourceModel):
+    class azure.mgmt.network.types.VirtualRouterPeering(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62194,7 +62315,7 @@ namespace azure.mgmt.network.types
         virtualRouterIps: list[str]
 
 
-    class azure.mgmt.network.types.VirtualWAN(TrackedResourceWithSettableIdOptionalLocation):
+    class azure.mgmt.network.types.VirtualWAN(TrackedResourceWithSettableIdOptionalLocation, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -62241,7 +62362,7 @@ namespace azure.mgmt.network.types
         staticRoutesConfig: StaticRoutesConfig
 
 
-    class azure.mgmt.network.types.VngClientConnectionConfiguration(SubResource):
+    class azure.mgmt.network.types.VngClientConnectionConfiguration(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62322,7 +62443,7 @@ namespace azure.mgmt.network.types
         radiusServerAuthCertificate: str
 
 
-    class azure.mgmt.network.types.VpnClientRevokedCertificate(SubResource):
+    class azure.mgmt.network.types.VpnClientRevokedCertificate(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62340,7 +62461,7 @@ namespace azure.mgmt.network.types
         thumbprint: str
 
 
-    class azure.mgmt.network.types.VpnClientRootCertificate(SubResource):
+    class azure.mgmt.network.types.VpnClientRootCertificate(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62358,7 +62479,7 @@ namespace azure.mgmt.network.types
         publicCertData: str
 
 
-    class azure.mgmt.network.types.VpnConnection(SubResource):
+    class azure.mgmt.network.types.VpnConnection(SubResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62428,7 +62549,7 @@ namespace azure.mgmt.network.types
         vendor: str
 
 
-    class azure.mgmt.network.types.VpnGateway(TrackedResourceWithSettableIdOptionalLocation):
+    class azure.mgmt.network.types.VpnGateway(TrackedResourceWithSettableIdOptionalLocation, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -62453,7 +62574,7 @@ namespace azure.mgmt.network.types
         publicIpAddress: str
 
 
-    class azure.mgmt.network.types.VpnGatewayNatRule(SubResourceModel):
+    class azure.mgmt.network.types.VpnGatewayNatRule(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62568,7 +62689,7 @@ namespace azure.mgmt.network.types
         publicCertData: str
 
 
-    class azure.mgmt.network.types.VpnServerConfiguration(TrackedResourceWithSettableName):
+    class azure.mgmt.network.types.VpnServerConfiguration(TrackedResourceWithSettableName, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -62584,7 +62705,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.VpnServerConfigurationPolicyGroup(SubResourceModel):
+    class azure.mgmt.network.types.VpnServerConfigurationPolicyGroup(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62642,7 +62763,7 @@ namespace azure.mgmt.network.types
         vpnProtocols: list[Union[str, VpnGatewayTunnelingProtocol]]
 
 
-    class azure.mgmt.network.types.VpnSite(TrackedResourceWithSettableIdOptionalLocation):
+    class azure.mgmt.network.types.VpnSite(TrackedResourceWithSettableIdOptionalLocation, total=False):
         key "etag": str
         key "id": str
         key "location": str
@@ -62658,7 +62779,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.VpnSiteLink(SubResourceModel):
+    class azure.mgmt.network.types.VpnSiteLink(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62671,7 +62792,7 @@ namespace azure.mgmt.network.types
         type: str
 
 
-    class azure.mgmt.network.types.VpnSiteLinkConnection(SubResourceModel):
+    class azure.mgmt.network.types.VpnSiteLinkConnection(SubResourceModel, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -62778,7 +62899,7 @@ namespace azure.mgmt.network.types
         state: Union[str, WebApplicationFirewallState]
 
 
-    class azure.mgmt.network.types.WebApplicationFirewallPolicy(Resource):
+    class azure.mgmt.network.types.WebApplicationFirewallPolicy(Resource, total=False):
         key "etag": str
         key "id": str
         key "location": str

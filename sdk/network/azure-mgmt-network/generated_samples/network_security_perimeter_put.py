@@ -30,14 +30,14 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.network_security_perimeters.create_or_update(
+    response = client.network_security_perimeters.begin_create_or_update(
         resource_group_name="rg1",
         network_security_perimeter_name="nsp1",
-        parameters={"location": "location1", "properties": {}},
-    )
+        parameters={"location": "location1", "properties": {"createMode": "Default"}},
+    ).result()
     print(response)
 
 
-# x-ms-original-file: 2026-05-01/NetworkSecurityPerimeterPut.json
+# x-ms-original-file: 2026-07-01/NetworkSecurityPerimeterPut.json
 if __name__ == "__main__":
     main()

@@ -24,7 +24,6 @@ class TestNetworkManagementNetworkSecurityPerimetersOperations(AzureMgmtRecorded
         response = self.client.network_security_perimeters.get(
             resource_group_name=resource_group.name,
             network_security_perimeter_name="str",
-            api_version="2026-05-01",
         )
 
         # please add some check logic here by yourself
@@ -32,15 +31,20 @@ class TestNetworkManagementNetworkSecurityPerimetersOperations(AzureMgmtRecorded
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_network_security_perimeters_create_or_update(self, resource_group):
-        response = self.client.network_security_perimeters.create_or_update(
+    def test_network_security_perimeters_begin_create_or_update(self, resource_group):
+        response = self.client.network_security_perimeters.begin_create_or_update(
             resource_group_name=resource_group.name,
             network_security_perimeter_name="str",
             parameters={
                 "location": "str",
                 "id": "str",
                 "name": "str",
-                "properties": {"perimeterGuid": "str", "provisioningState": "str"},
+                "properties": {
+                    "createMode": "str",
+                    "perimeterGuid": "str",
+                    "provisioningState": "str",
+                    "remotePerimeterId": "str",
+                },
                 "systemData": {
                     "createdAt": "2020-02-20 00:00:00",
                     "createdBy": "str",
@@ -52,8 +56,7 @@ class TestNetworkManagementNetworkSecurityPerimetersOperations(AzureMgmtRecorded
                 "tags": {"str": "str"},
                 "type": "str",
             },
-            api_version="2026-05-01",
-        )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...
@@ -65,7 +68,6 @@ class TestNetworkManagementNetworkSecurityPerimetersOperations(AzureMgmtRecorded
             resource_group_name=resource_group.name,
             network_security_perimeter_name="str",
             parameters={"id": "str", "tags": {"str": "str"}},
-            api_version="2026-05-01",
         )
 
         # please add some check logic here by yourself
@@ -77,7 +79,6 @@ class TestNetworkManagementNetworkSecurityPerimetersOperations(AzureMgmtRecorded
         response = self.client.network_security_perimeters.begin_delete(
             resource_group_name=resource_group.name,
             network_security_perimeter_name="str",
-            api_version="2026-05-01",
         ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
@@ -88,7 +89,6 @@ class TestNetworkManagementNetworkSecurityPerimetersOperations(AzureMgmtRecorded
     def test_network_security_perimeters_list(self, resource_group):
         response = self.client.network_security_perimeters.list(
             resource_group_name=resource_group.name,
-            api_version="2026-05-01",
         )
         result = [r for r in response]
         # please add some check logic here by yourself
@@ -97,9 +97,7 @@ class TestNetworkManagementNetworkSecurityPerimetersOperations(AzureMgmtRecorded
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
     def test_network_security_perimeters_list_by_subscription(self, resource_group):
-        response = self.client.network_security_perimeters.list_by_subscription(
-            api_version="2026-05-01",
-        )
+        response = self.client.network_security_perimeters.list_by_subscription()
         result = [r for r in response]
         # please add some check logic here by yourself
         # ...
