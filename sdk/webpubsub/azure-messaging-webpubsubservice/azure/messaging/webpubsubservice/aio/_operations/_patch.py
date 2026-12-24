@@ -9,7 +9,7 @@
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
 
-from typing import Any, Union, Optional, Dict, List, IO, overload
+from typing import Any, Union, Optional, Dict, List, IO, Mapping, cast, overload
 from azure.core.credentials import AzureKeyCredential
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.exceptions import (
@@ -28,7 +28,6 @@ from ._operations import _WebPubSubServiceClientOperationsMixin as WebPubSubServ
 from ..._operations._patch import (
     JSON,
     _CLIENT_TOKEN_ACCEPT,
-    _adapt_list_connections_callback,
     _validate_path_parameter,
     get_token_by_key,
     build_web_pub_sub_service_send_to_all_request,
@@ -148,9 +147,6 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         :keyword top: The maximum number of connections to return. If the value is not set, then all
          the connections in a group are returned. Default value is None.
         :paramtype top: int
-        :keyword cls: A callback that takes a page as a list of dictionaries and returns an iterable
-         of dictionaries to convert to GroupMember objects.
-        :paramtype cls: callable
         :return: An iterator like instance of GroupMember object
         :rtype: ~azure.core.async_paging.AsyncItemPaged[~azure.messaging.webpubsubservice.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -169,30 +165,38 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
         """
         _validate_path_parameter("group", group)
-        _adapt_list_connections_callback(kwargs)
-        paged_json = self._list_connections_in_group(group=group, top=top, **kwargs)
+        user_cls = kwargs.pop("cls", None)
+
+        def to_members(items: List[Mapping[str, Any]]) -> List[GroupMember]:
+            # 1.3.0 passed raw dictionaries to user callbacks, not generated models.
+            raw = [dict(item) for item in items]
+            if user_cls:
+                raw = user_cls(raw)
+            # Keep the released behavior of passing None through when connectionId is absent.
+            return [
+                GroupMember(connection_id=cast(str, item.get("connectionId")), user_id=item.get("userId"))
+                for item in raw
+            ]
+
+        paged_members = self._list_connections_in_group(group=group, top=top, cls=to_members, **kwargs)
 
         class GroupMemberPaged(AsyncItemPaged):
             def __aiter__(self_inner):
-                async def generator():
-                    async for item in paged_json:
-                        yield GroupMember(connection_id=item.get("connectionId"), user_id=item.get("userId"))
-
-                return generator()
+                return paged_members.__aiter__()
 
             def by_page(self_inner, continuation_token: Optional[str] = None):
                 async def page_generator():
-                    async for page in paged_json.by_page(continuation_token=continuation_token):
+                    async for page in paged_members.by_page(continuation_token=continuation_token):
 
                         async def group_member_page():
-                            async for item in page:
-                                yield GroupMember(connection_id=item.get("connectionId"), user_id=item.get("userId"))
+                            async for member in page:
+                                yield member
 
                         yield group_member_page()
 
                 return page_generator()
 
-        return GroupMemberPaged()
+        return cast(AsyncItemPaged[GroupMember], GroupMemberPaged())
 
     @overload
     async def send_to_all(  # pylint: disable=inconsistent-return-statements

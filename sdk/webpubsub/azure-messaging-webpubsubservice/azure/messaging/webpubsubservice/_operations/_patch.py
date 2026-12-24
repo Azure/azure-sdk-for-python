@@ -9,7 +9,7 @@
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
 
-from typing import Any, Iterable, List, IO, Mapping, Optional, Union, overload, MutableMapping
+from typing import Any, List, IO, Mapping, Optional, Union, cast, overload, MutableMapping
 from datetime import datetime, timedelta, timezone
 import jwt
 from azure.core.credentials import AzureKeyCredential
@@ -38,16 +38,6 @@ JSON = MutableMapping[str, Any]
 
 # Preserve JSON-only negotiation
 _CLIENT_TOKEN_ACCEPT = "application/json, text/json"
-
-
-def _adapt_list_connections_callback(kwargs: dict[str, Any]) -> None:
-    cls = kwargs.get("cls")
-    if cls:
-        # The generated pager passes models, but the released callback expects wire dictionaries.
-        def on_page(items: list[Mapping[str, Any]]) -> Iterable[Mapping[str, Any]]:
-            return cls([dict(item) for item in items])
-
-        kwargs["cls"] = on_page
 
 
 def _validate_path_parameter(name: str, value: str) -> None:
@@ -626,9 +616,6 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         :keyword top: The maximum number of connections to return. If the value is not set, then all
          the connections in a group are returned. Default value is None.
         :paramtype top: int
-        :keyword cls: A callback that takes a page as a list of dictionaries and returns an iterable
-         of dictionaries to convert to GroupMember objects.
-        :paramtype cls: callable
         :return: An iterator like instance of GroupMember object
         :rtype: ~azure.core.paging.ItemPaged[~azure.messaging.webpubsubservice.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
@@ -646,22 +633,30 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
         """
         _validate_path_parameter("group", group)
-        _adapt_list_connections_callback(kwargs)
-        paged_json = self._list_connections_in_group(group=group, top=top, **kwargs)
+        user_cls = kwargs.pop("cls", None)
 
-        # Wrap the iterator to convert each item to GroupMember
+        def to_members(items: List[Mapping[str, Any]]) -> List[GroupMember]:
+            # 1.3.0 passed raw dictionaries to user callbacks, not generated models.
+            raw = [dict(item) for item in items]
+            if user_cls:
+                raw = user_cls(raw)
+            # Keep the released behavior of passing None through when connectionId is absent.
+            return [
+                GroupMember(connection_id=cast(str, item.get("connectionId")), user_id=item.get("userId"))
+                for item in raw
+            ]
+
+        paged_members = self._list_connections_in_group(group=group, top=top, cls=to_members, **kwargs)
+
         class GroupMemberPaged(ItemPaged):
             def __iter__(self_inner):
-                for item in paged_json:
-                    yield GroupMember(connection_id=item.get("connectionId"), user_id=item.get("userId"))
+                return iter(paged_members)
 
             def by_page(self_inner, continuation_token: Optional[str] = None):
-                for page in paged_json.by_page(continuation_token=continuation_token):
-                    yield [
-                        GroupMember(connection_id=item.get("connectionId"), user_id=item.get("userId")) for item in page
-                    ]
+                for page in paged_members.by_page(continuation_token=continuation_token):
+                    yield list(page)
 
-        return GroupMemberPaged()
+        return cast(ItemPaged[GroupMember], GroupMemberPaged())
 
     @overload
     def send_to_all(  # pylint: disable=inconsistent-return-statements

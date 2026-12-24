@@ -3,6 +3,7 @@
 # Licensed under the MIT License. See License.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+import inspect
 import json
 from typing import get_type_hints
 from unittest.mock import Mock, AsyncMock
@@ -238,6 +239,48 @@ async def test_valid_group_pages_lazily(client_type, mock_type, with_callback):
     assert transport.send.call_count == 2
     assert received_pages == ([first, second] if with_callback else [])
     assert [member.user_id for member in result] == (["callback-user"] * 2 if with_callback else [None, None])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "client_type,mock_type",
+    [(WebPubSubServiceClient, Mock), (AsyncWebPubSubServiceClient, AsyncMock)],
+    ids=["sync", "async"],
+)
+async def test_list_connections_by_page_preserves_released_page_type(client_type, mock_type):
+    def page(data):
+        response = Mock(status_code=200, headers={"content-type": "application/json"}, content_type="application/json")
+        response.json.return_value = data
+        response.text.return_value = json.dumps(data)
+        return response
+
+    transport = mock_type()
+    transport.send.return_value = page({"value": [{"connectionId": "first"}]})
+    client = client_type("https://example.test", "hub", AzureKeyCredential("local-test-key"), transport=transport)
+    callbacks = []
+
+    def transform_page(items):
+        callbacks.append(json.loads(json.dumps(items)))
+        return (dict(item, userId="callback-user") for item in items)
+
+    pages = client.list_connections(group="group", cls=transform_page).by_page()
+    transport.send.assert_not_called()
+    if client_type is AsyncWebPubSubServiceClient:
+        first_page = await pages.__anext__()
+        assert inspect.isasyncgen(first_page)
+        first_members = [member async for member in first_page]
+    else:
+        first_page = next(pages)
+        assert isinstance(first_page, list)
+        assert first_page[0].connection_id == "first"
+        assert [member.connection_id for member in first_page] == ["first"]
+        first_members = first_page
+        assert [member.connection_id for member in first_page] == ["first"]
+
+    assert [member.connection_id for member in first_members] == ["first"]
+    assert [member.user_id for member in first_members] == ["callback-user"]
+    assert callbacks == [[{"connectionId": "first"}]]
+    assert transport.send.call_count == 1
 
 
 def test_group_member_keeps_released_identity_and_read_only_properties():
