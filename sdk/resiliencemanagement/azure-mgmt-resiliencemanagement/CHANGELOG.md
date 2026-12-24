@@ -1,5 +1,44 @@
 # Release History
 
+## 1.1.0b2 (2026-12-24)
+
+### Features Added
+
+  - Package API versions: Microsoft.AzureResilienceManagement: `2026-12-31-preview`.
+  - Enum `BackupType` added member `FULL_DIFFERENTIAL`
+  - Enum `BackupType` added member `FULL_DIFFERENTIAL_AND_LOG`
+  - Enum `BackupType` added member `SNAPSHOT_AND_LOG`
+  - Model `CyberResiliencyPlanProperties` added property `latest_restore_readiness_status`
+  - Model `JobErrorInfo` added property `additional_error_details`
+  - Model `JobExtendedInfo` added property `additional_details`
+  - Model `RecoveryJobResourceProperties` added property `recovery_group_id`
+  - Enum `RecoveryResourceInclusionEligibility` added member `UNSUPPORTED`
+  - Enum `ResourceInclusionDisabledReason` added member `NOT_RECOVERABLE_IN_TARGET_LOCATIONS`
+  - Enum `ResourceProtectionSolutionType` added member `AZURE_BACKUP_DATA_PROTECTION`
+  - Enum `ResourceProtectionSolutionType` added member `AZURE_BACKUP_RECOVERY_SERVICES`
+  - Added model `CyberRecoveryRestoreReadinessStatus`
+  - Added model `FetchRecoveryPointsRequest`
+  - Added model `JobAdditionalDetail`
+  - Added model `RecoveryGroupsInput`
+  - Added model `RecoveryPlanRestoreContent`
+  - Added model `RecoveryResourcePolicySet`
+  - Added model `RecoveryResourcesInput`
+  - Added enum `RestoreFilterType`
+  - Added model `RestoreResourceFilter`
+  - Operation group `RecoveryPlanActionsOperations` added method `begin_fetch_recovery_points`
+  - Operation group `RecoveryPlanActionsOperations` added method `begin_restore`
+  - Operation group `RecoveryPlanActionsOperations` added method `begin_validate_for_restore`
+
+### Breaking Changes
+
+  - Deleted or renamed enum value `BackupType.LOG`
+  - Deleted or renamed enum value `BackupType.STREAMING`
+  - Model `RecoveryConfigProfileProperties` changed type of property `workload_type` from `Union[str, WorkloadType]` to `Optional[Union[str, WorkloadType]]`
+  - Model `VmRecoveryConfig` changed type of property `resource_group` from `TargetResourceSpec` to `Optional[TargetResourceSpec]`
+  - Model `VmRecoveryConfig` changed type of property `storage_account` from `TargetResourceSpec` to `Optional[TargetResourceSpec]`
+  - Model `VmRecoveryConfig` changed type of property `subnet` from `TargetResourceSpec` to `Optional[TargetResourceSpec]`
+  - Model `VmRecoveryConfig` changed type of property `virtual_network` from `TargetResourceSpec` to `Optional[TargetResourceSpec]`
+
 ## 1.1.0b1 (2026-11-03)
 
 ### Features Added

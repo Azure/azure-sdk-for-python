@@ -585,6 +585,46 @@ class CustomFaultDetails(_Model):  # pylint: disable=docstring-keyword-should-ma
         super().__init__(*args, **kwargs)
 
 
+class CyberRecoveryRestoreReadinessStatus(_Model):
+    """Details of the most recent restore readiness check of a cyber recovery plan.
+
+    :ivar last_executed_at: The most recent execution time of the recovery orchestration plan in
+     UTC.
+    :vartype last_executed_at: ~datetime.datetime
+    :ivar operation_status: The status of the most recent execution of the recovery orchestration
+     plan. Known values are: "NotStarted", "ValidationInProgress", "InProgress", "Succeeded",
+     "CompletedWithWarning", "ValidationFailed", "Failed", and "Canceled".
+    :vartype operation_status: str or
+     ~azure.mgmt.resiliencemanagement.models.RecoveryOperationStatus
+    :ivar error_details: Error details for the most recent execution of the recovery orchestration
+     plan.
+    :vartype error_details: ~azure.mgmt.resiliencemanagement.models.ErrorDetail
+    :ivar job_id: The resource ID of the recovery job that ran the restore readiness check.
+    :vartype job_id: str
+    :ivar triggered_by: Whether the restore readiness check was triggered by a user or by the
+     system. Known values are: "System" and "User".
+    :vartype triggered_by: str or ~azure.mgmt.resiliencemanagement.models.JobTriggeredBy
+    """
+
+    last_executed_at: Optional[datetime.datetime] = rest_field(
+        name="lastExecutedAt", visibility=["read"], format="rfc3339"
+    )
+    """The most recent execution time of the recovery orchestration plan in UTC."""
+    operation_status: Optional[Union[str, "_models.RecoveryOperationStatus"]] = rest_field(
+        name="operationStatus", visibility=["read"]
+    )
+    """The status of the most recent execution of the recovery orchestration plan. Known values are:
+     \"NotStarted\", \"ValidationInProgress\", \"InProgress\", \"Succeeded\",
+     \"CompletedWithWarning\", \"ValidationFailed\", \"Failed\", and \"Canceled\"."""
+    error_details: Optional["_models.ErrorDetail"] = rest_field(name="errorDetails", visibility=["read"])
+    """Error details for the most recent execution of the recovery orchestration plan."""
+    job_id: Optional[str] = rest_field(name="jobId", visibility=["read"])
+    """The resource ID of the recovery job that ran the restore readiness check."""
+    triggered_by: Optional[Union[str, "_models.JobTriggeredBy"]] = rest_field(name="triggeredBy", visibility=["read"])
+    """Whether the restore readiness check was triggered by a user or by the system. Known values are:
+     \"System\" and \"User\"."""
+
+
 class RecoveryGroupResiliencyProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Resiliency-specific properties for a recovery orchestration group.
 
@@ -628,7 +668,7 @@ class CyberResiliencyGroupProperties(
 
     :ivar resiliency_type: The resiliency type represented by these properties. Required. Cyber
      resiliency properties.
-    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.CYBER_RESILIENCY
+    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.ResiliencyType
     :ivar recovery_config_profile_associations: Recovery configuration profiles associated by
      workload type.
     :vartype recovery_config_profile_associations:
@@ -704,10 +744,14 @@ class CyberResiliencyPlanProperties(
 
     :ivar resiliency_type: The resiliency type represented by these properties. Required. Cyber
      resiliency properties.
-    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.CYBER_RESILIENCY
+    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.ResiliencyType
     :ivar target_environment: The required subscriptions and locations where recovery is targeted.
      Required.
     :vartype target_environment: ~azure.mgmt.resiliencemanagement.models.TargetEnvironment
+    :ivar latest_restore_readiness_status: The status of the most recent restore readiness check of
+     the recovery plan.
+    :vartype latest_restore_readiness_status:
+     ~azure.mgmt.resiliencemanagement.models.CyberRecoveryRestoreReadinessStatus
     """
 
     resiliency_type: Literal[ResiliencyType.CYBER_RESILIENCY] = rest_discriminator(name="resiliencyType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -716,6 +760,10 @@ class CyberResiliencyPlanProperties(
         name="targetEnvironment", visibility=["read", "create", "update", "delete", "query"]
     )
     """The required subscriptions and locations where recovery is targeted. Required."""
+    latest_restore_readiness_status: Optional["_models.CyberRecoveryRestoreReadinessStatus"] = rest_field(
+        name="latestRestoreReadinessStatus", visibility=["read"]
+    )
+    """The status of the most recent restore readiness check of the recovery plan."""
 
     @overload
     def __init__(
@@ -779,7 +827,7 @@ class CyberResiliencyResourceProperties(
 
     :ivar resiliency_type: The resiliency type represented by these properties. Required. Cyber
      resiliency properties.
-    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.CYBER_RESILIENCY
+    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.ResiliencyType
     :ivar workload_type: The workload type of the Azure resource linked to the recovery resource.
      Known values are: "AzureVm", "SqlDatabaseInAzureVm", "SapHanaInAzureVm", "SapAseInAzureVm",
      "OracleInAzureVm", and "AzureFileShare".
@@ -795,7 +843,7 @@ class CyberResiliencyResourceProperties(
      configuration profile override.
     :vartype recovery_config_profile_id: str
     :ivar inclusion_eligibility: The resource's eligibility for inclusion for the configured
-     targets. Known values are: "CanBeIncluded" and "CannotBeIncluded".
+     targets. Known values are: "CanBeIncluded", "CannotBeIncluded", and "Unsupported".
     :vartype inclusion_eligibility: str or
      ~azure.mgmt.resiliencemanagement.models.RecoveryResourceInclusionEligibility
     """
@@ -822,7 +870,7 @@ class CyberResiliencyResourceProperties(
         name="inclusionEligibility", visibility=["read"]
     )
     """The resource's eligibility for inclusion for the configured targets. Known values are:
-     \"CanBeIncluded\" and \"CannotBeIncluded\"."""
+     \"CanBeIncluded\", \"CannotBeIncluded\", and \"Unsupported\"."""
 
     @overload
     def __init__(
@@ -1345,8 +1393,8 @@ class DrillResourceProperties(_Model):  # pylint: disable=docstring-keyword-shou
      ~azure.mgmt.resiliencemanagement.models.RecoveryPlanExclusionReason
     :ivar resource_protection_solution_type: Protection Solution Type of the Drill resource. Known
      values are: "None", "AzureNative", "AzureSiteRecovery", "CrossZoneVMRecovery", "CustomRunbook",
-     "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles", and
-     "AzureCosmosDB".
+     "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles", "AzureCosmosDB",
+     "AzureBackupRecoveryServices", and "AzureBackupDataProtection".
     :vartype resource_protection_solution_type: str or
      ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar readiness_state: Readiness State of the Drill resource. Known values are: "Ready" and
@@ -1420,7 +1468,8 @@ class DrillResourceProperties(_Model):  # pylint: disable=docstring-keyword-shou
     )
     """Protection Solution Type of the Drill resource. Known values are: \"None\", \"AzureNative\",
      \"AzureSiteRecovery\", \"CrossZoneVMRecovery\", \"CustomRunbook\", \"AzureTemplate\",
-     \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\", and \"AzureCosmosDB\"."""
+     \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\", \"AzureCosmosDB\",
+     \"AzureBackupRecoveryServices\", and \"AzureBackupDataProtection\"."""
     readiness_state: Optional[Union[str, "_models.DrillResourceReadinessState"]] = rest_field(
         name="readinessState", visibility=["read"]
     )
@@ -1749,7 +1798,7 @@ class DrillRunProperties(
     :vartype triggered_by: str or ~azure.mgmt.resiliencemanagement.models.JobTriggeredBy
     :ivar job_type: Discriminator for the Job object hierarchy. Required. Drill Oober job which
      represents a given instance of Drill.
-    :vartype job_type: str or ~azure.mgmt.resiliencemanagement.models.DRILL_RUN
+    :vartype job_type: str or ~azure.mgmt.resiliencemanagement.models.JobType
     :ivar drill_id: Parent Drill resource.
     :vartype drill_id: str
     :ivar drill_mode: Drill mode. "Failover"
@@ -2027,7 +2076,7 @@ class DrillRunResourceProperties(
     :vartype task_name: str
     :ivar job_resource_type: Discriminator for the Job object hierarchy. Required. Drill Run job
      resource.
-    :vartype job_resource_type: str or ~azure.mgmt.resiliencemanagement.models.DRILL_RUN
+    :vartype job_resource_type: str or ~azure.mgmt.resiliencemanagement.models.JobResourceType
     :ivar provisioning_state: The provisioning state of the Drill Run Resource. Known values are:
      "Succeeded", "Failed", "Canceled", "Provisioning", "Updating", "Deleting", "Accepted", and
      "NeedsAttention".
@@ -2632,6 +2681,56 @@ class FaultProperties(_Model):  # pylint: disable=docstring-keyword-should-match
         super().__init__(*args, **kwargs)
 
 
+class FetchRecoveryPointsRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Optional scope and request-only recovery point policy overrides for fetching recovery points.
+    Overrides apply only to this request and do not modify the recovery plan or its saved recovery
+    configuration profiles.
+
+    :ivar recovery_point_policy: The request-wide recovery point policy override.
+    :vartype recovery_point_policy: ~azure.mgmt.resiliencemanagement.models.RecoveryPointPolicy
+    :ivar recovery_groups: Selected recovery groups and their optional recovery point policy
+     overrides.
+    :vartype recovery_groups: list[~azure.mgmt.resiliencemanagement.models.RecoveryGroupsInput]
+    :ivar recovery_resources: Selected sets of recovery resources, each with an optional shared
+     recovery point policy override.
+    :vartype recovery_resources:
+     list[~azure.mgmt.resiliencemanagement.models.RecoveryResourcePolicySet]
+    """
+
+    recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = rest_field(
+        name="recoveryPointPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The request-wide recovery point policy override."""
+    recovery_groups: Optional[list["_models.RecoveryGroupsInput"]] = rest_field(
+        name="recoveryGroups", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Selected recovery groups and their optional recovery point policy overrides."""
+    recovery_resources: Optional[list["_models.RecoveryResourcePolicySet"]] = rest_field(
+        name="recoveryResources", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Selected sets of recovery resources, each with an optional shared recovery point policy
+     override."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = None,
+        recovery_groups: Optional[list["_models.RecoveryGroupsInput"]] = None,
+        recovery_resources: Optional[list["_models.RecoveryResourcePolicySet"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class WorkloadConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Workload-specific recovery configuration.
 
@@ -2677,7 +2776,7 @@ class FileShareRecoveryConfig(
 
     :ivar workload_type: The workload type represented by this configuration. Required. An Azure
      Files workload.
-    :vartype workload_type: str or ~azure.mgmt.resiliencemanagement.models.AZURE_FILE_SHARE
+    :vartype workload_type: str or ~azure.mgmt.resiliencemanagement.models.WorkloadType
     :ivar target_name_prefix: The prefix used when naming recovered file shares.
     :vartype target_name_prefix: str
     :ivar storage_account: The target storage account. Required.
@@ -3100,8 +3199,7 @@ class InfrastructureResiliencyGroupProperties(
 
     :ivar resiliency_type: The resiliency type represented by these properties. Required.
      Infrastructure resiliency properties.
-    :vartype resiliency_type: str or
-     ~azure.mgmt.resiliencemanagement.models.INFRASTRUCTURE_RESILIENCY
+    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.ResiliencyType
     """
 
     resiliency_type: Literal[ResiliencyType.INFRASTRUCTURE_RESILIENCY] = rest_discriminator(name="resiliencyType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -3132,8 +3230,7 @@ class InfrastructureResiliencyPlanProperties(
 
     :ivar resiliency_type: The resiliency type represented by these properties. Required.
      Infrastructure resiliency properties.
-    :vartype resiliency_type: str or
-     ~azure.mgmt.resiliencemanagement.models.INFRASTRUCTURE_RESILIENCY
+    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.ResiliencyType
     """
 
     resiliency_type: Literal[ResiliencyType.INFRASTRUCTURE_RESILIENCY] = rest_discriminator(name="resiliencyType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -3164,8 +3261,7 @@ class InfrastructureResiliencyResourceProperties(
 
     :ivar resiliency_type: The resiliency type represented by these properties. Required.
      Infrastructure resiliency properties.
-    :vartype resiliency_type: str or
-     ~azure.mgmt.resiliencemanagement.models.INFRASTRUCTURE_RESILIENCY
+    :vartype resiliency_type: str or ~azure.mgmt.resiliencemanagement.models.ResiliencyType
     """
 
     resiliency_type: Literal[ResiliencyType.INFRASTRUCTURE_RESILIENCY] = rest_discriminator(name="resiliencyType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -3189,6 +3285,39 @@ class InfrastructureResiliencyResourceProperties(
         self.resiliency_type = ResiliencyType.INFRASTRUCTURE_RESILIENCY  # type: ignore
 
 
+class JobAdditionalDetail(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A name-value pair that provides an additional job detail.
+
+    :ivar name: The name of the job detail. Required.
+    :vartype name: str
+    :ivar value: The value of the job detail. Required.
+    :vartype value: str
+    """
+
+    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The name of the job detail. Required."""
+    value: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The value of the job detail. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        value: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class JobErrorInfo(_Model):
     """Job Error information.
 
@@ -3198,6 +3327,9 @@ class JobErrorInfo(_Model):
     :vartype error_message: str
     :ivar recommendations: A list of recommendations to resolve the error.
     :vartype recommendations: list[str]
+    :ivar additional_error_details: Structured child errors that provide additional details about
+     this error. Each child can contain further errors.
+    :vartype additional_error_details: list[~azure.mgmt.resiliencemanagement.models.JobErrorInfo]
     """
 
     error_code: Optional[str] = rest_field(name="errorCode", visibility=["read"])
@@ -3206,6 +3338,11 @@ class JobErrorInfo(_Model):
     """A detailed message explaining the error."""
     recommendations: Optional[list[str]] = rest_field(visibility=["read"])
     """A list of recommendations to resolve the error."""
+    additional_error_details: Optional[list["_models.JobErrorInfo"]] = rest_field(
+        name="additionalErrorDetails", visibility=["read"]
+    )
+    """Structured child errors that provide additional details about this error. Each child can
+     contain further errors."""
 
 
 class JobExtendedInfo(_Model):
@@ -3215,12 +3352,20 @@ class JobExtendedInfo(_Model):
     :vartype tasks_list: list[~azure.mgmt.resiliencemanagement.models.JobTaskDetail]
     :ivar dynamic_error_message: Non localized error message on job execution.
     :vartype dynamic_error_message: str
+    :ivar additional_details: Additional job details as name-value pairs. The service can add new
+     names without an API version change; clients should ignore unrecognized names.
+    :vartype additional_details: list[~azure.mgmt.resiliencemanagement.models.JobAdditionalDetail]
     """
 
     tasks_list: Optional[list["_models.JobTaskDetail"]] = rest_field(name="tasksList", visibility=["read"])
     """List of tasks associated with this job."""
     dynamic_error_message: Optional[str] = rest_field(name="dynamicErrorMessage", visibility=["read"])
     """Non localized error message on job execution."""
+    additional_details: Optional[list["_models.JobAdditionalDetail"]] = rest_field(
+        name="additionalDetails", visibility=["read"]
+    )
+    """Additional job details as name-value pairs. The service can add new names without an API
+     version change; clients should ignore unrecognized names."""
 
 
 class JobRetryDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -4004,9 +4149,9 @@ class RecoveryConfigProfileProperties(_Model):  # pylint: disable=docstring-keyw
     """Properties of a plan-scoped recovery configuration profile.
 
     :ivar workload_type: The workload type configured by this profile. This response-only value is
-     populated by the service from workloadConfig.workloadType. Required. Known values are:
-     "AzureVm", "SqlDatabaseInAzureVm", "SapHanaInAzureVm", "SapAseInAzureVm", "OracleInAzureVm",
-     and "AzureFileShare".
+     populated by the service from workloadConfig.workloadType. Known values are: "AzureVm",
+     "SqlDatabaseInAzureVm", "SapHanaInAzureVm", "SapAseInAzureVm", "OracleInAzureVm", and
+     "AzureFileShare".
     :vartype workload_type: str or ~azure.mgmt.resiliencemanagement.models.WorkloadType
     :ivar target_scope: The subscription and location targeted by this profile. Required.
     :vartype target_scope: ~azure.mgmt.resiliencemanagement.models.TargetScope
@@ -4027,9 +4172,9 @@ class RecoveryConfigProfileProperties(_Model):  # pylint: disable=docstring-keyw
      ~azure.mgmt.resiliencemanagement.models.EffectiveConfiguration
     """
 
-    workload_type: Union[str, "_models.WorkloadType"] = rest_field(name="workloadType", visibility=["read"])
+    workload_type: Optional[Union[str, "_models.WorkloadType"]] = rest_field(name="workloadType", visibility=["read"])
     """The workload type configured by this profile. This response-only value is populated by the
-     service from workloadConfig.workloadType. Required. Known values are: \"AzureVm\",
+     service from workloadConfig.workloadType. Known values are: \"AzureVm\",
      \"SqlDatabaseInAzureVm\", \"SapHanaInAzureVm\", \"SapAseInAzureVm\", \"OracleInAzureVm\", and
      \"AzureFileShare\"."""
     target_scope: "_models.TargetScope" = rest_field(
@@ -4224,7 +4369,7 @@ class RecoveryGroupCustomRunbookAction(
     :vartype timeout_in_minutes: int
     :ivar type: The type of the recovery orchestration group action. Required. A custom runbook
      action type for the recovery orchestration group.
-    :vartype type: str or ~azure.mgmt.resiliencemanagement.models.CUSTOM_RUNBOOK
+    :vartype type: str or ~azure.mgmt.resiliencemanagement.models.RecoveryGroupActionType
     :ivar action_resource_id: The ARM Resource ID of the resource that includes the actionable
      script, such as a Runbook in an Automation Account.
     :vartype action_resource_id: str
@@ -4288,7 +4433,7 @@ class RecoveryGroupManualAction(
     :vartype timeout_in_minutes: int
     :ivar type: The type of the recovery orchestration group action. Required. A manual action type
      for the recovery orchestration group.
-    :vartype type: str or ~azure.mgmt.resiliencemanagement.models.MANUAL_ACTION
+    :vartype type: str or ~azure.mgmt.resiliencemanagement.models.RecoveryGroupActionType
     """
 
     type: Literal[RecoveryGroupActionType.MANUAL_ACTION] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -4365,6 +4510,51 @@ class RecoveryGroupProperties(_Model):  # pylint: disable=docstring-keyword-shou
         pre_actions: Optional[list["_models.RecoveryGroupBaseAction"]] = None,
         post_actions: Optional[list["_models.RecoveryGroupBaseAction"]] = None,
         resiliency_group_properties: Optional["_models.RecoveryGroupResiliencyProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class RecoveryGroupsInput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Selects a recovery group in the recovery plan, with an optional request-only recovery point
+    policy override. Used by Restore, ValidateForRestore, and FetchRecoveryPoints.
+
+    :ivar recovery_group_id: The GUID identifying the recovery group within the recovery plan.
+     Required.
+    :vartype recovery_group_id: str
+    :ivar recovery_point_policy: A request-only recovery point policy for the selected recovery
+     group. An explicit resource recovery point selection takes precedence; this policy overrides
+     operation and profile defaults. Restore and ValidateForRestore Exclude filters cannot specify a
+     recovery group policy.
+    :vartype recovery_point_policy: ~azure.mgmt.resiliencemanagement.models.RecoveryPointPolicy
+    """
+
+    recovery_group_id: str = rest_field(
+        name="recoveryGroupId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The GUID identifying the recovery group within the recovery plan. Required."""
+    recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = rest_field(
+        name="recoveryPointPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """A request-only recovery point policy for the selected recovery group. An explicit resource
+     recovery point selection takes precedence; this policy overrides operation and profile
+     defaults. Restore and ValidateForRestore Exclude filters cannot specify a recovery group
+     policy."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        recovery_group_id: str,
+        recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = None,
     ) -> None: ...
 
     @overload
@@ -4494,7 +4684,7 @@ class RecoveryJobProperties(
     :vartype triggered_by: str or ~azure.mgmt.resiliencemanagement.models.JobTriggeredBy
     :ivar job_type: Discriminator for the Job object hierarchy. Required. Recovery Orchestration
      Plan created job.
-    :vartype job_type: str or ~azure.mgmt.resiliencemanagement.models.RECOVERY_PLAN
+    :vartype job_type: str or ~azure.mgmt.resiliencemanagement.models.JobType
     :ivar provisioning_state: The provisioning state of the recovery job. Known values are:
      "Succeeded", "Failed", "Canceled", "Provisioning", "Updating", "Deleting", "Accepted", and
      "NeedsAttention".
@@ -4610,7 +4800,7 @@ class RecoveryJobResourceProperties(
     :vartype task_name: str
     :ivar job_resource_type: Discriminator for the Job object hierarchy. Required. Recovery
      Orchestration Plan created job resource.
-    :vartype job_resource_type: str or ~azure.mgmt.resiliencemanagement.models.RECOVERY_PLAN
+    :vartype job_resource_type: str or ~azure.mgmt.resiliencemanagement.models.JobResourceType
     :ivar provisioning_state: The provisioning state of the recovery job resource. Known values
      are: "Succeeded", "Failed", "Canceled", "Provisioning", "Updating", "Deleting", "Accepted", and
      "NeedsAttention".
@@ -4618,12 +4808,15 @@ class RecoveryJobResourceProperties(
     :ivar protection_solution_type: A setting that indicates the protection solution selected.
      Known values are: "None", "AzureNative", "AzureSiteRecovery", "CrossZoneVMRecovery",
      "CustomRunbook", "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles",
-     and "AzureCosmosDB".
+     "AzureCosmosDB", "AzureBackupRecoveryServices", and "AzureBackupDataProtection".
     :vartype protection_solution_type: str or
      ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar recovery_group_action_settings: The recovery action settings.
     :vartype recovery_group_action_settings:
      ~azure.mgmt.resiliencemanagement.models.RecoveryGroupActionSettings
+    :ivar recovery_group_id: The unique identifier of the recovery orchestration group that
+     contains the resource.
+    :vartype recovery_group_id: str
     """
 
     job_resource_type: Literal[JobResourceType.RECOVERY_PLAN] = rest_discriminator(name="jobResourceType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -4640,12 +4833,14 @@ class RecoveryJobResourceProperties(
     )
     """A setting that indicates the protection solution selected. Known values are: \"None\",
      \"AzureNative\", \"AzureSiteRecovery\", \"CrossZoneVMRecovery\", \"CustomRunbook\",
-     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\", and
-     \"AzureCosmosDB\"."""
+     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\",
+     \"AzureCosmosDB\", \"AzureBackupRecoveryServices\", and \"AzureBackupDataProtection\"."""
     recovery_group_action_settings: Optional["_models.RecoveryGroupActionSettings"] = rest_field(
         name="recoveryGroupActionSettings", visibility=["read"]
     )
     """The recovery action settings."""
+    recovery_group_id: Optional[str] = rest_field(name="recoveryGroupId", visibility=["read"])
+    """The unique identifier of the recovery orchestration group that contains the resource."""
 
     @overload
     def __init__(
@@ -4937,6 +5132,53 @@ class RecoveryPlanPropertiesOfDrill(_Model):  # pylint: disable=docstring-keywor
         super().__init__(*args, **kwargs)
 
 
+class RecoveryPlanRestoreContent(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Request options shared by Restore and ValidateForRestore. Selections and recovery point
+    policies apply only to this request and do not modify the recovery plan or its saved recovery
+    configuration profiles.
+
+    :ivar resource_filter: An optional filter over the recovery plan's included resource catalog.
+     Omission selects all included resources.
+    :vartype resource_filter: ~azure.mgmt.resiliencemanagement.models.RestoreResourceFilter
+    :ivar recovery_point_policy: The operation-wide recovery point policy. An explicit resource
+     recoveryPointId or pointInTime takes precedence, followed by a recovery group policy, this
+     operation policy, the associated profile policy, and finally Latest. All overrides are
+     transient and do not modify saved profiles.
+    :vartype recovery_point_policy: ~azure.mgmt.resiliencemanagement.models.RecoveryPointPolicy
+    """
+
+    resource_filter: Optional["_models.RestoreResourceFilter"] = rest_field(
+        name="resourceFilter", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """An optional filter over the recovery plan's included resource catalog. Omission selects all
+     included resources."""
+    recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = rest_field(
+        name="recoveryPointPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The operation-wide recovery point policy. An explicit resource recoveryPointId or pointInTime
+     takes precedence, followed by a recovery group policy, this operation policy, the associated
+     profile policy, and finally Latest. All overrides are transient and do not modify saved
+     profiles."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        resource_filter: Optional["_models.RestoreResourceFilter"] = None,
+        recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class RecoveryPointPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Default recovery point selection for a recovery configuration profile.
 
@@ -4957,7 +5199,8 @@ class RecoveryPointPolicy(_Model):  # pylint: disable=docstring-keyword-should-m
      resolves the duration to absolute bounds at execution time without modifying the saved profile.
     :vartype lookback_duration: ~datetime.timedelta
     :ivar backup_type: The explicit, non-empty list of unique backup mechanisms to consider. Random
-     selection cannot include Log, even when other mechanisms are also selected. Required.
+     selection cannot include a backup type that contains log backups, even when other mechanisms
+     are also selected. Required.
     :vartype backup_type: list[str or ~azure.mgmt.resiliencemanagement.models.BackupType]
     :ivar recovery_point_health_status: The health filter for discrete recovery points. Omission
      means All. Log and point-in-time recovery candidates are not health-filtered. Known values are:
@@ -4994,7 +5237,8 @@ class RecoveryPointPolicy(_Model):  # pylint: disable=docstring-keyword-should-m
         name="backupType", visibility=["read", "create", "update", "delete", "query"]
     )
     """The explicit, non-empty list of unique backup mechanisms to consider. Random selection cannot
-     include Log, even when other mechanisms are also selected. Required."""
+     include a backup type that contains log backups, even when other mechanisms are also selected.
+     Required."""
     recovery_point_health_status: Optional[Union[str, "_models.RecoveryPointHealthStatus"]] = rest_field(
         name="recoveryPointHealthStatus", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -5066,6 +5310,46 @@ class RecoveryResource(ProxyResource):  # pylint: disable=docstring-keyword-shou
         super().__init__(*args, **kwargs)
 
 
+class RecoveryResourcePolicySet(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Recovery resource selectors that share one optional request-only recovery point policy
+    override.
+
+    :ivar recovery_resource_ids: GUIDs identifying recovery resources within the recovery plan.
+     Required.
+    :vartype recovery_resource_ids: list[str]
+    :ivar recovery_point_policy: The recovery point policy override shared by the recovery
+     resources in this set.
+    :vartype recovery_point_policy: ~azure.mgmt.resiliencemanagement.models.RecoveryPointPolicy
+    """
+
+    recovery_resource_ids: list[str] = rest_field(
+        name="recoveryResourceIds", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """GUIDs identifying recovery resources within the recovery plan. Required."""
+    recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = rest_field(
+        name="recoveryPointPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The recovery point policy override shared by the recovery resources in this set."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        recovery_resource_ids: list[str],
+        recovery_point_policy: Optional["_models.RecoveryPointPolicy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class RecoveryResourceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Definition of recovery orchestration resource property associated with recovery orchestration
     plan.
@@ -5109,7 +5393,7 @@ class RecoveryResourceProperties(_Model):  # pylint: disable=docstring-keyword-s
     :ivar selected_protection_solution_type: A setting that indicates the protection solution
      selected. Known values are: "None", "AzureNative", "AzureSiteRecovery", "CrossZoneVMRecovery",
      "CustomRunbook", "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles",
-     and "AzureCosmosDB".
+     "AzureCosmosDB", "AzureBackupRecoveryServices", and "AzureBackupDataProtection".
     :vartype selected_protection_solution_type: str or
      ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar selected_protection_solution_setting: Resource protection solution settings of the
@@ -5177,8 +5461,8 @@ class RecoveryResourceProperties(_Model):  # pylint: disable=docstring-keyword-s
     )
     """A setting that indicates the protection solution selected. Known values are: \"None\",
      \"AzureNative\", \"AzureSiteRecovery\", \"CrossZoneVMRecovery\", \"CustomRunbook\",
-     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\", and
-     \"AzureCosmosDB\"."""
+     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\",
+     \"AzureCosmosDB\", \"AzureBackupRecoveryServices\", and \"AzureBackupDataProtection\"."""
     selected_protection_solution_setting: Optional["_models.ResourceBaseProtectionSolutionSetting"] = rest_field(
         name="selectedProtectionSolutionSetting", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -5262,6 +5546,65 @@ class RecoveryResourceQualification(_Model):  # pylint: disable=docstring-keywor
         super().__init__(*args, **kwargs)
 
 
+class RecoveryResourcesInput(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Selects a recovery resource within the plan by GUID. The service resolves its backup protected
+    items from the resource catalog. recoveryPointId and pointInTime are alternatives; the service
+    rejects a request containing both for the same resource. Either selection overrides group,
+    operation, and profile policies. When neither is supplied, policy precedence applies. Exclude
+    selectors must omit both.
+
+    :ivar recovery_resource_id: The GUID identifying the recovery resource within the selected
+     recovery plan. This is not an Azure resource ID or a backup protected item ID. Required.
+    :vartype recovery_resource_id: str
+    :ivar recovery_point_id: An optional recovery point name or full recovery point Azure resource
+     ID. The service verifies ownership against the selected resource's backup protected items.
+     Mutually exclusive with pointInTime and not allowed in Exclude filters.
+    :vartype recovery_point_id: str
+    :ivar point_in_time: An optional UTC timestamp for point-in-time recovery of the selected
+     resource. Mutually exclusive with recoveryPointId and not allowed in Exclude filters. The
+     service validates that the resource supports point-in-time recovery and that the timestamp is
+     recoverable.
+    :vartype point_in_time: ~datetime.datetime
+    """
+
+    recovery_resource_id: str = rest_field(
+        name="recoveryResourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The GUID identifying the recovery resource within the selected recovery plan. This is not an
+     Azure resource ID or a backup protected item ID. Required."""
+    recovery_point_id: Optional[str] = rest_field(
+        name="recoveryPointId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """An optional recovery point name or full recovery point Azure resource ID. The service verifies
+     ownership against the selected resource's backup protected items. Mutually exclusive with
+     pointInTime and not allowed in Exclude filters."""
+    point_in_time: Optional[datetime.datetime] = rest_field(
+        name="pointInTime", visibility=["read", "create", "update", "delete", "query"], format="rfc3339"
+    )
+    """An optional UTC timestamp for point-in-time recovery of the selected resource. Mutually
+     exclusive with recoveryPointId and not allowed in Exclude filters. The service validates that
+     the resource supports point-in-time recovery and that the timestamp is recoverable."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        recovery_resource_id: str,
+        recovery_point_id: Optional[str] = None,
+        point_in_time: Optional[datetime.datetime] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class RegionalDrillProperties(
     DrillProperties, discriminator="Regional"
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -5316,7 +5659,7 @@ class RegionalDrillProperties(
     :ivar error_details: Error details associated with the resource.
     :vartype error_details: ~azure.mgmt.resiliencemanagement.models.ErrorDetail
     :ivar drill_type: The discriminator for the Drill object hierarchy. Required. Regional Drill.
-    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.REGIONAL
+    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.DrillType
     """
 
     drill_type: Literal[DrillType.REGIONAL] = rest_discriminator(name="drillType", visibility=["read", "create"])  # type: ignore
@@ -5375,8 +5718,8 @@ class RegionalDrillResourceProperties(
      ~azure.mgmt.resiliencemanagement.models.RecoveryPlanExclusionReason
     :ivar resource_protection_solution_type: Protection Solution Type of the Drill resource. Known
      values are: "None", "AzureNative", "AzureSiteRecovery", "CrossZoneVMRecovery", "CustomRunbook",
-     "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles", and
-     "AzureCosmosDB".
+     "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles", "AzureCosmosDB",
+     "AzureBackupRecoveryServices", and "AzureBackupDataProtection".
     :vartype resource_protection_solution_type: str or
      ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar readiness_state: Readiness State of the Drill resource. Known values are: "Ready" and
@@ -5418,7 +5761,7 @@ class RegionalDrillResourceProperties(
      ~azure.mgmt.resiliencemanagement.models.FaultIneligibleReason
     :ivar drill_type: The discriminator for the Drill Resource object hierarchy. Matches the parent
      Drill type. Required. Regional Drill.
-    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.REGIONAL
+    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.DrillType
     :ivar regional_resiliency_status: Regional resiliency status reported by the selected regional
      protection solution. Resilient corresponds to an available true posture value; NotResilient
      corresponds to an available false value. Omitted when the posture is unknown or unavailable;
@@ -5708,7 +6051,8 @@ class ResourceBaseProtectionSolutionSetting(_Model):  # pylint: disable=docstrin
     :ivar protection_solution_type: A setting that indicates the resource protected with which
      recovery solution. Required. Known values are: "None", "AzureNative", "AzureSiteRecovery",
      "CrossZoneVMRecovery", "CustomRunbook", "AzureTemplate", "AzureStorageAccount",
-     "AzureServiceBus", "AzureNetAppFiles", and "AzureCosmosDB".
+     "AzureServiceBus", "AzureNetAppFiles", "AzureCosmosDB", "AzureBackupRecoveryServices", and
+     "AzureBackupDataProtection".
     :vartype protection_solution_type: str or
      ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     """
@@ -5720,7 +6064,8 @@ class ResourceBaseProtectionSolutionSetting(_Model):  # pylint: disable=docstrin
     """A setting that indicates the resource protected with which recovery solution. Required. Known
      values are: \"None\", \"AzureNative\", \"AzureSiteRecovery\", \"CrossZoneVMRecovery\",
      \"CustomRunbook\", \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\",
-     \"AzureNetAppFiles\", and \"AzureCosmosDB\"."""
+     \"AzureNetAppFiles\", \"AzureCosmosDB\", \"AzureBackupRecoveryServices\", and
+     \"AzureBackupDataProtection\"."""
 
     @overload
     def __init__(
@@ -5750,7 +6095,7 @@ class ResourceAzureTemplateProtectionSetting(
      recovery. Required. Resource recovery is orchestrated by deploying an Azure Resource Manager
      template.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.AZURE_TEMPLATE
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar template_spec_version_id: The Azure resource ID of the Template Spec version to deploy.
      Required.
     :vartype template_spec_version_id: str
@@ -5810,7 +6155,7 @@ class ResourceCosmosDBProtectionSetting(ResourceBaseProtectionSolutionSetting, d
      Resource is protected with Azure Cosmos DB multiregion replication using customer-managed
      failover, where recovery promotes a secondary region to the write region.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.AZURE_COSMOS_DB
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     """
 
     protection_solution_type: Literal[ResourceProtectionSolutionType.AZURE_COSMOS_DB] = rest_discriminator(name="protectionSolutionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -5843,7 +6188,7 @@ class ResourceCrossZoneVmRecoveryProtectionSetting(
 
     :ivar protection_solution_type: Required. Cross zone recovery enabled Azure VMs.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.CROSS_ZONE_VM_RECOVERY
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar target_zone: Customer-requested logical target availability zone for zonal failover (a
      positive availability-zone id, e.g. "1", "2", "3"; additional zones are accepted where the
      region exposes them). Always optional; when omitted the service selects a healthy zone.
@@ -5926,7 +6271,7 @@ class ResourceCustomProtectionSetting(
     :ivar protection_solution_type: Required. Resource is not protected with native solution and
      using custom runbook automation scripts for recovery verbs.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.CUSTOM_RUNBOOK
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar failover_action: The Azure resource ID hosting the failover automation script.
     :vartype failover_action:
      ~azure.mgmt.resiliencemanagement.models.ResourceCustomProtectionAction
@@ -6117,7 +6462,8 @@ class ResourceNativeProtectionSolutionSetting(ResourceBaseProtectionSolutionSett
     :ivar protection_solution_type: A setting that indicates the resource protected with which
      recovery solution. Required. Resource is protected with the Azure native solution provided by
      the native Azure service.
-    :vartype protection_solution_type: str or ~azure.mgmt.resiliencemanagement.models.AZURE_NATIVE
+    :vartype protection_solution_type: str or
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     """
 
     protection_solution_type: Literal[ResourceProtectionSolutionType.AZURE_NATIVE] = rest_discriminator(name="protectionSolutionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -6148,7 +6494,7 @@ class ResourceNetAppFilesProtectionSetting(ResourceBaseProtectionSolutionSetting
      Required. Resource is protected with Azure NetApp Files cross-region replication, where
      recovery fails over to the destination volume.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.AZURE_NET_APP_FILES
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     """
 
     protection_solution_type: Literal[ResourceProtectionSolutionType.AZURE_NET_APP_FILES] = rest_discriminator(name="protectionSolutionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -6179,7 +6525,8 @@ class ResourceProtectionSolutionSettings(_Model):  # pylint: disable=docstring-k
     :ivar protection_solution_type: A setting that indicates the resource protected with which
      recovery solution. Known values are: "None", "AzureNative", "AzureSiteRecovery",
      "CrossZoneVMRecovery", "CustomRunbook", "AzureTemplate", "AzureStorageAccount",
-     "AzureServiceBus", "AzureNetAppFiles", and "AzureCosmosDB".
+     "AzureServiceBus", "AzureNetAppFiles", "AzureCosmosDB", "AzureBackupRecoveryServices", and
+     "AzureBackupDataProtection".
     :vartype protection_solution_type: str or
      ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar replication_mode: Replication mode configured for the protected resource. Known values
@@ -6227,8 +6574,8 @@ class ResourceProtectionSolutionSettings(_Model):  # pylint: disable=docstring-k
     )
     """A setting that indicates the resource protected with which recovery solution. Known values are:
      \"None\", \"AzureNative\", \"AzureSiteRecovery\", \"CrossZoneVMRecovery\", \"CustomRunbook\",
-     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\", and
-     \"AzureCosmosDB\"."""
+     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\",
+     \"AzureCosmosDB\", \"AzureBackupRecoveryServices\", and \"AzureBackupDataProtection\"."""
     replication_mode: Optional[Union[str, "_models.ReplicationMode"]] = rest_field(
         name="replicationMode", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -6301,7 +6648,7 @@ class ResourceServiceBusProtectionSetting(ResourceBaseProtectionSolutionSetting,
      Required. Resource is protected with Azure Service Bus geo-replication, where a premium
      namespace replicates data to a secondary region and recovery promotes that secondary in place.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.AZURE_SERVICE_BUS
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     """
 
     protection_solution_type: Literal[ResourceProtectionSolutionType.AZURE_SERVICE_BUS] = rest_discriminator(name="protectionSolutionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -6334,7 +6681,7 @@ class ResourceSiteRecoveryProtectionSetting(
     :ivar protection_solution_type: Required. Resource protected with the Azure solution provided
      by the native Azure Site Service for Azure VMs.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.AZURE_SITE_RECOVERY
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar test_failover_params: Test failover params for azure site recovery solution.
     :vartype test_failover_params:
      ~azure.mgmt.resiliencemanagement.models.ResourceSiteRecoveryTestFailoverParams
@@ -6483,7 +6830,7 @@ class ResourceStorageAccountProtectionSetting(
     :ivar protection_solution_type: A setting that indicates Azure Storage account protection.
      Required. Resource is protected with Azure Storage account customer-managed failover.
     :vartype protection_solution_type: str or
-     ~azure.mgmt.resiliencemanagement.models.AZURE_STORAGE_ACCOUNT
+     ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     """
 
     protection_solution_type: Literal[ResourceProtectionSolutionType.AZURE_STORAGE_ACCOUNT] = rest_discriminator(name="protectionSolutionType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -6505,6 +6852,67 @@ class ResourceStorageAccountProtectionSetting(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.protection_solution_type = ResourceProtectionSolutionType.AZURE_STORAGE_ACCOUNT  # type: ignore
+
+
+class RestoreResourceFilter(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Selects included recovery plan resources by resource GUID, workload, or recovery group.
+    Criteria form a union, not an intersection. Exclude removes that union and cannot specify
+    recovery point IDs, point-in-time selections, or recovery group policy overrides.
+
+    :ivar filter_type: Whether matching resources are included in or excluded from the request.
+     Required. Known values are: "Include" and "Exclude".
+    :vartype filter_type: str or ~azure.mgmt.resiliencemanagement.models.RestoreFilterType
+    :ivar recovery_resources: Recovery resource GUID selectors with optional per-resource recovery
+     point IDs or point-in-time selections. Duplicate recoveryResourceId values are not allowed.
+    :vartype recovery_resources:
+     list[~azure.mgmt.resiliencemanagement.models.RecoveryResourcesInput]
+    :ivar workload_types: Workload selectors combined with the recovery resource and recovery group
+     selectors by union.
+    :vartype workload_types: list[str or ~azure.mgmt.resiliencemanagement.models.WorkloadType]
+    :ivar recovery_groups: Recovery group selectors and optional request-only recovery point policy
+     overrides. Duplicate recoveryGroupId values are not allowed.
+    :vartype recovery_groups: list[~azure.mgmt.resiliencemanagement.models.RecoveryGroupsInput]
+    """
+
+    filter_type: Union[str, "_models.RestoreFilterType"] = rest_field(
+        name="filterType", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Whether matching resources are included in or excluded from the request. Required. Known values
+     are: \"Include\" and \"Exclude\"."""
+    recovery_resources: Optional[list["_models.RecoveryResourcesInput"]] = rest_field(
+        name="recoveryResources", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Recovery resource GUID selectors with optional per-resource recovery point IDs or point-in-time
+     selections. Duplicate recoveryResourceId values are not allowed."""
+    workload_types: Optional[list[Union[str, "_models.WorkloadType"]]] = rest_field(
+        name="workloadTypes", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Workload selectors combined with the recovery resource and recovery group selectors by union."""
+    recovery_groups: Optional[list["_models.RecoveryGroupsInput"]] = rest_field(
+        name="recoveryGroups", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Recovery group selectors and optional request-only recovery point policy overrides. Duplicate
+     recoveryGroupId values are not allowed."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        filter_type: Union[str, "_models.RestoreFilterType"],
+        recovery_resources: Optional[list["_models.RecoveryResourcesInput"]] = None,
+        workload_types: Optional[list[Union[str, "_models.WorkloadType"]]] = None,
+        recovery_groups: Optional[list["_models.RecoveryGroupsInput"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class ServiceLevelResource(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -7891,17 +8299,17 @@ class VmRecoveryConfig(
     :vartype recovery_type: str or ~azure.mgmt.resiliencemanagement.models.RecoveryType
     :ivar target_name_prefix: The prefix used when naming recovered virtual machines.
     :vartype target_name_prefix: str
-    :ivar resource_group: The target resource group. Required.
+    :ivar resource_group: The target resource group.
     :vartype resource_group: ~azure.mgmt.resiliencemanagement.models.TargetResourceSpec
-    :ivar virtual_network: The target virtual network. Required.
+    :ivar virtual_network: The target virtual network.
     :vartype virtual_network: ~azure.mgmt.resiliencemanagement.models.TargetResourceSpec
-    :ivar subnet: The target subnet. Required.
+    :ivar subnet: The target subnet.
     :vartype subnet: ~azure.mgmt.resiliencemanagement.models.TargetResourceSpec
-    :ivar storage_account: The target storage account. Required.
+    :ivar storage_account: The target storage account.
     :vartype storage_account: ~azure.mgmt.resiliencemanagement.models.TargetResourceSpec
     :ivar workload_type: The workload type represented by this configuration. Required. An Azure
      virtual machine workload.
-    :vartype workload_type: str or ~azure.mgmt.resiliencemanagement.models.AZURE_VM
+    :vartype workload_type: str or ~azure.mgmt.resiliencemanagement.models.WorkloadType
     :ivar disk_encryption_set: The target disk encryption set.
     :vartype disk_encryption_set: ~azure.mgmt.resiliencemanagement.models.TargetResourceSpec
     :ivar identity: The system-assigned and/or user-assigned managed identities used for restore.
@@ -7919,20 +8327,22 @@ class VmRecoveryConfig(
         name="targetNamePrefix", visibility=["read", "create", "update", "delete", "query"]
     )
     """The prefix used when naming recovered virtual machines."""
-    resource_group: "_models.TargetResourceSpec" = rest_field(
+    resource_group: Optional["_models.TargetResourceSpec"] = rest_field(
         name="resourceGroup", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The target resource group. Required."""
-    virtual_network: "_models.TargetResourceSpec" = rest_field(
+    """The target resource group."""
+    virtual_network: Optional["_models.TargetResourceSpec"] = rest_field(
         name="virtualNetwork", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The target virtual network. Required."""
-    subnet: "_models.TargetResourceSpec" = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The target subnet. Required."""
-    storage_account: "_models.TargetResourceSpec" = rest_field(
+    """The target virtual network."""
+    subnet: Optional["_models.TargetResourceSpec"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The target subnet."""
+    storage_account: Optional["_models.TargetResourceSpec"] = rest_field(
         name="storageAccount", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The target storage account. Required."""
+    """The target storage account."""
     workload_type: Literal[WorkloadType.AZURE_VM] = rest_discriminator(name="workloadType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
     """The workload type represented by this configuration. Required. An Azure virtual machine
      workload."""
@@ -7951,12 +8361,12 @@ class VmRecoveryConfig(
     def __init__(
         self,
         *,
-        resource_group: "_models.TargetResourceSpec",
-        virtual_network: "_models.TargetResourceSpec",
-        subnet: "_models.TargetResourceSpec",
-        storage_account: "_models.TargetResourceSpec",
         recovery_type: Optional[Union[str, "_models.RecoveryType"]] = None,
         target_name_prefix: Optional[str] = None,
+        resource_group: Optional["_models.TargetResourceSpec"] = None,
+        virtual_network: Optional["_models.TargetResourceSpec"] = None,
+        subnet: Optional["_models.TargetResourceSpec"] = None,
+        storage_account: Optional["_models.TargetResourceSpec"] = None,
         disk_encryption_set: Optional["_models.TargetResourceSpec"] = None,
         identity: Optional["_models.ManagedServiceIdentity"] = None,
         zones: Optional[list[str]] = None,
@@ -8028,7 +8438,7 @@ class ZonalDrillProperties(
     :ivar error_details: Error details associated with the resource.
     :vartype error_details: ~azure.mgmt.resiliencemanagement.models.ErrorDetail
     :ivar drill_type: The discriminator for the Drill object hierarchy. Required. Zonal Drill.
-    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.ZONAL
+    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.DrillType
     :ivar vms_present: An indication whether a VM is included in this Zonal Drill. If not, RO is
      not needed. Known values are: "Present" and "Absent".
     :vartype vms_present: str or ~azure.mgmt.resiliencemanagement.models.VMPresent
@@ -8093,8 +8503,8 @@ class ZonalDrillResourceProperties(
      ~azure.mgmt.resiliencemanagement.models.RecoveryPlanExclusionReason
     :ivar resource_protection_solution_type: Protection Solution Type of the Drill resource. Known
      values are: "None", "AzureNative", "AzureSiteRecovery", "CrossZoneVMRecovery", "CustomRunbook",
-     "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles", and
-     "AzureCosmosDB".
+     "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles", "AzureCosmosDB",
+     "AzureBackupRecoveryServices", and "AzureBackupDataProtection".
     :vartype resource_protection_solution_type: str or
      ~azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType
     :ivar readiness_state: Readiness State of the Drill resource. Known values are: "Ready" and
@@ -8136,7 +8546,7 @@ class ZonalDrillResourceProperties(
      ~azure.mgmt.resiliencemanagement.models.FaultIneligibleReason
     :ivar drill_type: The discriminator for the Drill Resource object hierarchy. Matches the parent
      Drill type. Required. Zonal Drill.
-    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.ZONAL
+    :vartype drill_type: str or ~azure.mgmt.resiliencemanagement.models.DrillType
     :ivar active_physical_zones: Active Resource location and physical zones of Azure Resource.
     :vartype active_physical_zones: list[str]
     :ivar recovery_physical_zones: Recovery Resource location and physical zones of HA Azure
