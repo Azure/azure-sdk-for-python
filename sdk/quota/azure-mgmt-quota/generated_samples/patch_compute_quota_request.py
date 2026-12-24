@@ -35,6 +35,7 @@ def main():
         scope="subscriptions/D7EC67B3-7657-4966-BFFC-41EFD36BAAB3/providers/Microsoft.Compute/locations/eastus",
         create_quota_request={
             "properties": {
+                "comment": "Needed for a new production deployment in East US.",
                 "limit": {"limitObjectType": "LimitValue", "value": 10},
                 "name": {"value": "standardFSv2Family"},
             }
@@ -43,6 +44,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-09-01-preview/patchComputeQuotaRequest.json
+# x-ms-original-file: 2026-12-01-preview/patchComputeQuotaRequest.json
 if __name__ == "__main__":
     main()
