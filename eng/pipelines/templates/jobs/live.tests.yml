@@ -157,17 +157,28 @@ jobs:
                 Pool: $(Pool)
                 ${{ insert }}: ${{ parameters.EnvVars }}
 
+      # Reading pyproject.toml and Rust pins needs Python 3.11+ (tomllib); build-test.yml selects the same version later.
+      - template: /eng/pipelines/templates/steps/use-python-version.yml
+        parameters:
+          versionSpec: $(PythonVersion)
+
       # This is a heuristic to detect compiled requirements in the service 
       # directory. If compiled requirements are found, install dependencies for
       # and configure cibuildwheel. 
       - pwsh: |
           $ErrorActionPreference = 'Stop'
+          $toJson = Join-Path "$(Build.SourcesDirectory)" 'eng/scripts/toml_to_json.py'
           $found = @()
           foreach ($dir in "${{ parameters.ServiceDirectory }}".Split('|') | Where-Object { $_ }) {
             $root = Join-Path "$(Build.SourcesDirectory)" "sdk" $dir.Trim()
             if (-not (Test-Path $root)) { continue }
             $found += Get-ChildItem -Path $root -Filter pyproject.toml -Recurse -ErrorAction SilentlyContinue `
-              | Where-Object { (Get-Content $_.FullName -Raw) -match '(?m)^\[tool\.cibuildwheel\]' }
+              | Where-Object {
+                $json = python $toJson $_.FullName
+                if ($LASTEXITCODE) { throw "Could not read $($_.FullName)." }
+                $tool = ($json | ConvertFrom-Json).tool
+                $tool -and $tool.PSObject.Properties['cibuildwheel']
+              }
           }
           if ($found) {
             $found | ForEach-Object { Write-Host "Found compiled package: $($_.Directory.Name)" }
@@ -179,10 +190,6 @@ jobs:
         displayName: 'Check for compiled dev requirements'
 
       - ${{ if ne(parameters.RustToolchain, 'none') }}:
-        # Rust setup reads TOML pins with Python; build-test.yml selects the same version later.
-        - template: /eng/pipelines/templates/steps/use-python-version.yml
-          parameters:
-            versionSpec: $(PythonVersion)
         - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
           parameters:
             RustToolchain: ${{ parameters.RustToolchain }}

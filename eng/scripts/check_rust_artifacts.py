@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import re
 import sys
 import tarfile
+import tomllib
 import zipfile
 
 # Every rustc embeds std source paths under /rustc/<commit>/; Microsoft builds also embed versions
@@ -16,7 +17,6 @@ import zipfile
 RUST_MARKER = re.compile(rb"[\\/]rustc[\\/][0-9a-f]{40}[\\/]")
 MS_RUST_FINGERPRINT = re.compile(rb"-ms-\d{8}")
 BINARY_SUFFIXES = (".so", ".pyd", ".dylib")
-TOOLCHAIN_FILES = ("rust-toolchain", "rust-toolchain.toml")
 
 
 def check_wheel(path, toolchain, require_rust=False):
@@ -42,6 +42,14 @@ def check_wheel(path, toolchain, require_rust=False):
     return errors
 
 
+def toolchain_channel(name, content):
+    # rustup also accepts a legacy plain-text rust-toolchain whose first line is the channel.
+    if name == "rust-toolchain" and not content.lstrip().startswith("["):
+        lines = (line.strip() for line in content.splitlines())
+        return next((line for line in lines if line and not line.startswith("#")), None)
+    return tomllib.loads(content).get("toolchain", {}).get("channel")
+
+
 def check_sdist(path):
     errors = []
     with tarfile.open(path, "r:gz") as archive:
@@ -49,9 +57,13 @@ def check_sdist(path):
             name = PurePosixPath(member.name).name
             if name == "ms-rust-toolchain.toml":
                 errors.append(f"{path.name}: {member.name} ships an internal Rust pin file")
-            elif member.isfile() and name in TOOLCHAIN_FILES:
-                content = archive.extractfile(member).read().decode("utf-8")
-                if re.search(r"""(?m)^\s*(channel\s*=\s*["'])?ms-""", content):
+            elif member.isfile() and name in ("rust-toolchain", "rust-toolchain.toml"):
+                try:
+                    channel = toolchain_channel(name, archive.extractfile(member).read().decode("utf-8"))
+                except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+                    errors.append(f"{path.name}: {member.name} is not a valid toolchain pin: {error}")
+                    continue
+                if isinstance(channel, str) and channel.startswith("ms-"):
                     errors.append(f"{path.name}: {member.name} pins an internal Rust channel")
     return errors
 

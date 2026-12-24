@@ -329,12 +329,20 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     assert forwarded["RustToolchain"] == RUST_MODE
 
     steps = live["jobs"][0]["steps"]
-    python, install = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
-    # The MS install reads its TOML pin with Python before build-test.yml selects Python.
-    assert python == {
-        "template": "/eng/pipelines/templates/steps/use-python-version.yml",
-        "parameters": {"versionSpec": "$(PythonVersion)"},
-    }
+    (install,) = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
+    # TOML is read with Python (tomllib) before build-test.yml selects Python.
+    python = steps.index(
+        {
+            "template": "/eng/pipelines/templates/steps/use-python-version.yml",
+            "parameters": {"versionSpec": "$(PythonVersion)"},
+        }
+    )
+    detect = next(
+        step
+        for step in steps
+        if isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
+    )
+    assert python < steps.index(detect)
     assert install["template"].endswith("install-rust-toolchain.yml")
     assert install["parameters"] == {
         "RustToolchain": "${{ parameters.RustToolchain }}",
@@ -710,16 +718,50 @@ def test_artifact_check_requires_rust_wheels_only_when_the_package_was_built(tmp
         ("rust-toolchain.toml", "1.97.0", True),
         ("rust-toolchain.toml", "ms-prod-1.97", False),
         ("ms-rust-toolchain.toml", "ms-prod-1.97", False),
+        ("rust-toolchain.toml", '[toolchain]\n"channel" = "ms-prod-1.97"\n', False),
+        ("rust-toolchain.toml", 'channel = "ms-prod-1.97"\nchannel = "1.97.0"\n', False),
+        ("rust-toolchain", "# public pin\n1.97.0\n", True),
+        ("rust-toolchain", "\n# internal pin\nms-prod-1.97\n", False),
+        ("rust-toolchain", "ms-prod-1.97", False),
     ],
 )
 def test_artifact_check_rejects_internal_pins_in_sdists(tmp_path, mode, pin_file, channel, passes):
-    content = f'[toolchain]\nchannel = "{channel}"\n'.encode()
+    # Bare channels get a [toolchain] table; raw TOML covers quoted keys, invalid pins, and legacy files.
+    content = (channel if "\n" in channel else f'[toolchain]\nchannel = "{channel}"\n').encode()
     with tarfile.open(tmp_path / "example-1.0.tar.gz", "w:gz") as archive:
         member = tarfile.TarInfo(f"example-1.0/{pin_file}")
         member.size = len(content)
         archive.addfile(member, io.BytesIO(content))
     result = run_artifact_check(tmp_path, "--toolchain", mode)
     assert (result.returncode == 0) is passes, result.stderr
+
+
+@pytest.mark.parametrize(
+    "pyproject,compiled",
+    [
+        ('[project]\nname = "pure"\n', False),
+        ('[project]\nname = "native"\n\n[tool.cibuildwheel]\nbuild = "cp3*"\n', True),
+        ('[tool]\n"cibuildwheel" = { build = "cp3*" }\n', True),
+    ],
+)
+def test_live_tests_detect_compiled_requirements_from_parsed_toml(tmp_path, pyproject, compiled):
+    steps = load_template("jobs/live.tests.yml")["jobs"][0]["steps"]
+    detect = next(
+        step
+        for step in steps
+        if isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
+    )["pwsh"]
+    script = detect.replace("$(Build.SourcesDirectory)", str(tmp_path)).replace(
+        "${{ parameters.ServiceDirectory }}", "storage"
+    )
+    (tmp_path / "eng" / "scripts").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "eng" / "scripts" / "toml_to_json.py", tmp_path / "eng" / "scripts")
+    package = tmp_path / "sdk" / "storage" / "pkg"
+    package.mkdir(parents=True)
+    (package / "pyproject.toml").write_text(pyproject)
+    result = run_powershell(script, PATH=os.pathsep.join((str(Path(sys.executable).parent), os.environ["PATH"])))
+    assert result.returncode == 0, result.stderr
+    assert ("variable=CIBUILDWHEEL_DEV_REQ]true" in result.stdout) is compiled
 
 
 def test_public_sdist_rebuild_uses_the_archive_and_public_sources(tmp_path, monkeypatch):
