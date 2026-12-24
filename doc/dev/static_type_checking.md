@@ -1002,7 +1002,7 @@ T = TypeVar("T", int, str)  # No, can have unexpected behavior
 You can also use `TypeVar` with `typing.Generic` to create user-defined generic classes. Generics let you create a class
 which can be used with multiple types -- the type is just stated when the class is instantiated. After instantiation,
 the instance will only allow arguments of that type and it will be type checked as such. An example
-is [azure.core.polling.LROPoller](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/core/azure-core/azure/core/polling/_poller.py#L144)
+is [azure.core.polling.LROPoller](https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/core/azure-core/azure/core/polling/_poller.py#L195)
 . The abbreviated snippet of its definition below shows that it is defined as a generic class that takes a single type
 parameter `PollingReturnType` which can then be used to type throughout the implementation.
 
