@@ -38,6 +38,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-11-30-preview/GoalResources_Get_Complete_Example.json
+# x-ms-original-file: 2026-12-31-preview/GoalResources_Get_Complete_Example.json
 if __name__ == "__main__":
     main()

@@ -45,7 +45,6 @@ class TestResilienceManagementRecoveryConfigProfilesOperationsAsync(AzureMgmtRec
                     "properties": {
                         "targetScope": {"location": "str", "subscriptionId": "str"},
                         "workloadConfig": "workload_config",
-                        "workloadType": "str",
                         "attentionReasons": ["str"],
                         "effectiveConfiguration": {"workloadConfig": "workload_config"},
                         "needsAttention": bool,
@@ -58,6 +57,7 @@ class TestResilienceManagementRecoveryConfigProfilesOperationsAsync(AzureMgmtRec
                             "recoveryPointHealthStatus": "str",
                             "startTime": "2020-02-20 00:00:00",
                         },
+                        "workloadType": "str",
                     },
                     "systemData": {
                         "createdAt": "2020-02-20 00:00:00",
@@ -89,7 +89,6 @@ class TestResilienceManagementRecoveryConfigProfilesOperationsAsync(AzureMgmtRec
                     "properties": {
                         "targetScope": {"location": "str", "subscriptionId": "str"},
                         "workloadConfig": "workload_config",
-                        "workloadType": "str",
                         "attentionReasons": ["str"],
                         "effectiveConfiguration": {"workloadConfig": "workload_config"},
                         "needsAttention": bool,
@@ -102,6 +101,7 @@ class TestResilienceManagementRecoveryConfigProfilesOperationsAsync(AzureMgmtRec
                             "recoveryPointHealthStatus": "str",
                             "startTime": "2020-02-20 00:00:00",
                         },
+                        "workloadType": "str",
                     },
                     "systemData": {
                         "createdAt": "2020-02-20 00:00:00",

@@ -205,6 +205,42 @@ class TestResilienceManagementRecoveryPlanActionsOperations(AzureMgmtRecordedTes
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
+    def test_recovery_plan_actions_begin_validate_for_restore(self, resource_group):
+        response = self.client.recovery_plan_actions.begin_validate_for_restore(
+            service_group_name="str",
+            recovery_plan_name="str",
+            operation_id="str",
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy
+    def test_recovery_plan_actions_begin_restore(self, resource_group):
+        response = self.client.recovery_plan_actions.begin_restore(
+            service_group_name="str",
+            recovery_plan_name="str",
+            operation_id="str",
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy
+    def test_recovery_plan_actions_begin_fetch_recovery_points(self, resource_group):
+        response = self.client.recovery_plan_actions.begin_fetch_recovery_points(
+            service_group_name="str",
+            recovery_plan_name="str",
+            operation_id="str",
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy
     def test_recovery_plan_actions_begin_failover(self, resource_group):
         response = self.client.recovery_plan_actions.begin_failover(
             service_group_name="str",
