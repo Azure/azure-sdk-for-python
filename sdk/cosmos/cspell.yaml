@@ -50,6 +50,7 @@ words:
   - mypk
   - mytext
   - myval
+  - nocapture
   - noconftest
   - opqrs
   - paas
