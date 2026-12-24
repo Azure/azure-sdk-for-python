@@ -37,6 +37,6 @@ def main():
     ).result()
 
 
-# x-ms-original-file: 2026-10-01/AgentPoolsAbortOperation.json
+# x-ms-original-file: 2026-10-02-preview/AgentPoolsAbortOperation.json
 if __name__ == "__main__":
     main()
