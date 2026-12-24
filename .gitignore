@@ -181,3 +181,5 @@ uv.lock
 
 # Sphinx generated documentation
 website/
+# azure-ai-projects live-test resources copied from Azure/azure-sdk-pr by tests/samples/ci/Get-SharedTestResources.ps1
+sdk/ai/azure-ai-projects/tests/samples/ci/shared/

@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)] [string] $SelectionManifest,
     [Parameter(Mandatory)] [string] $OutputDirectory,
     [Parameter(Mandatory)] [ValidateSet('q1', 'q2', 'q3', 'q4')] [string] $QueueName,
-    [Parameter(Mandatory)] [AllowEmptyString()] [string] $IdentityResourceGroup,
+    [Parameter(Mandatory)] [AllowEmptyString()] [string] $IdentityResourceGroupId,
     [ValidatePattern('^[A-Za-z0-9._-]+$')] [string] $ModelName = 'gpt-5.2',
     [ValidatePattern('^[A-Za-z0-9._-]+$')] [string] $ModelVersion = '2025-12-11',
     [ValidateSet('GlobalStandard', 'Standard')] [string] $ModelSku = 'GlobalStandard',
@@ -57,7 +57,7 @@ if ($runnable.Count -eq 0) {
 
 # The Python adapter adds test metadata; the shared planner has no knowledge of pytest or sample paths.
 & (Join-Path $PSScriptRoot 'shared/New-ResourceDeploymentPlan.ps1') -OutputDirectory $OutputDirectory -QueueName $QueueName `
-    -IdentityResourceGroup $IdentityResourceGroup -ModelName $ModelName -ModelVersion $ModelVersion `
+    -IdentityResourceGroupId $IdentityResourceGroupId -ModelName $ModelName -ModelVersion $ModelVersion `
     -ModelSku $ModelSku -ModelCapacity $ModelCapacity -DefinitionId $DefinitionId -BuildId $BuildId -JobAttempt $JobAttempt
 $plan = Get-Content -LiteralPath (Join-Path $OutputDirectory 'deployment-plan.json') -Raw | ConvertFrom-Json -AsHashtable
 $plan['requiredEnvironment'] = $required
@@ -66,8 +66,8 @@ Assert-SampleRunPlan -Plan $plan -QueueName $QueueName
 $plan | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'deployment-plan.json') -Encoding utf8
 
 Write-Host 'DRY RUN: no Azure resources, role assignments, or project connections were changed.'
-Write-Host ('Target subscription from AZURE_SUBSCRIPTION_ID: {0}.' -f $plan.subscriptionId)
-Write-Host ('Target tenant from AZURE_TENANT_ID: {0}.' -f $plan.tenantId)
+Write-Host ('Target subscription from the identity resource group ID: {0}.' -f $plan.subscriptionId)
+Write-Host ('Target tenant of that subscription: {0}.' -f $plan.tenantId)
 Write-Host ('Shared identity resource group: {0}. Managed identities are looked up there by their -project-/-account-/-search-/-function- names before provisioning.' -f $plan.identityResourceGroup)
 Write-Host ('New resource group: {0}; identity resource IDs and region will be resolved by read-only admission.' -f $plan.resourceGroup)
 Write-Host ('Test queue: {0}. Local shared-identity Standard variant: new account/project, Storage, Cosmos DB, Search and capability hosts.' -f $QueueName)

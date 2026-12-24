@@ -64,8 +64,9 @@ def live_job_state(monkeypatch):
     state["plan"]["environmentBindings"].extend(bindings)
     monkeypatch.setenv("AZURE_TEST_RUN_LIVE", "true")
     monkeypatch.setenv("AZURE_SKIP_LIVE_RECORDING", "true")
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", state["subscriptionId"])
-    monkeypatch.setenv("AZURE_TENANT_ID", state["tenantId"])
+    # Decoy Library values: the target comes only from the deployment state.
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "99999999-9999-9999-9999-999999999999")
+    monkeypatch.setenv("AZURE_TENANT_ID", "88888888-8888-8888-8888-888888888888")
     monkeypatch.setenv("SAMPLE_QUEUE_NAME", state["plan"]["queueName"])
     monkeypatch.setenv(
         "LLM_VALIDATION_PROJECT_ENDPOINT",
@@ -404,7 +405,7 @@ def test_runner_rejects_missing_or_invalid_target(value, key, label):
 
 
 @pytest.mark.parametrize("variable", ["AZURE_SUBSCRIPTION_ID", "AZURE_TENANT_ID"])
-def test_runner_rejects_task_target_change_before_readiness(tmp_path, monkeypatch, variable):
+def test_runner_ignores_library_target_and_uses_the_deployment_state(tmp_path, monkeypatch, variable):
     state = ready_state()
     state_path = tmp_path / "state.json"
     state_path.write_text(json.dumps(state), encoding="utf-8")
@@ -416,14 +417,13 @@ def test_runner_rejects_task_target_change_before_readiness(tmp_path, monkeypatc
     monkeypatch.setattr(
         run_samples.sys, "argv", ["run_samples.py", "--state", str(state_path), "--junit", str(tmp_path / "result.xml")]
     )
-    readiness = Mock()
-    process = Mock()
-    monkeypatch.setattr(run_samples, "wait_for_project", readiness)
+    monkeypatch.setattr(run_samples, "wait_for_project", Mock())
+    process = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(run_samples.subprocess, "run", process)
-    with pytest.raises(ValueError, match=f"task {variable}"):
-        run_samples.main()
-    readiness.assert_not_called()
-    process.assert_not_called()
+    assert run_samples.main() == 0
+    environment = process.call_args.kwargs["env"]
+    assert environment["AZURE_SUBSCRIPTION_ID"] == state["subscriptionId"]
+    assert environment["AZURE_TENANT_ID"] == state["tenantId"]
 
 
 @pytest.mark.parametrize("queue", ["q2", "", "$(QueueName)", "q5"])

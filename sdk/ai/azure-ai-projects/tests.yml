@@ -22,8 +22,8 @@ parameters:
       - 2
       - 3
       - 4
-  - name: identityResourceGroup
-    displayName: 'Resource group with the shared identities (e.g. rg-azsdk-identities-westus3-102826_164519)'
+  - name: identityResourceGroupId
+    displayName: 'Resource group ID with the shared identities; sets the test subscription and tenant (e.g. /subscriptions/<subscription-guid>/resourceGroups/rg-azsdk-identities-westus3-102826_164519)'
     type: string
   - name: modelName
     displayName: 'Sample model (validation uses the existing project from an environment variable)'
@@ -44,6 +44,27 @@ parameters:
     displayName: 'Sample model capacity units (quota checked before provisioning)'
     type: number
     default: 10
+  - name: testResourceCommitOrBranch
+    displayName: 'Full commit SHA (preferred) or branch of Azure/azure-sdk-pr that provides the shared ci/shared test resources'
+    type: string
+    default: main
+
+# The shared test resources live in this private repository; the Azure GitHub service connection authenticates the checkout.
+resources:
+  repositories:
+    - repository: 1ESPipelineTemplates
+      type: git
+      name: 1ESPipelineTemplates/1ESPipelineTemplates
+      ref: refs/tags/release
+    - repository: azure-sdk-build-tools
+      type: git
+      name: internal/azure-sdk-build-tools
+      ref: refs/tags/azure-sdk-build-tools_20260702.2
+    - repository: TestResources
+      type: github
+      name: Azure/azure-sdk-pr
+      endpoint: Azure
+      ref: refs/heads/main
 
 variables:
   - group: Foundry SDK Env Vars and Secrets
@@ -56,13 +77,46 @@ variables:
     value: 'true'
 
 extends:
-  template: /eng/pipelines/templates/stages/1es-redirect.yml
+  template: v1/1ES.Official.PipelineTemplate.yml@1ESPipelineTemplates
   parameters:
+    settings:
+      skipBuildTagsForGitHubPullRequests: true
+      networkIsolationPolicy: Permissive, CFSClean, CFSClean2, AzureStorage
+    featureFlags:
+      autoBaseline: false
+    sdl:
+      sourceAnalysisPool:
+        name: azsdk-pool
+        image: windows-2022
+        os: windows
+      sourceRepositoriesToScan:
+        include:
+          - repository: TestResources
+        exclude:
+          - repository: azure-sdk-build-tools
+      createAdoIssuesForJustificationsForDisablement: false
+      eslint:
+        enabled: false
+        justificationForDisabling: "ESLint injected task has failures because it uses an old version of mkdirp. We should not fail for tools not controlled by the repo."
+      codeql:
+        compiled:
+          enabled: false
+          justificationForDisabling: "To reduce redundant CG runs across all our pipeline jobs we are disabling and only running in our main build job."
+      componentgovernance:
+        enabled: false
+        justificationForDisabling: "To reduce redundant CG runs across all our pipeline jobs."
+      credscan:
+        suppressionsFile: '$(Build.SourcesDirectory)/eng/CredScanSuppression.json'
+      psscriptanalyzer:
+        compiled: true
+        break: true
+      policy: M365
     stages:
       - stage: Plan
         displayName: 'Select samples and generate deployment plan (no Azure changes)'
         jobs:
           - job: Plan
+            dependsOn: FetchSharedTestResources
             timeoutInMinutes: 45
             pool:
               name: azsdk-pool
@@ -76,10 +130,10 @@ extends:
                   sbomEnabled: false
             steps:
               - checkout: self
-              - template: /eng/pipelines/templates/steps/use-python-version.yml
+              - template: /eng/pipelines/templates/steps/use-python-version.yml@self
                 parameters:
                   versionSpec: '3.12'
-              - template: /eng/pipelines/templates/steps/auth-dev-feed.yml
+              - template: /eng/pipelines/templates/steps/auth-dev-feed.yml@self
                 parameters:
                   EnableTwineAuth: false
                   EnableUvAuth: false
@@ -88,54 +142,106 @@ extends:
                   if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
                 workingDirectory: $(packageRoot)
                 displayName: 'Install SDK source and sample harness dependencies'
-              - pwsh: |
-                  $outputDirectory = '$(Build.ArtifactStagingDirectory)/sample-plan'
-                  $manifest = Join-Path $outputDirectory 'selected-tests.json'
-                  python tests/samples/ci/select_samples.py --selection-kind $env:SELECTION_KIND --selection $env:SAMPLE_SELECTION --queue-count $env:SAMPLE_QUEUE_COUNT --output $manifest
-                  if ($LASTEXITCODE -ne 0) { throw 'No valid sample selection; no resources were provisioned.' }
-                  $matrix = Get-Content -LiteralPath (Join-Path $outputDirectory 'queue-matrix.json') -Raw | ConvertFrom-Json -AsHashtable
-                  $runnable = [ordered]@{}
-                  foreach ($queueName in @($matrix.Keys | Sort-Object)) {
-                    & ./tests/samples/ci/New-SampleDeploymentPlan.ps1 -SelectionManifest (Join-Path $outputDirectory "$queueName/selected-tests.json") `
-                      -OutputDirectory (Join-Path $outputDirectory $queueName) -QueueName $queueName `
-                      -IdentityResourceGroup $env:SAMPLE_IDENTITY_RESOURCE_GROUP -ModelName $env:SAMPLE_MODEL -ModelVersion $env:SAMPLE_MODEL_VERSION `
-                      -ModelSku $env:SAMPLE_MODEL_SKU -ModelCapacity ([int] $env:SAMPLE_MODEL_CAPACITY)
-                    # A queue whose samples were all rejected has no plan and gets no billable worker.
-                    if (Test-Path -LiteralPath (Join-Path $outputDirectory "$queueName/deployment-plan.json")) {
-                      $runnable[$queueName] = @{
-                        QueueName = $queueName
-                        Pool = 'azsdk-pool'
-                        OSVmImage = 'ubuntu-24.04'
-                        PythonVersion = '3.12'
-                        CoverageArg = '--disablecov'
-                        TestSamples = 'false'
+              - task: DownloadPipelineArtifact@2
+                displayName: 'Download this run''s shared test resources (ci/shared)'
+                inputs:
+                  artifactName: shared-test-resources
+                  targetPath: $(packageRoot)/tests/samples/ci/shared
+              # AzureCLI@2: the planner reads the subscription's tenant and confirms the identity resource group (read-only).
+              - task: AzureCLI@2
+                name: Plan
+                displayName: 'Show selected sample paths, exact pytest IDs, and a fresh deployment plan'
+                inputs:
+                  azureSubscription: ${{ variables.azureServiceConnection }}
+                  scriptType: pscore
+                  scriptLocation: inlineScript
+                  workingDirectory: $(packageRoot)
+                  inlineScript: |
+                    $outputDirectory = '$(Build.ArtifactStagingDirectory)/sample-plan'
+                    $manifest = Join-Path $outputDirectory 'selected-tests.json'
+                    python tests/samples/ci/select_samples.py --selection-kind $env:SELECTION_KIND --selection $env:SAMPLE_SELECTION --queue-count $env:SAMPLE_QUEUE_COUNT --output $manifest
+                    if ($LASTEXITCODE -ne 0) { throw 'No valid sample selection; no resources were provisioned.' }
+                    $matrix = Get-Content -LiteralPath (Join-Path $outputDirectory 'queue-matrix.json') -Raw | ConvertFrom-Json -AsHashtable
+                    $runnable = [ordered]@{}
+                    foreach ($queueName in @($matrix.Keys | Sort-Object)) {
+                      & ./tests/samples/ci/New-SampleDeploymentPlan.ps1 -SelectionManifest (Join-Path $outputDirectory "$queueName/selected-tests.json") `
+                        -OutputDirectory (Join-Path $outputDirectory $queueName) -QueueName $queueName `
+                        -IdentityResourceGroupId $env:SAMPLE_IDENTITY_RESOURCE_GROUP_ID -ModelName $env:SAMPLE_MODEL -ModelVersion $env:SAMPLE_MODEL_VERSION `
+                        -ModelSku $env:SAMPLE_MODEL_SKU -ModelCapacity ([int] $env:SAMPLE_MODEL_CAPACITY)
+                      # A queue whose samples were all rejected has no plan and gets no billable worker.
+                      if (Test-Path -LiteralPath (Join-Path $outputDirectory "$queueName/deployment-plan.json")) {
+                        $runnable[$queueName] = @{
+                          QueueName = $queueName
+                          Pool = 'azsdk-pool'
+                          OSVmImage = 'ubuntu-24.04'
+                          PythonVersion = '3.12'
+                          CoverageArg = '--disablecov'
+                          TestSamples = 'false'
+                        }
                       }
                     }
-                  }
-                  $rejected = @(Get-ChildItem -LiteralPath $outputDirectory -Filter 'rejected-tests.json' -Recurse -File |
-                    ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json } | ForEach-Object { $_ })
-                  foreach ($item in $rejected) {
-                    Write-Host "##vso[task.logissue type=error]Sample test rejected during planning (unsupported environment: $($item.unsupported -join ', ')): $($item.node_id)"
-                  }
-                  if ($runnable.Count -eq 0) { throw 'No selected sample test can run; no resources were provisioned.' }
-                  if ($rejected.Count -gt 0) { Write-Host '##vso[task.complete result=SucceededWithIssues;]Some selected samples were rejected; the rest continue.' }
-                  Write-Host "##vso[task.setvariable variable=RejectedTestCount;isOutput=true]$($rejected.Count)"
-                  $matrixJson = $runnable | ConvertTo-Json -Compress
-                  Write-Host "##vso[task.setvariable variable=WorkerMatrix;isOutput=true]$matrixJson"
-                name: Plan
-                workingDirectory: $(packageRoot)
-                displayName: 'Show selected sample paths, exact pytest IDs, and a fresh deployment plan'
+                    $rejected = @(Get-ChildItem -LiteralPath $outputDirectory -Filter 'rejected-tests.json' -Recurse -File |
+                      ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json } | ForEach-Object { $_ })
+                    foreach ($item in $rejected) {
+                      Write-Host "##vso[task.logissue type=error]Sample test rejected during planning (unsupported environment: $($item.unsupported -join ', ')): $($item.node_id)"
+                    }
+                    if ($runnable.Count -eq 0) { throw 'No selected sample test can run; no resources were provisioned.' }
+                    if ($rejected.Count -gt 0) { Write-Host '##vso[task.complete result=SucceededWithIssues;]Some selected samples were rejected; the rest continue.' }
+                    Write-Host "##vso[task.setvariable variable=RejectedTestCount;isOutput=true]$($rejected.Count)"
+                    $matrixJson = $runnable | ConvertTo-Json -Compress
+                    Write-Host "##vso[task.setvariable variable=WorkerMatrix;isOutput=true]$matrixJson"
                 env:
-                  AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                  AZURE_TENANT_ID: $(AZURE_TENANT_ID)
                   SELECTION_KIND: ${{ parameters.selectionKind }}
                   SAMPLE_SELECTION: ${{ parameters.selection }}
-                  SAMPLE_IDENTITY_RESOURCE_GROUP: ${{ parameters.identityResourceGroup }}
+                  SAMPLE_IDENTITY_RESOURCE_GROUP_ID: ${{ parameters.identityResourceGroupId }}
                   SAMPLE_MODEL: ${{ parameters.modelName }}
                   SAMPLE_MODEL_VERSION: ${{ parameters.modelVersion }}
                   SAMPLE_MODEL_SKU: ${{ parameters.modelSku }}
                   SAMPLE_MODEL_CAPACITY: ${{ parameters.modelCapacity }}
                   SAMPLE_QUEUE_COUNT: ${{ parameters.testQueueCount }}
+          # Fetch ci/shared once so every later job runs the same reviewed commit.
+          - job: FetchSharedTestResources
+            displayName: 'Fetch shared test resources (ci/shared) from Azure/azure-sdk-pr'
+            timeoutInMinutes: 15
+            pool:
+              name: azsdk-pool
+              image: ubuntu-24.04
+              os: linux
+            templateContext:
+              outputs:
+                - output: pipelineArtifact
+                  targetPath: $(Build.ArtifactStagingDirectory)/shared-test-resources
+                  artifactName: shared-test-resources
+                  sbomEnabled: false
+            steps:
+              - checkout: self
+                path: azure-sdk-for-python
+                sparseCheckoutDirectories: sdk/ai/azure-ai-projects/tests/samples/ci
+              # The persisted credential lets the next step fetch the requested commit or branch; it is removed right after.
+              - checkout: TestResources
+                path: test-resources
+                fetchDepth: 1
+                fetchTags: false
+                persistCredentials: true
+              - pwsh: >-
+                  ./Get-SharedTestResources.ps1 -RepositoryPath '$(Pipeline.Workspace)/test-resources'
+                  -CommitOrBranch $env:TEST_RESOURCE_COMMIT_OR_BRANCH
+                  -Destination '$(Build.ArtifactStagingDirectory)/shared-test-resources'
+                workingDirectory: $(Pipeline.Workspace)/azure-sdk-for-python/sdk/ai/azure-ai-projects/tests/samples/ci
+                displayName: 'Copy ci/shared at the requested commit or branch'
+                env:
+                  TEST_RESOURCE_REPO_FOLDER: $(TEST_RESOURCE_REPO_FOLDER)
+                  TEST_RESOURCE_COMMIT_OR_BRANCH: ${{ parameters.testResourceCommitOrBranch }}
+              - pwsh: |
+                  $repository = '$(Pipeline.Workspace)/test-resources'
+                  foreach ($entry in @(git -C $repository config --local --name-only --get-regexp '^http\..*\.extraheader$')) {
+                    git -C $repository config --local --unset-all $entry
+                    if ($LASTEXITCODE -ne 0) { throw "Could not remove $entry." }
+                  }
+                  # get-regexp exits 1 when no credential was persisted.
+                  exit 0
+                displayName: 'Remove the persisted Azure/azure-sdk-pr credential'
+                condition: always()
 
       - stage: RunSamples
         displayName: 'Provision billable resources -> shared Python live tests -> run-owned cleanup'
@@ -161,6 +267,11 @@ extends:
                 inputs:
                   artifactName: sample-plan
                   targetPath: $(Pipeline.Workspace)/sample-plan
+              - task: DownloadPipelineArtifact@2
+                displayName: 'Download this run''s shared test resources (ci/shared)'
+                inputs:
+                  artifactName: shared-test-resources
+                  targetPath: $(packageRoot)/tests/samples/ci/shared
               - task: AzureCLI@2
                 displayName: 'Verify shared MI grants, no leftover RGs and batch quota'
                 inputs:
@@ -171,10 +282,7 @@ extends:
                     & '$(packageRoot)/tests/samples/ci/Invoke-SampleProvisioning.ps1' `
                       -BatchPlanDirectory '$(Pipeline.Workspace)/sample-plan' `
                       -ResolvedPlanDirectory '$(Build.ArtifactStagingDirectory)/resolved-sample-plan'
-                env:
-                  AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                  AZURE_TENANT_ID: $(AZURE_TENANT_ID)
-          - template: /eng/pipelines/templates/jobs/live.tests.yml
+          - template: /eng/pipelines/templates/jobs/live.tests.yml@self
             parameters:
               ServiceDirectory: ai
               BuildTargetingString: azure-ai-projects
@@ -202,8 +310,6 @@ extends:
                 PYTEST_ADDOPTS: >-
                   --sample-attachments-dir=$(Pipeline.Workspace)/sample-results/$(QueueName)/attachments
                   -o junit_logging=system-out -o junit_log_passing_tests=true -o log_cli=false --capture=fd
-                AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                AZURE_TENANT_ID: $(AZURE_TENANT_ID)
                 LLM_VALIDATION_PROJECT_ENDPOINT: $(LLM_VALIDATION_PROJECT_ENDPOINT)
                 SAMPLE_QUEUE_NAME: $(QueueName)
               PreSteps:
@@ -212,10 +318,15 @@ extends:
                   inputs:
                     artifactName: resolved-sample-plan
                     targetPath: $(Pipeline.Workspace)/sample-plan
-                - template: /eng/pipelines/templates/steps/use-python-version.yml
+                - task: DownloadPipelineArtifact@2
+                  displayName: 'Download this run''s shared test resources (ci/shared)'
+                  inputs:
+                    artifactName: shared-test-resources
+                    targetPath: $(packageRoot)/tests/samples/ci/shared
+                - template: /eng/pipelines/templates/steps/use-python-version.yml@self
                   parameters:
                     versionSpec: '3.12'
-                - template: /eng/pipelines/templates/steps/auth-dev-feed.yml
+                - template: /eng/pipelines/templates/steps/auth-dev-feed.yml@self
                   parameters:
                     EnableTwineAuth: false
                     EnableUvAuth: false
@@ -239,8 +350,6 @@ extends:
                       python '$(packageRoot)/tests/samples/ci/run_samples.py' --check-validation-config
                       if ($LASTEXITCODE -ne 0) { throw 'The existing validation-project environment variable is missing or invalid; no resources were provisioned.' }
                   env:
-                    AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                    AZURE_TENANT_ID: $(AZURE_TENANT_ID)
                     LLM_VALIDATION_PROJECT_ENDPOINT: $(LLM_VALIDATION_PROJECT_ENDPOINT)
                     SAMPLE_QUEUE_NAME: $(QueueName)
                 - task: AzureCLI@2
@@ -255,8 +364,6 @@ extends:
                         -StatePath '$(Pipeline.Workspace)/sample-results/$(QueueName)/deployment-state.json' `
                         -QueueName $env:SAMPLE_QUEUE_NAME -ConfirmProvisioning
                   env:
-                    AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                    AZURE_TENANT_ID: $(AZURE_TENANT_ID)
                     MCP_GITHUB_PAT: $(MCP_GITHUB_PAT)
                     PROJ_CONN_OPEN_API_KEY: $(PROJ_CONN_OPEN_API_KEY)
                     SAMPLE_QUEUE_NAME: $(QueueName)
@@ -274,8 +381,6 @@ extends:
                         --state '$(Pipeline.Workspace)/sample-results/$(QueueName)/deployment-state.json' --check-ready
                       if ($LASTEXITCODE -ne 0) { throw 'The deployed Foundry project is not ready for the selected tests.' }
                   env:
-                    AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                    AZURE_TENANT_ID: $(AZURE_TENANT_ID)
                     AZURE_TEST_RUN_LIVE: 'true'
                     AZURE_SKIP_LIVE_RECORDING: 'true'
                     LLM_VALIDATION_PROJECT_ENDPOINT: $(LLM_VALIDATION_PROJECT_ENDPOINT)
@@ -293,8 +398,6 @@ extends:
                         -StatePath '$(Pipeline.Workspace)/sample-results/$(QueueName)/deployment-state.json' `
                         -QueueName $env:SAMPLE_QUEUE_NAME -ConfirmCleanup
                   env:
-                    AZURE_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
-                    AZURE_TENANT_ID: $(AZURE_TENANT_ID)
                     SAMPLE_QUEUE_NAME: $(QueueName)
                 - task: 1ES.PublishPipelineArtifact@1
                   displayName: 'Publish this queue''s deployment state and diagnostics'
