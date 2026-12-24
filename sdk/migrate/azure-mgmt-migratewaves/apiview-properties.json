@@ -181,5 +181,5 @@
         "azure.mgmt.migratewaves.operations.RunbookExecutionsOperations.begin_provide_approval": "Microsoft.Migrate.RunbookExecutions.provideApproval",
         "azure.mgmt.migratewaves.aio.operations.RunbookExecutionsOperations.begin_provide_approval": "Microsoft.Migrate.RunbookExecutions.provideApproval"
     },
-    "CrossLanguageVersion": "ccab56ae8e63"
+    "CrossLanguageVersion": "5105b47c8c43"
 }

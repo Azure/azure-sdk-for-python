@@ -33,7 +33,7 @@ from azure.mgmt.core.exceptions import ARMErrorFormat
 from azure.mgmt.core.polling.arm_polling import ARMPolling
 
 from .. import models as _models, types as _types
-from .._configuration import MigrateClientConfiguration
+from .._configuration import MigrateWavesMgmtClientConfiguration
 from .._utils.model_base import SdkJSONEncoder, _deserialize, _failsafe_deserialize
 from .._utils.serialization import Deserializer, Serializer
 from .._validation import api_version_validation
@@ -1512,14 +1512,14 @@ class Operations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`operations` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -1622,14 +1622,14 @@ class MigrateProjectsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`migrate_projects` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3102,14 +3102,14 @@ class WavesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`waves` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -3743,14 +3743,14 @@ class MigrationEntitiesOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`migration_entities` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -4600,14 +4600,14 @@ class MigrationEntityGroupsOperations:  # pylint: disable=docstring-missing-para
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`migration_entity_groups` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -5174,14 +5174,14 @@ class TasksOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`tasks` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -5911,14 +5911,14 @@ class RunbooksOperations:  # pylint: disable=docstring-missing-param,too-many-pu
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`runbooks` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 
@@ -8864,14 +8864,14 @@ class RunbookExecutionsOperations:  # pylint: disable=docstring-missing-param
         **DO NOT** instantiate this class directly.
 
         Instead, you should access the following operations through
-        :class:`~azure.mgmt.migratewaves.MigrateClient`'s
+        :class:`~azure.mgmt.migratewaves.MigrateWavesMgmtClient`'s
         :attr:`runbook_executions` attribute.
     """
 
     def __init__(self, *args, **kwargs) -> None:
         input_args = list(args)
         self._client: PipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
-        self._config: MigrateClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._config: MigrateWavesMgmtClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
         self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
         self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
 

@@ -9,7 +9,7 @@
 
 from azure.identity import DefaultAzureCredential
 
-from azure.mgmt.migratewaves import MigrateClient
+from azure.mgmt.migratewaves import MigrateWavesMgmtClient
 
 """
 # PREREQUISITES
@@ -26,7 +26,7 @@ from azure.mgmt.migratewaves import MigrateClient
 
 
 def main():
-    client = MigrateClient(
+    client = MigrateWavesMgmtClient(
         credential=DefaultAzureCredential(),
         subscription_id="SUBSCRIPTION_ID",
     )

@@ -1,7 +1,7 @@
 ```py
 namespace azure.mgmt.migratewaves
 
-    class azure.mgmt.migratewaves.MigrateClient: implements ContextManager 
+    class azure.mgmt.migratewaves.MigrateWavesMgmtClient: implements ContextManager 
         migrate_projects: MigrateProjectsOperations
         migration_entities: MigrationEntitiesOperations
         migration_entity_groups: MigrationEntityGroupsOperations
@@ -36,7 +36,7 @@ namespace azure.mgmt.migratewaves
 
 namespace azure.mgmt.migratewaves.aio
 
-    class azure.mgmt.migratewaves.aio.MigrateClient: implements AsyncContextManager 
+    class azure.mgmt.migratewaves.aio.MigrateWavesMgmtClient: implements AsyncContextManager 
         migrate_projects: MigrateProjectsOperations
         migration_entities: MigrationEntitiesOperations
         migration_entity_groups: MigrationEntityGroupsOperations
