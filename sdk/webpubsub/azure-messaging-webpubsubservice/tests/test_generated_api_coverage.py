@@ -20,20 +20,14 @@ class TestGeneratedApiCoverage(WebpubsubTest):
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy
-    def test_get_service_status(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert client.get_service_status()
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy
     def test_generate_client_token(self, webpubsub_endpoint, **kwargs):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        token = client.generate_client_token(
+        token = client.get_client_access_token(
             user_id="user1",
-            role=["webpubsub.sendToGroup"],
-            group=["group1"],
+            roles=["webpubsub.sendToGroup"],
+            groups=["group1"],
             minutes_to_expire=10,
-            client_type="Default",
+            client_protocol="Default",
         )
         assert token["token"]
 
@@ -42,20 +36,6 @@ class TestGeneratedApiCoverage(WebpubsubTest):
     def test_close_all_connections(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
         client.close_all_connections(excluded=["fake-conn-1", "fake-conn-2"], reason="test")
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy
-    def test_add_connections_to_groups(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        client.add_connections_to_groups(groups_to_add={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]})
-
-    @WebpubsubPowerShellPreparer()
-    @recorded_by_proxy
-    def test_remove_connections_from_groups(self, webpubsub_endpoint):
-        client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        client.remove_connections_from_groups(
-            groups_to_remove={"filter": "userId eq 'nobody'", "groups": ["group1", "group2"]}
-        )
 
     @WebpubsubPowerShellPreparer()
     @recorded_by_proxy
@@ -192,7 +172,7 @@ class TestGeneratedApiCoverage(WebpubsubTest):
     @recorded_by_proxy
     def test_check_permission(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        assert not client.check_permission(
+        assert not client.has_permission(
             permission="sendToGroup", connection_id="fake-connection-id", target_name="group1"
         )
 
@@ -238,7 +218,7 @@ class TestGeneratedApiCoverage(WebpubsubTest):
     @recorded_by_proxy
     def test_list_connections_in_group(self, webpubsub_endpoint):
         client = self.create_client(endpoint=webpubsub_endpoint, hub="apicoverage")
-        result = list(client.list_connections_in_group(group="group1", top=10))
+        result = list(client.list_connections(group="group1", top=10))
         assert isinstance(result, list)
 
     @WebpubsubPowerShellPreparer()
