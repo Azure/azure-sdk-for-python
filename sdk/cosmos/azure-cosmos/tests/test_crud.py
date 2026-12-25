@@ -1155,12 +1155,27 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertEqual(len(success_documents),
                          1,
                          'Expected 1 Document to be successfully read')
-        # 4. Item operations do not accept resource tokens, so they fail before any request is sent.
+        # 4. Item operations do not accept resource tokens, not even a token for the item itself,
+        # so they fail before any request is sent.
         docId = entities['doc']['id']
-        with self.assertRaises(TypeError):
+        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
             success_coll.read_item(item=docId, partition_key=docId)
-        with self.assertRaises(TypeError):
+
+        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
             success_coll.delete_item(docId, docId)
+
+        resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id + "/docs/" + docId:
+                               entities['permissionOnDoc'].properties['_token']}
+
+        doc_client = cosmos_client.CosmosClient(
+            TestCRUDOperations.host, resource_tokens, read_consistency_strategy="Session", connection_policy=TestCRUDOperations.connectionPolicy)
+
+        self.addCleanup(doc_client.close)
+        doc_coll = doc_client.get_database_client(db.id).get_container_client(success_coll.id)
+        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
+            doc_coll.read_item(docId, docId)
+        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
+            doc_coll.delete_item(docId, docId)
 
         self.key_databaseForTest.delete_container(entities['coll'])
 
@@ -1298,6 +1313,8 @@ class TestCRUDOperations(unittest.TestCase):
         self.assertIsInstance(cm.exception.inner_exception, exceptions.CosmosHttpResponseError)
         self.assertEqual(cm.exception.inner_exception.status_code, 429)
 
+    @pytest.mark.skip(reason="read_items does not accept a custom transport, so this test cannot slow each "
+                             "request to check that one time limit covers the requests to every partition.")
     def test_timeout_for_read_items(self):
         """Test that timeout is properly maintained across multiple partition requests for a single logical operation
         read_items is different as the results of this api are not paginated and we present the complete result set

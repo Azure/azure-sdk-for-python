@@ -34,7 +34,7 @@ class PreparedRead:
     headers: dict[str, str]
 
 
-def _scalar(value):
+def normalize_key_component(value):
     if isinstance(value, dict) and not value:
         return UNDEFINED_PARTITION_KEY
     if isinstance(value, str):
@@ -60,10 +60,10 @@ def binding_partition_key(value):
         if not value:
             return BindingPartitionKey("empty_sequence")
         return BindingPartitionKey("components", tuple(
-            None if isinstance(component, (_Undefined, _Empty)) else _scalar(component)
+            None if isinstance(component, (_Undefined, _Empty)) else normalize_key_component(component)
             for component in value
         ))
-    return BindingPartitionKey("components", (_scalar(value),))
+    return BindingPartitionKey("components", (normalize_key_component(value),))
 
 
 def normalized_key(value):
@@ -89,6 +89,31 @@ _OPTIONS = {
     "timeout": "timeout", "content_type": "contentType", "utf8_decoding_mode": "utf8DecodingMode",
     "read_consistency_strategy": "read_consistency_strategy", "availability_strategy": "availabilityStrategy",
     "max_integrated_cache_staleness_in_ms": "maxIntegratedCacheStaleness",
+}
+
+
+_MULTI_ITEM_UNSUPPORTED_HEADERS = frozenset({
+    "x-ms-indexing-directive", "x-ms-cosmos-intended-collection-rid",
+    "x-ms-offer-throughput", "x-ms-cosmos-offer-autopilot-settings", "x-ms-continuation",
+    "x-ms-documentdb-disable-ru-per-minute-usage", "x-ms-documentdb-query-enablecrosspartition",
+    "x-ms-documentdb-query-enable-scan", "x-ms-documentdb-script-enable-logging", "x-ms-cosmos-is-query-plan-request",
+    "x-ms-offer-is-ru-per-minute-throughput-enabled", "x-ms-offer-type", "x-ms-cosmos-populateindexmetrics",
+    "x-ms-documentdb-populatepartitionstatistics", "x-ms-cosmos-populatequeryadvice",
+    "x-ms-documentdb-populatequerymetrics", "x-ms-documentdb-populatequotainfo", "x-ms-cosmos-query-version",
+    "x-ms-documentdb-responsecontinuationtokenlimitinkb", "x-ms-cosmos-supported-query-features",
+})
+
+_READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {
+    "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
+    "x-ms-documentdb-isquery", "x-ms-cosmos-correlated-activityid",
+}
+_BATCH_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {"x-ms-max-item-count"}
+
+# Keep operation-specific headers off the driver defaults. Otherwise a request with
+# no custom headers of its own can inherit a header that Python already filtered out.
+HEADERS_SET_PER_REQUEST = _READ_MANY_UNSUPPORTED_HEADERS | _BATCH_UNSUPPORTED_HEADERS | {
+    "x-ms-activity-id", "x-ms-session-token", "x-ms-dedicatedgateway-max-age", "x-ms-cosmos-priority-level",
+    "x-ms-cosmos-throughput-bucket", "content-type",
 }
 
 
@@ -133,7 +158,7 @@ def check_conditions(operation, conditions):
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
     for name, value in conditions:
-        if operation == "create_item" or name != allowed:
+        if operation in ("create_item", "execute_item_batch") or name != allowed:
             raise TypeError(f"{operation}() does not support {name.title()} conditions.")
         if not isinstance(value, str):
             raise TypeError(f"An {name.title()} value must be a string.")
@@ -165,17 +190,22 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     """
     if started is None:
         started = time.monotonic()
-    is_read = operation == "read_item"
+    is_read = operation in ("read_item", "read_items")
     supported = _OPTIONS if is_read else {
         key: value for key, value in _OPTIONS.items()
         if key not in ("availability_strategy", "read_consistency_strategy", "max_integrated_cache_staleness_in_ms")
     }
     unsupported_headers: frozenset[str] = frozenset()
+    if operation == "read_items":
+        supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
+        unsupported_headers = _READ_MANY_UNSUPPORTED_HEADERS
     if not is_read:
         # The integrated cache applies only to reads, and a new item has no version to compare against.
         unsupported_headers = frozenset({"x-ms-dedicatedgateway-max-age"})
         if operation == "create_item":
             unsupported_headers |= {"if-match", "if-none-match"}
+        elif operation == "execute_item_batch":
+            unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS
     if hook is not None:
         candidate = hook
         while isinstance(candidate, partial):
@@ -239,6 +269,8 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     unknown = options.keys() - set(supported.values()) - {"correlatedActivityId"}
     if unknown:
         raise TypeError(f"{operation}() does not support request option {next(iter(unknown))!r}.")
+    if operation == "read_items" and conditions:
+        raise TypeError("read_items does not support conditional headers.")
     if is_read:
         condition = check_conditions(operation, conditions)
     else:
@@ -263,7 +295,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
     if not priority and "x-ms-cosmos-priority-level" not in headers:
         priority = default_headers.get("x-ms-cosmos-priority-level")
     # Leave str subclasses unchanged so RequestSettings can reject them.
-    if not is_read and type(priority) is str:  # pylint: disable=unidiomatic-typecheck
+    if operation != "read_item" and type(priority) is str:  # pylint: disable=unidiomatic-typecheck
         priority = {"high": "High", "low": "Low"}.get(priority.lower(), priority)
     bucket_header = "x-ms-cosmos-throughput-bucket"
     bucket = options.get("throughputBucket")

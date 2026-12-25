@@ -52,10 +52,7 @@ from .partition_key import _Empty, _Undefined
 if TYPE_CHECKING:
     from ._cosmos_client_connection import CosmosClientConnection
     from .aio._cosmos_client_connection_async import CosmosClientConnection as AsyncClientConnection
-    from ._global_partition_endpoint_manager_per_partition_automatic_failover import (
-        _GlobalPartitionEndpointManagerForPerPartitionAutomaticFailover)
     from ._request_object import RequestObject
-    from ._routing.routing_range import PartitionKeyRangeWrapper
 
 # pylint: disable=protected-access
 #cspell:ignore PPAF, ppaf
@@ -477,12 +474,8 @@ def _is_session_token_request(
     # Figure out if consistency level for this request is session
     is_session_consistency = consistency_level == documents.ConsistencyLevel.Session
 
-    # Verify that it is not a metadata request, and that it is either a read request, batch request, or an account
-    # configured to use multiple write regions. Batch requests are special-cased because they can contain both read and
-    # write operations, and we want to use session consistency for the read operations.
     return (is_session_consistency is True and not IsMasterResource(request_object.resource_type)
             and (documents._OperationType.IsReadOnlyOperation(request_object.operation_type)
-                 or request_object.operation_type == "Batch"
                  or cosmos_client_connection._global_endpoint_manager.can_use_multiple_write_locations(request_object)))
 
 
@@ -1018,63 +1011,96 @@ def _internal_resourcetype(resource_type: str) -> str:
     return resource_type
 
 
-def _populate_batch_headers(current_headers: dict[str, Any]) -> None:
-    current_headers[http_constants.HttpHeaders.IsBatchRequest] = True
-    current_headers[http_constants.HttpHeaders.IsBatchAtomic] = True
-    current_headers[http_constants.HttpHeaders.ShouldBatchContinueOnError] = False
-
-
 def _format_batch_operations(
     operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]]
 ) -> list[dict[str, Any]]:
+    """Turn the caller's batch operations into the list the service expects.
+
+    Each entry contains an operation name, its arguments and optional settings. Create,
+    upsert, read and delete take one argument; replace and patch take two.
+    Each entry reads its own copy of the options, so entries can share a dictionary.
+    Only upsert, replace, patch and delete entries accept ``if_match_etag``; the
+    service backend ignores other conditions inside a batch, so they are rejected.
+    Only patch operations accept ``filter_predicate``.
+
+    :param operations: The batch operations.
+    :type operations: Sequence[tuple]
+    :return: One dict per operation.
+    :rtype: list[dict[str, Any]]
+    :raises ValueError: A batch entry is missing its type or argument tuple, contains more than three fields,
+        names an unknown operation, has the wrong number of arguments, or has an empty ETag.
+    :raises TypeError: An operation name is not a string, a create, upsert or replace body is not a
+        mapping, a batch entry contains an option not supported
+        by that operation (including ``if_none_match_etag`` on any entry and ``if_match_etag`` on create
+        or read), or has an ETag that is not a string, including ``None``.
+    """
     final_operations = []
     for index, batch_operation in enumerate(operations):
+        if len(batch_operation) > 3:
+            raise ValueError(f"Too many fields at batch index {index}. Use (name, args) or (name, args, options).")
         try:
             operation_type = batch_operation[0]
             args = batch_operation[1]
         except IndexError as e:
-            raise IndexError(f"Operation {index} in batch is missing a field.") from e
-        try:
-            kwargs = batch_operation[2]  # type: ignore[misc]
-        except IndexError:
-            kwargs = {}
+            raise ValueError(
+                f"Operation {index} in batch is missing a field. Use (name, args) or (name, args, options)."
+            ) from e
+        entry_options = batch_operation[2] if len(batch_operation) == 3 else {}
+        if not isinstance(entry_options, Mapping):
+            raise TypeError(f"Options at batch index {index} must be a mapping.")
+        kwargs = dict(entry_options)
 
-        if len(args) == 1:
-            if operation_type.lower() == "create":
-                operation = {"operationType": "Create",
-                             "resourceBody": args[0]}
-            elif operation_type.lower() == "upsert":
-                operation = {"operationType": "Upsert",
-                             "resourceBody": args[0]}
-            elif operation_type.lower() == "read":
-                operation = {"operationType": "Read",
-                             "id": args[0]}
-            elif operation_type.lower() == "delete":
-                operation = {"operationType": "Delete",
-                             "id": args[0]}
-        elif len(args) == 2:
-            if operation_type.lower() == "replace":
-                operation = {"operationType": "Replace",
-                             "id": args[0],
-                             "resourceBody": args[1]}
-            elif operation_type.lower() == "patch":
-                operation = {"operationType": "Patch",
-                             "id": args[0],
-                             "resourceBody": {"operations": args[1]}}
-                filter_predicate = kwargs.pop("filter_predicate", None)
-                if filter_predicate is not None:
-                    operation["resourceBody"]["condition"] = filter_predicate
+        if not isinstance(operation_type, str):
+            raise TypeError(f"Operation name at batch index {index} must be a string.")
+        name = operation_type.lower()
+        if name in ("create", "upsert") and len(args) == 1:
+            operation = {"operationType": name.capitalize(), "resourceBody": args[0]}
+        elif name in ("read", "delete") and len(args) == 1:
+            operation = {"operationType": name.capitalize(), "id": args[0]}
+        elif name == "replace" and len(args) == 2:
+            operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
+        elif name == "patch" and len(args) == 2:
+            operation = {"operationType": "Patch", "id": args[0], "resourceBody": {"operations": args[1]}}
+            filter_predicate = kwargs.pop("filter_predicate", None)
+            if filter_predicate is not None:
+                operation["resourceBody"]["condition"] = filter_predicate
         else:
-            raise AttributeError(
-                f"Operation type or args passed in not recognized for operation with index {index}."
-            )
+            raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 
+        if name in ("create", "upsert", "replace"):
+            if not isinstance(operation["resourceBody"], Mapping):
+                raise TypeError(f"{name} body at batch index {index} must be a mapping.")
+            operation["resourceBody"] = dict(operation["resourceBody"])
+
+        # The service backend ignores these conditions inside a batch, so an entry
+        # the app meant to protect would run unchecked.
+        if "if_none_match_etag" in kwargs:
+            raise TypeError(
+                f"if_none_match_etag is not supported at batch index {index}: the service does not check it "
+                "inside a batch. Remove it."
+            )
+        if name in ("create", "read") and "if_match_etag" in kwargs:
+            raise TypeError(
+                f"if_match_etag is not supported on {name} at batch index {index}: the service does not check it "
+                "there. Use it only on upsert, replace, patch or delete entries."
+            )
+        has_if_match_etag = "if_match_etag" in kwargs
         if_match_etag = kwargs.pop("if_match_etag", None)
-        if_none_match_etag = kwargs.pop("if_none_match_etag", None)
+        if kwargs:
+            raise TypeError(f"Unsupported option {next(iter(kwargs))!r} for {name} at batch index {index}.")
+        if has_if_match_etag and if_match_etag is None:
+            raise TypeError(
+                f"if_match_etag at batch index {index} is None. Pass the item's ETag, "
+                "or remove if_match_etag to run the entry without a condition."
+            )
+        if if_match_etag is not None and not isinstance(if_match_etag, str):
+            raise TypeError(
+                f"if_match_etag at batch index {index} must be a string, not {type(if_match_etag).__name__}."
+            )
+        if if_match_etag is not None and not if_match_etag.strip():
+            raise ValueError(f"if_match_etag at batch index {index} cannot be empty.")
         if if_match_etag is not None:
             operation["ifMatch"] = if_match_etag
-        elif if_none_match_etag is not None:
-            operation["ifNoneMatch"] = if_none_match_etag
 
         final_operations.append(operation)
 

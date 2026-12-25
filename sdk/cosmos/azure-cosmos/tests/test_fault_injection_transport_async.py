@@ -122,7 +122,7 @@ class TestFaultInjectionTransportAsync(IsolatedAsyncioTestCase):
         try:
             container: ContainerProxy = initialized_objects["col"]
             await container.create_item(body=document_definition)
-            pytest.fail("Expected exception not thrown")      
+            pytest.fail("Expected exception not thrown")
         except CosmosHttpResponseError as cosmosError:
             end = time.perf_counter() - start
             # validate response took more than 10 seconds

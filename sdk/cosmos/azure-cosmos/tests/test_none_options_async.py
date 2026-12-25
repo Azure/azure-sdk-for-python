@@ -82,7 +82,7 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_container_read_items_none_options_async(self):
         item = await self._create_sample_item()
-        results = await self.container.read_items([(item["id"], item["pk"])], max_concurrency=None, consistency_level=None,
+        results = await self.container.read_items([(item["id"], item["pk"])], read_consistency_strategy=None,
                                               session_token=None, initial_headers=None, excluded_locations=None,
                                               priority=None, throughput_bucket=None)
         assert any(r["id"] == item["id"] for r in results)
@@ -177,10 +177,9 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             ("create", ({"id": id2, "pk": pk_value},)),
         ]
         batch_result = await self.container.execute_item_batch(ops, partition_key=pk_value,
-                                                                pre_trigger_include=None, post_trigger_include=None,
                                                                 session_token=None, priority=None,
                                                                 throughput_bucket=None)
-        assert any(r.get("resourceBody").get("id") == id1 for r in batch_result) or any(r.get("resourceBody").get("id") == id2 for r in batch_result)
+        assert [response["resourceBody"]["id"] for response in batch_result] == [id1, id2]
 
 
     async def test_query_items_change_feed_none_options_async(self):

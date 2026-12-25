@@ -211,8 +211,7 @@ class TestTransactionalBatch(unittest.TestCase):
         batch = [("upsert", ({"id": item_id, "company": "Microsoft"},)),
                  ("replace", (item_id, {"id": item_id, "company": "Microsoft", "message": "item was replaced"}),
                   {"if_match_etag": "some-tag"}),
-                 ("replace", (item_id, {"id": item_id, "company": "Microsoft", "message": "item was replaced"}),
-                  {"if_none_match_etag": "some-tag"})]
+                 ("read", (item_id,))]
 
         try:
             container.execute_item_batch(batch_operations=batch, partition_key="Microsoft")
