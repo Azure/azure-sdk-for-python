@@ -8,6 +8,7 @@ import pytest
 from azure.core.exceptions import ServiceResponseError
 
 import test_config
+from _item_routing import needs_python_transport
 from azure.cosmos import _location_cache, _partition_health_tracker
 from azure.cosmos._partition_health_tracker import HEALTH_STATUS, UNHEALTHY_TENTATIVE, UNHEALTHY
 from azure.cosmos.exceptions import CosmosHttpResponseError
@@ -41,12 +42,14 @@ _BATCH_SKIP = ("Batches do not accept a custom transport, so this test cannot ma
 
 
 def _skip_item_operations(params):
-    """Mark the cases that read or write a single item, or run a batch, as skipped."""
+    """Skip the operations that this test cannot make fail in one region."""
     def marked(case):
         if any(isinstance(value, str) and value in _ITEM_OPERATIONS for value in case):
             return pytest.param(*case, marks=pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP))
         if BATCH in case:
             return pytest.param(*case, marks=pytest.mark.skip(reason=_BATCH_SKIP))
+        if any(value in (QUERY, QUERY_PK, READ_ALL_ITEMS) for value in case):
+            return needs_python_transport(*case)
         return case
     return [marked(case) for case in params]
 

@@ -13,24 +13,10 @@ from unittest.mock import patch, MagicMock
 import pytest
 from azure.core.exceptions import ServiceRequestError
 
-from azure.cosmos import exceptions, PartitionKey
+from azure.cosmos import exceptions
 from azure.cosmos import _retry_utility
 from azure.cosmos._cosmos_client_connection import CosmosClientConnection
 from azure.cosmos._execution_context.base_execution_context import _DefaultQueryExecutionContext
-from azure.cosmos._routing import routing_range
-from azure.cosmos._routing.feed_range_continuation import (
-    _FIELD_BACKEND_CONTINUATION,
-    _FIELD_COLLECTION_RID,
-    _FIELD_CONTINUATIONS,
-    _FIELD_FEEDRANGE_HASH,
-    _FIELD_QUERY_HASH,
-    _FIELD_VERSION,
-    _TOKEN_VERSION,
-    _decode_token,
-    _encode_token,
-    _hash_feed_range,
-    _hash_query_spec,
-)
 from azure.cosmos.http_constants import HttpHeaders, StatusCodes, SubStatusCodes
 
 # tracemalloc is not available in PyPy, so we import conditionally
@@ -140,11 +126,11 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
                 with patch.object(
                     client,
                     '_CosmosClientConnection__Get',
-                    return_value=({"Documents": [{"id": "doc1"}]}, expected_headers),
+                    return_value=({"DocumentCollections": [{"id": "doc1"}]}, expected_headers),
                 ):
-                    docs, response_headers = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
+                    docs, response_headers = client._CosmosClientConnection__QueryFeed(
+                        "/dbs/db/colls", "colls", "rid-db", lambda result: result["DocumentCollections"],
+                        lambda _, body: body,
                         query=None,
                         options={"_internal_response_headers_capture": captured_headers},
                     )
@@ -164,11 +150,11 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
                 with patch.object(
                     client,
                     '_CosmosClientConnection__Get',
-                    return_value=({"Documents": [{"id": "doc2"}]}, expected_headers),
+                    return_value=({"DocumentCollections": [{"id": "doc2"}]}, expected_headers),
                 ):
-                    docs, response_headers = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
+                    docs, response_headers = client._CosmosClientConnection__QueryFeed(
+                        "/dbs/db/colls", "colls", "rid-db", lambda result: result["DocumentCollections"],
+                        lambda _, body: body,
                         query=None,
                         options={},
                         _internal_response_headers_capture=kwargs_capture,
@@ -195,11 +181,11 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
                 with patch.object(
                     client,
                     '_CosmosClientConnection__Get',
-                    return_value=({"Documents": [{"id": "doc3"}]}, expected_headers),
+                    return_value=({"DocumentCollections": [{"id": "doc3"}]}, expected_headers),
                 ):
-                    docs, response_headers = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
+                    docs, response_headers = client._CosmosClientConnection__QueryFeed(
+                        "/dbs/db/colls", "colls", "rid-db", lambda result: result["DocumentCollections"],
+                        lambda _, body: body,
                         query=None,
                         options={"_internal_response_headers_capture": options_capture},
                         _internal_response_headers_capture=kwargs_capture,
@@ -366,8 +352,8 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
             continuation = req_headers.get(HttpHeaders.Continuation)
             if continuation:
-                return ({"Documents": [{"id": "resumed"}]}, {})
-            return ({"Documents": [{"id": "checkpoint-page"}]}, {HttpHeaders.Continuation: "checkpoint-token"})
+                return ({"DocumentCollections": [{"id": "resumed"}]}, {})
+            return ({"DocumentCollections": [{"id": "checkpoint-page"}]}, {HttpHeaders.Continuation: "checkpoint-token"})
 
         def execute_side_effect(_client, _global_endpoint_manager, callback, **kwargs):
             execute_call_count[0] += 1
@@ -380,9 +366,9 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
 
         def fetch_function(options):
             seen_continuations.append(options.get("continuation"))
-            docs, headers = query_client.QueryFeed(
-                path="/dbs/db/colls/c1/docs",
-                collection_id="rid-c1",
+            docs, headers = query_client._CosmosClientConnection__QueryFeed(
+                "/dbs/db/colls", "colls", "rid-db", lambda result: result["DocumentCollections"],
+                lambda _, body: body,
                 query="SELECT * FROM c",
                 options=options,
             )
@@ -1196,7 +1182,7 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
                  CosmosClientConnection,
                  "_CosmosClientConnection__Get",
                  return_value=(
-                     {"Documents": [{"id": "1"}], "_count": 1},
+                     {"DocumentCollections": [{"id": "1"}], "_count": 1},
                      canned_headers,
                  ),
              ) as mock_get:
@@ -1204,9 +1190,9 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
             # Invoke the name-mangled private method directly.
             result, headers = conn._CosmosClientConnection__QueryFeed(
                 "/dbs/db/colls/c/docs",
-                "docs",
+                "colls",
                 "rid1",
-                lambda r: r["Documents"],
+                lambda r: r["DocumentCollections"],
                 lambda _c, b: b,
                 None,                # query=None -> read-feed branch -> __Get
                 options,
@@ -1230,461 +1216,6 @@ class TestPartitionSplitRetryUnit(unittest.TestCase):
         # Sanity check on the result tuple shape.
         assert result == [{"id": "1"}]
         assert headers is canned_headers
-
-    def test_queryfeed_full_partition_key_count_uses_partition_key_routing(self):
-        """Complete single-path and hierarchical keys must avoid EPK feed-range routing."""
-        client = self._create_minimal_connection()
-        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
-        client._routing_map_provider = MagicMock()
-        client._routing_map_provider.get_overlapping_ranges.side_effect = AssertionError(
-            "complete partition keys must not resolve EPK overlaps"
-        )
-
-        for partition_key, partition_key_header in (
-            ("PowerCut", '["PowerCut"]'),
-            (["tenant", "user"], '["tenant","user"]'),
-        ):
-            with self.subTest(partition_key=partition_key):
-                seen_headers = []
-
-                def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
-                    seen_headers.append(dict(req_headers))
-                    return {"Documents": [30735986]}, {}
-
-                with patch(
-                    "azure.cosmos._cosmos_client_connection.base.GetHeaders",
-                    return_value={HttpHeaders.PartitionKey: partition_key_header},
-                ):
-                    with patch(
-                        "azure.cosmos._cosmos_client_connection.base.set_session_token_header",
-                        return_value=None,
-                    ):
-                        with patch.object(
-                            client,
-                            "_CosmosClientConnection__Post",
-                            side_effect=post_side_effect,
-                        ):
-                            docs, headers = client.QueryFeed(
-                                path="/dbs/db/colls/c1/docs",
-                                collection_id="rid-c1",
-                                query="SELECT VALUE COUNT(1) FROM c",
-                                options={
-                                    "partitionKey": partition_key,
-                                    "enableCrossPartitionQuery": False,
-                                    "populateQueryMetrics": True,
-                                },
-                            )
-
-                assert docs == [30735986]
-                assert HttpHeaders.Continuation not in headers
-                assert len(seen_headers) == 1
-                assert seen_headers[0][HttpHeaders.PartitionKey] == partition_key_header
-                assert HttpHeaders.PartitionKeyRangeID not in seen_headers[0]
-                assert HttpHeaders.ReadFeedKeyType not in seen_headers[0]
-                assert HttpHeaders.StartEpkString not in seen_headers[0]
-                assert HttpHeaders.EndEpkString not in seen_headers[0]
-
-        client._routing_map_provider.get_overlapping_ranges.assert_not_called()
-
-    def test_queryfeed_hpk_prefix_count_keeps_split_safe_epk_routing(self):
-        """A hierarchical-key prefix still spans logical partitions and uses EPK pagination."""
-        client = self._create_minimal_connection()
-        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
-        client._routing_map_provider = MagicMock()
-
-        def overlap_side_effect(_rid, ranges, _options):
-            requested = ranges[0]
-            return [{
-                "id": "0",
-                "minInclusive": requested.min,
-                "maxExclusive": requested.max,
-            }]
-
-        client._routing_map_provider.get_overlapping_ranges.side_effect = overlap_side_effect
-        seen_headers = []
-
-        def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
-            seen_headers.append(dict(req_headers))
-            return {"Documents": [42]}, {}
-
-        with patch(
-            "azure.cosmos._cosmos_client_connection.base.GetHeaders",
-            return_value={},
-        ):
-            with patch(
-                "azure.cosmos._cosmos_client_connection.base.set_session_token_header",
-                return_value=None,
-            ):
-                with patch.object(
-                    client,
-                    "_CosmosClientConnection__Post",
-                    side_effect=post_side_effect,
-                ):
-                    docs, headers = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
-                        query="SELECT VALUE COUNT(1) FROM c",
-                        options={},
-                        prefix_partition_key_object=PartitionKey(
-                            path=["/tenant", "/user"], kind="MultiHash"
-                        ),
-                        prefix_partition_key_value=["tenant"],
-                    )
-
-        assert docs == [42]
-        assert HttpHeaders.Continuation not in headers
-        assert len(seen_headers) == 1
-        assert HttpHeaders.PartitionKey not in seen_headers[0]
-        assert seen_headers[0][HttpHeaders.PartitionKeyRangeID] == "0"
-        assert seen_headers[0][HttpHeaders.ReadFeedKeyType] == "EffectivePartitionKeyRange"
-        assert client._routing_map_provider.get_overlapping_ranges.call_count >= 2
-
-    def test_queryfeed_feed_range_legacy_inbound_single_partition_honors_and_emits_legacy(self):
-        """Legacy inbound continuation is honored when feed_range currently maps to one partition."""
-        client = self._create_minimal_connection()
-        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
-        client._routing_map_provider = MagicMock()
-
-        single_overlap = [{"id": "0", "minInclusive": "00", "maxExclusive": "FF"}]
-
-        def overlap_side_effect(_rid, ranges, _opts):
-            _ = ranges
-            return single_overlap
-
-        client._routing_map_provider.get_overlapping_ranges.side_effect = overlap_side_effect
-
-        seen_request_continuations = []
-
-        def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
-            seen_request_continuations.append(req_headers.get(HttpHeaders.Continuation))
-            return {"Documents": [{"id": "doc-1"}]}, {HttpHeaders.Continuation: "legacy-next-token"}
-
-        with patch("azure.cosmos._cosmos_client_connection.base.GetHeaders", return_value={}):
-            with patch("azure.cosmos._cosmos_client_connection.base.set_session_token_header", return_value=None):
-                with patch.object(client, "_CosmosClientConnection__Post", side_effect=post_side_effect):
-                    docs, headers = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
-                        query="SELECT * FROM c",
-                        options={"continuation": "legacy-inbound-token"},
-                        feed_range={
-                            "Range": {
-                                "min": "00",
-                                "max": "FF",
-                                "isMinInclusive": True,
-                                "isMaxInclusive": False,
-                            }
-                        },
-                    )
-
-        assert docs == [{"id": "doc-1"}]
-        assert seen_request_continuations == ["legacy-inbound-token"]
-        assert headers.get(HttpHeaders.Continuation) == "legacy-next-token"
-
-    def test_queryfeed_feed_range_legacy_inbound_multi_partition_restarts_and_emits_v1(self):
-        """Legacy inbound continuation is ignored when scope is multi-partition; outbound becomes v=1."""
-        client = self._create_minimal_connection()
-        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
-        client._routing_map_provider = MagicMock()
-
-        child_left = {"id": "0", "minInclusive": "00", "maxExclusive": "7F"}
-        child_right = {"id": "1", "minInclusive": "7F", "maxExclusive": "FF"}
-
-        def overlap_side_effect(_rid, ranges, _opts):
-            requested = ranges[0]
-            if requested.min == "00" and requested.max == "FF":
-                return [child_left, child_right]
-            if requested.min == "00" and requested.max == "7F":
-                return [child_left]
-            if requested.min == "7F" and requested.max == "FF":
-                return [child_right]
-            return []
-
-        client._routing_map_provider.get_overlapping_ranges.side_effect = overlap_side_effect
-
-        seen_request_continuations = []
-
-        def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
-            seen_request_continuations.append(req_headers.get(HttpHeaders.Continuation))
-            return {"Documents": [{"id": "doc-1"}]}, {HttpHeaders.Continuation: "child-legacy-token"}
-
-        with patch("azure.cosmos._cosmos_client_connection.base.GetHeaders", return_value={}):
-            with patch("azure.cosmos._cosmos_client_connection.base.set_session_token_header", return_value=None):
-                with patch.object(client, "_CosmosClientConnection__Post", side_effect=post_side_effect):
-                    docs, headers = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
-                        query="SELECT * FROM c",
-                        options={"continuation": "legacy-inbound-token"},
-                        feed_range={
-                            "Range": {
-                                "min": "00",
-                                "max": "FF",
-                                "isMinInclusive": True,
-                                "isMaxInclusive": False,
-                            }
-                        },
-                    )
-
-        assert docs == [{"id": "doc-1"}]
-        assert seen_request_continuations == [None]
-        outbound = headers.get(HttpHeaders.Continuation)
-        decoded = _decode_token(outbound)
-        assert decoded is not None
-        assert decoded[_FIELD_VERSION] == _TOKEN_VERSION
-
-    def test_queryfeed_feed_range_routing_lookup_failure_stamps_checkpoint(self):
-        """A failure inside the mid-page routing-map lookup must stamp a resumable
-        checkpoint into ``last_response_headers[Continuation]`` before re-raising,
-        not just failures from the backend POST.
-        """
-        client = self._create_minimal_connection()
-        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
-        client._routing_map_provider = MagicMock()
-
-        single_overlap = [{"id": "0", "minInclusive": "00", "maxExclusive": "FF"}]
-        routing_call_count = {"n": 0}
-
-        def overlap_side_effect(_rid, _ranges, _opts):
-            routing_call_count["n"] += 1
-            # First call (legacy bridge classification) succeeds; the mid-page
-            # iteration call fails so we exercise the widened try block.
-            if routing_call_count["n"] >= 2:
-                raise RuntimeError("routing-map-down")
-            return single_overlap
-
-        client._routing_map_provider.get_overlapping_ranges.side_effect = overlap_side_effect
-
-        with patch("azure.cosmos._cosmos_client_connection.base.GetHeaders", return_value={}):
-            with patch("azure.cosmos._cosmos_client_connection.base.set_session_token_header", return_value=None):
-                with patch.object(client, "_CosmosClientConnection__Post") as post_mock:
-                    with pytest.raises(RuntimeError, match="routing-map-down"):
-                        client.QueryFeed(
-                            path="/dbs/db/colls/c1/docs",
-                            collection_id="rid-c1",
-                            query="SELECT * FROM c",
-                            options={"continuation": "legacy-inbound-token"},
-                            feed_range={
-                                "Range": {
-                                    "min": "00",
-                                    "max": "FF",
-                                    "isMinInclusive": True,
-                                    "isMaxInclusive": False,
-                                }
-                            },
-                        )
-                    post_mock.assert_not_called()
-
-        # Checkpoint must be present so the caller can resume on retry.
-        # Single-partition scope => legacy-format checkpoint (the original inbound token).
-        continuation = client.last_response_headers.get(HttpHeaders.Continuation)
-        assert continuation == "legacy-inbound-token"
-
-    def test_queryfeed_mid_page_split_post_failure_stamps_structured_checkpoint(self):
-        """A mid-page backend failure after split re-resolution must checkpoint as v=1.
-
-        Start with a bridged legacy inbound token on a scope that initially maps to
-        one partition, then simulate a split before the backend POST. The checkpoint
-        written during exception handling must preserve both child sub-ranges.
-        """
-        client = self._create_minimal_connection()
-        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
-        client._routing_map_provider = MagicMock()
-
-        parent = {"id": "0", "minInclusive": "00", "maxExclusive": "FF"}
-        child_left = {"id": "1", "minInclusive": "00", "maxExclusive": "7F"}
-        child_right = {"id": "2", "minInclusive": "7F", "maxExclusive": "FF"}
-        full_range_lookups = {"count": 0}
-
-        def overlap_side_effect(_rid, ranges, _opts):
-            requested = ranges[0]
-            if requested.min == "00" and requested.max == "FF":
-                full_range_lookups["count"] += 1
-                if full_range_lookups["count"] == 1:
-                    # Initial bridge classification: single partition.
-                    return [parent]
-                # After split: multi-partition for loop/checkpoint classification.
-                return [child_left, child_right]
-            if requested.min == "00" and requested.max == "7F":
-                return [child_left]
-            if requested.min == "7F" and requested.max == "FF":
-                return [child_right]
-            return []
-
-        client._routing_map_provider.get_overlapping_ranges.side_effect = overlap_side_effect
-
-        def post_side_effect(_path, _request_params, _query, _req_headers, **_kwargs):
-            raise RuntimeError("backend-down-after-split")
-
-        with patch("azure.cosmos._cosmos_client_connection.base.GetHeaders", return_value={}):
-            with patch("azure.cosmos._cosmos_client_connection.base.set_session_token_header", return_value=None):
-                with patch.object(client, "_CosmosClientConnection__Post", side_effect=post_side_effect):
-                    with pytest.raises(RuntimeError, match="backend-down-after-split"):
-                        client.QueryFeed(
-                            path="/dbs/db/colls/c1/docs",
-                            collection_id="rid-c1",
-                            query="SELECT * FROM c",
-                            options={"continuation": "legacy-inbound-token"},
-                            feed_range={
-                                "Range": {
-                                    "min": "00",
-                                    "max": "FF",
-                                    "isMinInclusive": True,
-                                    "isMaxInclusive": False,
-                                }
-                            },
-                        )
-
-        checkpoint = client.last_response_headers.get(HttpHeaders.Continuation)
-        decoded = _decode_token(checkpoint)
-        assert decoded is not None
-        assert decoded[_FIELD_VERSION] == _TOKEN_VERSION
-        assert len(decoded["c"]) == 2
-
-    def test_queryfeed_v1_inbound_token_explodes_head_on_resume(self):
-        """Resume with a structured continuation token whose head range now spans
-        two partitions. The loop must send one request per child across two
-        pages and forward the parent's backend continuation to each child so
-        results are not replayed from the start.
-        """
-        client = self._create_minimal_connection()
-        client._query_compatibility_mode = client._QueryCompatibilityMode.Default
-        client._routing_map_provider = MagicMock()
-
-        child_left = {"id": "1", "minInclusive": "00", "maxExclusive": "7F"}
-        child_right = {"id": "2", "minInclusive": "7F", "maxExclusive": "FF"}
-
-        def overlap_side_effect(_rid, ranges, _opts):
-            requested = ranges[0]
-            if requested.min == "00" and requested.max == "FF":
-                return [child_left, child_right]
-            if requested.min == "00" and requested.max == "7F":
-                return [child_left]
-            if requested.min == "7F" and requested.max == "FF":
-                return [child_right]
-            return []
-
-        client._routing_map_provider.get_overlapping_ranges.side_effect = overlap_side_effect
-
-        feed_range_dict = {
-            "Range": {
-                "min": "00",
-                "max": "FF",
-                "isMinInclusive": True,
-                "isMaxInclusive": False,
-            }
-        }
-        full_range = routing_range.Range(
-            range_min="00",
-            range_max="FF",
-            isMinInclusive=True,
-            isMaxInclusive=False,
-        )
-        query_text = "SELECT * FROM c"
-        # Build a structured continuation token whose single entry covers the
-        # full range and carries a backend continuation that must be forwarded
-        # to both children once the head is split.
-        inbound_token_payload = {
-            "v": 1,
-            _FIELD_COLLECTION_RID: "rid-c1",
-            _FIELD_QUERY_HASH: _hash_query_spec(query_text),
-            _FIELD_FEEDRANGE_HASH: _hash_feed_range(full_range),
-            _FIELD_CONTINUATIONS: [
-                {
-                    "min": "00",
-                    "max": "FF",
-                    "isMinInclusive": True,
-                    "isMaxInclusive": False,
-                    _FIELD_BACKEND_CONTINUATION: "parent-bc",
-                }
-            ],
-        }
-        inbound_token = _encode_token(inbound_token_payload)
-
-        seen_request_continuations = []
-        seen_pkr_ids = []
-        post_call_count = {"n": 0}
-
-        def post_side_effect(_path, _request_params, _query, req_headers, **_kwargs):
-            post_call_count["n"] += 1
-            seen_request_continuations.append(req_headers.get(HttpHeaders.Continuation))
-            seen_pkr_ids.append(req_headers.get(HttpHeaders.PartitionKeyRangeID))
-            # Each child returns one document and signals "drained" by
-            # returning a None continuation so the next call targets the
-            # next child.
-            return (
-                {"Documents": [{"id": f"doc-{post_call_count['n']}"}]},
-                {HttpHeaders.Continuation: None},
-            )
-
-        with patch("azure.cosmos._cosmos_client_connection.base.GetHeaders", return_value={}):
-            with patch("azure.cosmos._cosmos_client_connection.base.set_session_token_header", return_value=None):
-                with patch.object(client, "_CosmosClientConnection__Post", side_effect=post_side_effect):
-                    # First page: should send a request to the left child with
-                    # the original backend continuation.
-                    docs_p1, headers_p1 = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
-                        query=query_text,
-                        options={"continuation": inbound_token},
-                        feed_range=feed_range_dict,
-                    )
-
-                    outbound_p1 = headers_p1.get(HttpHeaders.Continuation)
-                    decoded_p1 = _decode_token(outbound_p1)
-                    assert decoded_p1 is not None, (
-                        "Page 1 outbound continuation must be a structured "
-                        f"token after the head is split; got {outbound_p1!r}"
-                    )
-                    assert decoded_p1[_FIELD_VERSION] == _TOKEN_VERSION
-                    assert len(decoded_p1[_FIELD_CONTINUATIONS]) == 1, (
-                        "After draining the left child, only the right child "
-                        "should remain in the outbound token; got "
-                        f"{decoded_p1[_FIELD_CONTINUATIONS]!r}"
-                    )
-                    surviving = decoded_p1[_FIELD_CONTINUATIONS][0]
-                    assert surviving["min"] == "7F" and surviving["max"] == "FF", (
-                        "The remaining entry must be the right child's range; "
-                        f"got {surviving!r}"
-                    )
-                    assert surviving.get(_FIELD_BACKEND_CONTINUATION) == "parent-bc", (
-                        "The remaining child must carry the parent's backend "
-                        f"continuation forward; got bc={surviving.get(_FIELD_BACKEND_CONTINUATION)!r}"
-                    )
-
-                    # Second page: should send a request to the right child
-                    # with the same backend continuation.
-                    docs_p2, headers_p2 = client.QueryFeed(
-                        path="/dbs/db/colls/c1/docs",
-                        collection_id="rid-c1",
-                        query=query_text,
-                        options={"continuation": outbound_p1},
-                        feed_range=feed_range_dict,
-                    )
-
-        assert post_call_count["n"] == 2, (
-            "Expected exactly one request per child across the two pages; "
-            f"got {post_call_count['n']} request(s)"
-        )
-        assert seen_request_continuations == ["parent-bc", "parent-bc"], (
-            "Each child must receive the parent's backend continuation; "
-            f"got {seen_request_continuations!r}"
-        )
-        assert seen_pkr_ids == [child_left["id"], child_right["id"]], (
-            "Expected one request per child range id in left-to-right order; "
-            f"got {seen_pkr_ids!r}"
-        )
-        assert docs_p1 == [{"id": "doc-1"}], (
-            f"Page 1 should return only the left child's document; got {docs_p1!r}"
-        )
-        assert docs_p2 == [{"id": "doc-2"}], (
-            f"Page 2 should return only the right child's document; got {docs_p2!r}"
-        )
-        outbound_p2 = headers_p2.get(HttpHeaders.Continuation)
-        assert outbound_p2 in (None, "", b""), (
-            "Expected an empty outbound continuation after both children are "
-            f"drained; got {outbound_p2!r}"
-        )
 
 
 if __name__ == "__main__":

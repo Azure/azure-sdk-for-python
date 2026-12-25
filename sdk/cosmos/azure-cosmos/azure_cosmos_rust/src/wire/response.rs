@@ -221,6 +221,39 @@ fn backend_response_tuple_from_success<'py>(
     }
 }
 
+pub(super) fn tuple_from_item_feed_result<'py>(
+    py: Python<'py>,
+    result: Result<Option<CosmosResponse>, CosmosError>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    match result {
+        Ok(Some(response)) => backend_response_tuple_from_success(py, response, true),
+        Ok(None) => backend_response_tuple(
+            py,
+            200,
+            0,
+            PyDict::new_bound(py),
+            br#"{"Documents":[]}"#,
+            None,
+        ),
+        Err(error) if error.status() == status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE => Err(
+            super::_UnsupportedQueryFeatureError::new_err(error.to_string()),
+        ),
+        Err(error) => {
+            restore_credential_exception(py, &error)?;
+            if let Some(response) = error.response() {
+                return backend_response_tuple_from_success(py, response.clone(), true);
+            }
+            if error.status().status_code() == azure_core::http::StatusCode::BadRequest
+                && error.status() != status_codes::CLIENT_BAD_REQUEST
+                && error.status() != status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS
+            {
+                return Err(PyValueError::new_err(error.to_string()));
+            }
+            tuple_from_result(py, Err(error))
+        }
+    }
+}
+
 pub(super) fn read_many_page<'py>(
     py: Python<'py>,
     result: Result<CosmosResponse, CosmosError>,
@@ -438,6 +471,47 @@ fn response_headers_dict<'py>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feed_errors_without_a_response_keep_their_typed_classification() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let error = |status| {
+                CosmosError::builder()
+                    .with_status(status)
+                    .with_message("detail independent of classification")
+                    .build()
+            };
+            for status in [
+                status_codes::CLIENT_BAD_REQUEST,
+                status_codes::CLIENT_PARTITION_KEY_TOO_MANY_COMPONENTS,
+            ] {
+                let expected = tuple_from_result(py, Err(error(status))).unwrap();
+                let actual = tuple_from_item_feed_result(py, Err(error(status))).unwrap();
+                assert!(actual.eq(expected).unwrap());
+            }
+            for status in [
+                status_codes::CLIENT_OPAQUE_TOKEN_INVALID_FOR_CROSS_PARTITION_QUERY,
+                status_codes::CLIENT_BUFFERED_QUERY_REQUIRES_FINITE_WINDOW,
+            ] {
+                let actual = tuple_from_item_feed_result(py, Err(error(status))).unwrap_err();
+                assert!(actual.is_instance_of::<PyValueError>(py));
+                assert!(actual.to_string().contains("detail independent"));
+            }
+            let unsupported = tuple_from_item_feed_result(
+                py,
+                Err(error(status_codes::CLIENT_UNSUPPORTED_QUERY_FEATURE)),
+            )
+            .unwrap_err();
+            assert!(unsupported.is_instance_of::<super::super::_UnsupportedQueryFeatureError>(py));
+            let transport = tuple_from_item_feed_result(
+                py,
+                Err(error(status_codes::TRANSPORT_CONNECTION_FAILED)),
+            )
+            .unwrap_err();
+            assert!(transport.is_instance_of::<_DriverTransportError>(py));
+        });
+    }
 
     #[test]
     fn errors_created_in_the_sdk_keep_status_and_message() {

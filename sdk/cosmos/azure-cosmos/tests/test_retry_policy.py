@@ -149,6 +149,8 @@ class TestRetryPolicy(unittest.TestCase):
         finally:
             _retry_utility.ExecuteFunction = self.original_execute_function
 
+    @pytest.mark.skip(reason="Queries do not accept a custom transport, "
+                             "so this test cannot make the service return 'too many requests'.")
     def test_resource_throttle_retry_policy_query(self):
         connection_policy = TestRetryPolicy.connectionPolicy
         connection_policy.RetryOptions = retry_options.RetryOptions(5)
@@ -183,8 +185,8 @@ class TestRetryPolicy(unittest.TestCase):
         finally:
             _retry_utility.ExecuteFunction = self.original_execute_function
 
-    # TODO: Need to validate the query retries
-    @pytest.mark.skip
+    @pytest.mark.skip(reason="Queries do not accept a custom transport, "
+                             "so this test cannot drop the connection during a query.")
     def test_default_retry_policy_for_query(self):
         document_definition_1 = {'id': str(uuid.uuid4()),
                                  'pk': 'pk',

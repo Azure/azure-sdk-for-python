@@ -13,6 +13,23 @@ _EMPTY_SETTINGS = bytes([0, 0, 0, 4, 0, 0, 0, 0, 0])
 _HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0, 0, 0, 0, 0, 0x0D])
 
 
+def _reply_to_query(handler, data_reply, item, attempts):
+    if handler.headers.get("x-ms-cosmos-is-query-plan-request"):
+        handler._reply(200, {
+            "partitionedQueryExecutionInfoVersion": 1,
+            "queryInfo": {},
+            "queryRanges": [{"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}],
+        })
+    elif handler.headers.get("x-ms-documentdb-isquery"):
+        status, body, headers = (data_reply("query", handler.headers) if data_reply
+                                 else (200, {"Documents": [item], "_count": 1}, {}))
+        attempts.append((handler.server.region, status))
+        handler._reply(status, body, headers=headers)
+    else:
+        return False
+    return True
+
+
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
                      container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None,
@@ -22,7 +39,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
     A None fault closes the connection after receiving the request, without a reply.
     read_headers and write_headers, when given, collect the headers of each item read and item write.
     container_reads, when given, gets one entry for each request that reads the container.
-    data_reply can supply a body and response headers for item reads and queries.
+    data_reply can supply a status, body and response headers for item reads and queries.
 
     Hedging is turned off with a client option, not an environment variable. The SDK reads environment
     settings once per process, so a variable set by one test would be ignored or would leak into others.
@@ -96,8 +113,8 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                 body = {"PartitionKeyRanges": ranges, "_count": len(ranges)}
             elif path.endswith("/docs/item"):
                 if data_reply:
-                    body, headers = data_reply("read", self.headers)
-                    self._reply(200, body, headers=headers)
+                    status, body, headers = data_reply("read", self.headers)
+                    self._reply(status, body, headers=headers)
                     return
                 if read_headers is not None:
                     read_headers.append(self.headers)
@@ -107,17 +124,17 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                     self.close_connection = True
                     return
                 body = item if status == 200 else {"message": "injected read fault"}
+            elif path.endswith("/colls/coll/docs"):
+                attempts.append((self.server.region, 200))
+                body = {"Documents": [item], "_count": 1}
             else:
                 status, body = 404, {"message": "unexpected resource"}
             self._reply(status, body, etag=path.endswith("/pkranges"))
 
         def do_POST(self):
-            path = self.path.rstrip("/")
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-            if path.endswith("/colls/coll/docs"):
-                if data_reply and self.headers.get("x-ms-documentdb-isquery"):
-                    body, headers = data_reply("query", self.headers)
-                    self._reply(200, body, headers=headers)
+            if self.path.rstrip("/").endswith("/colls/coll/docs"):
+                if _reply_to_query(self, data_reply, item, attempts):
                     return
                 if write_headers is not None:
                     write_headers.append(self.headers)

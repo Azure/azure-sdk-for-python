@@ -7,10 +7,9 @@ import uuid
 import pytest
 from azure.core.paging import ItemPaged
 
-import azure.cosmos._base as base
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
-from azure.cosmos import _query_iterable as query_iterable, DatabaseProxy, ContainerProxy
+from azure.cosmos import DatabaseProxy, ContainerProxy
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 
@@ -432,24 +431,8 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         partition_key_range = list(self.client.client_connection._ReadPartitionKeyRanges(self.collection_link))
         docs_by_partition_key_range_id = {}
         for r in partition_key_range:
-            options = {}
-
-            path = base.GetPathFromLink(self.collection_link, 'docs')
-            collection_id = base.GetResourceIdOrFullNameFromLink(self.collection_link)
-
-            def fetch_fn(options):
-                return self.client.client_connection.QueryFeed(path, collection_id, query, options, r['id'])
-
-            docResultsIterable = ItemPaged(
-                self.client.client_connection,
-                query,
-                options,
-                fetch_function=fetch_fn,
-                collection_link=self.collection_link,
-                page_iterator_class=query_iterable.QueryIterable
-            )
-
-            docs = list(docResultsIterable)
+            feed_range = {"Range": {"min": r["minInclusive"], "max": r["maxExclusive"]}}
+            docs = list(self.created_container.query_items(query=query, feed_range=feed_range))
             self.assertFalse(r['id'] in docs_by_partition_key_range_id)
             docs_by_partition_key_range_id[r['id']] = docs
         return docs_by_partition_key_range_id
@@ -465,7 +448,6 @@ class TestCrossPartitionTopOrderBy(unittest.TestCase):
         )
 
         self.assertTrue(isinstance(result_iterable, ItemPaged))
-        self.assertEqual(result_iterable._page_iterator_class, query_iterable.QueryIterable)
 
         ######################################
         # test next() behavior
