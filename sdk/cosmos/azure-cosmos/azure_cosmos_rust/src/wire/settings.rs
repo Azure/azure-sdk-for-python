@@ -524,6 +524,7 @@ mod tests {
                 "replace_item",
                 "patch_item",
                 "delete_item",
+                "execute_item_batch",
             ] {
                 let request = prepared(py, operation);
                 assert!(extract_settings(&request).is_ok(), "{operation}");

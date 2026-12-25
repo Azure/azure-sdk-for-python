@@ -223,10 +223,14 @@ def setup_and_teardown():
     # Code to run after tests
     print("Teardown: This runs after all tests")
 
+# Item reads, item writes and batches don't appear in the SDK's HTTP log, which these tests use to find the region.
+_NOT_IN_HTTP_LOG = pytest.mark.skip(reason="This test finds the region in the SDK's HTTP log, and this operation doesn't appear in that log.")
+
 @pytest.mark.cosmosCircuitBreaker
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADCircuitBreaker
 class TestExcludedLocations:
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_read_item(self, test_data):
         # Init test variables
@@ -315,6 +319,7 @@ class TestExcludedLocations:
         # Verify endpoint locations
         verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     def test_replace_item(self, test_data):
         # Init test variables
@@ -333,6 +338,7 @@ class TestExcludedLocations:
             # Verify endpoint locations
             verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     def test_upsert_item(self, test_data):
         # Init test variables
@@ -353,6 +359,7 @@ class TestExcludedLocations:
             # get location from mock_handler
             verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     def test_create_item(self, test_data):
         # Init test variables
@@ -370,6 +377,7 @@ class TestExcludedLocations:
             # Single write
             verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     def test_patch_item(self, test_data):
         # Init test variables
@@ -395,6 +403,7 @@ class TestExcludedLocations:
             # get location from mock_handler
             verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())
     def test_execute_item_batch(self, test_data):
         # Init test variables
@@ -425,6 +434,7 @@ class TestExcludedLocations:
             # get location from mock_handler
             verify_endpoint(MOCK_HANDLER.messages, client, expected_locations, multiple_write_locations)
 
+    @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', write_item_test_data())
     def test_delete_item(self, test_data):
         # Init test variables

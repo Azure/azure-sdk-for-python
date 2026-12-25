@@ -21,6 +21,7 @@ use azure_data_cosmos_driver::{
         OperationOptionsBuilder, ReadConsistencyStrategy, Region, ThroughputControlOptionsBuilder,
     },
 };
+use pyo3::exceptions::PyTimeoutError;
 use std::sync::Mutex;
 
 #[derive(Debug)]

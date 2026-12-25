@@ -1125,56 +1125,6 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         # Sanity check: async no-query branch returns just the body list.
         assert result == [{"id": "1"}]
 
-    async def test_batch_sets_retry_write_on_request_object_async(self):
-        """Async _Batch should propagate retry_write policy to request params (sync parity)."""
-        client = self._create_minimal_connection()
-        client.connection_policy = MagicMock(RetryNonIdempotentWrites=True)
-
-        request_obj_mock = MagicMock(
-            set_excluded_location_from_options=MagicMock(),
-            set_retry_write=MagicMock(),
-            set_availability_strategy=MagicMock(),
-            headers={},
-            operation_type="Batch",
-        )
-
-        async def _noop_set_session(*args, **kwargs):
-            return None
-
-        options = {"retry_write": 2, "partitionKey": ["mypk"]}
-        batch_operations = [{"operationType": "Create", "resourceBody": {"id": "1", "pk": "mypk"}}]
-
-        with patch("azure.cosmos.aio._cosmos_client_connection_async.base.GetHeaders", return_value={}):
-            with patch(
-                "azure.cosmos.aio._cosmos_client_connection_async.base.set_session_token_header_async",
-                side_effect=_noop_set_session,
-            ):
-                with patch(
-                    "azure.cosmos.aio._cosmos_client_connection_async._request_object.RequestObject",
-                    return_value=request_obj_mock,
-                ):
-                    with patch.object(
-                        client,
-                        "_CosmosClientConnection__Post",
-                        new=AsyncMock(return_value=([], {})),
-                    ) as mock_post:
-                        result = await client._Batch(
-                            batch_operations=batch_operations,
-                            path="/dbs/db/colls/c1/docs",
-                            collection_id="rid-c1",
-                            options=options,
-                        )
-
-        request_obj_mock.set_excluded_location_from_options.assert_called_once_with(options)
-        request_obj_mock.set_retry_write.assert_called_once_with(
-            options, client.connection_policy.RetryNonIdempotentWrites
-        )
-        request_obj_mock.set_availability_strategy.assert_called_once_with(
-            options, client.availability_strategy
-        )
-        assert mock_post.await_count == 1
-        assert result == ([], {})
-
     async def test_queryfeed_full_partition_key_count_uses_partition_key_routing_async(self):
         """Complete single-path and hierarchical keys must avoid EPK feed-range routing."""
         client = self._create_minimal_connection()

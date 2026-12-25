@@ -1352,12 +1352,26 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             success_documents = [document async for document in success_coll.read_all_items()]
             assert success_documents is not None
             assert len(success_documents) == 1
-            # 4. Item operations do not accept resource tokens, so they fail before any request is sent.
+            # 4. Item operations do not accept resource tokens, not even a token for the item itself,
+            # so they fail before any request is sent.
             doc_id = entities['doc']['id']
-            with pytest.raises(TypeError):
+            with pytest.raises(TypeError, match="Item operations require an account key or a token credential"):
                 await success_coll.read_item(item=doc_id, partition_key=doc_id)
-            with pytest.raises(TypeError):
+
+            with pytest.raises(TypeError, match="Item operations require an account key or a token credential"):
                 await success_coll.delete_item(doc_id, doc_id)
+
+            resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id + "/docs/" + doc_id:
+                                   entities['permissionOnDoc'].properties['_token']}
+
+        async with CosmosClient(
+                TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled.host, resource_tokens) as doc_client:
+
+            doc_coll = doc_client.get_database_client(db.id).get_container_client(success_coll.id)
+            with pytest.raises(TypeError, match="Item operations require an account key or a token credential"):
+                await doc_coll.read_item(doc_id, doc_id)
+            with pytest.raises(TypeError, match="Item operations require an account key or a token credential"):
+                await doc_coll.delete_item(doc_id, doc_id)
 
         await entities['db'].delete_container(entities['coll'])
 

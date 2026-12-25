@@ -17,11 +17,11 @@ from azure.core.pipeline.transport import HttpRequest
 from azure.cosmos import (
     _container_recreate_retry_policy,
     _retry_utility,
-    _synchronized_request,
     exceptions,
 )
 from azure.cosmos._availability_strategy_config import CrossRegionHedgingStrategy
 from azure.cosmos._availability_strategy_handler import CrossRegionHedgingHandler
+from azure.cosmos._backend._write_body import serialize_body_to_bytes
 from azure.cosmos._request_object import RequestObject
 from azure.cosmos.aio import (
     _asynchronous_availability_strategy_handler,
@@ -32,7 +32,7 @@ from azure.cosmos.http_constants import HttpHeaders, ResourceType, StatusCodes
 
 
 def _compact_request():
-    body = _synchronized_request._request_body_from_data(
+    body = serialize_body_to_bytes(
         {"id": "item", "pk": "日本", "text": "café 🎉"},
         ensure_ascii=False,
     )

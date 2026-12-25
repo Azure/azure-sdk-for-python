@@ -672,14 +672,17 @@ batch_operations = [
     ]
 batch_results = container.execute_item_batch(batch_operations=batch_operations, partition_key=partition_key)
 ```
-The batch operation kwargs dictionary is limited, and only takes a total of three different key values.
-In the case of wanting to use conditional patching within the batch, the use of `filter_predicate` key is available for the
-patch operation, or in case of wanting to use etags with any of the operations, the use of the `if_match_etag`/`if_none_match_etag`
-keys is available as well.
+The batch operation kwargs dictionary is limited to two keys.
+For conditional patching within the batch, use the `filter_predicate` key on the patch operation.
+To change an item only if it still has a known ETag, use the `if_match_etag` key on an `upsert`, `replace`,
+`patch` or `delete` operation. The service doesn't check other conditions inside a batch, so `if_none_match_etag`
+on any operation, and `if_match_etag` on `create` or `read`, raise `TypeError`. The ETag must be a non-empty
+string. Passing `None`, for example from `item.get("_etag")`, raises `TypeError`; to run an entry without a
+condition, leave out `if_match_etag`.
 ```python
 batch_operations = [
         ("replace", (item_id, item_body), {"if_match_etag": etag}),
-        ("patch", (item_id, operations), {"filter_predicate": filter_predicate, "if_none_match_etag": etag}),
+        ("patch", (item_id, operations), {"filter_predicate": filter_predicate, "if_match_etag": etag}),
     ]
 ```
 

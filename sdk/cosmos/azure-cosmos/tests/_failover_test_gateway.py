@@ -16,10 +16,10 @@ _HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0,
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
                      container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None):
-    """Serve local regions; inject faults only on point reads and item creates.
+    """Serve local regions; inject faults only on point reads and item writes.
 
     A None fault closes the connection after receiving the request, without a reply.
-    read_headers and write_headers, when given, collect the headers of each item read and item create.
+    read_headers and write_headers, when given, collect the headers of each item read and item write.
     container_reads, when given, gets one entry for each request that reads the container.
 
     Hedging is turned off with a client option, not an environment variable. The SDK reads environment
@@ -110,12 +110,16 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             if path.endswith("/colls/coll/docs"):
                 if write_headers is not None:
                     write_headers.append(self.headers)
-                status = error_code if always_fail or not attempts else 201
+                success_status = 200 if isinstance(sent, list) else 201
+                status = error_code if always_fail or not attempts else success_status
                 attempts.append((self.server.region, status))
                 if status is None:
                     self.close_connection = True
                     return
-                body = sent if status == 201 else {"message": "injected write fault"}
+                if isinstance(sent, list):
+                    body = [{"statusCode": 201} for _ in sent] if status == 200 else {"message": "injected batch fault"}
+                else:
+                    body = sent if status == 201 else {"message": "injected write fault"}
             else:
                 status, body = 404, {"message": "unexpected resource"}
             self._reply(status, body)
