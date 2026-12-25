@@ -2,6 +2,7 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
+from unittest.mock import Mock, call
 import uuid
 import pytest
 
@@ -9,6 +10,62 @@ import azure.cosmos.cosmos_client as cosmos_client
 import test_config
 from azure.cosmos.partition_key import PartitionKey, _get_partition_key_from_partition_key_definition
 from azure.cosmos.container import _get_epk_range_for_partition_key
+from azure.core.exceptions import ServiceResponseError
+from azure.cosmos.exceptions import CosmosResourceExistsError
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("first_create_landed", [True, False])
+def test_fixture_create_recovers_after_transport_timeout(monkeypatch, first_create_landed):
+    monkeypatch.setattr(test_config, "_CHANGE_FEED_RETRY_DELAYS", (0, 0.001))
+    item = {"id": "1", "pk": "a"}
+    container = Mock()
+    timeout = ServiceResponseError("Request failed: 503/20003 (TransportGenerated503): operation timed out")
+    container.create_item.side_effect = [timeout, CosmosResourceExistsError() if first_create_landed else item]
+    container.read_item.side_effect = lambda *args, **kwargs: container.create_item.call_args_list[0].kwargs["body"]
+
+    result = test_config.create_change_feed_test_item(container, item, "a")
+    sent = container.create_item.call_args_list[0].kwargs["body"]
+    assert result == (sent if first_create_landed else item)
+    assert container.create_item.call_args_list == [call(body=sent), call(body=sent)]
+    if first_create_landed:
+        container.read_item.assert_called_once_with("1", partition_key="a")
+    else:
+        container.read_item.assert_not_called()
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("difference", [{}, {"fixtureCreateId": "another-create"}, {"value": "different"}])
+def test_fixture_create_checks_conflict_on_first_response(difference):
+    container = Mock()
+    item = {"id": "1", "pk": "a", "value": "expected"}
+    container.create_item.side_effect = CosmosResourceExistsError()
+    container.read_item.side_effect = lambda *args, **kwargs: {
+        **container.create_item.call_args.kwargs["body"], "_etag": "etag", **difference
+    }
+
+    if difference:
+        with pytest.raises(CosmosResourceExistsError):
+            test_config.create_change_feed_test_item(container, item, "a")
+    else:
+        stored = test_config.create_change_feed_test_item(container, item, "a")
+        assert stored["_etag"] == "etag"
+
+    assert "fixtureCreateId" not in item
+    container.create_item.assert_called_once()
+    container.read_item.assert_called_once_with("1", partition_key="a")
+
+
+@pytest.mark.cosmosEmulator
+def test_fixture_create_propagates_other_transport_errors():
+    container = Mock()
+    error = ServiceResponseError("Request failed: 503/20003 (TransportGenerated503): connection reset")
+    container.create_item.side_effect = error
+    with pytest.raises(ServiceResponseError) as raised:
+        test_config.create_change_feed_test_item(container, {"id": "1"}, "a")
+    assert raised.value is error
+    container.create_item.assert_called_once()
+
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong

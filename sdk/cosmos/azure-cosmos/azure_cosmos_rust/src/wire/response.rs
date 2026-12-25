@@ -395,3 +395,42 @@ fn response_headers_dict<'py>(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_created_in_the_sdk_keep_status_and_message() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            for status in [
+                status_codes::CLIENT_BAD_REQUEST,
+                status_codes::SERIALIZATION_REQUEST_BODY_INVALID,
+                CosmosStatus::new(azure_core::http::StatusCode::PreconditionFailed),
+            ] {
+                let error = CosmosError::builder()
+                    .with_status(status)
+                    .with_message("patch rejected")
+                    .build();
+                let tuple = tuple_from_result(py, Err(error)).unwrap();
+                assert_eq!(
+                    tuple.get_item(0).unwrap().extract::<u16>().unwrap(),
+                    u16::from(status.status_code())
+                );
+                assert_eq!(
+                    tuple.get_item(1).unwrap().extract::<u16>().unwrap(),
+                    status.sub_status().map(|s| s.value()).unwrap_or(0)
+                );
+                let bytes = tuple.get_item(3).unwrap().extract::<Vec<u8>>().unwrap();
+                let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                assert!(body["message"].as_str().unwrap().contains("patch rejected"));
+                let headers = tuple.get_item(2).unwrap();
+                let headers = headers.downcast::<PyDict>().unwrap();
+                assert!(!headers.contains("etag").unwrap());
+                assert!(!headers.contains("x-ms-request-charge").unwrap());
+                assert!(!headers.contains("x-ms-activity-id").unwrap());
+            }
+        });
+    }
+}

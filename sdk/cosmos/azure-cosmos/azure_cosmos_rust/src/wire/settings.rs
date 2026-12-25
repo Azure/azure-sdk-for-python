@@ -12,8 +12,8 @@
 use super::request::RequestHeadersAndOptions;
 use azure_core::http::headers::{HeaderName, HeaderValue};
 use azure_data_cosmos_driver::options::{
-    AvailabilityStrategy, EndToEndOperationLatencyPolicy, HedgeThreshold, HedgingStrategy,
-    PriorityLevel, ThroughputControlOptions, ThroughputControlOptionsBuilder,
+    AvailabilityStrategy, ContentResponseOnWrite, EndToEndOperationLatencyPolicy, HedgeThreshold,
+    HedgingStrategy, PriorityLevel, ThroughputControlOptions, ThroughputControlOptionsBuilder,
 };
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
@@ -229,7 +229,9 @@ pub(super) const PROTOCOL_MISMATCH: &str =
 /// Read all request settings into headers and request options.
 ///
 /// Steps: check the protocol, copy the raw headers, then apply the typed
-/// settings. A typed setting wins over the same raw header.
+/// settings. A typed setting wins over the same raw header. Code for a
+/// specific call may use a header later; for example, patch turns If-Match
+/// into a patch condition.
 pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestHeadersAndOptions> {
     validate_request_protocol(prepared)?;
     let settings = prepared
@@ -277,8 +279,7 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
     let throughput_control = read_throughput_control(&settings, &mut custom_headers)?;
     let activity_header = optional_setting::<String>(&settings, "activity_id")?.or(activity_id);
     let session_header = optional_setting::<String>(&settings, "session_token")?.or(session_token);
-    // Check that no_response is a boolean when set; reads ignore its value.
-    optional_setting::<bool>(&settings, "no_response")?;
+    let no_response = optional_setting::<bool>(&settings, "no_response")?;
     let excluded = optional_setting::<Vec<String>>(&settings, "excluded_locations")?;
     let configured_timeout_seconds = optional_setting::<f64>(&settings, "timeout_seconds")?;
     let configured_driver_timeout_policy =
@@ -288,11 +289,17 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
     Ok(RequestHeadersAndOptions {
         activity_header,
         session_header,
+        content_response_on_write: if no_response == Some(true) {
+            ContentResponseOnWrite::Disabled
+        } else {
+            ContentResponseOnWrite::Enabled
+        },
         excluded_regions_value: excluded.map(|regions| regions.into_iter().collect()),
         configured_driver_timeout_policy,
         remaining_binding_timeout: None,
         availability_strategy,
         read_consistency_strategy,
+        patch_strategy: None,
         throughput_control,
         utf8_decoding_mode: optional_setting::<String>(&settings, "utf8_decoding_mode")?
             .as_deref()
@@ -420,8 +427,181 @@ pub(crate) fn validate_custom_header(name: &str) -> PyResult<()> {
     }
     if name.eq_ignore_ascii_case("x-ms-documentdb-pre-trigger-include")
         || name.eq_ignore_ascii_case("x-ms-documentdb-post-trigger-include")
+        || name.eq_ignore_ascii_case("x-ms-documentdb-pre-trigger-exclude")
+        || name.eq_ignore_ascii_case("x-ms-documentdb-post-trigger-exclude")
     {
         return Err(triggers_not_supported(name));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::types::PyDict;
+
+    #[test]
+    fn trigger_headers_are_rejected_in_any_letter_case() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            let prepared = py
+                .import_bound("types")
+                .unwrap()
+                .getattr("SimpleNamespace")
+                .unwrap()
+                .call0()
+                .unwrap();
+            for name in [
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-INCLUDE",
+                "x-ms-documentdb-post-trigger-include",
+                "X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE",
+                "x-ms-documentdb-post-trigger-exclude",
+            ] {
+                let headers = PyDict::new_bound(py);
+                headers.set_item(name, "validateOrder").unwrap();
+                prepared.setattr("headers", headers).unwrap();
+                let error = copy_prepared_headers(&prepared).err().unwrap();
+                assert!(error.is_instance_of::<PyTypeError>(py), "{name}");
+            }
+            let headers = PyDict::new_bound(py);
+            headers.set_item("x-customer-header", "kept").unwrap();
+            prepared.setattr("headers", headers).unwrap();
+            let copied = copy_prepared_headers(&prepared).unwrap();
+            assert_eq!(
+                copied.custom_headers[&HeaderName::from_static("x-customer-header")].as_str(),
+                "kept"
+            );
+        });
+    }
+
+    fn namespace<'py>(py: Python<'py>, fields: &Bound<'py, PyDict>) -> Bound<'py, PyAny> {
+        py.import_bound("types")
+            .unwrap()
+            .getattr("SimpleNamespace")
+            .unwrap()
+            .call((), Some(fields))
+            .unwrap()
+    }
+
+    /// A request with every setting present and set to None.
+    fn prepared<'py>(py: Python<'py>, operation: &str) -> Bound<'py, PyAny> {
+        let groups = _request_settings_schema();
+        let settings = PyDict::new_bound(py);
+        for name in CORE_FIELDS {
+            settings.set_item(name, py.None()).unwrap();
+        }
+        settings.set_item("protocol_version", 4).unwrap();
+        for (attribute, group) in [
+            ("item", "ItemSettings"),
+            ("query", "QuerySettings"),
+            ("resource", "ResourceSettings"),
+        ] {
+            let members = PyDict::new_bound(py);
+            for field in &groups[group] {
+                members.set_item(field, py.None()).unwrap();
+            }
+            settings
+                .set_item(attribute, namespace(py, &members))
+                .unwrap();
+        }
+        let request = PyDict::new_bound(py);
+        request.set_item("protocol_version", 4).unwrap();
+        request.set_item("op", operation).unwrap();
+        request
+            .set_item("settings", namespace(py, &settings))
+            .unwrap();
+        request.set_item("headers", PyDict::new_bound(py)).unwrap();
+        namespace(py, &request)
+    }
+
+    #[test]
+    fn writes_reject_a_read_consistency_strategy() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            for operation in [
+                "create_item",
+                "upsert_item",
+                "replace_item",
+                "patch_item",
+                "delete_item",
+            ] {
+                let request = prepared(py, operation);
+                assert!(extract_settings(&request).is_ok(), "{operation}");
+                request
+                    .getattr("settings")
+                    .unwrap()
+                    .setattr("read_consistency_strategy", "Session")
+                    .unwrap();
+                let error = extract_settings(&request).err().unwrap();
+                assert!(error.is_instance_of::<PyValueError>(py), "{operation}");
+            }
+            let read = prepared(py, "read_item");
+            read.getattr("settings")
+                .unwrap()
+                .setattr("read_consistency_strategy", "Session")
+                .unwrap();
+            assert!(extract_settings(&read)
+                .unwrap()
+                .read_consistency_strategy
+                .is_some());
+        });
+    }
+
+    #[test]
+    fn consistency_level_setting_and_raw_consistency_headers_are_rejected() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            for operation in ["read_item", "create_item"] {
+                let request = prepared(py, operation);
+                let settings = request.getattr("settings").unwrap();
+                settings.setattr("consistency_level", "Session").unwrap();
+                let error = extract_settings(&request).err().unwrap();
+                assert!(error.is_instance_of::<PyTypeError>(py), "{operation}");
+                settings.delattr("consistency_level").unwrap();
+
+                let headers = request.getattr("headers").unwrap();
+                for name in [
+                    "X-MS-CONSISTENCY-LEVEL",
+                    "X-Ms-Cosmos-Read-Consistency-Strategy",
+                ] {
+                    headers.set_item(name, "Session").unwrap();
+                    let error = extract_settings(&request).err().unwrap();
+                    assert!(error.is_instance_of::<PyValueError>(py), "{name}");
+                    headers.del_item(name).unwrap();
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn trigger_settings_and_hedging_steps_are_rejected() {
+        pyo3::prepare_freethreaded_python();
+        Python::with_gil(|py| {
+            for field in ["pre_triggers", "post_triggers"] {
+                let request = prepared(py, "create_item");
+                request
+                    .getattr("settings")
+                    .unwrap()
+                    .getattr("item")
+                    .unwrap()
+                    .setattr(field, vec!["validateOrder"])
+                    .unwrap();
+                let error = extract_settings(&request).err().unwrap();
+                assert!(error.is_instance_of::<PyTypeError>(py), "{field}");
+            }
+
+            let request = prepared(py, "create_item");
+            let hedging = PyDict::new_bound(py);
+            hedging.set_item("enabled", true).unwrap();
+            hedging.set_item("threshold_ms", 100).unwrap();
+            hedging.set_item("threshold_steps_ms", 50).unwrap();
+            request
+                .getattr("settings")
+                .unwrap()
+                .setattr("hedging", namespace(py, &hedging))
+                .unwrap();
+            let error = extract_settings(&request).err().unwrap();
+            assert!(error.is_instance_of::<PyTypeError>(py));
+        });
+    }
 }

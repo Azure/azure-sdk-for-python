@@ -134,8 +134,10 @@ class TestBackwardsCompatibilityAsync(unittest.IsolatedAsyncioTestCase):
 
         # Item â€” data-plane operations use AAD client
         data_container = self.data_database.get_container_client(container.id)
-        item = await data_container.create_item({"id": str(uuid.uuid4()), "pk": 0}, etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
-        assert item is not None
+        # A new item has no version yet, so create_item rejects etag and match_condition before sending.
+        with pytest.raises(TypeError, match="create_item\\(\\) does not support 'etag'"):
+            await data_container.create_item({"id": str(uuid.uuid4()), "pk": 0}, etag=str(uuid.uuid4()),
+                                             match_condition=MatchConditions.IfModified)
         item2 = await data_container.upsert_item({"id": str(uuid.uuid4()), "pk": 0}, etag=str(uuid.uuid4()),
                                      match_condition=MatchConditions.IfNotModified)
         assert item2 is not None

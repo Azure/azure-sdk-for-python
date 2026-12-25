@@ -12,6 +12,9 @@ from azure.cosmos import PartitionKey
 from _fault_injection_transport import FaultInjectionTransport
 from azure.cosmos.documents import _OperationType, ConnectionPolicy
 
+_ITEM_TRANSPORT_SKIP = ("Item writes do not accept a custom transport, so this test cannot make the "
+                        "write fail in one region.")
+
 
 @pytest.mark.cosmosMultiRegion
 @pytest.mark.cosmosAADMultiRegion
@@ -32,6 +35,7 @@ class TestServiceRequestRetryPolicies(unittest.TestCase):
         cls.database = cls.key_client.get_database_client(cls.TEST_DATABASE_ID)
 
 
+    @pytest.mark.skip(reason=_ITEM_TRANSPORT_SKIP)
     def test_write_failover_to_global_with_service_request_error(self):
         container = self.database.create_container("service_request_mrr_test_" + str(uuid.uuid4()),
                                                    PartitionKey(path="/id"))

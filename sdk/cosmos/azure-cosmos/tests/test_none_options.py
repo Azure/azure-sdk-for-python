@@ -30,9 +30,9 @@ class TestNoneOptions(unittest.TestCase):
 
     def _create_sample_item(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 42}
-        self.container.create_item(item, pre_trigger_include=None, post_trigger_include=None, indexing_directive=None,
+        self.container.create_item(item, indexing_directive=None,
                                    enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                   priority=None, no_response=None, retry_write=None, throughput_bucket=None)
+                                   priority=None, no_response=None, throughput_bucket=None)
         return item
 
     def test_container_read_none_options(self):
@@ -42,10 +42,9 @@ class TestNoneOptions(unittest.TestCase):
 
     def test_container_create_item_none_options(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 1}
-        created = self.container.create_item(item, pre_trigger_include=None, post_trigger_include=None,
-                                             indexing_directive=None, enable_automatic_id_generation=False,
+        created = self.container.create_item(item, indexing_directive=None, enable_automatic_id_generation=False,
                                              session_token=None, initial_headers=None, priority=None, no_response=None,
-                                             retry_write=None, throughput_bucket=None)
+                                             throughput_bucket=None)
         assert created["id"] == item["id"]
 
     def test_container_read_item_rejects_options_for_other_operations(self):
@@ -94,37 +93,31 @@ class TestNoneOptions(unittest.TestCase):
 
     def test_upsert_item_none_options(self):
         item = {"id": str(uuid.uuid4()), "pk": "pk-value", "value": 5}
-        upserted = self.container.upsert_item(item, pre_trigger_include=None, post_trigger_include=None,
-                                              session_token=None, initial_headers=None, etag=None,
+        upserted = self.container.upsert_item(item, session_token=None, initial_headers=None, etag=None,
                                               match_condition=None, priority=None, no_response=None,
-                                              retry_write=None, throughput_bucket=None)
+                                              throughput_bucket=None)
         assert upserted["id"] == item["id"]
 
     def test_replace_item_none_options(self):
         item = self._create_sample_item()
         new_body = {"id": item["id"], "pk": item["pk"], "value": 999}
-        replaced = self.container.replace_item(item["id"], new_body, pre_trigger_include=None,
-                                               post_trigger_include=None, session_token=None,
+        replaced = self.container.replace_item(item["id"], new_body, session_token=None,
                                                initial_headers=None, etag=None, match_condition=None,
-                                               priority=None, no_response=None, retry_write=None,
-                                               throughput_bucket=None)
+                                               priority=None, no_response=None, throughput_bucket=None)
         assert replaced["value"] == 999
 
     def test_patch_item_none_options(self):
         item = self._create_sample_item()
         operations = [{"op": "add", "path": "/patched", "value": True}]
         patched = self.container.patch_item(item["id"], partition_key=item["pk"], patch_operations=operations,
-                                            filter_predicate=None, pre_trigger_include=None, post_trigger_include=None,
-                                            session_token=None, etag=None, match_condition=None, priority=None,
-                                            no_response=None, retry_write=None, throughput_bucket=None)
+                                            filter_predicate=None, session_token=None, etag=None, match_condition=None, priority=None,
+                                            no_response=None, throughput_bucket=None)
         assert patched["patched"] is True
 
     def test_delete_item_none_options(self):
         item = self._create_sample_item()
-        self.container.delete_item(item["id"], partition_key=item["pk"], pre_trigger_include=None,
-                                    post_trigger_include=None, session_token=None, initial_headers=None,
-                                    etag=None, match_condition=None, priority=None, retry_write=None,
-                                    throughput_bucket=None)
+        self.container.delete_item(item["id"], partition_key=item["pk"], session_token=None, initial_headers=None,
+                                    etag=None, match_condition=None, priority=None, throughput_bucket=None)
         with self.assertRaises(CosmosHttpResponseError):
             self.container.read_item(item["id"], partition_key=item["pk"],
                                      session_token=None, initial_headers=None,
@@ -156,9 +149,9 @@ class TestNoneOptions(unittest.TestCase):
         pk_value = "delete-pk"
         for _ in range(2):
             item = {"id": str(uuid.uuid4()), "pk": pk_value, "value": 1}
-            self.container.create_item(item, pre_trigger_include=None, post_trigger_include=None, indexing_directive=None,
+            self.container.create_item(item, indexing_directive=None,
                                        enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                       priority=None, no_response=None, retry_write=None, throughput_bucket=None)
+                                       priority=None, no_response=None, throughput_bucket=None)
         self.container.delete_all_items_by_partition_key(pk_value, pre_trigger_include=None, post_trigger_include=None,
                                                          session_token=None, throughput_bucket=None)
         pager = self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
@@ -186,9 +179,9 @@ class TestNoneOptions(unittest.TestCase):
     def test_query_items_change_feed_none_options(self):
         #Create an item, then acquire the change feed pager to verify the item appears in the feed.
         self.container.create_item({"id": str(uuid.uuid4()), "pk": "cf-pk", "value": 100},
-                                   pre_trigger_include=None, post_trigger_include=None, indexing_directive=None,
+                                   indexing_directive=None,
                                    enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                   priority=None, no_response=None, retry_write=None, throughput_bucket=None)
+                                   priority=None, no_response=None, throughput_bucket=None)
         pager = self.container.query_items_change_feed(max_item_count=None, start_time="Beginning", partition_key=None,
                                                        priority=None, mode=None, response_hook=None)
         changes = list(pager)

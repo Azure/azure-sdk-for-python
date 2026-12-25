@@ -1,7 +1,7 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
-"""Transport-level checks for compact UTF-8 item write bodies.
+"""Transport-level checks for compact UTF-8 request bodies, such as batch bodies.
 
 These tests send requests through the real ``azure-core`` sync and async
 transports to a local HTTP server and assert on the bytes that server receives.
@@ -104,7 +104,7 @@ def _latin1_encode_like_http_client(text):
 
 
 def _compact_body(document):
-    """Serialize exactly the way the SDK does for a compact item write.
+    """Serialize a body the way the SDK request pipeline does in compact mode.
 
     :param dict document: The item body to serialize.
     :returns: The serialized body and its UTF-8 byte length.

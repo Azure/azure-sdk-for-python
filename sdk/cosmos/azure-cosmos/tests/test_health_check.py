@@ -2,7 +2,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import unittest
-import uuid
 from time import sleep
 from typing import List
 
@@ -109,7 +108,7 @@ class TestHealthCheck:
         self.original_preferred_locations = setup[COLLECTION].client_connection.connection_policy.PreferredLocations
         setup[COLLECTION].client_connection.connection_policy.PreferredLocations = REGIONS
         try:
-            setup[COLLECTION].create_item(body={'id': 'item' + str(uuid.uuid4()), 'pk': 'pk'})
+            setup[COLLECTION].read()
         finally:
             _global_endpoint_manager._GlobalEndpointManager._GetDatabaseAccountStub = self.original_getDatabaseAccountStub
             _cosmos_client_connection.CosmosClientConnection.health_check = self.original_health_check

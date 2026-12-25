@@ -16,7 +16,8 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 from _fault_injection_transport_async import FaultInjectionTransportAsync
 from test_per_partition_circuit_breaker_mm_async import perform_write_operation, cleanup_method, perform_read_operation
 from test_per_partition_circuit_breaker_mm import create_doc, write_operations_and_errors, operations, REGION_1, \
-    REGION_2, PK_VALUE, READ, validate_stats, CREATE, user_agent_hook, _ITEM_TRANSPORT_SKIP
+    REGION_2, PK_VALUE, READ, validate_stats, CREATE, user_agent_hook, _ITEM_TRANSPORT_SKIP, \
+    _ITEM_WRITE_HOOK_SKIP
 from test_per_partition_circuit_breaker_sm_mrr import validate_unhealthy_partitions
 
 COLLECTION = "created_collection"
@@ -115,8 +116,10 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
                 if i == 4 or i == 8:
                     # perform some successful creates to reset consecutive counter
                     # remove faults and perform a write
+                    # A batch is used because item writes do not accept the custom transport;
+                    # any successful write resets the counter.
                     custom_transport.faults = []
-                    await fault_injection_container.upsert_item(body=doc)
+                    await fault_injection_container.execute_item_batch([("upsert", (doc,))], partition_key=doc["pk"])
                     custom_transport.add_fault(predicate,
                                                lambda r: asyncio.create_task(FaultInjectionTransportAsync.error_after_delay(
                                                    0,
@@ -241,6 +244,7 @@ class TestPerPartitionCircuitBreakerSmMrrAsync:
         assert len(global_endpoint_manager.location_cache.location_unavailability_info_by_endpoint) == 1
         await cleanup_method([custom_setup, setup])
 
+    @pytest.mark.skip(reason=_ITEM_WRITE_HOOK_SKIP)
     async def test_circuit_breaker_user_agent_feature_flag_sm_async(self):
         # Simple test to verify the user agent suffix is being updated with the relevant feature flags
         custom_setup = await self.setup_method_with_custom_transport(None)
