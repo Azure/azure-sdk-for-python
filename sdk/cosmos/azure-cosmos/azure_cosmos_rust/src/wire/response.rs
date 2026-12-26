@@ -234,8 +234,7 @@ fn backend_response_tuple<'py>(
         .into_pyobject(py)
 }
 
-/// Build the response tuple for a successful single-response operation. A
-/// body that holds a list of feed items is an error here.
+/// Convert a point or item feed response, including a response attached to an error.
 fn backend_response_tuple_from_success<'py>(
     py: Python<'py>,
     response: azure_data_cosmos_driver::models::CosmosResponse,
@@ -262,7 +261,7 @@ fn backend_response_tuple_from_success<'py>(
             status_code,
             sub_status,
             response_headers,
-            if item_feed {
+            if item_feed && status.status_code().is_success() {
                 b"{\"Documents\":[]}"
             } else {
                 b""
@@ -1078,7 +1077,10 @@ fn backend_response_tuple_from_feed_error_parts<'py>(
 ) -> PyResult<Bound<'py, PyTuple>> {
     let (status_code, sub_status) = status_code_and_sub_status(status);
     let response_headers = response_headers_dict(py, driver_headers)?;
-    let body_vec = named_feed_response_body_to_vec(body, b"Documents")?;
+    let body_vec = match body {
+        ResponseBody::NoPayload => Vec::new(),
+        body => named_feed_response_body_to_vec(body, b"Documents")?,
+    };
     backend_response_tuple(
         py,
         status_code,

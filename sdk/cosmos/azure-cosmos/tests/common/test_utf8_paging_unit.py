@@ -9,7 +9,7 @@ import pytest
 from azure.core.exceptions import DecodeError
 from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
-from azure.cosmos.exceptions import CosmosResourceNotFoundError
+from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 from _failover_test_gateway import failover_gateway
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])]
@@ -111,10 +111,27 @@ async def test_bad_page_resumes_at_last_good_token(monkeypatch, asynchronous, ki
         assert positions == [0, 1, 1, 2]
 
 
+@pytest.mark.parametrize("kind", [
+    "databases", "query_databases", "containers", "query_containers", "throughput", "change_feed",
+])
+async def test_empty_feed_error_preserves_empty_body(asynchronous, kind):
+    async with gateway_client(asynchronous, lambda *_: (400, b"", {})) as client:
+        with pytest.raises(CosmosHttpResponseError) as caught:
+            if kind == "throughput":
+                result = client.get_database_client("db").get_container_client("coll").get_throughput()
+                if asynchronous:
+                    await result
+            else:
+                await next_page(feed(client, kind).by_page(), asynchronous)
+        assert caught.value.status_code == 400
+        assert caught.value.response.body() == b""
+
+
 @pytest.mark.parametrize("operation", ["read", "query"])
 @pytest.mark.parametrize("status,body,mode,error", [
     (200, b'{"id":"\xed\xa0\x80"}', "Strict", DecodeError),
     (200, b'{"id":"\xff"', "Lossy", DecodeError),
+    (400, b"", "Strict", CosmosHttpResponseError),
     (404, b'{"message":"\xff"}', "Strict", CosmosResourceNotFoundError),
 ])
 async def test_decoding_does_not_hide_invalid_data_or_errors(
@@ -133,8 +150,9 @@ async def test_decoding_does_not_hide_invalid_data_or_errors(
             else:
                 pages = feed(client, "single", utf8_decoding_mode=mode).by_page()
                 await next_page(pages, asynchronous)
-        if status == 404:
+        if status >= 400:
             assert caught.value.status_code == status
+            assert caught.value.response.body() == body
         elif mode == "Lossy":
             assert "JSON" in str(caught.value)
         else:

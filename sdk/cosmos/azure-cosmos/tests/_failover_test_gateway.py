@@ -154,8 +154,9 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                 self._reply(status, {} if status == 200 else {"message": "Expected an empty HTTP/1.1 POST."})
                 return
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-            if data_reply and self.path.rstrip("/") in ("/dbs", "/dbs/db/colls") and "query" in sent:
-                operation = "databases" if self.path.rstrip("/") == "/dbs" else "containers"
+            feeds = {"/dbs": "databases", "/dbs/db/colls": "containers", "/offers": "offers"}
+            operation = feeds.get(self.path.rstrip("/"))
+            if data_reply and operation and "query" in sent:
                 status, body, headers = data_reply(operation, self.headers)
                 self._reply(status, body, headers=headers)
                 return
