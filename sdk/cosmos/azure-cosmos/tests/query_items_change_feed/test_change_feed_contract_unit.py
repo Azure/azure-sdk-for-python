@@ -792,6 +792,18 @@ def test_undeclared_conditions_are_rejected_even_when_none(feed, kwargs):
     assert not feed.calls
 
 
+@pytest.mark.parametrize("name,value", [
+    ("X-Ms-Start-Epk", "00"),
+    ("x-ms-end-epk", "01"),
+    ("X-MS-READ-KEY-TYPE", "EffectivePartitionKeyRange"),
+])
+def test_range_routing_headers_are_rejected_before_paging(feed, name, value):
+    with pytest.raises(TypeError, match=name.lower()):
+        feed.proxy.query_items_change_feed(initial_headers={name: value})
+    feed.connection.item_client._acquire.assert_not_called()
+    assert not feed.calls
+
+
 def test_container_id_header_is_rejected(feed):
     with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
         feed.proxy.query_items_change_feed(initial_headers={"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="})

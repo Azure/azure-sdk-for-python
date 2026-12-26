@@ -297,6 +297,9 @@ def test_invalid_input_rejected_before_backend(read, items, kwargs, error):
     ({"no_response": True}, "no_response"),
     ({"availability_strategy": {"threshold_steps_ms": 10}}, "threshold_steps_ms"),
     ({"initial_headers": {"x-ms-documentdb-pre-trigger-include": "trigger"}}, "trigger"),
+    ({"initial_headers": {"X-Ms-Start-Epk": "00"}}, "x-ms-start-epk"),
+    ({"initial_headers": {"x-ms-end-epk": "01"}}, "x-ms-end-epk"),
+    ({"initial_headers": {"X-MS-READ-KEY-TYPE": "EffectivePartitionKeyRange"}}, "x-ms-read-key-type"),
     ({"raw_response_hook": None}, "raw_response_hook"),
 ])
 def test_unsupported_read_options(read, options, message):

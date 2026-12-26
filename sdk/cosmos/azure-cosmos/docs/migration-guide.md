@@ -270,10 +270,21 @@ The same change applies to database throughput.
 
 Use the resource's current mode. When passing `ThroughputProperties`, set
 `offer_throughput` for manual capacity or `auto_scale_max_throughput` for
-autoscale. If you set
-`auto_scale_increment_percent`, include the autoscale maximum. A mode
-mismatch, an empty `ThroughputProperties()` or a percentage alone now raises
-`ValueError` where v4 could report success without changing capacity.
+autoscale, not both. If you set `auto_scale_increment_percent`, include
+the autoscale maximum.
+
+In v4, the result depended on the resource's current mode:
+
+- With manual throughput, requesting autoscale or supplying both settings
+  raised `KeyError: 'offerAutopilotSettings'`.
+- With autoscale, requesting manual throughput reported success without
+  changing capacity. Supplying both settings changed the autoscale maximum
+  but kept the resource in autoscale mode.
+- In either mode, an empty `ThroughputProperties()` or a percentage alone
+  reported success without changing capacity.
+
+In all these cases, vNext raises `ValueError` before sending the replacement.
+To detect a mode switch, vNext first reads the current throughput settings.
 
 Pass integers, not strings or booleans, for `offer_throughput`,
 `auto_scale_max_throughput`, and `auto_scale_increment_percent`. vNext
@@ -645,8 +656,12 @@ Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
 In v4, `SELECT DISTINCT VALUE c.status FROM c` returned all distinct order
 statuses across partitions. In vNext, iterating over this query raises
 `ValueError` before you get any rows. To get every status, use
-`SELECT DISTINCT VALUE c.status FROM c ORDER BY c.status`. Adding `TOP`
-instead limits how many statuses you get.
+`SELECT DISTINCT VALUE c.status FROM c ORDER BY c.status`. With
+`partition_key`, this query works as it did in v4.
+
+If you only need some values, use `TOP` or `OFFSET ... LIMIT`. The number
+of rows skipped plus the number requested must fit within
+`max_buffered_query_window` (1,000 by default).
 
 Some queries run successfully but return no rows. For example, when no orders
 match, `SELECT VALUE MAX(c.total) FROM c WHERE c.status = @status` returns
@@ -756,9 +771,12 @@ See how to save a continuation token and resume the change feed:
 
 ## 6. Update transactional batches and partition deletes
 
-Pass `no_response=False` on `execute_item_batch` if you need item bodies,
-including a read body in a batch that also writes items. You can check each
-operation's `statusCode` without requesting bodies.
+In v4, a successful batch read returned the item by default. In vNext,
+**even a batch with just one `read` can return `statusCode` 200 without
+the item**. Pass `no_response=False` to `execute_item_batch` if you need
+the item. This setting applies to the whole batch, so if the batch also
+writes items, you get the write bodies too. To get item bodies from every
+batch and item write, set `no_response_on_write=False` on the client.
 
 If an order must be created only when it doesn't already exist, use `create`
 instead of `upsert` with `if_none_match_etag="*"`. Don't just remove the

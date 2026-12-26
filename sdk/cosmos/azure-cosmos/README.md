@@ -737,7 +737,7 @@ calls. `patch_item` returns the updated item by default. On all four calls,
 
 `execute_item_batch` also honors the client setting or a per-call `no_response`.
 It still returns each operation's status. Pass `no_response=False` if your
-application needs item bodies from the batch, including a read mixed with writes.
+application needs item bodies from the batch, even if the batch contains only reads.
 
 ### Using the asynchronous client
 

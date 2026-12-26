@@ -406,6 +406,7 @@ capitalization, the last one is used. Which value is sent depends on the header:
 | `Authorization`, `x-ms-date` | Always the client's value. The client sets them when it signs the request. |
 | `Content-Type` | The client's value for queries and patch. For other calls, the app's value. |
 | `x-ms-cosmos-intended-collection-rid` | Not sent. The call raises `TypeError`. To avoid replacing or deleting a recreated container, pass the original container's `etag` with `match_condition=MatchConditions.IfNotModified`. |
+| `x-ms-start-epk`, `x-ms-end-epk` | Not sent on queries, `read_items`, the change feed or partition deletes. These calls raise `TypeError`. Use `feed_range` on queries and the change feed to read part of a container. |
 
 For example, `initial_headers={"x-ms-version": "2018-12-31"}` still sends the
 client's version. A `Content-Type` that the app sets on a write is sent as given,
@@ -2148,12 +2149,13 @@ the batch again.
 Unlike v4, vNext rejects a `patch` entry with `ValueError` before sending any part of
 the batch. No entry runs, including entries before the patch.
 
-`execute_item_batch` returns a result for each operation even when write bodies
-are suppressed. Pass `no_response=True` to suppress write bodies for this batch.
-If omitted, the client setting applies; with neither set, write bodies are skipped.
+`execute_item_batch` returns a status for each operation. In v4, a successful
+read returned the item by default. In vNext, even a batch containing only
+`("read", ("a1",))` returns status 200 without item `a1` by default.
 
-A successful read in a mixed batch can return status 200 without the item.
-If you need the item, pass `no_response=False`. This also returns write bodies.
+Pass `no_response=False` to request item bodies for the whole batch,
+including writes, or `no_response=True` to skip them. If you omit this
+option, the client setting applies. If neither is set, vNext skips item bodies.
 
 | What changed from v4 | What to do |
 |---|---|
@@ -2271,7 +2273,10 @@ maximum. It does not create capacity or switch modes.
 |---|---|---|
 | Change throughput | `replace_throughput()` | `begin_replace_throughput()` returns a `ThroughputPoller` on the sync client or an `AsyncThroughputPoller` on the async client. |
 | The app changes an autoscale maximum and reads the result. | After setting 5,000 RU/s, `result.auto_scale_max_throughput` was `None`; a separate `get_throughput()` returned a maximum of `5000`. | Once confirmed, the result reports `auto_scale_max_throughput == 5000` and `offer_throughput is None`. |
-| The app requests a different mode, passes an empty setting or supplies only `auto_scale_increment_percent`. | Could report success without changing capacity. | Raises `ValueError`. Specify either manual capacity or an autoscale maximum to match the current mode. Include `auto_scale_max_throughput` when setting a percentage. |
+| The resource uses manual throughput. The app requests autoscale or supplies both settings. | Raised `KeyError: 'offerAutopilotSettings'`. | Raises `ValueError`. Set only `offer_throughput`. |
+| The resource uses autoscale. The app requests manual throughput. | Reported success without changing capacity. | Raises `ValueError`. Set `auto_scale_max_throughput` instead. |
+| The resource uses autoscale. The app supplies both settings. | Applied the new autoscale maximum and kept the resource in autoscale mode. | Raises `ValueError`. Omit `offer_throughput`. |
+| The app passes an empty `ThroughputProperties()` or only `auto_scale_increment_percent`. | Reported success without changing capacity in either mode. | Raises `ValueError`. Supply a manual value or an autoscale maximum. Include `auto_scale_max_throughput` when setting a percentage. |
 | The resource has no throughput setting of its own. | Raised `AttributeError`. | Both methods raise `CosmosResourceNotFoundError` (404, sub-status 20301). If the container shares database throughput, use `database.begin_replace_throughput()`. |
 | The app needs the response headers. | A response hook could inspect or change the returned record. | `response_hook` raises `TypeError`. The poller adds the charges for the lookups, the replacement and any status checks. If any of those responses lacks a charge, `result.get_response_headers()` omits `x-ms-request-charge` and `result.diagnostics.request_charge` is `None`. |
 

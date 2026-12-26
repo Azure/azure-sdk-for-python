@@ -145,7 +145,8 @@ _RESERVED_FEED_HEADERS = frozenset({
     "x-ms-documentdb-responsecontinuationtokenlimitinkb",
 })
 
-_READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {
+_RANGE_ROUTING_HEADERS = frozenset({"x-ms-start-epk", "x-ms-end-epk", "x-ms-read-key-type"})
+_READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | _RANGE_ROUTING_HEADERS | {
     "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
     "x-ms-documentdb-isquery", "x-ms-cosmos-correlated-activityid",
 }
@@ -250,10 +251,7 @@ def _operation_options(operation):
         if change_feed:
             excluded += ("availability_strategy", "max_integrated_cache_staleness_in_ms")
         supported = {k: v for k, v in supported.items() if k not in excluded}
-        unsupported_headers = _RESERVED_FEED_HEADERS
-        if change_feed:
-            # The change feed sends the caller's own headers as given.
-            unsupported_headers = frozenset()
+        unsupported_headers = _RANGE_ROUTING_HEADERS if change_feed else _RESERVED_FEED_HEADERS
     if operation == "read_items":
         supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
         unsupported_headers = _READ_MANY_UNSUPPORTED_HEADERS
