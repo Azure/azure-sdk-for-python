@@ -2,18 +2,17 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 import copy
-import copy
+import json
 import os
 import unittest
 import uuid
-from unittest.mock import MagicMock
 
 import pytest
 
 import azure.cosmos.exceptions as exceptions
 import test_config
 from azure.cosmos import CosmosClient, PartitionKey
-from azure.cosmos.database import DatabaseProxy
+from _resource_fixture import CONTAINER, ResourceCase
 
 EGS_SKIP_REASON = "Set COSMOS_ENABLE_EGS_TESTS=1 to run; requires server-side EGS preview."
 
@@ -733,15 +732,15 @@ class TestVectorEmbeddingPolicyOffline(unittest.TestCase):
     def test_embedding_source_round_trips_through_create_container_definition(self):
         vector_embedding_policy = VectorPolicyTestData["valid_vector_embedding_policy_with_source"]
 
-        mock_connection = MagicMock()
-        mock_connection.CreateContainer.return_value = {"id": "c", "_self": "dbs/x/colls/c"}
-        db = DatabaseProxy(mock_connection, "x")
+        case = ResourceCase(False)
+        case.reply(CONTAINER, status=201)
 
-        db.create_container(
-            id="c",
+        case.database.create_container(
+            id=CONTAINER["id"],
             partition_key=PartitionKey(path="/id"),
             vector_embedding_policy=vector_embedding_policy,
         )
 
-        sent_collection = mock_connection.CreateContainer.call_args.kwargs["collection"]
+        (prepared, _), = case.requests
+        sent_collection = json.loads(prepared.body_bytes)
         assert sent_collection["vectorEmbeddingPolicy"] == vector_embedding_policy

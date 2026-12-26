@@ -10,7 +10,7 @@ import uuid
 import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
-from azure.cosmos import PartitionKey, ContainerProxy
+from azure.cosmos import PartitionKey
 from azure.cosmos.exceptions import CosmosHttpResponseError
 import test_config
 from _fault_injection_transport import FaultInjectionTransport
@@ -18,10 +18,6 @@ from test_fault_injection_transport import TestFaultInjectionTransport
 from typing import List, Callable
 from azure.core.rest import HttpRequest
 
-try:
-    from unittest.mock import Mock
-except ImportError:  # python < 3.3
-    from mock import Mock  # type: ignore
 
 
 class FilterStatusCode(logging.Filter):
@@ -47,15 +43,14 @@ def create_logger(name: str, mock_handler: test_config.MockHandler, level: int =
 
     return logger
 
-def get_locations_list(msg: str) -> List[str]:
-    msg = msg.replace(' ', '')
-    msg = msg.replace('\'', '')
-    # Find the substring between the first '[' and the last ']'
-    start = msg.find('[') + 1
-    end = msg.rfind(']')
-    # Extract the substring and convert it to a list using ast.literal_eval
-    msg = msg[start:end]
-    return msg.split(',')
+# When removing get_database_account() and the async _get_database_account(), update both clients'
+# logging tests in the same change. They use account reads to check region settings and errors without a response.
+def assert_logged_regions(records, all_locations: List[str], excluded_locations: List[str]):
+    request = next(r for r in records if getattr(r, "is_request", False) and r.resource_type == "databaseaccount")
+    message = request.getMessage()
+    for label, regions in (("Preferred Regions", all_locations), ("Excluded Regions", excluded_locations),
+                           ("Account Read Regions", all_locations), ("Account Write Regions", all_locations)):
+        assert f"{label}: {regions}" in message
 
 _ACTIVITY_ID_LOG_SKIP = ("Item writes log one record per operation, so there is no separate request "
                         "and response record whose activity IDs can be compared.")
@@ -158,37 +153,18 @@ class TestCosmosHttpLogger(unittest.TestCase):
         assert "Read" == messages_request.operation_type
         assert elapsed_time is not None
         assert "Response headers" in messages_response.message
-        # Verify we only have a total of 6 logged messages: 2 from databaseaccount read, 2 from health check, and 2 from create database
-        assert len(self.mock_handler_diagnostic.messages) == 6
-        # Test if we can log into from creating a database
-        # The request to create database should follow the health check request immediately
-        messages_request = self.mock_handler_diagnostic.messages[4]
-        messages_response = self.mock_handler_diagnostic.messages[5]
-        elapsed_time = messages_response.duration
-        assert "dbs" == messages_request.resource_type
-        assert messages_request.verb == "POST"
-        assert 201 == messages_response.status_code
-        assert messages_request.operation_type == "Create"
-        assert elapsed_time is not None
-        assert "Response headers" in messages_response.message
+        creates = [m for m in self.mock_handler_diagnostic.messages if
+                   getattr(m, "operation_type", None) == "create_database"]
+        record, = creates
+        assert record.status_code == 201 and record.diagnostics
 
         self.mock_handler_diagnostic.reset()
         # now test in case of an error
-        try:
+        with pytest.raises(CosmosHttpResponseError):
             self.client_diagnostic.create_database(id=database_id)
-        except:
-            pass
-        assert all(m.levelname == 'INFO' for m in self.mock_handler_diagnostic.messages)
-        messages_request = self.mock_handler_diagnostic.messages[0]
-        messages_response = self.mock_handler_diagnostic.messages[1]
-        elapsed_time = messages_response.duration
-        assert "dbs" == messages_request.resource_type
-        assert messages_request.operation_type == "Create"
-        assert 'Request headers:' in messages_request.msg
-        assert 'A body is sent with the request' in messages_request.msg
-        assert messages_response.status_code == 409
-        assert elapsed_time is not None
-        assert "Response headers" in messages_response.msg
+        record, = self.mock_handler_diagnostic.messages
+        assert record.levelno == logging.INFO and record.status_code == 409
+        assert record.operation_type == "create_database" and record.diagnostics
 
         # delete database
         self.client_diagnostic.delete_database(database_id)
@@ -276,25 +252,10 @@ class TestCosmosHttpLogger(unittest.TestCase):
         )
         mock_handler.reset()
 
-        # Read the container. Its request log includes the client settings.
-        container: ContainerProxy = initialized_objects["col"]
-        container.read()
+        # Account operations still use the HTTP policy that records client settings.
+        initialized_objects["client"].get_database_account()
 
-        # Verify endpoint locations
-        messages_split = mock_handler.messages[1].message.split("\n")
-        for message in messages_split:
-            if "Preferred Regions:" in message:
-                locations = get_locations_list(message)
-                assert all_locations == locations
-            elif "Excluded Regions:" in message:
-                locations = get_locations_list(message)
-                assert client_excluded_locations == locations
-            elif "Account Read Regions:" in message:
-                locations = get_locations_list(message)
-                assert all_locations == locations
-            elif "Account Write Regions:" in message:
-                locations = get_locations_list(message)
-                assert all_locations == locations
+        assert_logged_regions(mock_handler.messages, all_locations, client_excluded_locations)
 
     @pytest.mark.skip(reason=_ACTIVITY_ID_LOG_SKIP)
     def test_activity_id_logging_policy(self):
@@ -356,28 +317,13 @@ class TestCosmosHttpLogger(unittest.TestCase):
         mock_handler = test_config.MockHandler()
         logger = create_logger("test_logger_fault_injection", mock_handler)
 
-        # Set up FaultInjectionTransport to fail reads of the test container with a 502 error.
-        # Item operations do not use the custom transport, so the test reads the container instead.
-        container_id = CONFIG.TEST_SINGLE_PARTITION_CONTAINER_ID
         custom_transport = FaultInjectionTransport()
-        predicate: Callable[[HttpRequest], bool] = lambda r: (
-            FaultInjectionTransport.predicate_is_resource_type(r, "colls")
-            and FaultInjectionTransport.predicate_is_operation_type(r, "Read")
-            and container_id in r.url)
-        custom_transport.add_fault(predicate, lambda r: FaultInjectionTransport.error_after_delay(
-            1000,
-            CosmosHttpResponseError(
-                status_code=502,
-                message="Some random reverse proxy error.")))
-
-
         # Initialize the client with the custom transport and logger
         initialized_objects = TestFaultInjectionTransport.setup_method_with_custom_transport(
             custom_transport,
             default_endpoint=CONFIG.host,
             key=CONFIG.masterKey,
             database_id=CONFIG.TEST_DATABASE_ID,
-            container_id=container_id,
             preferred_locations=[L1, L2],
             excluded_locations=[],
             multiple_write_locations=True,
@@ -385,10 +331,12 @@ class TestCosmosHttpLogger(unittest.TestCase):
         )
         mock_handler.reset()
 
-        # Read the container, which should trigger the injected 502 error
-        container: ContainerProxy = initialized_objects["col"]
+        # Install the fault after initialization so only the explicit account read fails.
+        custom_transport.add_fault(FaultInjectionTransport.predicate_is_database_account_call,
+                                   lambda r: FaultInjectionTransport.error_after_delay(
+                                       1000, CosmosHttpResponseError(status_code=502, message="Proxy error.")))
         try:
-            container.read()
+            initialized_objects["client"].get_database_account()
             pytest.fail("Expected exception not thrown")
         except CosmosHttpResponseError as cosmosError:
             # Verify that the logger captured the 502 error and was called from on_exception

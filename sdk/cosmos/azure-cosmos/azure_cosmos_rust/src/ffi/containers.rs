@@ -1,0 +1,322 @@
+// Copyright (c) Microsoft Corporation. All rights reserved.
+// Licensed under the MIT License.
+
+//! Functions that create, read, delete,
+//! replace, list and query containers.
+//!
+//! Most take a prepared request whose `container_link` names the database and,
+//! when needed, the container, for example `"dbs/sales/colls/orders"`.
+//! `create_container` reads the database name from `item_id`.
+//! Each operation has a sync form and an async form. The async form returns an awaitable.
+
+use pyo3::prelude::*;
+use pyo3::types::PyTuple;
+
+use crate::wire::{
+    extract_body_bytes, extract_container_feed_prepared_inputs,
+    extract_container_point_prepared_inputs, extract_database_prepared_inputs,
+    run_create_container_operation, run_create_container_operation_async,
+    run_delete_container_operation, run_delete_container_operation_async,
+    run_list_containers_operation, run_list_containers_operation_async,
+    run_query_containers_operation, run_query_containers_operation_async,
+    run_read_container_operation, run_read_container_operation_async,
+    run_replace_container_operation, run_replace_container_operation_async,
+};
+
+const CREATE_CONTAINER_DATABASE_REQUIRED: &str =
+    "create_container: item_id is required (the id of the database to create the container in)";
+
+/// Create a container from the JSON in `body_bytes`, in the
+/// database named in `item_id`. The response body is the new
+/// container record. It is always requested, even if the request settings ask
+/// for no response content.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn create_container<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    super::validate_prepared_operation(prepared, "create_container")?;
+    let (database_id, modifiers) =
+        extract_database_prepared_inputs(prepared, CREATE_CONTAINER_DATABASE_REQUIRED)?;
+    let body_bytes = extract_body_bytes(prepared)?;
+    run_create_container_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        body_bytes,
+        "create_container",
+        timeout_seconds,
+    )
+}
+
+/// Async form of `create_container`. Returns an awaitable that gives the same result.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn create_container_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    super::validate_prepared_operation(prepared, "create_container")?;
+    let (database_id, modifiers) =
+        extract_database_prepared_inputs(prepared, CREATE_CONTAINER_DATABASE_REQUIRED)?;
+    let body_bytes = extract_body_bytes(prepared)?;
+    run_create_container_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        body_bytes,
+        "create_container_async",
+        timeout_seconds,
+    )
+}
+
+/// Read the container named in `container_link`. The response
+/// body is the container record. If the container was deleted and created again
+/// with the same name, this also updates the container details the SDK has
+/// saved, so later item requests use the new partition key.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn read_container<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    super::validate_prepared_operation(prepared, "read_container")?;
+    let (database_id, container_id, modifiers) = extract_container_point_prepared_inputs(prepared)?;
+    run_read_container_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        container_id,
+        "read_container",
+        timeout_seconds,
+    )
+}
+
+/// Async form of `read_container`. Returns an awaitable that gives the same result.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn read_container_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    super::validate_prepared_operation(prepared, "read_container")?;
+    let (database_id, container_id, modifiers) = extract_container_point_prepared_inputs(prepared)?;
+    run_read_container_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        container_id,
+        "read_container_async",
+        timeout_seconds,
+    )
+}
+
+/// Delete the container named in `container_link`. The SDK first
+/// looks up the container; one timeout covers the lookup and the delete.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn delete_container<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    super::validate_prepared_operation(prepared, "delete_container")?;
+    let (database_id, container_id, mut modifiers) =
+        extract_container_point_prepared_inputs(prepared)?;
+    modifiers.remaining_binding_timeout =
+        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
+    run_delete_container_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        container_id,
+        "delete_container",
+    )
+}
+
+/// Async form of `delete_container`. Returns an awaitable that gives the same result.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn delete_container_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    super::validate_prepared_operation(prepared, "delete_container")?;
+    let (database_id, container_id, mut modifiers) =
+        extract_container_point_prepared_inputs(prepared)?;
+    modifiers.remaining_binding_timeout =
+        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
+    run_delete_container_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        container_id,
+        "delete_container_async",
+    )
+}
+
+/// Replace the container named in `container_link` with the JSON
+/// in `body_bytes`. The SDK first looks up the container; one
+/// timeout covers the lookup and the replace. The response body is the updated
+/// container record, which is always requested.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn replace_container<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    super::validate_prepared_operation(prepared, "replace_container")?;
+    let (database_id, container_id, mut modifiers) =
+        extract_container_point_prepared_inputs(prepared)?;
+    modifiers.remaining_binding_timeout =
+        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
+    let body_bytes = extract_body_bytes(prepared)?;
+    run_replace_container_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        container_id,
+        body_bytes,
+        "replace_container",
+    )
+}
+
+/// Async form of `replace_container`. Returns an awaitable that gives the same result.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn replace_container_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    super::validate_prepared_operation(prepared, "replace_container")?;
+    let (database_id, container_id, mut modifiers) =
+        extract_container_point_prepared_inputs(prepared)?;
+    modifiers.remaining_binding_timeout =
+        crate::wire::deadline::parse_remaining_timeout(timeout_seconds)?;
+    let body_bytes = extract_body_bytes(prepared)?;
+    run_replace_container_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        container_id,
+        body_bytes,
+        "replace_container_async",
+    )
+}
+
+/// Read one page of the containers in a database. `container_link`
+/// holds the database link, for example `"dbs/sales"`. The response body is
+/// `{"DocumentCollections": [...]}`. Later pages work the same way as
+/// `list_databases`.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn list_containers<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    super::validate_prepared_operation(prepared, "list_containers")?;
+    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    run_list_containers_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        "list_containers",
+        timeout_seconds,
+    )
+}
+
+/// Async form of `list_containers`. Returns an awaitable that gives the same result.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn list_containers_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    super::validate_prepared_operation(prepared, "list_containers")?;
+    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    run_list_containers_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        "list_containers_async",
+        timeout_seconds,
+    )
+}
+
+/// Run the container query in `body_bytes` against the database
+/// in `container_link` (`"dbs/sales"`). Returns one page as
+/// `{"DocumentCollections": [...]}`.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn query_containers<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyTuple>> {
+    super::validate_prepared_operation(prepared, "query_containers")?;
+    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    let body_bytes = extract_body_bytes(prepared)?;
+    run_query_containers_operation(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        body_bytes,
+        "query_containers",
+        timeout_seconds,
+    )
+}
+
+/// Async form of `query_containers`. Returns an awaitable that gives the same result.
+#[pyfunction]
+#[pyo3(signature = (driver_handle, prepared, *, timeout_seconds=None))]
+pub(crate) fn query_containers_async<'py>(
+    py: Python<'py>,
+    driver_handle: &Bound<'_, PyAny>,
+    prepared: &Bound<'py, PyAny>,
+    timeout_seconds: Option<f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    super::validate_prepared_operation(prepared, "query_containers")?;
+    let (database_id, modifiers) = extract_container_feed_prepared_inputs(prepared)?;
+    let body_bytes = extract_body_bytes(prepared)?;
+    run_query_containers_operation_async(
+        py,
+        &*driver_handle.extract::<PyRef<'_, crate::runtime::DriverHandle>>()?,
+        modifiers,
+        database_id,
+        body_bytes,
+        "query_containers_async",
+        timeout_seconds,
+    )
+}

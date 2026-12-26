@@ -740,34 +740,49 @@ def _validate_resource(resource: Mapping[str, Any]) -> None:
             raise TypeError("Id type must be a string.") from e
 
 
-def _stringify_auto_scale(offer: ThroughputProperties) -> str:
-    auto_scale_params: Optional[dict[str, Union[None, int, dict[str, Any]]]] = None
-    max_throughput = offer.auto_scale_max_throughput
-    increment_percent = offer.auto_scale_increment_percent
-    auto_scale_params = {"maxThroughput": max_throughput}
-    if increment_percent is not None:
-        auto_scale_params["autoUpgradePolicy"] = {"throughputPolicy": {"incrementPercent": increment_percent}}
-    auto_scale_settings = json.dumps(auto_scale_params)
-    return auto_scale_settings
+def _set_throughput_options(
+    offer: Optional[Union[int, ThroughputProperties]], request_options: dict[str, Any],
+) -> None:
+    """Replace provisioning options with explicitly supplied throughput.
 
-
-def _set_throughput_options(offer: Optional[Union[int, ThroughputProperties]], request_options: dict[str, Any]) -> None:
-    if isinstance(offer, int):
-        request_options["offerThroughput"] = offer
-    elif offer is not None:
-        try:
-            max_throughput = offer.auto_scale_max_throughput
-            increment_percent = offer.auto_scale_increment_percent
-
-            if max_throughput is not None:
-                request_options['autoUpgradePolicy'] = _stringify_auto_scale(offer=offer)
-            elif increment_percent:
-                raise ValueError("auto_scale_max_throughput must be supplied in "
-                                 "conjunction with auto_scale_increment_percent")
-            if offer.offer_throughput:
-                request_options["offerThroughput"] = offer.offer_throughput
-        except AttributeError as e:
-            raise TypeError("offer_throughput must be int or an instance of ThroughputProperties") from e
+    :param dict[str, Any] request_options: Working creation options updated in place.
+    :param int or azure.cosmos.ThroughputProperties or None offer: Explicit throughput, or None to retain options.
+    :return: None.
+    :rtype: None
+    """
+    if offer is not None:
+        request_options.pop("offerThroughput", None)
+        request_options.pop("autoUpgradePolicy", None)
+        if isinstance(offer, bool):
+            raise TypeError("offer_throughput must be int or ThroughputProperties, not bool")
+        if isinstance(offer, int):
+            request_options["offerThroughput"] = offer
+        elif isinstance(offer, ThroughputProperties):
+            manual = offer.offer_throughput
+            maximum = offer.auto_scale_max_throughput
+            increment = offer.auto_scale_increment_percent
+            if manual is not None and maximum is not None:
+                raise ValueError("Specify manual throughput or autoscale, not both.")
+            for name, value in (
+                ("auto_scale_max_throughput", maximum),
+                ("auto_scale_increment_percent", increment),
+            ):
+                # Only builtin integers are accepted; bool and int subclasses are intentionally excluded.
+                if value is not None and type(value) is not int:  # pylint: disable=unidiomatic-typecheck
+                    raise TypeError(f"{name} must be an integer, not a boolean or another type.")
+            if maximum is not None:
+                autoscale: dict[str, Any] = {"maxThroughput": maximum}
+                if increment is not None:
+                    autoscale["autoUpgradePolicy"] = {"throughputPolicy": {"incrementPercent": increment}}
+                request_options["autoUpgradePolicy"] = json.dumps(autoscale)
+            elif increment is not None:
+                raise ValueError("auto_scale_max_throughput is required with auto_scale_increment_percent")
+            elif manual is not None:
+                request_options["offerThroughput"] = manual
+            else:
+                raise ValueError("ThroughputProperties must specify manual throughput or an autoscale maximum.")
+        else:
+            raise TypeError("offer_throughput must be int or ThroughputProperties")
 
 
 def _deserialize_throughput(throughput: list[dict[str, dict[str, Any]]]) -> ThroughputProperties:
@@ -794,20 +809,39 @@ def _replace_throughput(
     throughput: Union[int, ThroughputProperties],
     new_throughput_properties: dict[str, Any]
 ) -> None:
-    if isinstance(throughput, int):
-        new_throughput_properties["content"]["offerThroughput"] = throughput
-    else:
-        try:
-            max_throughput = throughput.auto_scale_max_throughput
-            increment_percent = throughput.auto_scale_increment_percent
-            if max_throughput is not None:
-                new_throughput_properties['content']['offerAutopilotSettings']['maxThroughput'] = max_throughput
-                if increment_percent:
-                    new_throughput_properties['content']['offerAutopilotSettings']['autoUpgradePolicy']['throughputPolicy']['incrementPercent'] = increment_percent  # pylint: disable=line-too-long
-            if throughput.offer_throughput:
-                new_throughput_properties["content"]["offerThroughput"] = throughput.offer_throughput
-        except AttributeError as e:
-            raise TypeError("offer_throughput must be int or an instance of ThroughputProperties") from e
+    """Write a new throughput into an existing offer before it is replaced.
+
+    An int sets manual throughput. For ``ThroughputProperties``, the maximum
+    autoscale throughput, the increment percent (0 included) and the manual
+    throughput are written when set. The increment percent applies only when a
+    maximum autoscale throughput is supplied.
+
+    :param throughput: The new throughput.
+    :type throughput: int or ~azure.cosmos.ThroughputProperties
+    :param new_throughput_properties: The offer to update.
+    :type new_throughput_properties: dict[str, Any]
+    :raises TypeError: ``throughput`` is not an int or ``ThroughputProperties``.
+    :raises ValueError: The replacement does not match the existing throughput mode.
+    """
+    content = new_throughput_properties["content"]
+    autoscale = content.get("offerAutopilotSettings")
+    if not isinstance(throughput, (int, ThroughputProperties)):
+        raise TypeError("offer_throughput must be int or an instance of ThroughputProperties")
+    manual = throughput if isinstance(throughput, int) else throughput.offer_throughput
+    if manual is not None:
+        if autoscale:
+            raise ValueError("This resource uses autoscale throughput. Set auto_scale_max_throughput instead.")
+        content["offerThroughput"] = manual
+    elif isinstance(throughput, ThroughputProperties):
+        maximum = throughput.auto_scale_max_throughput
+        increment = throughput.auto_scale_increment_percent
+        if not autoscale and (maximum is not None or increment is not None):
+            raise ValueError("This resource uses manual throughput. Pass a manual RU/s value instead.")
+        if maximum is not None:
+            autoscale["maxThroughput"] = maximum
+            if increment is not None:
+                policy = autoscale.setdefault("autoUpgradePolicy", {}).setdefault("throughputPolicy", {})
+                policy["incrementPercent"] = increment
 
 
 def _internal_resourcetype(resource_type: str) -> str:
