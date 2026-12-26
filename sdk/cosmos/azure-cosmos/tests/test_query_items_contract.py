@@ -14,9 +14,11 @@ from azure.cosmos._backend.errors import UnsupportedQueryError
 from azure.cosmos._constants import _Constants as Constants
 from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue
 
+import _item_feed_fixture
 from _item_feed_fixture import scripted_feed
 
 pytestmark = pytest.mark.cosmosEmulator
+recording = _item_feed_fixture.recording
 
 
 def partition_key_header_text(prepared):
@@ -1181,24 +1183,6 @@ def test_reading_from_a_closed_query_client_does_not_dispatch(query):
     with pytest.raises(RuntimeError, match="closed"):
         query.next_page(pages)
     assert not query.calls
-
-
-@pytest.fixture(name="recording")
-def recording_fixture(monkeypatch, request):
-    trace = pytest.importorskip("opentelemetry.trace", reason="Tracing is not installed.")
-    sdk = pytest.importorskip("opentelemetry.sdk.trace", reason="The tracing SDK is not installed.")
-    instrumentation = pytest.importorskip("azure.core.instrumentation")
-    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-
-    provider = sdk.TracerProvider()
-    exporter = InMemorySpanExporter()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    monkeypatch.setattr(trace, "get_tracer_provider", lambda: provider)
-    instrumentation._get_tracer_cached.cache_clear()
-    request.addfinalizer(instrumentation._get_tracer_cached.cache_clear)
-    request.addfinalizer(provider.shutdown)
-    return trace, provider, exporter
 
 
 @pytest.mark.parametrize("operation", ["query_items", "read_all_items"])
