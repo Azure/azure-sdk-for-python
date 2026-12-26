@@ -476,18 +476,8 @@ def test_metadata_empty_page_with_same_token_stops_instead_of_looping(case):
     assert len(case.requests) == 1
 
 
-@pytest.mark.parametrize("scope", [None, "invalid"])
-def test_metadata_feeds_reject_invalid_timeout_scope_before_iteration(case, scope):
-    for feed, args in ((case.client.list_databases, ()), (case.client.query_databases, ("SELECT * FROM c",)),
-                       (case.database.list_containers, ()), (case.database.query_containers, ("SELECT * FROM c",))):
-        with pytest.raises(ValueError, match="timeout_scope"):
-            feed(*args, timeout_scope=scope)
-    assert not case.requests
-
-
-@pytest.mark.parametrize("scope", ["operation", "page", pytest.param(None, id="omitted")])
 @pytest.mark.parametrize("kind", ["databases", "containers"])
-def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch, scope, kind):
+def test_metadata_page_timeout_excludes_pager_setup(case, monkeypatch, kind):
     now = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
 
@@ -498,16 +488,10 @@ def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch,
 
     listing, field, row = ((case.client.list_databases, "Databases", DATABASE) if kind == "databases"
                            else (case.database.list_containers, "DocumentCollections", CONTAINER))
-    options = {} if scope is None else {"timeout_scope": scope}
-    pages = listing(timeout=1, initial_headers=SlowHeaders({"x-custom": "value"}), **options).by_page()
+    pages = listing(timeout=1, initial_headers=SlowHeaders({"x-custom": "value"})).by_page()
     case.reply({field: [row]})
-    if scope == "operation":
-        with pytest.raises(CosmosClientTimeoutError):
-            case.page(pages)
-        assert not case.requests
-    else:
-        assert case.page(pages) == [row]
-        assert case.requests[0][1] == 1
+    assert case.page(pages) == [row]
+    assert case.requests[0][1] == 1
 
 
 @pytest.mark.parametrize("query", [None, "SELECT * FROM c"])
@@ -530,6 +514,14 @@ def test_metadata_feeds_reject_availability_strategy(case, option):
         with pytest.raises(TypeError, match=option):
             feed(*args, **{option: None})
     case.backend._acquire.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [None, False, True, {"threshold_ms": 100}])
+def test_database_read_rejects_availability_strategy(case, value):
+    """A database read is never sent to a second region, so the option is refused instead of ignored."""
+    with pytest.raises(TypeError, match="availability_strategy"):
+        case.call(case.database.read(availability_strategy=value))
+    assert not case.requests
 
 
 @pytest.mark.parametrize("timeout", [0, 0.5])

@@ -40,6 +40,10 @@ def feed(client, kind, **kwargs):
         return client.list_databases(**kwargs)
     if kind == "containers":
         return database.list_containers(**kwargs)
+    if kind == "query_databases":
+        return client.query_databases("SELECT * FROM c", **kwargs)
+    if kind == "query_containers":
+        return database.query_containers("SELECT * FROM c", **kwargs)
     container = database.get_container_client("coll")
     if kind == "change_feed":
         if "continuation" not in kwargs:
@@ -50,7 +54,9 @@ def feed(client, kind, **kwargs):
     return container.query_items("SELECT * FROM c", **kwargs)
 
 
-@pytest.mark.parametrize("kind", ["single", "cross", "change_feed", "databases", "containers"])
+@pytest.mark.parametrize("kind", [
+    "single", "cross", "change_feed", "databases", "containers", "query_databases", "query_containers",
+])
 @pytest.mark.parametrize("client_mode", [None, "Lossy"], ids=["default-strict", "client-lossy"])
 async def test_bad_page_resumes_at_last_good_token(monkeypatch, asynchronous, kind, client_mode):
     monkeypatch.setenv(LEGACY_MODE, "REPLACE")
@@ -90,7 +96,7 @@ async def test_bad_page_resumes_at_last_good_token(monkeypatch, asynchronous, ki
             await next_page(pages, asynchronous)
         assert pages.continuation_token == token
         assert dict(pager.get_response_headers()) == before
-        if kind not in ("databases", "containers"):
+        if kind in ("single", "cross", "change_feed"):
             assert caught.value.continuation_token == token
 
         resumed = feed(client, kind, max_item_count=1, continuation=token, **lossy)

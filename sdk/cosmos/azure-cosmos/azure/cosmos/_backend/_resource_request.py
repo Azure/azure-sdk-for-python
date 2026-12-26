@@ -155,7 +155,7 @@ def _request_headers(options):
         if name.lower().startswith("x-ms-") or name.lower() in ("if-match", "if-none-match", "prefer"):
             reject_unsupported_header(name, supports_read_consistency=False)
             headers[name.lower()] = str(options.pop(name))
-    for name in ("timeout", "timeoutScope", _Constants.OperationStartTime):
+    for name in ("timeout", _Constants.OperationStartTime):
         options.pop(name, None)
     return headers
 
@@ -235,7 +235,7 @@ def prepare(connection, op, link, body, options, kwargs):
     timeout, deadline = budget(connection, kwargs, options)
     unknown = kwargs.keys() - {
         "timeout", "tracing_attributes", "tracing_options", "_resource_deadline", "_resource_started_at",
-        _Constants.OperationStartTime, "timeout_scope", "_resource_metrics",
+        _Constants.OperationStartTime, "_resource_metrics",
     }
     if unknown:
         raise TypeError(f"{op} does not support option {sorted(unknown)[0]!r}.")

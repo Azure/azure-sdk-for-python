@@ -26,7 +26,6 @@ def test_query_partition_session_token_on_wire(surface, scope):
     _assert_session_token_on_wire(surface, scope)
 
 
-@pytest.mark.skip(reason="driver-gap: a logical partition-key query sends cached tokens for unrelated ranges")
 @pytest.mark.parametrize("surface", ["sync", "async"])
 def test_logical_partition_key_session_token_on_wire(surface):
     """A query for one partition key sends only the session token for that key's partition."""

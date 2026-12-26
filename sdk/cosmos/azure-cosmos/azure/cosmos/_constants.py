@@ -29,8 +29,6 @@ class _Constants:
     """Constants used in the azure-cosmos package"""
 
     OperationStartTime: Literal["operationStartTime"] = "operationStartTime"
-    # whether to apply timeout to the whole logical operation or just a page request
-    TimeoutScope: Literal["timeoutScope"] = "timeoutScope"
 
     EnablePerPartitionFailoverBehavior: Literal["enablePerPartitionFailoverBehavior"] = "enablePerPartitionFailoverBehavior" #pylint: disable=line-too-long
 

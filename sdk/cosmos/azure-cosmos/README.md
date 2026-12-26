@@ -194,7 +194,7 @@ More information on allowed operations for AAD authenticated clients: [RBAC Perm
 
 ### Preferred Locations 
 To enable multi-region support in CosmosClient, set the `preferred_locations` parameter. 
-By default, all writes and reads go to the dedicated write region unless specified otherwise.
+Writes go to a region that accepts writes. If you don't set `preferred_locations`, reads use the account's regions in the order that Cosmos DB returns them.
 The `preferred_locations` parameter accepts a list of regions for read requests.
 Requests are sent to the first region in the list, and if it fails, they move to the next region.
 
@@ -207,9 +207,7 @@ URL = os.environ['ACCOUNT_URI']
 KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY, preferred_locations=["West US", "Central US"])
 ```
-Also note that if all regions listed in preferred locations fail, read requests are sent to the main write region. 
-For example if the write region is set to East US, then `preferred_locations=["West US", "Central US"]`
-is equivalent to `preferred_locations=["West US", "Central US", "East US"]` since the client will send all requests to the write region if the preferred locations fail.
+If all the regions in the list fail, reads can go to the account's other regions, in the order that Cosmos DB returns them. To keep requests away from a region, use `excluded_locations`. If you exclude every preferred region, the client can still use the write region.
 
 ## Key concepts
 
@@ -848,7 +846,7 @@ Transactional batch requests allow you to send several operations to be executed
 If all operations succeed in the order they're described within the transactional batch operation, the transaction will be committed.
 However, if any operation fails, the entire transaction is rolled back.
 
-Transactional batches have a limit of 100 operations per batch, and a total size limit of 1.2Mb for the
+Transactional batches have a limit of 100 operations per batch, and a total size limit of 2 MB for the
 batch operations being passed in.
 
 A transactional batch supports `create`, `upsert`, `read`, `replace`, and `delete`. Each entry is
@@ -1421,6 +1419,9 @@ client = CosmosClient(URL, credential=KEY, diagnostics_handler=inspect_read)
 The client calls the function for each completed operation or page fetch, even when logging is off.
 The function runs before your application receives the result or exception. Keep it short.
 On a shared sync client, several threads can call it at once. On an async client, it blocks the event loop.
+
+If the handler starts another Cosmos DB operation, that operation still gets diagnostics but doesn't
+invoke the same handler again. This also applies to async tasks created inside the handler.
 
 If your handler saves a diagnostics object, it also keeps a snapshot of up to 16 request attempts.
 To limit memory use, save only the properties you need.

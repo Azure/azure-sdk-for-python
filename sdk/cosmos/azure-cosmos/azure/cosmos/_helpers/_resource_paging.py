@@ -37,9 +37,8 @@ class MetadataPages:
         self.failed = True
         self.page_charge = _RequestCharge()
         self._pending_headers = None
-        deadline = self.config.deadline
-        if self.config.page_timeout is not None:
-            deadline = time.monotonic() + self.config.page_timeout
+        timeout = self.config.prepared.settings.timeout_seconds
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.config.logging.fetch():
             yield deadline
             if self._pending_headers is not None:
@@ -127,14 +126,12 @@ class MetadataFeed:
             op = "list_" + op.removeprefix("query_")
         self.connection = connection
         self.logging = PageLogging()
-        scope = kwargs.get("timeout_scope", options.get("timeoutScope", "page"))
         self.key = "Databases" if op.endswith("databases") else "DocumentCollections"
         body = None if query is None else _query_body(query, parameters, op)
         self.tracing = {key: deepcopy(kwargs[key]) if key.startswith("tracing_") else kwargs[key]
                         for key in ("tracing_attributes", "tracing_options")
                         if key in kwargs}
-        self.prepared, self.deadline, _ = prepare(connection, op, link, body, deepcopy(options), kwargs)
-        self.page_timeout = self.prepared.settings.timeout_seconds if scope == "page" else None
+        self.prepared, _, _ = prepare(connection, op, link, body, deepcopy(options), kwargs)
         self.headers = CaseInsensitiveDict()
         pager_class = CosmosAsyncItemPaged if asynchronous else CosmosItemPaged
         self.pager = pager_class(self, page_iterator_class=MetadataPages, response_headers=self.headers)

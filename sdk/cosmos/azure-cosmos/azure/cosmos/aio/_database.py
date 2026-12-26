@@ -145,7 +145,6 @@ class DatabaseProxy(object):
         match_condition: Optional[MatchConditions] = None,
         if_none_match: Optional[str] = None,
         access_condition: Optional[Mapping[str, str]] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         content_type: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
@@ -189,8 +188,8 @@ class DatabaseProxy(object):
         kwargs = resource_arguments("read", IF_NONE_MATCH,
             initial_headers=initial_headers, etag=etag, match_condition=match_condition,
             if_none_match=if_none_match, access_condition=access_condition,
-            availability_strategy=availability_strategy, content_type=content_type, priority=priority,
-            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
+            content_type=content_type, priority=priority, throughput_bucket=throughput_bucket,
+            excluded_locations=excluded_locations, timeout=timeout,
         )
         if read_consistency_strategy is not None:
             kwargs["read_consistency_strategy"] = read_consistency_strategy
@@ -651,7 +650,6 @@ class DatabaseProxy(object):
         read_consistency_strategy: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         excluded_locations: Optional[Sequence[str]] = None,
@@ -665,15 +663,13 @@ class DatabaseProxy(object):
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
             bytes (Lossy). None inherits the client setting.
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
-        :keyword float timeout: Time limit in seconds for each page fetch by default, not for reading
+        :keyword float timeout: Time limit in seconds for each page fetch, not for reading
             the whole iterator. Must be a finite number of seconds from 0 up to, but not including, 2**64;
             booleans are not accepted. A value below one second, including zero, is raised to one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -715,7 +711,7 @@ class DatabaseProxy(object):
         kwargs = resource_arguments("list_containers",
             utf8_decoding_mode=utf8_decoding_mode,
             initial_headers=initial_headers, continuation=continuation,
-            timeout_scope=timeout_scope, priority=priority, throughput_bucket=throughput_bucket,
+            priority=priority, throughput_bucket=throughput_bucket,
             excluded_locations=excluded_locations, timeout=timeout, tracing_options=tracing_options,
             tracing_attributes=tracing_attributes,
         )
@@ -736,8 +732,8 @@ class DatabaseProxy(object):
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         excluded_locations: Optional[Sequence[str]] = None,
@@ -751,6 +747,8 @@ class DatabaseProxy(object):
         ``SELECT VALUE c.id FROM c`` returns ID strings such as ``"orders"``.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :param query: SQL text or a dictionary containing query text and optional parameters.
             Explicit ``None`` without parameters lists every container. ``None`` with
             parameters (even ``[]``) raises ``ValueError``.
@@ -758,15 +756,13 @@ class DatabaseProxy(object):
         :keyword parameters: Optional query parameters, each with ``name`` and ``value`` keys.
         :paramtype parameters: Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
-        :keyword float timeout: Time limit in seconds for each page fetch by default. Must be a
+        :keyword float timeout: Time limit in seconds for each page fetch. Must be a
             finite number of seconds from 0 up to, but not including, 2**64; booleans are not
             accepted. A value below one second, including zero, is raised to one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -798,7 +794,8 @@ class DatabaseProxy(object):
         continuation token.
         """
         kwargs = resource_arguments("query_containers",
-            initial_headers=initial_headers, continuation=continuation, timeout_scope=timeout_scope,
+            utf8_decoding_mode=utf8_decoding_mode,
+            initial_headers=initial_headers, continuation=continuation,
             priority=priority, throughput_bucket=throughput_bucket, excluded_locations=excluded_locations,
             timeout=timeout, tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )

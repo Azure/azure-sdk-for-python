@@ -73,7 +73,7 @@ namespace azure.cosmos
                 tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> ThroughputPoller: ...
 
-        @validate_operation_keywords(RESULT_HEADERS)
+        @validate_operation_keywords(RESULT_HEADERS, ignore_if_none=('etag', 'match_condition'))
         @distributed_trace
         def create_item(
                 self, 
@@ -436,7 +436,7 @@ namespace azure.cosmos
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[list[str]] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ...,
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
@@ -655,9 +655,9 @@ namespace azure.cosmos
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @validate_operation_keywords(PAGER_HEADERS)
@@ -675,9 +675,9 @@ namespace azure.cosmos
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
 
@@ -896,9 +896,9 @@ namespace azure.cosmos
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @validate_operation_keywords(PAGER_HEADERS)
@@ -916,9 +916,9 @@ namespace azure.cosmos
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @validate_operation_keywords(RESULT_HEADERS)
@@ -927,7 +927,6 @@ namespace azure.cosmos
                 self, 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
@@ -1154,7 +1153,7 @@ namespace azure.cosmos.aio
                 tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> AsyncThroughputPoller: ...
 
-        @validate_operation_keywords(RESULT_HEADERS)
+        @validate_operation_keywords(RESULT_HEADERS, ignore_if_none=('etag', 'match_condition'))
         @distributed_trace_async
         async def create_item(
                 self, 
@@ -1548,7 +1547,7 @@ namespace azure.cosmos.aio
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[list[str]] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ...,
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
@@ -1779,9 +1778,9 @@ namespace azure.cosmos.aio
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosAsyncItemPaged: ...
 
         @validate_operation_keywords(PAGER_HEADERS)
@@ -1799,9 +1798,9 @@ namespace azure.cosmos.aio
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosAsyncItemPaged: ...
 
 
@@ -1942,9 +1941,9 @@ namespace azure.cosmos.aio
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosAsyncItemPaged: ...
 
         @validate_operation_keywords(PAGER_HEADERS)
@@ -1962,9 +1961,9 @@ namespace azure.cosmos.aio
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosAsyncItemPaged: ...
 
         @validate_operation_keywords(RESULT_HEADERS)
@@ -1973,7 +1972,6 @@ namespace azure.cosmos.aio
                 self, 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 
@@ -2093,7 +2091,7 @@ namespace azure.cosmos.container
                 tracing_options: Optional[Mapping[str, Any]] = ...
             ) -> ThroughputPoller: ...
 
-        @validate_operation_keywords(RESULT_HEADERS)
+        @validate_operation_keywords(RESULT_HEADERS, ignore_if_none=('etag', 'match_condition'))
         @distributed_trace
         def create_item(
                 self, 
@@ -2456,7 +2454,7 @@ namespace azure.cosmos.container
                 items: Sequence[Tuple[str, PartitionKeyType]], 
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
-                excluded_locations: Optional[list[str]] = ..., 
+                excluded_locations: Optional[Sequence[str]] = ...,
                 initial_headers: Optional[dict[str, str]] = ..., 
                 max_fan_out: Optional[int] = ..., 
                 max_integrated_cache_staleness_in_ms: Optional[int] = ..., 
@@ -2677,9 +2675,9 @@ namespace azure.cosmos.cosmos_client
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @validate_operation_keywords(PAGER_HEADERS)
@@ -2697,9 +2695,9 @@ namespace azure.cosmos.cosmos_client
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
 
@@ -2842,9 +2840,9 @@ namespace azure.cosmos.database
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @validate_operation_keywords(PAGER_HEADERS)
@@ -2862,9 +2860,9 @@ namespace azure.cosmos.database
                 read_consistency_strategy: Optional[str] = ..., 
                 throughput_bucket: Optional[int] = ..., 
                 timeout: Optional[float] = ..., 
-                timeout_scope: Literal["page", "operation"] = "page", 
                 tracing_attributes: Optional[Mapping[str, Any]] = ..., 
-                tracing_options: Optional[Mapping[str, Any]] = ...
+                tracing_options: Optional[Mapping[str, Any]] = ...,
+                utf8_decoding_mode: Optional[Literal[Strict, Lossy]] = ...
             ) -> CosmosItemPaged: ...
 
         @validate_operation_keywords(RESULT_HEADERS)
@@ -2873,7 +2871,6 @@ namespace azure.cosmos.database
                 self, 
                 *, 
                 access_condition: Optional[Mapping[str, str]] = ..., 
-                availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 content_type: Optional[str] = ..., 
                 etag: Optional[str] = ..., 
                 excluded_locations: Optional[Sequence[str]] = ..., 

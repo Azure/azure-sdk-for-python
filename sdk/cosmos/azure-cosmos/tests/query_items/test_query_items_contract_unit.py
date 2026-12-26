@@ -425,6 +425,28 @@ def test_saving_an_older_iterators_bookmark_keeps_latest_page_headers(query):
     assert pager.get_response_headers()["x-ms-continuation"] == "c1.3"
 
 
+@pytest.mark.parametrize("save_before_finish", [True, False])
+def test_finishing_an_iterator_preserves_another_iterators_bookmark(query, save_before_finish):
+    pager = query.proxy.query_items("SELECT * FROM c")
+    first, second = pager.by_page(), pager.by_page()
+    query.next_page(first)
+    query.next_page(first)
+    assert first.continuation_token == "c1.3"
+    query.next_page(second)
+    if save_before_finish:
+        assert second.continuation_token == "c1.1"
+    with pytest.raises(StopAsyncIteration if query.async_mode else StopIteration):
+        query.next_page(first)
+    assert first.continuation_token is None
+    assert second.continuation_token == "c1.1"
+    assert pager.get_response_headers()["x-ms-continuation"] == "c1.1"
+    assert query.next_page(second) == query.pages[2]
+    assert second.continuation_token == "c1.3"
+    with pytest.raises(StopAsyncIteration if query.async_mode else StopIteration):
+        query.next_page(second)
+    assert "x-ms-continuation" not in pager.get_response_headers()
+
+
 def test_failed_fetch_does_not_generate_an_unsaved_bookmark(query):
     pages = query.proxy.query_items("SELECT * FROM c").by_page()
     query.next_page(pages)

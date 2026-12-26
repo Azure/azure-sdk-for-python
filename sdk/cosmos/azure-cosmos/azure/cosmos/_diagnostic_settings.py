@@ -33,7 +33,6 @@ _CHOICES = {
     "priority": ("High", "Low"),
     "read_consistency_strategy": _STRATEGIES,
     "utf8_decoding_mode": ("Strict", "Lossy"),
-    "timeout_scope": ("page", "operation"),
     "mode": ("LatestVersion", "AllVersionsAndDeletes"),
     "full_text_score_scope": ("Local", "Global"),
     "connection_mode": ("Gateway", 0),

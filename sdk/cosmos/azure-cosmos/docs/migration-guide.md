@@ -83,10 +83,12 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `consistency_level` | Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
 | The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
 | `preferred_locations` or `excluded_locations` | Use a list or tuple, not a set, single string, or byte string. For example, replace `excluded_locations={"East US"}` or `excluded_locations="East US"` with `excluded_locations=["East US"]`. List preferred regions in order of preference. Remove `None` and blank entries that v4 ignored. |
+| `availability_strategy` on `database.read()` | Remove it. v4 accepted it but never used it for this call. |
 | `threshold_steps_ms` | Use `threshold_ms` to set how long to wait before sending an eligible read to a second region. vNext doesn't send additional hedged requests to third or later regions. |
 | Write hedging | vNext doesn’t hedge writes, even on accounts with multiple writable regions. The client can retry a write after a failure. Remove `retry_write` from your app. |
 | `proxies` or `proxy_config` | Configure the proxy in the environment and set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true` to allow it for the process. |
 | `connection_verify`, `ssl_config`, `connection_cert`, or `transport` | Remove these arguments. Make sure your environment trusts the account's certificate. |
+| `network_span_namer` | Remove it. This preview doesn't record a separate trace entry for each HTTP request, so there are no request entries to name. To find specific calls in a trace, pass `tracing_attributes` on the call. |
 | `AZURE_COSMOS_CHARSET_DECODER_ERROR_ACTION_ON_MALFORMED_INPUT` | This environment variable no longer has any effect. To replace invalid UTF-8 in responses, as `REPLACE` did, set `utf8_decoding_mode="Lossy"` on the client or on a call that supports it. There is no equivalent to `IGNORE`, which dropped the invalid bytes. |
 
 In v4, `excluded_locations="East US"` didn't exclude East US, so requests
@@ -119,22 +121,16 @@ runtime = CosmosRuntime.create(
 client = CosmosClient(endpoint, credential=credential, runtime=runtime, timeout=15)
 ```
 
-By default, each page fetch gets its own `timeout`. If the client skips empty
+Each page fetch gets its own `timeout`. If the client skips empty
 responses to find the next page of results, those requests share that page's
-time limit.
+time limit. `read_items` returns one list, so its timeout covers the entire call.
 
-For `list_databases`, `query_databases`, `list_containers` and `query_containers`,
-pass `timeout_scope="operation"` to use one time limit for all pages. The clock
-starts when you call the method. Time spent before the first fetch and between
-pages counts too. Remove `content_type` from these four methods. List requests
+Remove `content_type` from `list_databases`, `query_databases`,
+`list_containers` and `query_containers`. List requests
 have no body, and vNext sets the content type for queries.
 
 v4 treated `max_item_count=0` as not set when listing databases or containers.
 vNext raises `ValueError`. Omit it, or pass `-1` or a positive number.
-
-`query_items` and `query_items_change_feed` always use a separate timeout for
-each page fetch. They don't accept `timeout_scope`. `read_items` returns one
-list, so its timeout covers the entire call.
 
 See how to [share connection settings between clients](../samples/runtime_configuration.py),
 configure throttling retries ([sync](../samples/client_user_configs.py) | [async](../samples/client_user_configs_async.py)),
@@ -212,9 +208,13 @@ The asynchronous v4 client already rejected them.
 Remove `populate_query_metrics` from these calls. It was the first argument
 to `container.read()` and the second argument to `db.delete_container()`.
 
-To list every container, replace `db.query_containers()` with
-`db.list_containers()`. In vNext, `query_containers()` requires a `query`
-argument. Passing `None` without parameters still lists every container.
+In v4, the sync client let you omit `query` from `client.query_databases()`
+and `db.query_containers()`. The async client already required it. In vNext,
+both clients raise `TypeError` if you omit `query`.
+
+To list everything, use `client.list_databases()` or `db.list_containers()`.
+Passing `query=None` still lists all resources, but passing `parameters`
+with it, even `[]`, raises `ValueError`.
 
 ### Read throughput and account settings
 
@@ -517,12 +517,13 @@ vNext rejects `If-None-Match` on `upsert_item` and `replace_item`, including
 `MatchConditions.IfMissing` and `MatchConditions.IfModified`. Use `create_item`
 to avoid overwriting an existing item, or `If-Match` to protect the version you read.
 
-**Check cleanup jobs that call `delete_database()`.** v4 warned about
-`MatchConditions.IfModified` but deleted the database even when the ETag matched.
-vNext raises `TypeError` before sending the request. To delete the database
-only if its properties haven't changed, pass `etag=saved_etag` and
-`match_condition=MatchConditions.IfNotModified`. Use `client.delete_database(name)`
-only if you intend to delete the database unconditionally.
+**Check cleanup jobs that call `delete_database()` or `delete_container()`.**
+In v4, passing `MatchConditions.IfModified` could delete the database or
+container even when its ETag matched. In vNext, both methods raise `TypeError`
+before sending the request. To delete the resource only if its properties
+haven’t changed, pass `etag=saved_etag` and
+`match_condition=MatchConditions.IfNotModified`. Omit the condition only if
+you intend to delete the resource unconditionally.
 
 Review `initial_headers` before upgrading. vNext sends headers that
 v4 ignored. For example, v4 deleted the database even when
@@ -658,8 +659,11 @@ See how to set the buffer limit for a vector search:
 starting point for your first `LatestVersion` read:
 
 - Use `start_time="Beginning"` if you can safely process changes again.
-- Use `start_time="Now"` if you only need future changes. This can skip changes
-  made since your last v4 poll.
+- Use `start_time="Now"` only if missing some changes is acceptable. It skips
+  changes made since your last v4 poll. It can also miss changes made after you
+  start if the feed covers more than one physical partition. To avoid that,
+  pass a `datetime` a few seconds before the first change you need, and handle
+  duplicates.
 - Pass a `datetime` as `start_time` if you have a known time from which to
   resume processing.
 

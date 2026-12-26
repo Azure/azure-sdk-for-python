@@ -49,7 +49,7 @@ def _snapshot_headers(headers):
 
 class QueryHeaders(CaseInsensitiveDict):
     # Several independent by_page() iterators can publish to one pager.
-    page_id: object | None = None
+    owner: object | None = None
 
 
 class FeedPageState:  # pylint: disable=too-many-instance-attributes
@@ -59,8 +59,8 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         self.config = config
         self.headers = headers
         self.token = self.delivered = token
-        # Marks the delivered page until its continuation token is read.
-        self.pending_page = None
+        self.iterator_id = object()
+        self.bookmark_pending = False
         self.last_service_token = token
         self.cursor = None
         self.failed = self.done = False
@@ -120,15 +120,15 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
 
     @property
     def continuation_token(self):
-        if self.pending_page is None or self.failed:
+        if not self.bookmark_pending or self.failed:
             return self.delivered
         with _holding(self.lock, "Cannot save a continuation during a page fetch."):
             # A fetch may have finished or failed before we acquired the lock.
-            if self.pending_page is None or self.failed:
+            if not self.bookmark_pending or self.failed:
                 return self.delivered
-            page, self.delivered = self.pending_page, self.cursor.query_continuation()
-            self.pending_page = None
-            if self.delivered is not None and self.headers.page_id is page:
+            self.delivered = self.cursor.query_continuation()
+            self.bookmark_pending = False
+            if self.delivered is not None and self.headers.owner is self.iterator_id:
                 self.headers["x-ms-continuation"] = self.delivered
             return self.delivered
 
@@ -166,15 +166,17 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         if not rows and more:
             return None
         _remaining(deadline)
-        final = self.page.headers if self.page.last_body is not None else self.headers.copy()
-        if token is None:
-            final.pop("x-ms-continuation", None)
-        self.headers.clear()
-        self.headers.update(final)
         if self.page.last_body is not None:
+            final = self.page.headers
+            if token is None:
+                final.pop("x-ms-continuation", None)
+            self.headers.clear()
+            self.headers.update(final)
+            self.headers.owner = self.iterator_id
             self.config.connection.last_response_headers = _snapshot_headers(final)
-        self.headers.page_id = page = object()
-        self.pending_page = page if more else None
+        elif self.headers.owner is self.iterator_id:
+            self.headers.pop("x-ms-continuation", None)
+        self.bookmark_pending = more
         self.done = not more
         if self.done:
             self.delivered = None

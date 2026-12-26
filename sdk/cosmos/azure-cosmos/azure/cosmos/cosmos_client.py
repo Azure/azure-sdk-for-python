@@ -604,7 +604,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         read_consistency_strategy: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
@@ -618,8 +617,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             bytes (Lossy). None inherits the client setting.
         :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
             Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
-        :keyword float timeout: Time limit in seconds for each page fetch by default. With an
-            operation-wide timeout, all pages share one deadline. Use a finite number of at least
+        :keyword float timeout: Time limit in seconds for each page fetch. Use a finite number of at least
             0 that stays below ``2**64`` when converted to ``float``.
             A value below one second, including zero, is raised to one second.
             ``None`` leaves the override unset.
@@ -627,8 +625,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -657,7 +653,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         kwargs = resource_arguments("list_databases",
             utf8_decoding_mode=utf8_decoding_mode,
             initial_headers=initial_headers, continuation=continuation,
-            timeout_scope=timeout_scope, priority=priority, excluded_locations=excluded_locations, timeout=timeout,
+            priority=priority, excluded_locations=excluded_locations, timeout=timeout,
             tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )
         if throughput_bucket is not None:
@@ -680,8 +676,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
@@ -694,6 +690,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Constructing the iterator sends no request; iteration fetches result pages.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :param query: A nonempty SQL string or a dictionary with ``query`` and optional
             ``parameters``. This argument is required. Explicit ``None`` enumerates all
             databases for compatibility; prefer ``list_databases()`` for that purpose.
@@ -706,9 +704,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword int max_item_count: Requested maximum results per page, not a total limit.
             Use a positive integer up to ``2147483647``, ``-1`` for a service-selected size,
             or ``None`` to leave this argument unset.
-        :keyword float timeout: Time limit in seconds for each page fetch by default, including
-            setup, retries, and empty service pages. An operation-wide timeout also counts
-            time spent processing results between pages.
+        :keyword float timeout: Time limit in seconds for each page fetch, including
+            retries and empty service pages.
             Use ``None`` or a finite number of at least 0 that stays below ``2**64`` when
             converted to ``float``. Booleans are not accepted.
             A value below one second, including zero, is raised to one second.
@@ -716,8 +713,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -746,7 +741,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Synchronous setup cannot be interrupted and may outlast the timeout.
         """
         kwargs = resource_arguments("query_databases",
-            initial_headers=initial_headers, continuation=continuation, timeout_scope=timeout_scope,
+            utf8_decoding_mode=utf8_decoding_mode,
+            initial_headers=initial_headers, continuation=continuation,
             priority=priority, excluded_locations=excluded_locations, timeout=timeout,
             tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )
