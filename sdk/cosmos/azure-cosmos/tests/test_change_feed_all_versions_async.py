@@ -4,12 +4,14 @@
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
 
 import test_config
 from azure.cosmos.aio import CosmosClient
+from azure.cosmos.exceptions import CosmosResourceExistsError
 from azure.cosmos.partition_key import PartitionKey
 
 ID = 'id'
@@ -61,6 +63,38 @@ def _is_all_versions_and_deletes_not_enabled(error: Exception) -> bool:
         "All Versions and Deletes" in message
         and "must be enabled" in message
     )
+
+async def _create_feed_item(container, document):
+    # A driver retry can return 409 after the original create succeeded.
+    body = {**document, "fixtureCreateId": uuid.uuid4().hex}
+    try:
+        return await container.create_item(body=body)
+    except CosmosResourceExistsError:
+        stored = await container.read_item(body[ID], partition_key=body["pk"])
+        if any(key not in stored or stored[key] != value for key, value in body.items()):
+            raise
+        return stored
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+@pytest.mark.parametrize("difference", [{}, {"fixtureCreateId": "earlier-create"}, {"value": "different"}])
+async def test_create_feed_item_checks_conflict(difference):
+    container = AsyncMock()
+    document = {ID: "doc1", "pk": "pk1", "value": "expected"}
+    container.create_item.side_effect = CosmosResourceExistsError()
+    container.read_item.side_effect = lambda *args, **kwargs: {
+        **container.create_item.call_args.kwargs["body"], "_etag": "etag", **difference
+    }
+    if difference:
+        with pytest.raises(CosmosResourceExistsError):
+            await _create_feed_item(container, document)
+    else:
+        stored = await _create_feed_item(container, document)
+        assert stored["_etag"] == "etag"
+    container.create_item.assert_awaited_once()
+    container.read_item.assert_awaited_once_with("doc1", partition_key="pk1")
+
 
 async def assert_change_feed(expected, actual):
     if len(actual) == 0:
@@ -122,7 +156,7 @@ class TestAllVersionsChangeFeedAsync:
         new_documents = [{partition_key: f'pk{i}', ID: f'doc{i}'} for i in range(4)]
         created_items = []
         for document in new_documents:
-            created_item = await created_collection.create_item(body=document)
+            created_item = await _create_feed_item(created_collection, document)
             created_items.append(created_item)
         query_iterable = created_collection.query_items_change_feed(
             continuation=cont_token1,
@@ -166,10 +200,8 @@ class TestAllVersionsChangeFeedAsync:
         empty_list = [item async for item in query_iterable]
         pk_cont_token = created_collection.client_connection.last_response_headers[E_TAG]
         new_documents = [{partition_key: f'pk{i}', ID: f'doc{i}'} for i in range(4)]
-        created_items = []
         for document in new_documents:
-            created_item = await created_collection.create_item(body=document)
-            created_items.append(created_item)
+            await _create_feed_item(created_collection, document)
         query_iterable = created_collection.query_items_change_feed(
             continuation=pk_cont_token,
             mode=mode

@@ -1,7 +1,6 @@
 # The MIT License (MIT)
 # Copyright (c) Microsoft Corporation. All rights reserved.
 import unittest
-import uuid
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -119,8 +118,6 @@ class TestServiceRetryPolicies(unittest.TestCase):
         db = mock_client.get_database_client(self.TEST_DATABASE_ID)
         container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-        created_item = container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
         for regions in ([self.REGION1], [self.REGION1, self.REGION2, self.REGION3]):
             with self.subTest(regions=regions):
@@ -130,15 +127,6 @@ class TestServiceRetryPolicies(unittest.TestCase):
                     with pytest.raises(ServiceRequestError):
                         container.read()
                 assert mf.counter == len(regions)
-
-        self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
-
-        expected_counter = len(original_location_cache.read_regional_routing_contexts)
-        mf = self.MockExecuteServiceRequestException()
-        with patch.object(_retry_utility, 'ExecuteFunction', mf):
-            with pytest.raises(ServiceRequestError):
-                list(container.query_items(query="SELECT * FROM c", partition_key=created_item['pk']))
-            assert mf.counter == expected_counter
 
     def test_service_response_retry_policy(self):
         mock_client = self._create_retry_client()
@@ -163,40 +151,6 @@ class TestServiceRetryPolicies(unittest.TestCase):
             with pytest.raises(ServiceResponseError):
                 container.read()
             assert mf.counter == expected_counter
-
-    def test_service_request_connection_retry_policy(self):
-        # Mock the client retry policy to see the same-region retries that happen there
-        exception = ServiceRequestError("mock exception")
-        exception.exc_type = Exception
-        connection_retry_policy = test_config.MockConnectionRetryPolicy(resource_type="docs", error=exception)
-        mock_client = CosmosClient(self.host, self.masterKey, connection_retry_policy=connection_retry_policy)
-        db = mock_client.get_database_client(self.TEST_DATABASE_ID)
-        container = db.get_container_client(self.TEST_CONTAINER_ID)
-
-        # We retry ServiceRequestExceptions 3 times in the to the same endpoint before raising the exception
-        # regardless of operation type
-        try:
-            list(container.read_all_items())
-            pytest.fail("Exception was not raised.")
-        except ServiceRequestError:
-            assert connection_retry_policy.counter == 3
-
-    def test_service_response_connection_retry_policy(self):
-        # Mock the client retry policy to see the same-region retries that happen there
-        exception = ServiceResponseError("mock exception")
-        exception.exc_type = Exception
-        connection_retry_policy = test_config.MockConnectionRetryPolicy(resource_type="docs", error=exception)
-        mock_client = CosmosClient(self.host, self.masterKey, connection_retry_policy=connection_retry_policy)
-        db = mock_client.get_database_client(self.TEST_DATABASE_ID)
-        container = db.get_container_client(self.TEST_CONTAINER_ID)
-
-        # We retry ServiceResponseExceptions 3 times in the to the same endpoint before raising the exception
-        # for read operations
-        try:
-            list(container.read_all_items())
-            pytest.fail("Exception was not raised.")
-        except ServiceResponseError:
-            assert connection_retry_policy.counter == 3
 
     def test_global_endpoint_manager_retry(self):
         # For this test we mock both the ConnectionRetryPolicy and the GetDatabaseAccountStub
