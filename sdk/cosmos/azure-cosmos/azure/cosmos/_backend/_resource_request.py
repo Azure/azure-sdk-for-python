@@ -193,7 +193,7 @@ def _query_fields(op, options, headers, default_headers):
     return query
 
 
-def _common_fields(op, options, headers, default_headers):
+def _common_fields(options, headers, default_headers):
     common = {field: options.pop(k) for k, field in _COMMON_FIELDS.items() if k in options}
     for field, header in (
         ("priority", "x-ms-cosmos-priority-level"),
@@ -201,7 +201,7 @@ def _common_fields(op, options, headers, default_headers):
     ):
         if common.get(field) is not None:
             headers.pop(header, None)
-        elif header not in headers and op not in ("get_throughput", "replace_throughput", "read_offer"):
+        elif header not in headers:
             common[field] = default_headers.get(header)
     if common.get("priority") is not None:
         if not isinstance(common["priority"], str):
@@ -216,7 +216,7 @@ def _common_fields(op, options, headers, default_headers):
 def _settings(op, options, headers, default_headers, timeout, hedging):
     resource = _resource_fields(op, options)
     query = _query_fields(op, options, headers, default_headers)
-    common = _common_fields(op, options, headers, default_headers)
+    common = _common_fields(options, headers, default_headers)
     condition = options.pop("accessCondition", None)
     item = {}
     if condition:

@@ -646,6 +646,21 @@ def test_replace_throughput_expired_budget_prevents_write(case, kind, monkeypatc
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
+def test_get_throughput_inherits_client_controls(case, kind):
+    case.connection.default_headers.update({
+        "x-ms-cosmos-priority-level": "Low",
+        "x-ms-cosmos-throughput-bucket": 0,
+    })
+    case.reply(DATABASE if kind == "database" else CONTAINER)
+    case.reply({"Offers": [OFFER]})
+    case.call(getattr(case, kind).get_throughput())
+    lookup, _ = case.requests[-1]
+    assert lookup.op == "get_throughput"
+    assert lookup.settings.priority == "Low"
+    assert lookup.settings.throughput_bucket == 0
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
 @pytest.mark.parametrize("options", [{"request_options": {"sessionToken": "token"}}, {"max_item_count": 1},
                                      {"read_consistency_strategy": "Session"}, {"priority": "Low"},
                                      {"feed_options": {"throughputBucket": 7}}])
@@ -794,6 +809,10 @@ async def test_poller_requires_every_charge_for_a_total(case, monkeypatch, looku
 @pytest.mark.parametrize("status", [200, 202])
 async def test_background_poller_only_reads_the_original_offer(case, kind, monkeypatch, status):
     monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0.01)
+    case.connection.default_headers.update({
+        "x-ms-cosmos-priority-level": "Low",
+        "x-ms-cosmos-throughput-bucket": 2,
+    })
     seen = []
     case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
     owner = getattr(case, kind)
@@ -827,6 +846,7 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
         ("begin_replace_throughput", 3, 3.75), ("read_offer", 1, 1.25), ("read_offer", 1, 1.25)
     ]
     assert case.operations[-3:] == ["replace_throughput", "read_offer", "read_offer"]
+    assert all((p.settings.priority, p.settings.throughput_bucket) == ("Low", 2) for p, _ in case.requests[-3:])
     assert all(p.target_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
 
 
