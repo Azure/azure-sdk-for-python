@@ -35,9 +35,10 @@ import config
 # ----------------------------------------------------------------------------------------------------------
 # Note -
 #
-# Running this sample will create (and delete) multiple Containers on your account.
+# This sample creates the configured database and container if they don't exist, and deletes the ones
+# it created when it finishes. A database or container that already existed is kept.
 # Each time a Container is created the account will be billed for 1 hour of usage based on
-# the provisioned throughput (RU/s) of that account.
+# the provisioned throughput (RU/s) of that container.
 # ----------------------------------------------------------------------------------------------------------
 
 HOST = config.settings['host']
@@ -153,7 +154,7 @@ def create_multiple_clients_with_different_user_agents():
     return ingestion_client, query_client, analytics_client
 
 
-def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient-1.0.0"):
+def demonstrate_user_agent_in_operations(client, created, custom_suffix="DemoClient-1.0.0"):
     """
     Perform operations with a custom user agent and show how it helps with diagnostics.
     
@@ -162,6 +163,8 @@ def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient-1.0.0
     - Cosmos DB diagnostic logs
     - Request headers sent to the service
     - Performance and usage analytics
+
+    Adds "database" and "container" to created when this sample creates them.
     """
     print('\n5. Demonstrating user agent in operations')
     
@@ -169,6 +172,7 @@ def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient-1.0.0
         # Create database
         try:
             db = client.create_database(id=DATABASE_ID)
+            created.add("database")
         except exceptions.CosmosResourceExistsError:
             db = client.get_database_client(DATABASE_ID)
         print(f'Database created/accessed with user agent: {custom_suffix}')
@@ -179,6 +183,7 @@ def demonstrate_user_agent_in_operations(client, custom_suffix="DemoClient-1.0.0
                 id=CONTAINER_ID,
                 partition_key=PartitionKey(path='/id')
             )
+            created.add("container")
         except exceptions.CosmosResourceExistsError:
             container = db.get_container_client(CONTAINER_ID)
             for attempt in range(10):
@@ -243,6 +248,18 @@ def demonstrate_operations_with_multiple_user_agents():
 
     print('\nEach worker uses a different User-Agent suffix')
 
+def delete_created_resources(client, created):
+    """
+    Delete only the database or container that this sample created.
+    """
+    if "database" in created:
+        # Deleting the database also deletes its container.
+        client.delete_database(DATABASE_ID)
+        print(f'\nCleanup: Deleted database {DATABASE_ID}')
+    elif "container" in created:
+        client.get_database_client(DATABASE_ID).delete_container(CONTAINER_ID)
+        print(f'\nCleanup: Deleted container {CONTAINER_ID}')
+
 def run_sample():
     """
     Run all user agent examples.
@@ -263,11 +280,15 @@ def run_sample():
     # Example 4: Multiple clients with different user agents
     ingestion_client, query_client, analytics_client = create_multiple_clients_with_different_user_agents()
     
-    # Example 5: Show user agent in operations
-    demonstrate_user_agent_in_operations(detailed_client, "OrderService-2.3.1-prod")
+    created = set()
+    try:
+        # Example 5: Show user agent in operations
+        demonstrate_user_agent_in_operations(detailed_client, created, "OrderService-2.3.1-prod")
 
-    # Example 6: Operations with different user agents
-    demonstrate_operations_with_multiple_user_agents()
+        # Example 6: Operations with different user agents
+        demonstrate_operations_with_multiple_user_agents()
+    finally:
+        delete_created_resources(detailed_client, created)
 
     print('\n' + '=' * 70)
     print('Sample completed!')

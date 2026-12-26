@@ -34,9 +34,10 @@ import config
 # ----------------------------------------------------------------------------------------------------------
 # Note -
 #
-# Running this sample will create (and delete) multiple Containers on your account.
+# This sample creates the configured database and container if they don't exist, and deletes the ones
+# it created when it finishes. A database or container that already existed is kept.
 # Each time a Container is created the account will be billed for 1 hour of usage based on
-# the provisioned throughput (RU/s) of that account.
+# the provisioned throughput (RU/s) of that container.
 # ----------------------------------------------------------------------------------------------------------
 
 HOST = config.settings['host']
@@ -105,26 +106,7 @@ async def create_client_with_detailed_user_agent():
         print('The User-Agent header identifies the application and environment')
 
 
-async def create_multiple_clients_with_different_user_agents():
-    """
-    Demonstrate creating multiple async clients with different user agents.
-    
-    This is useful when you have multiple services or components in your application
-    that need to be tracked separately in diagnostics.
-    """
-    print('\n4. Creating multiple async clients with different user agents')
-    
-    # Note: In production, you would manage these clients' lifecycles appropriately
-    # Here we demonstrate the creation pattern
-    
-    print('Creating async client for data ingestion: AsyncIngestion-1.0.0')
-    print('Creating async client for queries: AsyncQueryService-1.0.0')
-    print('Creating async client for analytics: AsyncAnalytics-1.0.0')
-    
-    print('\nEach client can be created with its own user agent to track requests separately')
-
-
-async def demonstrate_user_agent_in_operations():
+async def demonstrate_user_agent_in_operations(created):
     """
     Perform async operations with a custom user agent and show how it helps with diagnostics.
     
@@ -133,8 +115,10 @@ async def demonstrate_user_agent_in_operations():
     - Cosmos DB diagnostic logs
     - Request headers sent to the service
     - Performance and usage analytics
+
+    Adds "database" and "container" to created when this sample creates them.
     """
-    print('\n5. Demonstrating user agent in async operations')
+    print('\n4. Demonstrating user agent in async operations')
     
     custom_suffix = "AsyncDemoClient-1.0.0"
     
@@ -147,6 +131,7 @@ async def demonstrate_user_agent_in_operations():
             # Create database
             try:
                 db = await client.create_database(id=DATABASE_ID)
+                created.add("database")
             except exceptions.CosmosResourceExistsError:
                 db = client.get_database_client(DATABASE_ID)
             print(f'Database created/accessed with user agent: {custom_suffix}')
@@ -157,6 +142,7 @@ async def demonstrate_user_agent_in_operations():
                     id=CONTAINER_ID,
                     partition_key=PartitionKey(path='/id')
                 )
+                created.add("container")
             except exceptions.CosmosResourceExistsError:
                 container = db.get_container_client(CONTAINER_ID)
                 for attempt in range(10):
@@ -204,26 +190,38 @@ async def demonstrate_concurrent_operations_with_user_agents():
     """
     Show how different user agents help track concurrent async operations.
     """
-    print('\n6. Demonstrating concurrent operations with different user agents')
+    print('\n5. Demonstrating concurrent operations with different user agents')
     
-    async def operation_with_user_agent(user_agent_suffix, operation_name):
-        """Helper function to perform operation with specific user agent."""
+    async def read_database(service, user_agent_suffix):
         async with CosmosClient(
             HOST,
             {'masterKey': MASTER_KEY},
             user_agent_suffix=user_agent_suffix
         ) as client:
             await client.get_database_client(DATABASE_ID).read()
-            print(f'{operation_name} completed with user agent: {user_agent_suffix}')
+            print(f'{service} read the database with User-Agent suffix: {user_agent_suffix}')
     
-    # Run multiple operations concurrently with different user agents
     await asyncio.gather(
-        operation_with_user_agent("AsyncWorker1-1.0.0", "Worker 1"),
-        operation_with_user_agent("AsyncWorker2-1.0.0", "Worker 2"),
-        operation_with_user_agent("AsyncWorker3-1.0.0", "Worker 3")
+        read_database("Data ingestion", "AsyncIngestion-1.0.0"),
+        read_database("Query service", "AsyncQueryService-1.0.0"),
+        read_database("Analytics", "AsyncAnalytics-1.0.0"),
     )
-    
-    print('\nEach worker uses a different User-Agent suffix')
+
+
+async def delete_created_resources(created):
+    """
+    Delete only the database or container that this sample created.
+    """
+    if not created:
+        return
+    async with CosmosClient(HOST, {'masterKey': MASTER_KEY}) as client:
+        if "database" in created:
+            # Deleting the database also deletes its container.
+            await client.delete_database(DATABASE_ID)
+            print(f'\nCleanup: Deleted database {DATABASE_ID}')
+        else:
+            await client.get_database_client(DATABASE_ID).delete_container(CONTAINER_ID)
+            print(f'\nCleanup: Deleted container {CONTAINER_ID}')
 
 
 async def run_sample():
@@ -243,14 +241,15 @@ async def run_sample():
     # Example 3: Detailed user agent
     await create_client_with_detailed_user_agent()
     
-    # Example 4: Multiple clients with different user agents
-    await create_multiple_clients_with_different_user_agents()
-    
-    # Example 5: Show user agent in operations
-    await demonstrate_user_agent_in_operations()
-    
-    # Example 6: Concurrent operations
-    await demonstrate_concurrent_operations_with_user_agents()
+    created = set()
+    try:
+        # Example 4: Show user agent in operations
+        await demonstrate_user_agent_in_operations(created)
+
+        # Example 5: Concurrent operations
+        await demonstrate_concurrent_operations_with_user_agents()
+    finally:
+        await delete_created_resources(created)
     
     print('\n' + '=' * 70)
     print('Sample completed!')
