@@ -174,6 +174,7 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
 
         # go through subsets to see if can create current feed range from the subsets
         not_found = True
+        children_more_updated = False
         j = 0
         while not_found and j < len(subsets):
             merged_range = subsets[j][0]
@@ -200,21 +201,21 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
                                 children_more_updated = False
                             else:
                                 parent_more_updated = False
-                        feed_ranges_to_remove = [overlapping_ranges[i] for i in merged_indices]
-                        for feed_range_to_remove in feed_ranges_to_remove:
-                            overlapping_ranges.remove(feed_range_to_remove)
-                        if children_more_updated:
-                            # The loop consumes this slot once, leaving the next parent for its own comparison.
-                            overlapping_ranges[0] = (merged_range, ",".join(session_tokens))
-                        elif not parent_more_updated and not children_more_updated:
-                            session_tokens.append(session_token_cmp)
-                            overlapping_ranges.append((merged_range, ','.join(map(str, session_tokens))))
+                        # Keep newer children separate so each can be checked for another split.
+                        if not children_more_updated:
+                            for index in sorted(merged_indices, reverse=True):
+                                overlapping_ranges.pop(index)
+                            if not parent_more_updated:
+                                session_tokens.append(session_token_cmp)
+                                overlapping_ranges.append((merged_range, ",".join(session_tokens)))
                         not_found = False
                         break
 
             j += 1
 
-        processed_ranges.append(overlapping_ranges.pop(0))
+        parent = overlapping_ranges.pop(0)
+        if not children_more_updated:
+            processed_ranges.append(parent)
     return processed_ranges
 
 def _normalize_feed_range(feed_range: dict[str, Any], name: str) -> Range:

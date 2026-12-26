@@ -116,6 +116,24 @@ def test_split_merge_result_preserves_existing_cases_for_every_input_order(pairs
 
 
 @pytest.mark.parametrize("async_client", [False, True])
+def test_nested_split_keeps_only_fully_updated_ranges(async_client):
+    target = _range("00", "FF")
+    pairs = [
+        (target, "0:10"),
+        (_range("00", "80"), "1:20"),
+        (_range("80", "FF"), "2:21"),
+        (_range("00", "40"), "3:30"),
+        (_range("40", "80"), "4:31"),
+    ]
+    for ordering in permutations(pairs):
+        result = _call(async_client, list(ordering), target)
+        assert sorted(result.split(",")) == ["2:21", "3:30", "4:31"]
+
+    partial = _call(async_client, pairs[:-1], target)
+    assert sorted(partial.split(",")) == ["1:20", "2:21", "3:30"]
+
+
+@pytest.mark.parametrize("async_client", [False, True])
 def test_each_split_parent_is_replaced_by_its_own_children(async_client):
     pairs = [
         (_range("00", "40"), "0:10"),

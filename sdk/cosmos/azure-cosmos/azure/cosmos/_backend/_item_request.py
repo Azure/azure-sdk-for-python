@@ -271,7 +271,7 @@ def _operation_options(operation):
             }
             unsupported_headers |= _MULTI_ITEM_UNSUPPORTED_HEADERS | {
                 "x-ms-max-item-count", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
-                "content-type",
+                "x-ms-start-epk", "x-ms-end-epk", "content-type",
             }
         elif operation == "execute_item_batch":
             unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS

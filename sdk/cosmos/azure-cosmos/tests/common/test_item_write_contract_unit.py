@@ -1144,6 +1144,7 @@ def test_delete_all_requires_a_partition_key(writes):
 
 _DELETE_ALL_REJECTED_HEADERS = [
     "x-ms-documentdb-partitionkey", "X-MS-DOCUMENTDB-PARTITIONKEYRANGEID", "x-ms-max-item-count",
+    "X-Ms-Start-Epk", "x-ms-end-epk",
     "x-ms-documentdb-populatequerymetrics", "x-ms-continuation", "x-ms-dedicatedgateway-max-age", "Content-Type",
 ]
 
@@ -1168,10 +1169,12 @@ def test_delete_all_sends_unrelated_headers(writes, header):
 
 
 def test_delete_all_client_routing_header_is_not_sent(writes):
-    writes.connection.default_headers = {"x-ms-documentdb-partitionkey": '["other"]'}
+    writes.connection.default_headers = {
+        "x-ms-documentdb-partitionkey": '["other"]', "x-ms-start-epk": "00", "x-ms-end-epk": "FF",
+    }
     writes.call("delete_all_items_by_partition_key", "pk1")
     [(prepared, _)] = writes.sent
-    assert "x-ms-documentdb-partitionkey" not in prepared.headers
+    assert not writes.connection.default_headers.keys() & prepared.headers.keys()
     assert prepared.partition_key == BindingPartitionKey("components", ("pk1",))
 
 
