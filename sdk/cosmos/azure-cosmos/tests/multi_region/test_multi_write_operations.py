@@ -1,18 +1,17 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Write retries and response session tokens on a two-write-region account."""
+"""Hedging, write retries and session tokens on a two-write-region account."""
 
 import uuid
 from contextlib import AsyncExitStack, asynccontextmanager
 
 import pytest
 
-from azure.cosmos import CosmosClient, CosmosRuntime, _rust, exceptions
-from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from azure.cosmos import CosmosRuntime, _rust, exceptions
 from azure.cosmos.http_constants import HttpHeaders
 from _fault_evidence import capture_attempts
 from _item_routing import contacted_regions
-from config.clients import create_test_client
+from config import clients, resources
 from config.diagnostics import _client_handle
 from config.settings import TestSettings
 from fault_injection._regional_routing import (
@@ -25,33 +24,41 @@ pytestmark = [pytest.mark.cosmosEmulator, pytest.mark.cosmosSdkFaultInjection, p
 
 
 @asynccontextmanager
-async def multi_write_client(asynchronous, fault=None, secondary_status=None):
-    """Open a client for a simulated account with two write regions.
+async def multi_write_client(
+    asynchronous, fault=None, secondary_status=None, *, regions=None, availability_strategy=None
+):
+    """Use the supplied write regions or simulate two regions on the emulator.
 
     ``fault`` injects a failure in the first region; ``secondary_status`` also fails
     the same operation in the second region.
     """
-    east, west = emulator_endpoints(TestSettings.host)
-    account = topology(mock_account(), east, west, False)
-    account.update(writableLocations=account["readableLocations"], enableMultipleWriteLocations=True)
     container_id = TestSettings.TEST_SINGLE_PARTITION_CONTAINER_ID
-    configured = rules("writes", container_id, account)[:1]
+    if regions is None:
+        endpoint, west = emulator_endpoints(TestSettings.host)
+        account = topology(mock_account(), endpoint, west, False)
+        account.update(writableLocations=account["readableLocations"], enableMultipleWriteLocations=True)
+        configured = rules("writes", container_id, account)[:1]
+        preferred = [WRITE_REGION, READ_REGION]
+    else:
+        endpoint = TestSettings.host
+        configured = []
+        preferred = regions[:2]
     if fault:
-        configured.append(dict(id="primary-failure", container_id=container_id, region=WRITE_REGION, **fault))
+        configured.append(dict(id="primary-failure", container_id=container_id, region=preferred[0], **fault))
         if secondary_status is not None:
             configured.append(dict(id="secondary-failure", operation_type=fault["operation_type"],
-                                   container_id=container_id, region=READ_REGION, status_code=secondary_status))
+                                   container_id=container_id, region=preferred[1], status_code=secondary_status))
     async with AsyncExitStack() as stack:
-        options = dict(preferred_locations=[WRITE_REGION, READ_REGION], read_consistency_strategy="Session",
-                       fault_rules=configured)
+        options = dict(preferred_locations=preferred, read_consistency_strategy="Session",
+                       fault_rules=configured, availability_strategy=availability_strategy)
+        if regions and len(regions) > len(preferred):
+            options["excluded_locations"] = regions[len(preferred):]
         if asynchronous:
-            client = await stack.enter_async_context(create_test_client(
-                AsyncCosmosClient,
-                east, TestSettings.masterKey, runtime=await CosmosRuntime.create_async(), **options))
+            client = await stack.enter_async_context(clients.create_data_client_async_for_endpoint(
+                endpoint, runtime=await CosmosRuntime.create_async(), **options))
         else:
-            client = stack.enter_context(create_test_client(
-                CosmosClient,
-                east, TestSettings.masterKey, runtime=CosmosRuntime.create(), **options))
+            client = stack.enter_context(clients.create_data_client_for_endpoint(
+                endpoint, runtime=CosmosRuntime.create(), **options))
 
         async def call(function, *args, **kwargs):
             return await function(*args, **kwargs) if asynchronous else function(*args, **kwargs)
@@ -59,11 +66,54 @@ async def multi_write_client(asynchronous, fault=None, secondary_status=None):
         container = client.get_database_client(TestSettings.TEST_DATABASE_ID).get_container_client(container_id)
         # The first call opens the connection that the fault rules and counters belong to.
         await call(container.read)
-        if asynchronous:
-            await wait_topology_async(client, "writes", False, multi_write=True)
-        else:
-            wait_topology(client, "writes", False, multi_write=True)
+        if regions is None:
+            if asynchronous:
+                await wait_topology_async(client, "writes", False, multi_write=True)
+            else:
+                wait_topology(client, "writes", False, multi_write=True)
         yield container, call, _client_handle(client)
+
+
+@pytest.fixture(scope="module")
+def hedging_regions():
+    if TestSettings.is_emulator:
+        return None
+    writes, reads = resources.account_regions()
+    assert len(set(writes[:2])) == 2, "Hedging tests require two writable regions"
+    return list(dict.fromkeys(writes + reads))
+
+
+@pytest.mark.cosmosMultiRegion
+@pytest.mark.cosmosAADMultiRegion
+@pytest.mark.parametrize("operation", [
+    "CreateItem", "UpsertItem", "ReplaceItem", "DeleteItem", "PatchItem", "BatchItem",
+])
+async def test_write_is_not_hedged_to_another_region(monkeypatch, asynchronous, hedging_regions, operation):
+    monkeypatch.delenv("AZURE_COSMOS_HEDGING_ENABLED", raising=False)
+    fault = dict(operation_type=operation, status_code=400, delay_ms=500)
+    async with multi_write_client(
+        asynchronous, fault, secondary_status=409, regions=hedging_regions, availability_strategy={"threshold_ms": 100},
+    ) as (container, call, handle):
+        key = uuid.uuid4().hex
+        item = {"id": key, "pk": key}
+        if operation in ("ReplaceItem", "DeleteItem", "PatchItem"):
+            await call(container.create_item, dict(item, value=0))
+        with pytest.raises(exceptions.CosmosHttpResponseError) as caught:
+            if operation == "CreateItem":
+                await call(container.create_item, item)
+            elif operation == "UpsertItem":
+                await call(container.upsert_item, item)
+            elif operation == "ReplaceItem":
+                await call(container.replace_item, key, item)
+            elif operation == "DeleteItem":
+                await call(container.delete_item, key, key)
+            elif operation == "PatchItem":
+                await call(container.patch_item, key, key, [{"op": "replace", "path": "/value", "value": 1}])
+            else:
+                await call(container.execute_item_batch, [("upsert", (item,))], key)
+        assert caught.value.status_code == 400
+        assert _rust._debug_fault_injection_rule_hit_count(handle, "primary-failure") == 1
+        assert _rust._debug_fault_injection_rule_hit_count(handle, "secondary-failure") == 0
 
 
 async def test_multi_write_response_session_tokens(asynchronous):

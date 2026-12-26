@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any, Awaitable, Callable, Mapping, Sequence, TypeVar
 
 from _gateway_v2 import assert_gateway_v2_read
-from config.diagnostics import _binding_operation_count
+from config.diagnostics import _extension_operation_count
 
 __all__ = ["assert_gateway_v2_read", "assert_live_page_headers", "run_operation", "run_operation_async"]
 
@@ -53,17 +53,17 @@ def run_operation(client: Any, call: Callable[[], T]) -> T:  # pylint: disable=u
     counter is shared by the whole Python process, so the test must not make
     other SDK calls from another thread or async task while ``call`` runs.
     """
-    before = _binding_operation_count()
+    before = _extension_operation_count()
     try:
         return call()
     finally:
-        assert _binding_operation_count() > before, "call did not start an SDK operation"
+        assert _extension_operation_count() > before, "call did not start an SDK operation"
 
 
 async def run_operation_async(client: Any, call: Callable[[], Awaitable[T]]) -> T:  # pylint: disable=unused-argument
     """Async version of :func:`run_operation`."""
-    before = _binding_operation_count()
+    before = _extension_operation_count()
     try:
         return await call()
     finally:
-        assert _binding_operation_count() > before, "call did not start an SDK operation"
+        assert _extension_operation_count() > before, "call did not start an SDK operation"

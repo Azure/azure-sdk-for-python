@@ -3,11 +3,14 @@
 """Offline query_items paging and request contracts."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 import json
+from threading import Event
+from unittest.mock import Mock
 
 import pytest
-from azure.core.exceptions import ServiceResponseError
+from azure.core.exceptions import DecodeError, ServiceResponseError
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
 from azure.cosmos._backend.errors import UnsupportedQueryError
 from azure.cosmos._constants import _Constants as Constants
@@ -26,6 +29,20 @@ def partition_key_header_text(prepared):
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
 def query(request, monkeypatch):
     return scripted_feed(request.param, monkeypatch)
+
+
+def test_malformed_query_page_keeps_last_delivered_token(query):
+    pages = query.proxy.query_items("SELECT * FROM c").by_page()
+    assert query.next_page(pages)
+    token = pages.continuation_token
+    assert token
+    extension = query.compiled_module
+    fetch = extension.fetch_page_with_cursor_async if query.async_mode else extension.fetch_page_with_cursor
+    fetch.side_effect = [(200, 0, {}, b'{"Documents":', None)]
+    with pytest.raises(DecodeError) as caught:
+        query.next_page(pages)
+    assert caught.value.continuation_token == token
+    assert caught.value.response.body() == b'{"Documents":'
 
 
 def test_query_max_fan_out_contract(query):
@@ -188,7 +205,18 @@ def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, expected_
     assert all(json.loads(prepared.body_bytes) == expected_body for prepared, _, _ in query.calls)
 
 
-@pytest.mark.parametrize("maximum,inclusive", [("B0", False), ("AF", True)])
+@pytest.mark.parametrize("low,high", [("292800", "2928"), ("2928", "292800")])
+@pytest.mark.parametrize("inclusive", [False, True])
+def test_query_preserves_wider_point_bound(query, low, high, inclusive):
+    point = {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": inclusive}}
+    original = deepcopy(point)
+    pager = query.proxy.query_items("SELECT * FROM c", feed_range=point)
+    query.next_page(pager.by_page())
+    assert query.calls[0][0].query_scope.feed_range == ("292800", "292801")
+    assert point == original
+
+
+@pytest.mark.parametrize("maximum,inclusive", [("B0", False), ("AF", True), ("AF", False)])
 def test_mixed_case_feed_range_is_normalized_without_mutation(query, maximum, inclusive):
     feed_range = {"Range": {"min": "af", "max": maximum, "isMaxInclusive": inclusive}}
     original = deepcopy(feed_range)
@@ -206,8 +234,7 @@ def test_mixed_case_feed_range_is_normalized_without_mutation(query, maximum, in
     ({"min": "AA", "max": 1}, TypeError),
     ({"min": "BB", "max": "AA"}, ValueError),
     ({"min": "B0", "max": "af"}, ValueError),
-    ({"min": "AF", "max": "af"}, ValueError),
-    ({"min": "AA", "max": "AA"}, ValueError),
+    ({"min": "AA", "max": "AA", "isMinInclusive": False, "isMaxInclusive": False}, ValueError),
     ({"min": "AA", "max": "AA", "isMinInclusive": False, "isMaxInclusive": True}, ValueError),
     ({"min": "AA", "max": "AA", "isMinInclusive": 1, "isMaxInclusive": True}, TypeError),
     ({"min": "AA", "max": "AA", "isMaxInclusive": 1}, TypeError),
@@ -255,6 +282,31 @@ def test_initial_setup_service_error_can_retry_same_page_iterator(query, status)
     assert query.next_page(pages) == [{"id": "a", "nested": [1]}]
     assert query.calls[0][1] is query.calls[1][1] is cursor
     assert float(pager.get_response_headers()["x-ms-request-charge"]) == 2
+
+
+@pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
+def test_direct_query_retries_setup_on_the_same_cursor(query):
+    pager = query.proxy.query_items("SELECT * FROM c")
+    query.setup_status = 503
+    with pytest.raises(CosmosHttpResponseError):
+        next(pager)
+    query.setup_status = 0
+    assert next(pager) == query.pages[0][0]
+    assert query.calls[0][1] is query.calls[1][1]
+
+
+@pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
+def test_direct_query_does_not_hide_a_failed_second_page(query):
+    query.pages[0] = [{"id": "a"}, {"id": "b"}]
+    pager = query.proxy.query_items("SELECT * FROM c")
+    assert next(pager) == {"id": "a"}
+    assert pager.next() == {"id": "b"}
+    query.status = 503
+    with pytest.raises(CosmosHttpResponseError):
+        next(pager)
+    with pytest.raises(RuntimeError, match="Query pager failed"):
+        next(pager)
+    assert len(query.calls) == 2
 
 
 def test_first_execution_service_error_still_invalidates(query):
@@ -338,6 +390,22 @@ def test_complete_iteration_returns_scalars_through_one_cursor(query):
     assert len({id(cursor) for _, cursor, _ in query.calls}) == 1
 
 
+@pytest.mark.parametrize("scope", [{}, {"partition_key": "A"}], ids=["all-orders", "customer-a"])
+@pytest.mark.parametrize("token", ["", " \t "], ids=["empty", "whitespace"])
+def test_blank_query_continuation_fails_before_fetch(query, scope, token):
+    message = "The continuation token is empty. Pass the token you saved, or omit it to start from the beginning."
+    with pytest.raises(ValueError) as error:
+        query.proxy.query_items("SELECT * FROM c", continuation=token, **scope)
+    assert str(error.value) == message
+
+    pager = query.proxy.query_items("SELECT * FROM c", **scope)
+    with pytest.raises(ValueError) as error:
+        pager.by_page(token)
+    assert str(error.value) == message
+    query.compiled_module._ItemFeedCursor.assert_not_called()
+    assert not query.calls
+
+
 @pytest.mark.parametrize("token_prefix", ["c1.", "service-"])
 def test_continuations_pass_through_and_resume_independently(query, token_prefix):
     query.token_prefix = token_prefix
@@ -380,6 +448,28 @@ def test_saving_an_older_iterators_bookmark_keeps_latest_page_headers(query):
     assert second.continuation_token == "c1.3"
     assert first.continuation_token == "c1.1"
     assert pager.get_response_headers()["x-ms-continuation"] == "c1.3"
+
+
+@pytest.mark.parametrize("save_before_finish", [True, False])
+def test_finishing_an_iterator_preserves_another_iterators_bookmark(query, save_before_finish):
+    pager = query.proxy.query_items("SELECT * FROM c")
+    first, second = pager.by_page(), pager.by_page()
+    query.next_page(first)
+    query.next_page(first)
+    assert first.continuation_token == "c1.3"
+    query.next_page(second)
+    if save_before_finish:
+        assert second.continuation_token == "c1.1"
+    with pytest.raises(StopAsyncIteration if query.async_mode else StopIteration):
+        query.next_page(first)
+    assert first.continuation_token is None
+    assert second.continuation_token == "c1.1"
+    assert pager.get_response_headers()["x-ms-continuation"] == "c1.1"
+    assert query.next_page(second) == query.pages[2]
+    assert second.continuation_token == "c1.3"
+    with pytest.raises(StopAsyncIteration if query.async_mode else StopIteration):
+        query.next_page(second)
+    assert "x-ms-continuation" not in pager.get_response_headers()
 
 
 def test_failed_fetch_does_not_generate_an_unsaved_bookmark(query):
@@ -531,7 +621,9 @@ def test_query_body_scope_options_and_client_defaults_are_preserved(query):
         ({"continuation_token_limit": True}, TypeError),
         ({"continuation_token_limit": 0.5}, TypeError),
         ({"availability_strategy": "True"}, TypeError),
+        ({"availability_strategy": {"threshold_ms": 100, "threshold_steps_ms": 50}}, TypeError),
         ({"initial_headers": {"X-MS-Start-EPK": "00"}}, TypeError),
+        ({"initial_headers": {"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="}}, TypeError),
         ({"request_options": {"partitionKeyRangeId": "0"}}, TypeError),
         ({"unknown_option": 1}, TypeError),
         ({"continuation": 1}, TypeError),
@@ -547,6 +639,7 @@ def test_invalid_or_unsupported_arguments_fail_without_dispatch(
 
 
 @pytest.mark.parametrize("kwargs,error,names", [
+    ({"parameters": {"name": "@p", "value": 1}}, TypeError, ["parameters", "list or tuple"]),
     ({"max_itm_count": 10}, TypeError, ["max_itm_count"]),
     ({"unknown_option": None, "max_itm_count": 10}, TypeError, ["unknown_option", "max_itm_count"]),
     ({"connection_timeout": None}, TypeError, ["connection_timeout"]),
@@ -646,6 +739,29 @@ def test_empty_pages_share_deadline_and_add_their_charge_to_the_next_page(query)
     assert query.calls[1][2] == pytest.approx(0.7)
 
 
+@pytest.mark.parametrize("missing", [0, 1], ids=["empty-response", "response-with-results"])
+def test_query_omits_incomplete_page_charge(query, missing):
+    query.pages = [[], [{"id": "a"}], [{"id": "b"}], None]
+    extension = query.compiled_module
+    fetch = extension.fetch_page_with_cursor_async if query.async_mode else extension.fetch_page_with_cursor
+    original = fetch.side_effect
+
+    def fetch_page(*args, **kwargs):
+        response = original(*args, **kwargs)
+        if len(query.calls) == missing + 1:
+            response[2].clear()
+        return response
+
+    fetch.side_effect = fetch_page
+    pager = query.proxy.query_items("SELECT * FROM c")
+    pages = pager.by_page()
+    assert query.next_page(pages) == [{"id": "a"}]
+    assert "x-ms-request-charge" not in pager.get_response_headers()
+    assert pager.diagnostics.request_charge is None
+    assert query.next_page(pages) == [{"id": "b"}]
+    assert float(pager.get_response_headers()["x-ms-request-charge"]) == pager.diagnostics.request_charge == 2
+
+
 def _page_charges(query, pager):
     """Read every page and return the charge seen after each page and after the end."""
     pages = pager.by_page()
@@ -735,6 +851,49 @@ def test_query_page_headers_survive_another_operation(query):
     assert query.next_page(pager.by_page()) == [{"id": "a", "nested": [1]}]
     state.last_response_headers["x-custom"] = "later-operation"
     assert pager.get_response_headers()["x-custom"] == "preserved"
+
+
+@pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
+@pytest.mark.parametrize("failed", [False, True], ids=["exhausted", "failed"])
+@pytest.mark.parametrize("save_token", [False, True], ids=["next-page", "continuation"])
+def test_delayed_consumer_cannot_restart_query(query, failed, save_token):
+    pages = query.proxy.query_items("SELECT * FROM c").by_page()
+    if save_token:
+        assert list(next(pages)) == query.pages[0]
+    lock = pages.state.lock
+    paused, resume = Event(), Event()
+
+    def acquire(*args, **kwargs):
+        if not paused.is_set():
+            paused.set()
+            assert resume.wait(5)
+        return lock.acquire(*args, **kwargs)
+
+    pages.state.lock = Mock(wraps=lock)
+    pages.state.lock.acquire.side_effect = acquire
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        delayed = (worker.submit(getattr, pages, "continuation_token") if save_token
+                   else worker.submit(next, pages, None))
+        try:
+            assert paused.wait(5)
+            if failed:
+                query.failure = ValueError("failed fetch")
+                with pytest.raises(ValueError, match="failed fetch"):
+                    next(pages)
+                query.failure = None
+            else:
+                expected = [query.pages[2]] if save_token else [query.pages[0], query.pages[2]]
+                assert [list(page) for page in pages] == expected
+            calls = len(query.calls)
+        finally:
+            resume.set()
+        if failed and not save_token:
+            with pytest.raises(RuntimeError, match="pager failed"):
+                delayed.result(timeout=5)
+        else:
+            assert delayed.result(timeout=5) is None
+        assert len(query.calls) == calls
+        query.compiled_module._ItemFeedCursor.assert_called_once()
 
 
 @pytest.mark.parametrize("query", [True], ids=["async"], indirect=True)
@@ -836,8 +995,9 @@ def test_query_initialization_counts_against_page_timeout(query):
     assert not query.calls
 
 
-def test_parameterized_body_is_reused_while_page_settings_advance(query):
-    params = [{"name": "@p", "value": {"nested": [1]}}]
+@pytest.mark.parametrize("collection", [list, tuple])
+def test_parameterized_body_is_reused_while_page_settings_advance(query, collection):
+    params = collection([{"name": "@p", "value": {"nested": [1]}}])
     query.delay = 0.25
     pager = query.proxy.query_items("SELECT VALUE @p", parameters=params, timeout=10)
     params[0]["value"]["nested"].append(2)

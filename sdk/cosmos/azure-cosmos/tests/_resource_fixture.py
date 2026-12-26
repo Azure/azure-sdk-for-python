@@ -28,18 +28,20 @@ class ResourceCase:
         self.requests = []
         self.replies = []
         self.backend = ItemOperationClient(client_options)
-        binding = SimpleNamespace(_DriverTransportError=type("DriverTransportError", (Exception,), {}),
-                                  _DriverResponseError=type("DriverResponseError", (Exception,), {}))
+        extension = SimpleNamespace(
+            _DriverTransportError=type("DriverTransportError", (Exception,), {}),
+            _DriverResponseError=type("DriverResponseError", (Exception,), {}),
+        )
         for op in (
             "read_database", "create_database", "delete_database", "create_container", "read_container",
             "replace_container", "delete_container", "list_databases", "query_databases", "list_containers",
             "query_containers", "get_throughput", "replace_throughput", "read_offer",
         ):
-            setattr(binding, op, Mock(side_effect=self._dispatch))
-            setattr(binding, op + "_async", AsyncMock(side_effect=self._dispatch))
+            setattr(extension, op, Mock(side_effect=self._dispatch))
+            setattr(extension, op + "_async", AsyncMock(side_effect=self._dispatch))
         future = Future()
         future.set_result(object())
-        self.backend._acquire = Mock(return_value=(binding, future))
+        self.backend._acquire = Mock(return_value=(extension, future))
         cache = {}
         self.connection = SimpleNamespace(
             url_connection="https://account.documents.azure.com/",

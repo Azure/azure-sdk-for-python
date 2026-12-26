@@ -7,7 +7,7 @@ A feed range is a dictionary such as ``{"Range": {"min": "", "max": "FF", "isMin
 """
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
@@ -17,13 +17,14 @@ from typing import Any, ClassVar
 
 from azure.core.utils import CaseInsensitiveDict
 
-from .._backend._item_request import binding_partition_key, normalize_key_component
+from .._backend._item_request import binding_partition_key
 from .._backend._resource_request import budget
 from .._backend.item_client import OperationContext, _remaining, _Response
-from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
+from .._backend.partition_key_input import BindingPartitionKey
 from .._cosmos_responses import CosmosDict, CosmosItemPaged
 from .._diagnostic_logging import PageLogging
-from ..partition_key import NonePartitionKeyValue, _Empty, _Undefined
+from .._routing.routing_range import canonical_epk
+from ..partition_key import NonePartitionKeyValue
 
 READ_FEED_RANGES = "read_feed_ranges"
 FROM_PARTITION_KEY = "feed_range_from_partition_key"
@@ -46,7 +47,7 @@ def _feed_range(minimum: str, maximum: str, min_inclusive: bool, max_inclusive: 
 
 
 def _json_object(response: _Response, operation: str) -> Mapping[str, Any]:
-    payload = json.loads(response.body()) if response.body() else None
+    payload = response.json() if response.body() else None
     if not isinstance(payload, Mapping):
         raise ValueError(f"The {operation} response was not a JSON object.")
     return payload
@@ -100,17 +101,7 @@ def _feed_range_key(value: Any) -> BindingPartitionKey:
     """
     if value is NonePartitionKeyValue:
         return BindingPartitionKey("empty_sentinel")
-    if isinstance(value, Mapping):
-        value = (value,)
-    elif not isinstance(value, Sequence) or isinstance(value, (str, bytes)) or not value:
-        return binding_partition_key(value)
-    return BindingPartitionKey("components", tuple(
-        UNDEFINED_PARTITION_KEY
-        if (component is NonePartitionKeyValue or isinstance(component, _Undefined)
-            or (isinstance(component, Mapping) and not component))
-        else None if isinstance(component, _Empty) else normalize_key_component(component)
-        for component in value
-    ))
+    return binding_partition_key(value)
 
 
 def validate_subset_ranges(parent_feed_range: Any, child_feed_range: Any) -> None:
@@ -137,10 +128,7 @@ def validate_subset_ranges(parent_feed_range: Any, child_feed_range: Any) -> Non
             bound = interval[key]
             if not isinstance(bound, str):
                 raise TypeError(f"{name} must have string bounds.")
-            if len(bound) % 2 or any(char not in "0123456789abcdefABCDEF" for char in bound):
-                raise ValueError(f"{name} must have hexadecimal bounds with an even number of digits.")
-        # Trailing zero bytes don't change the position: "80" and "8000" are the same point.
-        if bytes.fromhex(interval["min"]).rstrip(b"\0") > bytes.fromhex(interval["max"]).rstrip(b"\0"):
+        if canonical_epk(interval["min"], name) > canonical_epk(interval["max"], name):
             raise ValueError(f"{name} must not have its lower bound above its upper bound.")
 
 

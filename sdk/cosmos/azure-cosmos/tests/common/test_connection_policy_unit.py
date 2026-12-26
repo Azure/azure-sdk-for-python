@@ -145,14 +145,6 @@ def test_policy_and_keywords_give_same_settings(construct_client):
     }
 
 
-@pytest.mark.parametrize("from_string", [False, True])
-@pytest.mark.parametrize("mode", ["Direct", False, 1])
-def test_unsupported_connection_mode_fails_before_setup(client_module, setup_spies, from_string, mode):
-    with pytest.raises(ValueError, match="connection_mode"):
-        construct(client_module, from_string, connection_mode=mode)
-    assert_no_setup(setup_spies)
-
-
 @pytest.mark.parametrize("gateway", [ConnectionMode.Gateway, "Gateway"])
 def test_explicit_gateway_overrides_policy_without_changing_it(construct_client, gateway):
     policy = ConnectionPolicy()
@@ -257,7 +249,7 @@ def test_policy_can_be_reused_without_modification(construct_client):
 
 
 def test_default_policy_can_build_two_clients(construct_client):
-    """Reusing a policy never exposes the reranker's internal retry configuration."""
+    """Each client gets its own policy without restoring removed retry settings."""
     policy = ConnectionPolicy()
     first = construct_client(connection_policy=policy)
     second = construct_client(connection_policy=policy)
@@ -356,7 +348,44 @@ def test_connection_string_keeps_policy_settings(construct_client):
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
-@pytest.mark.parametrize("seconds", [0, 2.5, 10.0, None])
+@pytest.mark.parametrize("keyword,value,error", [
+    ("connection_mode", "Direct", ValueError),
+    ("connection_mode", False, ValueError),
+    ("connection_mode", 1, ValueError),
+    ("retry_throttle_total", True, TypeError),
+    ("retry_throttle_total", 1.5, TypeError),
+    ("retry_throttle_total", -1, ValueError),
+    ("retry_throttle_total", 2**32, ValueError),
+    ("throttle_retry_wait_threshold_seconds", False, TypeError),
+    ("throttle_retry_wait_threshold_seconds", "2", TypeError),
+    ("throttle_retry_wait_threshold_seconds", -0.5, ValueError),
+    ("throttle_retry_wait_threshold_seconds", float("nan"), ValueError),
+    ("throttle_retry_wait_threshold_seconds", float("inf"), ValueError),
+    ("throttle_retry_wait_threshold_seconds", 2**64 - 1, ValueError),
+])
+def test_invalid_connection_settings_fail_before_setup(
+    client_module, setup_spies, from_connection_string, keyword, value, error
+):
+    with pytest.raises(error, match=keyword):
+        construct(client_module, from_connection_string, **{keyword: value})
+    assert_no_setup(setup_spies)
+
+
+def test_throttle_validation_applies_to_effective_policy_values():
+    policy = ConnectionPolicy()
+    policy.RetryOptions = RetryOptions(max_retry_attempt_count=True, max_wait_time_in_seconds=-1)
+    options = {"connection_policy": policy}
+    with pytest.raises(TypeError, match=r"connection_policy\.RetryOptions\.MaxRetryAttemptCount"):
+        resolve_connection_policy_kwargs(options)
+    options["retry_throttle_total"] = 0
+    with pytest.raises(ValueError, match=r"connection_policy\.RetryOptions\.MaxWaitTimeInSeconds"):
+        resolve_connection_policy_kwargs(options)
+    options["throttle_retry_wait_threshold_seconds"] = 0
+    assert resolve_connection_policy_kwargs(options) == options
+
+
+@pytest.mark.parametrize("from_connection_string", [False, True])
+@pytest.mark.parametrize("seconds", [0, 0.5, 2.5, 10.0, None])
 def test_throttled_wait_limit_is_used(construct_client, from_connection_string, seconds):
     """The throttled wait limit keyword is used by the client.
 
@@ -415,6 +444,7 @@ def test_policy_zero_retry_limits_are_kept(construct_client):
 
 
 @pytest.mark.parametrize("overrides,count,wait", [
+    ({"retry_throttle_total": 2**32 - 1, "throttle_retry_wait_threshold_seconds": 2**32}, 2**32 - 1, 2**32),
     ({"retry_throttle_total": 0, "throttle_retry_wait_threshold_seconds": 0}, 0, 0),
     ({"retry_throttle_total": 7, "throttle_retry_wait_threshold_seconds": 20}, 7, 20),
     ({"retry_throttle_total": None, "throttle_retry_wait_threshold_seconds": None}, 3, 12),
@@ -427,6 +457,45 @@ def test_retry_keywords_win_over_policy_including_zero(construct_client, overrid
     client = construct_client(connection_policy=configured_policy(), **overrides)
     assert effective_settings(client)["throttling_max_retry_count"] == count
     assert effective_settings(client)["throttling_max_retry_wait_time_seconds"] == wait
+
+
+@pytest.mark.parametrize("from_connection_string", [False, True])
+@pytest.mark.parametrize("option", ["preferred_locations", "excluded_locations"])
+@pytest.mark.parametrize("value", ["East US", "EastUS", "", b"East US", {"East US"}])
+def test_region_setting_rejects_text_and_sets_at_construction(construct_client, from_connection_string, option, value):
+    with pytest.raises(TypeError, match=option) as error:
+        construct_client(from_connection_string=from_connection_string, **{option: value})
+    assert f'{option}=["East US"]' in str(error.value)
+
+
+@pytest.mark.parametrize("option,field", [
+    ("preferred_locations", "PreferredLocations"),
+    ("excluded_locations", "ExcludedLocations"),
+])
+@pytest.mark.parametrize("entry,error", [
+    (None, TypeError), (b"East US", TypeError), ("", ValueError), ("  ", ValueError),
+])
+def test_region_entries_checked_only_when_used(construct_client, option, field, entry, error):
+    policy = ConnectionPolicy()
+    setattr(policy, field, ["East US", entry])
+    with pytest.raises(error, match=rf"{option}\[1\]"):
+        construct_client(connection_policy=policy)
+    client = construct_client(connection_policy=policy, **{option: ("West US",)})
+    assert effective_settings(client)[option] == ("West US",)
+    assert getattr(policy, field) == ["East US", entry]
+
+
+def test_explicit_none_overrides_invalid_policy_regions(construct_client):
+    policy = ConnectionPolicy()
+    policy.PreferredLocations = "West US"
+    policy.ExcludedLocations = "EastUS"
+    with pytest.raises(TypeError, match="preferred_locations"):
+        construct_client(connection_policy=policy)
+    with pytest.raises(TypeError, match="excluded_locations"):
+        construct_client(connection_policy=policy, preferred_locations=None)
+    client = construct_client(connection_policy=policy, preferred_locations=None, excluded_locations=None)
+    assert effective_settings(client)["preferred_locations"] == ()
+    assert effective_settings(client)["excluded_locations"] == ()
 
 
 @pytest.mark.parametrize("locations", [[], ["North Europe"]])

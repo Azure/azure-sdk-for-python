@@ -23,7 +23,7 @@ use azure_data_cosmos_driver::{
 
 use super::deadline::{parse_remaining_timeout, with_deadline, with_timeout_error};
 use super::driver_runner::{run_driver_operation_async, run_driver_operation_sync};
-use super::request::{build_operation_options, with_request_ids, RequestHeadersAndOptions};
+use super::request::RequestHeadersAndOptions;
 use super::response::{tuple_from_offer_feed_result, tuple_from_result};
 
 /// Read throughput. Used by `get_throughput` on `DatabaseProxy` and
@@ -31,7 +31,7 @@ use super::response::{tuple_from_offer_feed_result, tuple_from_result};
 pub(crate) fn run_get_throughput_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -42,7 +42,7 @@ pub(crate) fn run_get_throughput_operation<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| read_all_offer_pages(driver, modifiers, body_bytes, deadline),
+        move |driver| read_all_offer_pages(driver, request_settings, body_bytes, deadline),
         tuple_from_offer_feed_result,
     )
 }
@@ -52,7 +52,7 @@ pub(crate) fn run_get_throughput_operation<'py>(
 pub(crate) fn run_get_throughput_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     operation_name: &str,
     timeout_seconds: Option<f64>,
@@ -63,7 +63,7 @@ pub(crate) fn run_get_throughput_operation_async<'py>(
         py,
         driver_handle,
         operation_name,
-        move |driver| read_all_offer_pages(driver, modifiers, body_bytes, deadline),
+        move |driver| read_all_offer_pages(driver, request_settings, body_bytes, deadline),
         tuple_from_offer_feed_result,
     )
 }
@@ -71,7 +71,7 @@ pub(crate) fn run_get_throughput_operation_async<'py>(
 pub(crate) fn run_offer_operation<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     offer_id: String,
     body_bytes: Option<Vec<u8>>,
     operation_name: &str,
@@ -85,7 +85,7 @@ pub(crate) fn run_offer_operation<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                send_offer(driver, modifiers, offer_id, body_bytes),
+                send_offer(driver, request_settings, offer_id, body_bytes),
                 "Offer request timed out",
             )
         },
@@ -96,7 +96,7 @@ pub(crate) fn run_offer_operation<'py>(
 pub(crate) fn run_offer_operation_async<'py>(
     py: Python<'py>,
     driver_handle: &crate::runtime::DriverHandle,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     offer_id: String,
     body_bytes: Option<Vec<u8>>,
     operation_name: &str,
@@ -110,7 +110,7 @@ pub(crate) fn run_offer_operation_async<'py>(
         move |driver| {
             with_timeout_error(
                 timeout,
-                send_offer(driver, modifiers, offer_id, body_bytes),
+                send_offer(driver, request_settings, offer_id, body_bytes),
                 "Offer request timed out",
             )
         },
@@ -141,18 +141,12 @@ impl From<CosmosError> for OfferQueryError {
 /// already set them.
 async fn read_all_offer_pages(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    mut request_settings: RequestHeadersAndOptions,
     body_bytes: Vec<u8>,
     deadline: Option<tokio::time::Instant>,
 ) -> Result<Vec<CosmosResponse>, OfferQueryError> {
     let account = driver.account().clone();
-    let op = with_request_ids(
-        CosmosOperation::query_offers(account).with_body(body_bytes),
-        modifiers.activity_header,
-        modifiers.session_header,
-    );
-
-    let mut custom_headers = modifiers.custom_headers;
+    let custom_headers = &mut request_settings.custom_headers;
     custom_headers
         .entry(HeaderName::from_static("content-type"))
         .or_insert_with(|| HeaderValue::from("application/query+json".to_string()));
@@ -160,15 +154,9 @@ async fn read_all_offer_pages(
         .entry(HeaderName::from_static("x-ms-documentdb-isquery"))
         .or_insert_with(|| HeaderValue::from("true".to_string()));
 
-    let options = build_operation_options(
+    let (op, options) = request_settings.into_operation(
+        CosmosOperation::query_offers(account).with_body(body_bytes),
         None,
-        modifiers.excluded_regions_value,
-        modifiers.configured_driver_timeout_policy,
-        modifiers.availability_strategy,
-        modifiers.throughput_control,
-        modifiers.utf8_decoding_mode,
-        modifiers.read_consistency_strategy,
-        custom_headers,
     );
     let mut responses = Vec::new();
     let timed_out = |_| {
@@ -223,7 +211,7 @@ async fn read_all_offer_pages(
 
 async fn send_offer(
     driver: Arc<CosmosDriver>,
-    modifiers: RequestHeadersAndOptions,
+    mut request_settings: RequestHeadersAndOptions,
     offer_id: String,
     body_bytes: Option<Vec<u8>>,
 ) -> Result<CosmosResponse, CosmosError> {
@@ -235,22 +223,8 @@ async fn send_offer(
         ),
         None => (CosmosOperation::read_offer(account, offer_id), None),
     };
-    let op = with_request_ids(
-        operation,
-        modifiers.activity_header,
-        modifiers.session_header,
-    );
-
-    let options = build_operation_options(
-        content_response,
-        modifiers.excluded_regions_value,
-        modifiers.configured_driver_timeout_policy,
-        modifiers.availability_strategy,
-        modifiers.throughput_control,
-        modifiers.utf8_decoding_mode,
-        None,
-        modifiers.custom_headers,
-    );
+    request_settings.read_consistency_strategy = None;
+    let (op, options) = request_settings.into_operation(operation, content_response);
     driver.execute_singleton_operation(op, options).await
 }
 
@@ -296,7 +270,7 @@ mod tests {
         pages: Vec<CustomResponse>,
         delay: std::time::Duration,
     ) -> (Arc<CosmosDriver>, Vec<Arc<FaultInjectionRule>>) {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let url = Url::parse("https://offers.emulator.local").unwrap();
         let emulator = Arc::new(InMemoryEmulatorHttpClient::new(
             VirtualAccountConfig::new(vec![VirtualRegion::new("East US", url.clone())]).unwrap(),
@@ -349,18 +323,18 @@ mod tests {
                 Duration::from_secs(3),
             )
             .await;
-            let mut modifiers = RequestHeadersAndOptions::for_tests();
-            modifiers.configured_driver_timeout_policy =
+            let mut request_settings = RequestHeadersAndOptions::for_tests();
+            request_settings.configured_timeout_policy =
                 Some(EndToEndOperationLatencyPolicy::new(Duration::from_secs(1)));
             let result = read_all_offer_pages(
                 driver,
-                modifiers,
+                request_settings,
                 br#"{"query":"SELECT * FROM c"}"#.to_vec(),
                 Some(tokio::time::Instant::now() + Duration::from_millis(binding_ms)),
             )
             .await;
             assert_eq!(rules[0].hit_count(), 1);
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let error = tuple_from_offer_feed_result(py, result).unwrap_err();
                 assert!(error.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py));
             });
@@ -382,11 +356,11 @@ mod tests {
         )
         .await;
         assert!(rules.iter().all(|rule| rule.hit_count() == 1));
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             let bytes = response.get_item(3).unwrap();
             let body: serde_json::Value =
-                serde_json::from_slice(bytes.downcast::<PyBytes>().unwrap().as_bytes()).unwrap();
+                serde_json::from_slice(bytes.cast::<PyBytes>().unwrap().as_bytes()).unwrap();
             assert_eq!(body["Offers"].as_array().unwrap().len(), 2);
             assert_eq!(body["Offers"][0]["content"]["offerThroughput"], 4000);
             assert_eq!(
@@ -441,7 +415,7 @@ mod tests {
                 None,
             )
             .await;
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let response = tuple_from_offer_feed_result(py, result).unwrap();
                 let headers = response.get_item(2).unwrap();
                 assert_eq!(
@@ -483,11 +457,11 @@ mod tests {
             )
             .with_diagnostics(pages[0].diagnostics())
             .build();
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let timeout = tuple_from_offer_feed_result(py, Err(error.into())).unwrap_err();
             assert!(timeout.is_instance_of::<pyo3::exceptions::PyTimeoutError>(py));
             let (charge, requests): (String, usize) = timeout
-                .value_bound(py)
+                .value(py)
                 .getattr("_cosmos_offer_metrics")
                 .unwrap()
                 .extract()
@@ -507,7 +481,7 @@ mod tests {
             Some(br#"{"id":"AAAAAA==","content":{"offerThroughput":500}}"#.to_vec()),
         )
         .await;
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 202);
             assert!(response.get_item(3).unwrap().is_empty().unwrap());
@@ -529,7 +503,7 @@ mod tests {
         )
         .await;
         assert_eq!(rules[0].hit_count(), 1);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             let headers = response.get_item(2).unwrap();
             let value = headers
@@ -556,13 +530,12 @@ mod tests {
             )
             .await;
             assert_eq!(rules[0].hit_count(), 1);
-            Python::with_gil(|py| {
+            Python::attach(|py| {
                 let response = tuple_from_result(py, result).unwrap();
                 assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 200);
                 let bytes = response.get_item(3).unwrap();
                 let actual: serde_json::Value =
-                    serde_json::from_slice(bytes.downcast::<PyBytes>().unwrap().as_bytes())
-                        .unwrap();
+                    serde_json::from_slice(bytes.cast::<PyBytes>().unwrap().as_bytes()).unwrap();
                 assert_eq!(
                     actual,
                     serde_json::from_str::<serde_json::Value>(body).unwrap()
@@ -589,7 +562,7 @@ mod tests {
         .await;
         assert!(result.is_err());
         assert_eq!(rules[0].hit_count(), 1);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 403);
             assert_eq!(
@@ -631,7 +604,7 @@ mod tests {
         .await;
         assert!(result.is_err());
         assert!(rules.iter().all(|rule| rule.hit_count() == 1));
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             assert_eq!(response.get_item(0).unwrap().extract::<u16>().unwrap(), 403);
             let diagnostics = response.get_item(4).unwrap();
@@ -682,11 +655,11 @@ mod tests {
         )
         .await;
         assert_eq!(rules[0].hit_count(), 1);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let response = tuple_from_offer_feed_result(py, result).unwrap();
             let bytes = response.get_item(3).unwrap();
             let body: serde_json::Value =
-                serde_json::from_slice(bytes.downcast::<PyBytes>().unwrap().as_bytes()).unwrap();
+                serde_json::from_slice(bytes.cast::<PyBytes>().unwrap().as_bytes()).unwrap();
             assert_eq!(body, serde_json::json!({"Offers":[]}));
         });
     }
@@ -710,7 +683,7 @@ mod tests {
             None,
         )
         .await;
-        Python::with_gil(|py| match result {
+        Python::attach(|py| match result {
             Err(_) => {}
             Ok(responses) => assert!(tuple_from_offer_feed_result(py, Ok(responses)).is_err()),
         });

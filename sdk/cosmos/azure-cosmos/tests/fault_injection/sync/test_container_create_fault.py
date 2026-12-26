@@ -10,7 +10,7 @@ import pytest
 
 from azure.cosmos import CosmosClient, PartitionKey, exceptions
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, fault_rule_hit_count
+from config.diagnostics import _extension_operation_count, fault_rule_hit_count
 from fault_injection._delayed_create import assert_route, emit
 from _fault_evidence import set_rule_enabled
 from fault_injection._container_create import (
@@ -47,7 +47,7 @@ def test_container_create_fault(
         database.read(timeout=30)
         assert fault_rule_hit_count(client, rule_id) == 0
         error, returned = None, None
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         set_rule_enabled(client, rule_id, True)
         start = time.perf_counter()
         try:
@@ -67,7 +67,7 @@ def test_container_create_fault(
         finally:
             set_rule_enabled(client, rule_id, False)
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         hits = fault_rule_hit_count(client, rule_id)
         persisted = (
             not inject

@@ -135,13 +135,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         iter_list = list(query_iterable)
         self.assertEqual(iter_list[0]['id'], doc_id)
 
-        if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "query metrics header is missing"
-                        ". The query ran.")
-        metrics_header_name = 'x-ms-documentdb-query-metrics'
-        self.assertTrue(metrics_header_name in self.created_container.client_connection.last_response_headers)
-        metrics_header = self.created_container.client_connection.last_response_headers[metrics_header_name]
+        metrics_header = query_iterable.get_response_headers()[http_constants.HttpHeaders.QueryMetrics]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         self.assertTrue(len(metrics) > 1)
@@ -162,13 +156,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         iter_list = list(query_iterable)
         self.assertEqual(iter_list[0]['id'], doc_id)
 
-        if http_constants.HttpHeaders.IndexUtilization not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_index_metrics over Gateway V2, so the "
-                        "index utilization header is missing"
-                        ". The query ran.")
-        INDEX_HEADER_NAME = http_constants.HttpHeaders.IndexUtilization
-        self.assertTrue(INDEX_HEADER_NAME in self.created_container.client_connection.last_response_headers)
-        index_metrics = self.created_container.client_connection.last_response_headers[INDEX_HEADER_NAME]
+        index_metrics = query_iterable.get_response_headers()[http_constants.HttpHeaders.IndexUtilization]
         self.assertIsNotNone(index_metrics)
         self.assertIn('UtilizedSingleIndexes', index_metrics)
         self.assertIn('PotentialSingleIndexes', index_metrics)
@@ -367,7 +355,7 @@ class TestCrossPartitionQuery(unittest.TestCase):
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
     def test_cross_partition_query_response_headers(self):
-        created_collection_ref = self.key_db.create_container_if_not_exists(
+        created_collection_ref = self.key_db.create_container(
             id="query_response_headers_test" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=12000

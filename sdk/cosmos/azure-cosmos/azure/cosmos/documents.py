@@ -144,9 +144,9 @@ class IndexingDirective:
     Default: int = 0
     """Use any pre-defined/pre-configured defaults."""
     Exclude: int = 1
-    """Index the resource."""
-    Include: int = 2
     """Do not index the resource."""
+    Include: int = 2
+    """Index the resource."""
 
 
 class ConnectionMode:
@@ -160,9 +160,6 @@ class ConnectionMode:
 class ConnectionPolicy:
     """Represents the connection policy for a Cosmos client.
 
-    :ivar int InferenceRequestTimeout: Semantic reranking only. Limits how long to wait
-        for a connection and how long to wait for response data, each in seconds.
-        Defaults to 5. This is not a time limit for the whole operation.
     :ivar ConnectionMode:
         Gets or sets the connection mode used in the client. (Currently only
         Gateway is supported.)
@@ -190,7 +187,6 @@ class ConnectionPolicy:
     """
 
     def __init__(self) -> None:
-        self.InferenceRequestTimeout: int = 5
         self.ConnectionMode: int = ConnectionMode.Gateway
         self.PreferredLocations: list[str] = []
         self.ExcludedLocations: Optional[list[str]] = None

@@ -22,7 +22,7 @@ import pytest_asyncio
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
-from query_items import _feed_range_helpers as test_config
+from common import feed_ranges as test_config
 
 PK_VALUES = ('pk1', 'pk2', 'pk3')
 RUN_MARKER_FIELD = "_run_marker"
@@ -189,7 +189,7 @@ async def setup_async(request):
         print(f"\nOwned async feed-range query database: {database_id}")
         try:
             for container_id, offer_throughput in zip(TEST_CONTAINERS_IDS, TEST_OFFER_THROUGHPUTS):
-                await database.create_container_if_not_exists(
+                await database.create_container(
                     id=container_id,
                     partition_key=PartitionKey(path='/' + PARTITION_KEY, kind='Hash'),
                     offer_throughput=offer_throughput)

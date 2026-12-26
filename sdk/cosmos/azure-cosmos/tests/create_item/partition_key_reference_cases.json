@@ -126,6 +126,23 @@
     "header": "[\"WA\",\"Redmond\"]"
   },
   {
+    "name": "missing-nested-components",
+    "definition": {"paths": ["/address/state/city", "/address/city/state"], "kind": "MultiHash", "version": 2},
+    "body": {
+      "id": "document1",
+      "address": {"street": "1 Microsoft Way", "city": "Redmond", "state": "WA", "zip code": 98052}
+    },
+    "key": [{}, {}],
+    "header": "[{},{}]"
+  },
+  {
+    "name": "missing-second-component",
+    "definition": {"paths": ["/city", "/zipcode"], "kind": "MultiHash", "version": 2},
+    "body": {"id": "document3", "key": "value3", "city": "Vancouver"},
+    "key": ["Vancouver", {}],
+    "header": "[\"Vancouver\",{}]"
+  },
+  {
     "name": "hierarchical-mixed-types",
     "definition": {"paths": ["/city", "/zipcode"], "kind": "MultiHash", "version": 2},
     "body": {"id": "doc4", "key": "value4", "city": null, "zipcode": 1000},

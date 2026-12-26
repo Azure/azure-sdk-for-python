@@ -26,6 +26,7 @@ import logging
 from typing import Any, Callable, Sequence, Optional, Union, Mapping, overload, Literal, TYPE_CHECKING, cast
 
 from azure.core import MatchConditions
+from azure.core.credentials import TokenCredential
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.tracing.decorator_async import distributed_trace_async
@@ -36,7 +37,6 @@ from .._helpers._arguments import call_options, UNSET, Unset
 from .._helpers._resource_conditions import resource_arguments, IF_MATCH
 from .._backend._resource_request import resource_options, request_async as resource_request
 from .._helpers._resource_paging import resource_pager
-from .._helpers._resource_create import create_if_absent_async as create_if_absent
 from .._backend.credentials import resolve_credential
 from ._cosmos_client_connection_async import CosmosClientConnection, CredentialDict
 from ._database import DatabaseProxy, _get_database_link
@@ -81,7 +81,7 @@ def _build_auth(credential: Any) -> CredentialDict:
     master_key, token_credential = resolve_credential(credential, allow_async=True)
     if master_key is not None:
         return {"masterKey": master_key}
-    return {"clientSecretCredential": cast(AsyncTokenCredential, token_credential)}
+    return {"clientSecretCredential": cast(Union[TokenCredential, AsyncTokenCredential], token_credential)}
 
 
 class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
@@ -98,12 +98,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :param str url: The URL of the Cosmos DB account.
     :param credential: An account key, a dictionary containing ``masterKey``, or a Microsoft Entra
         token credential. Resource-token dictionaries and permission lists are not supported.
-    :type credential: Union[str, dict[str, str], ~azure.core.credentials_async.AsyncTokenCredential]
+    :type credential: Union[str, dict[str, str], ~azure.core.credentials.TokenCredential,
+        ~azure.core.credentials_async.AsyncTokenCredential]
     :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
         LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
     :keyword float timeout: Default time limit for each operation, in seconds, including retries.
-        Use a finite number of at least 1 that stays below ``2**64`` when converted to ``float``.
-        Individual calls can override it.
+        Use a finite, non-negative number below ``2**64`` when converted to ``float``.
+        Values below one second round up to one second. Individual calls can override the default.
     :keyword runtime: A CosmosRuntime with the network connection settings, such as timeouts and
         proxy use. Several clients can share one. If omitted, the client uses a shared default
         runtime with default settings.
@@ -155,10 +156,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         limits are kept. Setting removed fields such as ``RequestTimeout``,
         ``ReadTimeout`` or the proxy and TLS fields, raises ``TypeError``; set connection
         timeouts with ConnectionPoolOptions on a CosmosRuntime. The policy object is not changed.
-    :keyword list[str] preferred_locations: The preferred locations for geo-replicated database accounts.
-    :keyword list[str] excluded_locations: The excluded locations to be skipped from preferred locations. The locations
-        in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
-        If all preferred locations were excluded, primary/hub location will be used.
+    :keyword Sequence[str] preferred_locations: Region names in order of preference, such as
+        ``["West US", "East US"]``.
+    :keyword Sequence[str] excluded_locations: Regions to skip, such as ``["West US"]``.
+        If all preferred regions are excluded, the client uses the primary region.
     :keyword logging.Logger logger: Logger for operation and page summaries. Defaults to
         ``azure.cosmos.diagnostics``. Failures log at ``WARNING``. Cancellations and successes
         after a retry, throttling, or a region switch log at ``INFO``. Ordinary successes
@@ -223,7 +224,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     def __init__(  # pylint: disable=missing-client-constructor-parameter-kwargs
         self,
         url: str,
-        credential: Union[str, dict[str, str], AsyncTokenCredential],
+        credential: Union[str, dict[str, str], TokenCredential, AsyncTokenCredential],
         *,
         read_consistency_strategy: Optional[str] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
@@ -237,7 +238,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         throughput_bucket: Optional[int] = None,
         timeout: Optional[float] = None,
         retry_throttle_total: Optional[int] = None,
-        throttle_retry_wait_threshold_seconds: Optional[int] = None,
+        throttle_retry_wait_threshold_seconds: Optional[float] = None,
         no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
@@ -314,7 +315,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         throughput_bucket: Optional[int] = None,
         timeout: Optional[float] = None,
         retry_throttle_total: Optional[int] = None,
-        throttle_retry_wait_threshold_seconds: Optional[int] = None,
+        throttle_retry_wait_threshold_seconds: Optional[float] = None,
         no_response_on_write: Optional[bool] = None,
         enable_compact_utf8_item_writes: bool = False,
         logger: Optional[logging.Logger] = None,
@@ -550,9 +551,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             initial_headers=initial_headers, throughput_bucket=throughput_bucket, content_type=content_type,
             priority=priority, excluded_locations=excluded_locations, timeout=timeout,
         )
-        return await self._create_database(id, offer_throughput, return_properties, **kwargs)
-
-    async def _create_database(self, id, offer_throughput, return_properties, **kwargs):
         request_options = resource_options(kwargs)
         _set_throughput_options(offer=offer_throughput, request_options=request_options)
         result = await resource_request(self.client_connection, "create_database", "",
@@ -560,204 +558,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         if not return_properties:
             return DatabaseProxy(self.client_connection, id=result["id"], properties=result)
         return  DatabaseProxy(self.client_connection, id=result["id"], properties=result), result
-
-    @overload
-    async def create_database_if_not_exists(  # pylint: disable=redefined-builtin
-        self,
-        id: str,
-        *,
-        offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        initial_headers: Optional[dict[str, str]] = None,
-        throughput_bucket: Optional[int] = None,
-        return_properties: Literal[False] = False,
-        content_type: Optional[str] = None,
-        priority: Optional[Literal["High", "Low"]] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-        disable_ru_per_minute_usage: Optional[bool] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> DatabaseProxy:
-        """
-        Create the database if it does not exist already.
-
-        If the database already exists, the existing settings are returned.
-
-        ..note::
-            This function does not check or update existing database settings or
-            offer throughput if they differ from what is passed in.
-
-        :param str id: ID (name) of the database to read or create.
-        :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
-            for this database.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
-            or a Tuple containing a DatabaseProxy and the associated database properties.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The database read or creation failed.
-        :returns: A DatabaseProxy instance representing the database.
-        :rtype: ~azure.cosmos.aio.DatabaseProxy
-        """
-        ...
-
-    @overload
-    async def create_database_if_not_exists(  # pylint: disable=redefined-builtin
-        self,
-        id: str,
-        *,
-        offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        initial_headers: Optional[dict[str, str]] = None,
-        throughput_bucket: Optional[int] = None,
-        return_properties: Literal[True],
-        content_type: Optional[str] = None,
-        priority: Optional[Literal["High", "Low"]] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-        disable_ru_per_minute_usage: Optional[bool] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> tuple[DatabaseProxy, CosmosDict]:
-        """
-        Create the database if it does not exist already.
-
-        If the database already exists, the existing settings are returned.
-
-        ..note::
-            This function does not check or update existing database settings or
-            offer throughput if they differ from what is passed in.
-
-        :param str id: ID (name) of the database to read or create.
-        :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
-            for this database.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
-            or a Tuple containing a DatabaseProxy and the associated database properties.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The database read or creation failed.
-        :returns: A tuple of DatabaseProxy and CosmosDict with the database properties.
-        :rtype: tuple [~azure.cosmos.aio.DatabaseProxy, ~azure.cosmos.CosmosDict]
-        """
-        ...
-
-    @overload
-    async def create_database_if_not_exists(
-        self,
-        id: str,
-        *,
-        offer_throughput: Optional[Union[int, "ThroughputProperties"]] = None,
-        initial_headers: Optional[dict[str, str]] = None,
-        throughput_bucket: Optional[int] = None,
-        return_properties: bool,
-        content_type: Optional[str] = None,
-        priority: Optional[Literal["High", "Low"]] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-        disable_ru_per_minute_usage: Optional[bool] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
-
-    @validate_operation_keywords(PROPERTIES_HEADERS)
-    @distributed_trace_async
-    async def create_database_if_not_exists( # pylint: disable=docstring-should-be-keyword, unused-argument, client-method-missing-kwargs
-        self,
-        id: str,
-        *,
-        offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
-        initial_headers: Optional[dict[str, str]] = None,
-        throughput_bucket: Optional[int] = None,
-        return_properties: bool = False,
-        content_type: Optional[str] = None,
-        priority: Optional[Literal["High", "Low"]] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-        disable_ru_per_minute_usage: Optional[bool] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
-        """
-        Create the database if it does not exist already.
-
-        If the database already exists, the existing settings are returned.
-
-        ..note::
-            This function does not check or update existing database settings or
-            offer throughput if they differ from what is passed in.
-
-        :param str id: ID (name) of the database to read or create.
-        :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
-            for this database.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
-            or a Tuple containing a DatabaseProxy and the associated database properties.
-        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
-        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
-            request. Once the user has reached their provisioned throughput, low priority requests are throttled
-            before high priority requests start getting throttled. Feature must first be enabled at the account
-            level.
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
-            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
-            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
-            excluded_location will override existing excluded_locations in client level.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The database read or creation failed.
-        :returns: A DatabaseProxy instance representing the database or a tuple of DatabaseProxy
-            and CosmosDict with the database properties.
-        :rtype: ~azure.cosmos.aio.DatabaseProxy or tuple [~azure.cosmos.aio.DatabaseProxy, ~azure.cosmos.CosmosDict]
-
-        Only ``id`` may be positional. ``populate_query_metrics`` and ``session_token``
-        do not apply to this operation and raise ``TypeError``, including when set
-        to ``None``. ``etag`` and ``match_condition`` also raise ``TypeError``; setting
-        them to ``None`` counts as not setting them.
-
-        Database IDs use the same format validation as ``create_database``
-        before the existence read. For example, ``"sales/"`` raises
-        ``ValueError`` even when ``"sales"`` exists.
-
-        If another caller creates the database between the read and creation
-        attempt, read it once more and return it without changing its settings.
-        Any error from that follow-up read is propagated.
-
-        An explicit ``timeout`` is one time limit across input checks, the client's one-time preparation,
-        read, creation, and conflict recovery. Timed-out request work is cancelled
-        and awaited before returning; an already-started setup worker can finish
-        separately. Throughput types, manual integer representation, and
-        conflicting modes are checked before the existence read, even when the
-        database exists. For example, nested ``offerThroughput="4000"`` raises
-        ``TypeError``; use integer ``4000`` instead. The SDK does not check service
-        capacity limits or the full contents of autoscale settings and headers;
-        the service checks those.
-        Conditional headers are not supported.
-
-        Client priority and throughput-bucket defaults apply to each step.
-        Nonempty per-call typed options override matching initial headers;
-        those headers override client defaults. ``None``/empty priority and
-        ``None``/zero bucket do not disable an inherited client default.
-        These settings do not allocate capacity. Without any throughput input,
-        creation requests no shared database throughput; an existing database's
-        allocation is never changed.
-        """
-        kwargs = resource_arguments("create_database_if_not_exists",
-            offer_enable_ru_per_minute_throughput=offer_enable_ru_per_minute_throughput,
-            disable_ru_per_minute_usage=disable_ru_per_minute_usage,
-            initial_headers=initial_headers, throughput_bucket=throughput_bucket, content_type=content_type,
-            priority=priority, excluded_locations=excluded_locations, timeout=timeout,
-        )
-        proxy = self.get_database_client(id)
-
-        def create():
-            return self._create_database(
-                id,
-                offer_throughput=offer_throughput,
-                return_properties=True,
-                **kwargs
-            )
-
-        return await create_if_absent(proxy, create, kwargs, return_properties, offer_throughput)
 
     def get_database_client(self, database: Union[str, DatabaseProxy, Mapping[str, Any]]) -> DatabaseProxy:
         """Return a local proxy for a database without checking its existence.
@@ -796,9 +596,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
-        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
@@ -808,11 +607,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """List the databases in a Cosmos DB SQL database account.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
             Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
-        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
-        :keyword float timeout: Time limit in seconds for each page fetch by default. With an
-            operation-wide timeout, all pages share one deadline. Use a finite number of at least
+        :keyword float timeout: Time limit in seconds for each page fetch. Use a finite number of at least
             0 that stays below ``2**64`` when converted to ``float``.
             A value below one second, including zero, is raised to one second.
             ``None`` leaves the override unset.
@@ -820,8 +619,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -833,10 +630,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :returns: An AsyncItemPaged of database properties (dicts).
         :rtype: CosmosAsyncItemPaged
 
-        All settings are keyword-only. ``session_token``, ``populate_query_metrics`` and
-        ``no_response`` do not apply to database listing and raise ``TypeError`` when this
-        method is called, including explicit ``None`` or ``False`` and equivalent nested
-        options. Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
+        All settings are keyword-only. Passing ``session_token``, ``populate_query_metrics``,
+        ``no_response``, ``content_type`` or ``availability_strategy`` raises ``TypeError``
+        when this method is called, even if the value is ``None`` or ``False``.
         Removed options such as ``read_timeout`` also
         raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this method is called.
         Settings are copied when this method is called. Each pager keeps its own continuation token.
@@ -849,8 +645,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         ``max_item_count`` takes precedence over the header.
         """
         kwargs = resource_arguments("list_databases",
-            initial_headers=initial_headers, content_type=content_type, continuation=continuation,
-            timeout_scope=timeout_scope, priority=priority, excluded_locations=excluded_locations, timeout=timeout,
+            utf8_decoding_mode=utf8_decoding_mode,
+            initial_headers=initial_headers, continuation=continuation,
+            priority=priority, excluded_locations=excluded_locations, timeout=timeout,
             tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )
         if throughput_bucket is not None:
@@ -868,13 +665,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
-        parameters: Optional[list[dict[str, Any]]] = None,
+        parameters: Optional[Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]] = None,
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
         read_consistency_strategy: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
         timeout: Optional[float] = None,
@@ -888,20 +685,22 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         do not await ``query_databases()`` itself.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :param query: A nonempty SQL string or a dictionary with ``query`` and optional
             ``parameters``. This argument is required. Explicit ``None`` enumerates all
             databases for compatibility; prefer ``list_databases()`` for that purpose.
         :type query: Union[str, dict[str, Any], None]
-        :keyword list[dict[str, Any]] parameters: Query parameters with ``name`` and ``value`` keys.
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
             Names start with ``@``. Supply parameters here or in the query dictionary, not both.
             Passing parameters (even ``[]``) with ``query=None`` raises ``ValueError``, so a
             lost query never returns every database.
+        :paramtype parameters: Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]
         :keyword int max_item_count: Requested maximum results per page, not a total limit.
             Use a positive integer up to ``2147483647``, ``-1`` for a service-selected size,
             or ``None`` to leave this argument unset.
-        :keyword float timeout: Time limit in seconds for each page fetch by default, including
-            setup, retries, and empty service pages. An operation-wide timeout also counts
-            time spent processing results between pages.
+        :keyword float timeout: Time limit in seconds for each page fetch, including
+            retries and empty service pages.
             Use ``None`` or a finite number of at least 0 that stays below ``2**64`` when
             converted to ``float``. Booleans are not accepted.
             A value below one second, including zero, is raised to one second.
@@ -909,8 +708,6 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -940,7 +737,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         cleanup can delay return beyond the timeout.
         """
         kwargs = resource_arguments("query_databases",
-            initial_headers=initial_headers, continuation=continuation, timeout_scope=timeout_scope,
+            utf8_decoding_mode=utf8_decoding_mode,
+            initial_headers=initial_headers, continuation=continuation,
             priority=priority, excluded_locations=excluded_locations, timeout=timeout,
             tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )
@@ -959,7 +757,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     @distributed_trace_async
     async def delete_database(  # pylint: disable=unused-argument, client-method-missing-kwargs
         self,
-        database: Union[str, DatabaseProxy, dict[str, Any]],
+        database: Union[str, DatabaseProxy, Mapping[str, Any]],
         *,
         initial_headers: Optional[dict[str, str]] = None,
         throughput_bucket: Optional[int] = None,
@@ -976,9 +774,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     ) -> CosmosDict:
         """Delete the database with the given ID (name).
 
-        :param database: The ID (name), dict representing the properties, or :class:`DatabaseProxy`
+        :param database: The ID (name), mapping of database properties, or :class:`DatabaseProxy`
             instance of the database to delete.
-        :type database: Union[str, ~azure.cosmos.DatabaseProxy, dict[str, Any]]
+        :type database: Union[str, ~azure.cosmos.aio.DatabaseProxy, Mapping[str, Any]]
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str etag: ETag to use with a matching condition.

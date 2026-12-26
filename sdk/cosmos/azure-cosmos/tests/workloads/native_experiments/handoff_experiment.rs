@@ -266,8 +266,8 @@ fn measure_completion_handoff() {
     crate::runtime::runtime_context()
         .tokio_rt
         .block_on(initialize());
-    Python::with_gil(|py| {
-        let native = pyo3::types::PyModule::new_bound(py, "handoff_native").unwrap();
+    Python::attach(|py| {
+        let native = pyo3::types::PyModule::new(py, "handoff_native").unwrap();
         native
             .add_function(
                 wrap_pyfunction!(crate::wire::driver_runner::completion_path, &native).unwrap(),
@@ -293,8 +293,10 @@ fn measure_completion_handoff() {
             .unwrap();
         let script = std::env::var("HANDOFF_SCRIPT").unwrap();
         let code = std::fs::read_to_string(&script).unwrap();
+        let code = std::ffi::CString::new(code).unwrap();
+        let script = std::ffi::CString::new(script).unwrap();
         let module =
-            pyo3::types::PyModule::from_code_bound(py, &code, &script, "handoff_measure").unwrap();
+            pyo3::types::PyModule::from_code(py, &code, &script, c"handoff_measure").unwrap();
         if let Err(error) = module.getattr("run").unwrap().call1((native,)) {
             error.print(py);
             panic!("Python handoff experiment failed");

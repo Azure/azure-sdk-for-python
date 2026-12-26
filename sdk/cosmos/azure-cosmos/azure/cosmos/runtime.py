@@ -15,21 +15,25 @@ if TYPE_CHECKING:
 class ConnectionPoolOptions:
     """Connection settings for :class:`CosmosRuntime`. They can't be changed after creation.
 
-    Times are in seconds. A setting left as ``None`` uses its environment
-    variable if that is set, and otherwise uses the default. A value set here
-    always wins over the environment variable. Environment variables use
-    milliseconds and are read when the runtime is created. A bad environment
-    variable value raises ValueError.
+    An explicit Python value takes precedence for every setting. If you leave
+    a setting as ``None``, the runtime uses the corresponding environment
+    variable when it starts, or the default if the variable isn't set.
 
-    A setting with the wrong type raises TypeError. A setting outside its
-    range raises ValueError.
+    Set timeouts in seconds in Python and milliseconds in the environment.
+    If the runtime can't parse an environment value as a whole number of
+    milliseconds, it ignores the value and uses the default. For example,
+    setting ``AZURE_COSMOS_CONNECTION_POOL_MAX_DATAPLANE_REQUEST_TIMEOUT_MS``
+    to ``not-an-integer`` or ``-1`` leaves the timeout at 6 seconds. Setting it to ``50``
+    raises ``ValueError`` because the minimum is 100 milliseconds. Don't rely
+    on runtime creation to catch typos.
+
+    For settings passed directly in Python, a wrong type raises ``TypeError``
+    and an out-of-range value raises ``ValueError``.
 
     These settings apply to item, database, and container operations, and to
     reading or changing throughput. Data requests are requests that read or
     write items. Metadata requests are the other requests these operations
-    send, such as reading the account, a database, or a container. Semantic
-    reranking uses a separate HTTP client. Set ``ConnectionPolicy.InferenceRequestTimeout``
-    for that client instead.
+    send, such as reading the account, a database, or a container.
 
     A request timeout covers one try at sending a request and getting the
     whole response. If the SDK retries, each retry gets its own timeout.
@@ -126,8 +130,9 @@ class CosmosRuntime:
     settings. The default runtime is created the first time such a client
     connects, and all such clients share it.
 
-    A runtime has no close() method. Closing one client does not stop other
-    clients that use the same runtime, or operations that are still running.
+    A runtime has no ``close()`` method. Closing one client leaves other clients
+    that share the runtime usable. If your app needs an operation to finish,
+    wait for it before closing that client.
     """
 
     _handle: _CosmosRuntime = field(repr=False, compare=False)
@@ -160,7 +165,8 @@ class CosmosRuntime:
         :returns: A new runtime, not the default runtime.
         :rtype: ~azure.cosmos.CosmosRuntime
         :raises TypeError: connection_pool is not ConnectionPoolOptions or None.
-        :raises ValueError: A setting or environment variable is not valid.
+        :raises ValueError: A setting is outside its allowed range after the runtime
+            applies Python settings and environment defaults.
         """
         from . import _rust  # pylint: disable=import-outside-toplevel
 
@@ -178,7 +184,8 @@ class CosmosRuntime:
         :returns: A new runtime, not the default runtime. Sync and async clients can both use it.
         :rtype: ~azure.cosmos.CosmosRuntime
         :raises TypeError: connection_pool is not ConnectionPoolOptions or None.
-        :raises ValueError: A setting or environment variable is not valid.
+        :raises ValueError: A setting is outside its allowed range after the runtime
+            applies Python settings and environment defaults.
         """
         from . import _rust  # pylint: disable=import-outside-toplevel
 

@@ -195,7 +195,7 @@ class TestPartitionKeyAsync:
         pk_val = partition_key.NonePartitionKeyValue
         # Control-plane container creation.
         container_id = "container_with_no_pk" + str(uuid.uuid4())
-        await setup_async["key_db"].create_container_if_not_exists(
+        await setup_async["key_db"].create_container(
             id=container_id,
             partition_key=PartitionKey(path="/pk", kind='Hash', version=version))
         # Data-plane proxy for data operations
@@ -212,7 +212,7 @@ class TestPartitionKeyAsync:
         pk_values = [None, partition_key.NullPartitionKeyValue]
         # Control-plane container creation.
         container_id = "container_with_nul_pk" + str(uuid.uuid4())
-        await setup_async["key_db"].create_container_if_not_exists(
+        await setup_async["key_db"].create_container(
             id=container_id,
             partition_key=PartitionKey(path="/pk", kind='Hash', version=version))
         # Data-plane proxy for data operations

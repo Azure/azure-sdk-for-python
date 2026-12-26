@@ -22,6 +22,9 @@ _REPLACE_THROUGHPUT_REMOVED = "Use begin_replace_throughput() and call result() 
 _CONFLICTS_NOT_AVAILABLE = "Conflict APIs are not available in the preview."
 
 REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
+    "create_database_if_not_exists": (
+        "Use create_database() to create a database or get_database_client() to access an existing one."
+    ),
     "get_database_account": (
         "Account settings are not part of this client. Read them through the Azure "
         "management API, for example with the azure-mgmt-cosmosdb package."
@@ -29,6 +32,9 @@ REMOVED_CLIENT_ATTRIBUTES: Mapping[str, str] = {
 }
 
 REMOVED_DATABASE_ATTRIBUTES: Mapping[str, str] = {
+    "create_container_if_not_exists": (
+        "Use create_container() to create a container or get_container_client() to access an existing one."
+    ),
     "read_offer": _OFFER_REMOVED,
     "replace_throughput": _REPLACE_THROUGHPUT_REMOVED,
     "get_user_client": _USERS_REMOVED,
@@ -41,6 +47,7 @@ REMOVED_DATABASE_ATTRIBUTES: Mapping[str, str] = {
 }
 
 REMOVED_CONTAINER_ATTRIBUTES: Mapping[str, str] = {
+    "semantic_rerank": "Semantic reranking is not a Cosmos DB operation. Use a separate reranking service.",
     "read_all_items": 'Use container.query_items("SELECT * FROM c") to read every item.',
     "scripts": (
         "Stored procedures, triggers, and user-defined functions are not supported in this "
@@ -89,10 +96,13 @@ PAGER_HEADERS = (
 )
 
 
-def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
+def validate_operation_keywords(
+    replacement: str, *, ignore_if_none: tuple[str, ...] = ()
+) -> Callable[[_Func], _Func]:
     """Validate before tracing and condition decorators can consume undeclared keywords.
 
     :param str replacement: How to read the response headers instead, shown when a removed keyword is passed.
+    :keyword tuple[str, ...] ignore_if_none: Undeclared keywords treated as omitted only when set to None.
     :returns: A decorator that checks the keywords passed to the method.
     :rtype: Callable
     """
@@ -107,6 +117,9 @@ def validate_operation_keywords(replacement: str) -> Callable[[_Func], _Func]:
         )
 
         def validate(kwargs: dict[str, Any]) -> None:
+            for name in ignore_if_none:
+                if kwargs.get(name) is None:
+                    kwargs.pop(name, None)
             unknown = kwargs.keys() - parameters.keys()
             if unknown:
                 _check_removed_keywords(kwargs, method.__name__, replacement)
@@ -162,9 +175,20 @@ def _check_removed_keywords(kwargs: Mapping[str, object], operation: str, replac
     :raises TypeError: One of the removed keywords was passed.
     """
     if "response_hook" in kwargs:
+        if operation == "read_feed_ranges":
+            raise TypeError(
+                "read_feed_ranges does not accept response_hook in this version of the SDK. "
+                "To receive a summary of each lookup, set diagnostics_handler on CosmosClient."
+            )
         raise TypeError(f"{operation} does not accept response_hook in this version of the SDK. {replacement}")
     for name in ("logger", "logging_enable", "enable_diagnostics_logging", "diagnostics_handler"):
         if name in kwargs:
+            if operation == "read_feed_ranges":
+                raise TypeError(
+                    f"read_feed_ranges does not accept {name} in this version of the SDK. Set the log level on "
+                    "azure.cosmos.diagnostics or your custom logger. To receive a summary of each lookup, "
+                    "set diagnostics_handler on CosmosClient."
+                )
             raise TypeError(
                 f"{operation} does not accept {name} in this version of the SDK. Set the log level on "
                 f"azure.cosmos.diagnostics or your custom logger. For every operation or page, "

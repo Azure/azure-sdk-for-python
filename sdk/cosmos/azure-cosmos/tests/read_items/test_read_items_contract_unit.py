@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from azure.core.exceptions import DecodeError
 
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._diagnostic_logging import DiagnosticLogging
@@ -56,6 +57,15 @@ def fixture_read(read_with_proxy):
     return call, send
 
 
+def test_malformed_second_page_preserves_the_failed_response(read):
+    call, send = read
+    send.side_effect = [page([{"id": "first"}], cursor=object()), (None, (200, 0, {}, b'{"Documents":', None))]
+    with pytest.raises(DecodeError) as caught:
+        call([("first", "pk"), ("second", "pk")])
+    assert caught.value.response.body() == b'{"Documents":'
+    assert isinstance(caught.value.__cause__, json.JSONDecodeError)
+
+
 def test_rows_and_charges_are_collected_across_pages(read):
     """Rows from every page are kept in page order, an empty page adds no rows, and the charges are added up."""
     call, send = read
@@ -70,6 +80,19 @@ def test_rows_and_charges_are_collected_across_pages(read):
     assert result[-1]["nested"] == [2]
     assert result.get_response_headers() == {"x-ms-request-charge": "5.5"}
     assert [entry.kwargs["cursor"] for entry in send.call_args_list] == [None, first, second]
+
+
+@pytest.mark.parametrize("charges", [(None, 2), (2, None), (0, 0)])
+def test_read_items_distinguishes_incomplete_charge_from_zero(read, charges):
+    call, send = read
+    send.side_effect = [page([], charges[0], cursor=object()), page([{"id": "a"}], charges[1])]
+    result = call([("a", "pk")])
+    headers = result.get_response_headers()
+    if None in charges:
+        assert "x-ms-request-charge" not in headers
+        assert result.diagnostics.request_charge is None
+    else:
+        assert float(headers["x-ms-request-charge"]) == result.diagnostics.request_charge == 0
 
 
 def test_empty_read_notifies_handler_without_a_service_request(read_with_proxy):
@@ -225,6 +248,22 @@ def test_recovered_row_does_not_require_the_old_partition_key_path(read):
     assert call([("x", "p")]) == rows
 
 
+@pytest.mark.parametrize("items", [[], [("a", "p")]])
+def test_oversized_page_size_rejected_before_backend(read, items):
+    call, send = read
+    with pytest.raises(ValueError, match="max_item_count"):
+        call(items, max_item_count=2**63)
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize("count", [-1, 2**32, 2**63 - 1])
+def test_read_items_preserves_supported_page_size(read, count):
+    call, send = read
+    send.return_value = page([])
+    call([("a", "p")], max_item_count=count)
+    assert send.call_args.args[1].settings.query.max_item_count == count
+
+
 @pytest.mark.parametrize("items,kwargs,error", [
     (None, {}, TypeError), ([("", "p")], {}, ValueError), ([("bad/id", "p")], {}, ValueError),
     ([("a", [])], {}, ValueError), ([("a", float("nan"))], {}, ValueError), ([("a", {"a": 1})], {}, TypeError),
@@ -258,6 +297,9 @@ def test_invalid_input_rejected_before_backend(read, items, kwargs, error):
     ({"no_response": True}, "no_response"),
     ({"availability_strategy": {"threshold_steps_ms": 10}}, "threshold_steps_ms"),
     ({"initial_headers": {"x-ms-documentdb-pre-trigger-include": "trigger"}}, "trigger"),
+    ({"initial_headers": {"X-Ms-Start-Epk": "00"}}, "x-ms-start-epk"),
+    ({"initial_headers": {"x-ms-end-epk": "01"}}, "x-ms-end-epk"),
+    ({"initial_headers": {"X-MS-READ-KEY-TYPE": "EffectivePartitionKeyRange"}}, "x-ms-read-key-type"),
     ({"raw_response_hook": None}, "raw_response_hook"),
 ])
 def test_unsupported_read_options(read, options, message):
@@ -273,6 +315,32 @@ def test_no_response_error_uses_the_public_option_name(read):
     with pytest.raises(TypeError, match="'no_response'") as caught:
         call([], no_response=True)
     assert "responsePayloadOnWriteDisabled" not in str(caught.value)
+
+
+@pytest.mark.parametrize("elapsed", [0.25, 1, 1.3])
+def test_driver_setup_counts_against_first_read_items_request(read_with_proxy, monkeypatch, elapsed):
+    from azure.cosmos._backend import _read_many, item_client
+
+    call, send, proxy = read_with_proxy
+    clock = SimpleNamespace(now=100.0)
+    clock.monotonic = lambda: clock.now
+    monkeypatch.setattr(item_client, "time", clock)
+    monkeypatch.setattr(_read_many, "time", clock)
+    acquire = proxy.client_connection.item_client._acquire
+
+    def slow_setup(*_):
+        clock.now += elapsed
+        return acquire.return_value
+
+    acquire.side_effect = slow_setup
+    if elapsed >= 1:
+        with pytest.raises(CosmosClientTimeoutError):
+            call([("a", "p")], timeout=1)
+        send.assert_not_called()
+    else:
+        send.return_value = page([{"id": "a", "pk": "p"}])
+        call([("a", "p")], timeout=1)
+        assert send.call_args.kwargs["timeout_seconds"] == 1 - elapsed
 
 
 def test_whole_call_deadline_does_not_restart_on_next_page(read, monkeypatch):
@@ -309,12 +377,23 @@ def test_timeout_below_one_second_is_raised_to_one_second(read, monkeypatch, tim
     assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [1]
 
 
-def test_options_reach_all_pages_and_do_not_mutate_input(read):
+@pytest.mark.parametrize("regions,error", [
+    ({"East US"}, TypeError), ([None, "East US"], TypeError), (["", "East US"], ValueError),
+])
+def test_invalid_excluded_locations_fail_before_read(read, regions, error):
+    call, send = read
+    with pytest.raises(error, match="excluded_locations"):
+        call([("a", "p")], excluded_locations=regions)
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize("regions", [["West US"], ("West US",)])
+def test_options_reach_all_pages_and_do_not_mutate_input(read, regions):
     """Every page uses the caller's options, and the caller's dictionaries are not changed."""
     call, send = read
     send.side_effect = [page([], cursor=object()), page([])]
     options = {"x-test": "yes"}
-    call([("a", "p")], initial_headers=options, session_token="new", excluded_locations=["West US"],
+    call([("a", "p")], initial_headers=options, session_token="new", excluded_locations=regions,
          read_consistency_strategy="Eventual", priority="High", throughput_bucket=2, max_item_count=1,
          availability_strategy=False, max_integrated_cache_staleness_in_ms=500, timeout=5)
     assert options == {"x-test": "yes"}
@@ -460,13 +539,17 @@ async def test_cancelled_second_read_does_not_reuse_first_response():
         entered.set()
         await asyncio.Future()
 
+    # Python 3.10 can replace CancelledError when it crosses a task boundary.
+    async def read():
+        with pytest.raises(asyncio.CancelledError) as caught:
+            await proxy.read_items([("a", "p")])
+        return caught.value.diagnostics
+
     send.side_effect = fetch
-    task = asyncio.create_task(proxy.read_items([("a", "p")]))
+    task = asyncio.create_task(read())
     await asyncio.wait_for(entered.wait(), 2)
     task.cancel()
-    with pytest.raises(asyncio.CancelledError) as caught:
-        await task
-    details = caught.value.diagnostics
+    details = await task
     assert details.request_count is None and details.activity_id is None and details.status_code is None
     report = json.loads(str(details))
     summary = report["summary"]

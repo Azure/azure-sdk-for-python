@@ -13,12 +13,12 @@ _EMPTY_SETTINGS = bytes([0, 0, 0, 4, 0, 0, 0, 0, 0])
 _HTTP_1_1_REQUIRED_GOAWAY = bytes([0, 0, 8, 7, 0, 0, 0, 0, 0]) + bytes([0, 0, 0, 0, 0, 0, 0, 0x0D])
 
 
-def _reply_to_query(handler, data_reply, item, attempts):
+def _reply_to_query(handler, data_reply, item, attempts, query_ranges):
     if handler.headers.get("x-ms-cosmos-is-query-plan-request"):
         handler._reply(200, {
             "partitionedQueryExecutionInfoVersion": 1,
             "queryInfo": {},
-            "queryRanges": [{"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}],
+            "queryRanges": query_ranges,
         })
     elif handler.headers.get("x-ms-documentdb-isquery"):
         status, body, headers = (data_reply("query", handler.headers) if data_reply
@@ -33,19 +33,22 @@ def _reply_to_query(handler, data_reply, item, attempts):
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
                      container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None,
-                     partition_ranges=None, data_reply=None):
+                     partition_ranges=None, data_reply=None, query_ranges=None, container_properties=None,
+                     container_headers=None, fail_partition_ranges=False):
     """Serve local regions; inject faults only on point reads and item writes.
 
     A None fault closes the connection after receiving the request, without a reply.
     read_headers and write_headers, when given, collect the headers of each item read and item write.
     container_reads, when given, gets one entry for each request that reads the container.
-    data_reply can supply a status, body and response headers for item reads and queries.
+    data_reply can supply a status, JSON or raw bytes, and headers for reads, queries and feeds.
 
     Hedging is turned off with a client option, not an environment variable. The SDK reads environment
     settings once per process, so a variable set by one test would be ignored or would leak into others.
     """
     attempts = []
     locations = []
+    if query_ranges is None:
+        query_ranges = [{"min": "", "max": "FF", "isMinInclusive": True, "isMaxInclusive": False}]
     item = {"id": "item", "pk": "pk"}
     database_rid = "k6ZZAA=="  # cspell:disable-line
     collection_rid = "k6ZZALiESzY="
@@ -74,6 +77,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                         break
             except OSError:
                 pass
+            self.server.refused_http2 = True
             self.wfile.write(_EMPTY_SETTINGS + _HTTP_1_1_REQUIRED_GOAWAY)
             self.wfile.flush()
             # Read what the SDK sent before closing. Closing with unread data resets the connection.
@@ -96,14 +100,25 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                     "userConsistencyPolicy": {"defaultConsistencyLevel": "Session"},
                     "queryEngineConfiguration": "{}",
                 }
+            elif data_reply and path in ("/dbs", "/dbs/db/colls", "/dbs/db/colls/coll/docs"):
+                operation = {"/dbs": "databases", "/dbs/db/colls": "containers"}.get(path, "change_feed")
+                status, body, headers = data_reply(operation, self.headers)
+                self._reply(status, body, headers=headers)
+                return
             elif path.endswith("/colls/coll"):
+                if container_headers is not None:
+                    container_headers.append(self.headers)
                 if container_reads is not None:
                     container_reads.append(self.server.region)
                 body = {
                     "id": "coll", "_rid": collection_rid, "_self": f"dbs/{database_rid}/colls/{collection_rid}/",
                     "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},
+                    **(container_properties or {}),
                 }
             elif path.endswith("/pkranges"):
+                if fail_partition_ranges:
+                    self._reply(503, {"code": "ServiceUnavailable", "message": "Partition ranges unavailable"})
+                    return
                 # The driver drains the range change feed until the ETag is unchanged.
                 if self.headers.get("If-None-Match") == '"1"':
                     self.send_response(304)
@@ -132,9 +147,21 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             self._reply(status, body, etag=path.endswith("/pkranges"))
 
         def do_POST(self):
+            if self.path.rstrip("/").endswith("/operations/partitionkeydelete"):
+                status = 200 if (self.request_version == "HTTP/1.1" and self.headers.get_all("Content-Length") == ["0"]
+                                 and "Transfer-Encoding" not in self.headers) else 411
+                attempts.append((self.server.region, status))
+                self._reply(status, {} if status == 200 else {"message": "Expected an empty HTTP/1.1 POST."})
+                return
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            feeds = {"/dbs": "databases", "/dbs/db/colls": "containers", "/offers": "offers"}
+            operation = feeds.get(self.path.rstrip("/"))
+            if data_reply and operation and "query" in sent:
+                status, body, headers = data_reply(operation, self.headers)
+                self._reply(status, body, headers=headers)
+                return
             if self.path.rstrip("/").endswith("/colls/coll/docs"):
-                if _reply_to_query(self, data_reply, item, attempts):
+                if _reply_to_query(self, data_reply, item, attempts, query_ranges):
                     return
                 if write_headers is not None:
                     write_headers.append(self.headers)
@@ -153,7 +180,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             self._reply(status, body)
 
         def _reply(self, status, body, etag=False, headers=None):
-            payload = json.dumps(body).encode()
+            payload = body if isinstance(body, bytes) else json.dumps(body).encode()
             self.send_response(status)
             if etag:
                 self.send_header("ETag", '"1"')
@@ -171,6 +198,7 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
         for region in regions:
             server = stack.enter_context(ThreadingHTTPServer(("127.0.0.1", 0), Handler))
             server.region = region
+            server.refused_http2 = False
             thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
             thread.start()
             stack.callback(thread.join)

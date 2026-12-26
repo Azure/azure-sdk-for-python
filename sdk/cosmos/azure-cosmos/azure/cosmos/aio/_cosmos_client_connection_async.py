@@ -25,6 +25,7 @@ from typing import Any, Optional, Union
 
 from typing_extensions import TypedDict
 
+from azure.core.credentials import TokenCredential
 from azure.core.credentials_async import AsyncTokenCredential
 from azure.core.utils import CaseInsensitiveDict
 
@@ -34,12 +35,11 @@ from .._availability_strategy_config import CrossRegionHedgingStrategy, validate
 from .._backend.item_client import ItemOperationClient
 from .._diagnostic_logging import DiagnosticLogging
 from ..documents import ConnectionPolicy
-from ._inference_service_async import _InferenceService
 
 
 class CredentialDict(TypedDict, total=False):
     masterKey: str
-    clientSecretCredential: AsyncTokenCredential
+    clientSecretCredential: Union[TokenCredential, AsyncTokenCredential]
 
 
 class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
@@ -87,7 +87,9 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         self.availability_strategy: Optional[CrossRegionHedgingStrategy] = \
             validate_client_hedging_strategy(availability_strategy)
         self.master_key: Optional[str] = auth.get("masterKey")
-        self.aad_credentials: Optional[AsyncTokenCredential] = auth.get("clientSecretCredential")
+        self.aad_credentials: Optional[Union[TokenCredential, AsyncTokenCredential]] = auth.get(
+            "clientSecretCredential"
+        )
         self.connection_policy = connection_policy or ConnectionPolicy()
         self.__container_properties_cache: dict[str, dict[str, Any]] = {}
         self.default_headers = CaseInsensitiveDict({
@@ -107,7 +109,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         self._diagnostic_logging = DiagnosticLogging(
             kwargs.pop("logger", None), kwargs.pop("diagnostics_handler", None)
         )
-        self._inference_service: Optional[_InferenceService] = None
         self._closed = False
 
     @property
@@ -132,26 +133,9 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         else:
             self.__container_properties_cache[container_link] = {}
 
-    def _get_inference_service(self) -> Optional[_InferenceService]:
-        """Create the semantic reranking service on first use.
-
-        :returns: The service, or None when the client uses an account key.
-        :rtype: Optional[_InferenceService]
-        """
-        if self._closed:
-            raise RuntimeError("The Cosmos client is closed.")
-        if self._inference_service is None and self.aad_credentials:
-            self._inference_service = _InferenceService(self)
-        return self._inference_service
-
     async def close(self) -> None:
-        """Release the item client and any semantic reranking service created by this connection."""
+        """Release the item client."""
         if self._closed:
             return
         self._closed = True
-        service, self._inference_service = self._inference_service, None
-        try:
-            self.item_client.close()
-        finally:
-            if service is not None:
-                await service.close()
+        self.item_client.close()

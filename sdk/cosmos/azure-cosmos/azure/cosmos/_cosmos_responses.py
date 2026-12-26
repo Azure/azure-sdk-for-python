@@ -1,13 +1,37 @@
 # The MIT License (MIT)
 # Copyright (c) 2024 Microsoft Corporation
 
-from typing import Any, Iterable, Mapping, Optional
+import math
+from typing import Any, Iterable, Iterator, Mapping, Optional
 
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.paging import ItemPaged
 from azure.core.utils import CaseInsensitiveDict
 
 from .diagnostics import _DiagnosticsMixin
+
+
+class _RequestCharge:
+    """Report a total only if every contributing response supplied a charge."""
+
+    def __init__(self) -> None:
+        self._total: Optional[float] = None
+        self._complete = True
+
+    def add(self, headers: Mapping[str, Any]) -> None:
+        charge = headers.get("x-ms-request-charge")
+        if charge is None:
+            self._complete = False
+            return
+        self._total = (self._total or 0) + float(charge)
+        if not math.isfinite(self._total):
+            raise ValueError("The service returned a non-finite request charge.")
+
+    def apply(self, headers: CaseInsensitiveDict) -> None:
+        if self._complete and self._total is not None:
+            headers["x-ms-request-charge"] = str(self._total)
+        else:
+            headers.pop("x-ms-request-charge", None)
 
 
 class CosmosItemPaged(ItemPaged[dict[str, Any]], _DiagnosticsMixin):
@@ -17,6 +41,23 @@ class CosmosItemPaged(ItemPaged[dict[str, Any]], _DiagnosticsMixin):
         popped = kwargs.pop('response_headers', None)
         self._response_headers: CaseInsensitiveDict = popped if popped is not None else CaseInsensitiveDict()
         super().__init__(*args, **kwargs)
+        self._direct_pages: Optional[Iterator[Iterator[dict[str, Any]]]] = None
+        self._current_page: Iterator[dict[str, Any]] = iter(())
+
+    def __next__(self) -> dict[str, Any]:
+        # Keep the page iterator after a fetch error so it can retry setup or report a failed pager.
+        if self._direct_pages is None:
+            self._direct_pages = self.by_page()
+        for item in self._current_page:
+            return item
+        for page in self._direct_pages:
+            self._current_page = page
+            for item in page:
+                return item
+        self._direct_pages = iter(())
+        raise StopIteration
+
+    next = __next__
 
     def get_response_headers(self) -> CaseInsensitiveDict:
         """Returns a copy of the response headers from the most recent page fetch.

@@ -58,11 +58,6 @@ def driver_handle(client):
     return handle
 
 
-def rule_hits(client, rule_id):
-    """Return how many times the fault rule ``rule_id`` has acted on this client's requests."""
-    return int(_rust._debug_fault_injection_rule_hit_count(driver_handle(client), rule_id))
-
-
 def set_rule_enabled(client, rule_id, enabled):
     """Turn the fault rule ``rule_id`` on or off for this client."""
     _rust._debug_set_fault_injection_rule_enabled(driver_handle(client), rule_id, enabled)

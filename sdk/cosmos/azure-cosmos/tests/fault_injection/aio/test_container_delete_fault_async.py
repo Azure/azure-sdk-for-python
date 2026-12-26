@@ -11,7 +11,7 @@ import pytest
 from azure.cosmos import exceptions
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_test_client
-from config.diagnostics import _binding_operation_count, emit, fault_rule_hit_count_async
+from config.diagnostics import _extension_operation_count, emit, fault_rule_hit_count_async
 from fault_injection._delayed_create import assert_route
 from _fault_evidence import set_rule_enabled
 from fault_injection._container_create import OPERATION_TIMEOUT
@@ -54,7 +54,7 @@ async def test_container_delete_fault_async(
         for rule in rules:
             assert await fault_rule_hit_count_async(client, rule["id"]) == 0
         error, returned = None, None
-        before = _binding_operation_count()
+        before = _extension_operation_count()
         for rule in rules:
             set_rule_enabled(client, rule["id"], True)
         start = time.perf_counter()
@@ -72,7 +72,7 @@ async def test_container_delete_fault_async(
             for rule in rules:
                 set_rule_enabled(client, rule["id"], False)
         elapsed = time.perf_counter() - start
-        after = _binding_operation_count()
+        after = _extension_operation_count()
         hits = await fault_rule_hit_count_async(client, rule_id)
         if phase == "delete":
             assert await fault_rule_hit_count_async(client, rules[0]["id"]) == 0

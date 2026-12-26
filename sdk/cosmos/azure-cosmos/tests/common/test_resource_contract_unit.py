@@ -8,15 +8,14 @@ import sys
 import time
 import warnings
 from collections import UserDict
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, Event, Lock
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
 
 from azure.core import MatchConditions
-from azure.core.exceptions import AzureError, ServiceResponseError
+from azure.core.exceptions import AzureError, DecodeError, ServiceResponseError
 from azure.core.polling import AsyncLROPoller, LROPoller
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos._backend.request_settings import _request_settings_schema
@@ -43,10 +42,10 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
     client, db, container = case.client, case.database, case.container
     definition = (container.id, PartitionKey("/pk"))
     for operation, args in (
-        (client.create_database, (db.id,)), (client.create_database_if_not_exists, (db.id,)),
+        (client.create_database, (db.id,)),
         (db.read, ()), (client.delete_database, (db.id,)),
         (client.list_databases, ()), (client.query_databases, ("SELECT * FROM c",)),
-        (db.create_container, definition), (db.create_container_if_not_exists, definition),
+        (db.create_container, definition),
         (container.read, ()), (db.replace_container, definition), (db.delete_container, (container.id,)),
         (db.list_containers, ()), (db.query_containers, ("SELECT * FROM c",)),
         (db.get_throughput, ()), (db.begin_replace_throughput, (800,)),
@@ -57,18 +56,52 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
     assert not case.requests
 
 
+def test_container_operations_reject_explicit_rid_before_dispatch(case):
+    headers = {"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="}
+    for operation, args, suggests_etag in (
+        (case.container.read, (), False),
+        (case.database.replace_container, (case.container.id, PartitionKey("/pk")), True),
+        (case.database.delete_container, (case.container.id,), True),
+    ):
+        with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported") as caught:
+            case.call(operation(*args, initial_headers=headers))
+        assert ("MatchConditions.IfNotModified" in str(caught.value)) is suggests_etag
+    assert not case.requests
+
+
+@pytest.mark.parametrize("cached", [False, True], ids=["new-client", "container-already-read"])
+def test_throughput_calls_reject_explicit_rid_before_dispatch(case, cached):
+    """The result is the same whether or not the client has already read the container."""
+    if cached:
+        case.reply(CONTAINER)
+        case.call(case.container.read())
+    sent = len(case.requests)
+    headers = {"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="}
+    for operation, args in ((case.container.get_throughput, ()), (case.container.begin_replace_throughput, (800,))):
+        with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
+            case.call(operation(*args, initial_headers=headers))
+    assert len(case.requests) == sent
+
+
 @pytest.mark.parametrize("kind", ["database", "container"])
-def test_create_only_settings_do_not_leak_to_lookup(case, kind):
-    case.reply(status=404)
+def test_invalid_resource_id_identifies_character_before_create(case, kind):
+    with pytest.raises(ValueError, match=rf"The {kind} ID is not valid because it contains '/'"):
+        if kind == "database":
+            case.call(case.client.create_database("sales/"))
+        else:
+            case.call(case.database.create_container("orders/", PartitionKey("/pk")))
+    assert not case.requests
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
+def test_create_sends_ru_per_minute_settings(case, kind):
     case.reply(DATABASE if kind == "database" else CONTAINER, status=201)
     options = {"offer_enable_ru_per_minute_throughput": True, "disable_ru_per_minute_usage": False}
     if kind == "database":
-        case.call(case.client.create_database_if_not_exists(DATABASE["id"], **options))
+        case.call(case.client.create_database(DATABASE["id"], **options))
     else:
-        case.call(case.database.create_container_if_not_exists(CONTAINER["id"], PartitionKey("/pk"), **options))
-    (read, _), (create, _) = case.requests
-    assert read.settings.resource.enable_ru_per_minute is None
-    assert read.settings.resource.disable_ru_per_minute is None
+        case.call(case.database.create_container(CONTAINER["id"], PartitionKey("/pk"), **options))
+    (create, _), = case.requests
     assert create.settings.resource.enable_ru_per_minute is True
     assert create.settings.resource.disable_ru_per_minute is False
 
@@ -87,12 +120,24 @@ def test_create_read_and_delete_database(case):
     deleted = case.call(case.client.delete_database(proxy))
     assert deleted == {} and deleted.get_response_headers()["x-ms-activity-id"] == "deleted"
     assert case.operations == ["create_database", "read_database", "delete_database"]
+    assert all(request.target_id == DATABASE["id"] for request, _ in case.requests[1:])
+
+
+def test_database_read_keeps_malformed_response(case):
+    case.replies.append((200, 0, {"x-ms-request-charge": "1.25"}, b'{"id":', None))
+    with pytest.raises(DecodeError) as caught:
+        case.call(case.database.read())
+    assert caught.value.response.headers["x-ms-request-charge"] == "1.25"
+    assert isinstance(caught.value.__cause__, json.JSONDecodeError)
 
 
 def test_container_crud_preserves_payload_and_properties(case):
     case.reply(CONTAINER, status=201)
     proxy = case.call(case.database.create_container(CONTAINER["id"], partition_key=PartitionKey("/pk")))
-    create = json.loads(case.requests[-1][0].body_bytes)
+    request = case.requests[-1][0]
+    assert request.container_link == f"dbs/{case.database.id}"
+    assert request.target_id is None
+    create = json.loads(request.body_bytes)
     assert create["id"] == proxy.id and create["partitionKey"]["paths"] == ["/pk"]
     case.reply(CONTAINER)
     assert case.call(proxy.read()) == CONTAINER
@@ -135,52 +180,37 @@ def test_zero_throughput_bucket_overrides_client_default_and_initial_header(case
     assert header not in prepared.headers
 
 
-@pytest.mark.parametrize("kind", ["database", "container"])
-def test_if_not_exists_reads_existing_resource_on_conflict(case, kind):
-    case.reply({"message": "not found"}, status=404)
-    case.reply({"message": "already exists"}, status=409)
-    properties = DATABASE if kind == "database" else CONTAINER
-    case.reply(properties)
-    if kind == "database":
-        op = case.client.create_database_if_not_exists(properties["id"], return_properties=True)
-    else:
-        op = case.database.create_container_if_not_exists(
-            properties["id"], partition_key=PartitionKey("/pk"), return_properties=True,
-        )
-    proxy, actual = case.call(op)
-    assert proxy.id == properties["id"] and actual == properties
-    assert case.operations == ["read_" + kind, "create_" + kind, "read_" + kind]
+def test_replace_container_preserves_system_partition_key_from_read(case):
+    key = {"paths": ["/_partitionKey"], "kind": "Hash", "systemKey": True}
+    case.reply({**CONTAINER, "partitionKey": key})
+    properties = case.call(case.container.read())
+    case.reply({**CONTAINER, "partitionKey": key, "defaultTtl": 60})
+    case.call(case.database.replace_container(case.container, properties["partitionKey"], default_ttl=60))
+    assert json.loads(case.requests[-1][0].body_bytes)["partitionKey"] == key
 
 
-@pytest.mark.parametrize("eventually_ready", [True, False])
-def test_container_create_in_progress_rereads_only_within_retry_limit(case, monkeypatch, eventually_ready):
-    sleeper = AsyncMock() if case.asynchronous else Mock()
-    monkeypatch.setattr(asyncio if case.asynchronous else time, "sleep", sleeper)
-    case.reply(status=404)
-    case.reply(status=409)
-    code = SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS
-    for _ in range(1 if eventually_ready else 10):
-        case.reply(status=404, substatus=code, headers={"x-ms-substatus": str(code)})
-    if eventually_ready:
-        case.reply(CONTAINER)
-        proxy = case.call(case.database.create_container_if_not_exists("orders", PartitionKey("/pk")))
-        assert proxy.id == "orders"
-        assert sleeper.call_count == 1
-    else:
-        with pytest.raises(CosmosResourceNotFoundError) as caught:
-            case.call(case.database.create_container_if_not_exists("orders", PartitionKey("/pk")))
-        assert caught.value.sub_status == code
-        assert sleeper.call_count == 9
-    assert case.operations.count("create_container") == 1 and not case.replies
+@pytest.mark.parametrize("method", ["create_container", "replace_container"])
+@pytest.mark.parametrize("partition_key,error,message", [
+    (None, TypeError, "partition_key cannot be None"),
+    ("/customerId", TypeError, "partition_key must be a PartitionKey object"),
+    (["/customerId"], TypeError, "partition_key must be a PartitionKey object"),
+    ({"kind": "Hash"}, ValueError, "partition_key must list at least one path"),
+    ({"paths": "/customerId"}, ValueError, "partition_key must list at least one path"),
+    ({"paths": []}, ValueError, "partition_key must list at least one path"),
+], ids=["none", "string", "list", "no-paths", "string-paths", "empty-paths"])
+def test_invalid_partition_key_is_rejected_before_any_request(case, method, partition_key, error, message):
+    with pytest.raises(error, match=message) as caught:
+        case.call(getattr(case.database, method)("orders", partition_key=partition_key))
+    assert 'PartitionKey(path="/customerId")' in str(caught.value)
+    assert not case.requests
 
 
-def test_missing_database_race_winner_raises_final_error_without_another_create(case):
-    for status in (404, 409, 404):
-        case.reply(status=status, headers={"x-ms-activity-id": f"step-{len(case.replies)}"})
-    with pytest.raises(CosmosResourceNotFoundError) as caught:
-        case.call(case.client.create_database_if_not_exists("sales"))
-    assert caught.value.headers["x-ms-activity-id"] == "step-2"
-    assert case.operations == ["read_database", "create_database", "read_database"]
+def test_create_container_accepts_paths_given_as_tuple(case):
+    paths = ("/customerId", "/branchId")
+    case.reply({**CONTAINER, "partitionKey": PartitionKey(list(paths))}, status=201)
+    proxy = case.call(case.database.create_container("orders", PartitionKey(paths)))
+    assert proxy.id == "orders"
+    assert case.operations == ["create_container"]
 
 
 def _advance_on_setup(case, monkeypatch):
@@ -193,15 +223,6 @@ def _advance_on_setup(case, monkeypatch):
         return acquired
 
     case.backend._acquire.side_effect = acquire
-
-
-def test_if_not_exists_limits_each_attempt_to_time_left(case, monkeypatch):
-    _advance_on_setup(case, monkeypatch)
-    case.reply(status=404)
-    case.reply(status=409)
-    case.reply(DATABASE)
-    assert case.call(case.client.create_database_if_not_exists("sales", timeout=5)).id == "sales"
-    assert [remaining for _, remaining in case.requests] == [4, 3, 2]
 
 
 @pytest.mark.parametrize("operation", ["create_database", "read_database"])
@@ -259,23 +280,6 @@ def test_acknowledged_resource_write_returns_result_after_the_time_limit(
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
-def test_create_if_not_exists_keeps_acknowledged_create_after_the_time_limit(case, monkeypatch, kind):
-    _delay_reply(case, "create_" + kind, monkeypatch)
-    case.reply(status=404)
-    if kind == "database":
-        case.reply(DATABASE, status=201)
-        result = case.call(case.client.create_database_if_not_exists(DATABASE["id"], timeout=1))
-        assert result.id == DATABASE["id"]
-    else:
-        case.reply(CONTAINER, status=201)
-        result = case.call(case.database.create_container_if_not_exists(
-            CONTAINER["id"], PartitionKey("/pk"), timeout=1,
-        ))
-        assert result.id == CONTAINER["id"]
-    assert case.operations == ["read_" + kind, "create_" + kind]
-
-
-@pytest.mark.parametrize("kind", ["database", "container"])
 def test_acknowledged_throughput_replacement_returns_result_after_the_time_limit(case, monkeypatch, kind):
     _delay_reply(case, "replace_throughput", monkeypatch)
     proxy, props = (case.database, DATABASE) if kind == "database" else (case.container, CONTAINER)
@@ -330,6 +334,39 @@ def test_gsi_source_lookup_and_write_share_deadline(case, operation, monkeypatch
     definition = json.loads(case.requests[1][0].body_bytes)["globalSecondaryIndexDefinition"]
     assert definition["sourceCollectionRid"] == CONTAINER["_rid"]
     assert "sourceCollectionRid" not in gsi
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("defaults", [{}, {"priority": "Low", "throughput_bucket": 7}], ids=["call", "client"])
+async def test_container_read_sends_throughput_controls_on_classic_gateway(asynchronous, defaults):
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    headers = []
+    with failover_gateway(200, regions=("East US",), container_headers=headers,
+                          fail_partition_ranges=True) as (options, _, _):
+        client = (AsyncClient if asynchronous else CosmosClient)(**options, **defaults)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            for settings in ({}, {"priority": "High"}, {"throughput_bucket": 0},
+                             {"priority": "Low", "throughput_bucket": 7}):
+                headers.clear()
+                result = container.read(initial_headers={"x-test-read": "yes"}, **settings)
+                assert (await result if asynchronous else result)["id"] == "coll"
+                read, = [h for h in headers if h.get("x-test-read") == "yes"]
+                expected = {**defaults, **settings}
+                assert read.get("x-ms-cosmos-priority-level") == expected.get("priority")
+                bucket = expected.get("throughput_bucket")
+                assert read.get("x-ms-cosmos-throughput-bucket") == (None if bucket is None else str(bucket))
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
 
 
 def test_container_read_rejects_result_after_refresh_exhausts_timeout(case, monkeypatch):
@@ -391,7 +428,7 @@ def test_empty_container_create_reads_back_properties_without_resending_create_s
 
 
 @pytest.mark.parametrize("operation", ["read_database", "delete_database", "read_container", "create_container",
-                                       "create_container_if_not_exists", "replace_container", "delete_container"])
+                                       "replace_container", "delete_container"])
 @pytest.mark.parametrize("options,expected", [
     ({"timeout": 12}, 12),
 ])
@@ -466,18 +503,8 @@ def test_metadata_empty_page_with_same_token_stops_instead_of_looping(case):
     assert len(case.requests) == 1
 
 
-@pytest.mark.parametrize("scope", [None, "invalid"])
-def test_metadata_feeds_reject_invalid_timeout_scope_before_iteration(case, scope):
-    for feed, args in ((case.client.list_databases, ()), (case.client.query_databases, ("SELECT * FROM c",)),
-                       (case.database.list_containers, ()), (case.database.query_containers, ("SELECT * FROM c",))):
-        with pytest.raises(ValueError, match="timeout_scope"):
-            feed(*args, timeout_scope=scope)
-    assert not case.requests
-
-
-@pytest.mark.parametrize("scope", ["operation", "page", pytest.param(None, id="omitted")])
 @pytest.mark.parametrize("kind", ["databases", "containers"])
-def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch, scope, kind):
+def test_metadata_page_timeout_excludes_pager_setup(case, monkeypatch, kind):
     now = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
 
@@ -488,16 +515,10 @@ def test_metadata_timeout_scope_controls_whether_setup_counts(case, monkeypatch,
 
     listing, field, row = ((case.client.list_databases, "Databases", DATABASE) if kind == "databases"
                            else (case.database.list_containers, "DocumentCollections", CONTAINER))
-    options = {} if scope is None else {"timeout_scope": scope}
-    pages = listing(timeout=1, initial_headers=SlowHeaders({"x-custom": "value"}), **options).by_page()
+    pages = listing(timeout=1, initial_headers=SlowHeaders({"x-custom": "value"})).by_page()
     case.reply({field: [row]})
-    if scope == "operation":
-        with pytest.raises(CosmosClientTimeoutError):
-            case.page(pages)
-        assert not case.requests
-    else:
-        assert case.page(pages) == [row]
-        assert case.requests[0][1] == 1
+    assert case.page(pages) == [row]
+    assert case.requests[0][1] == 1
 
 
 @pytest.mark.parametrize("query", [None, "SELECT * FROM c"])
@@ -522,6 +543,14 @@ def test_metadata_feeds_reject_availability_strategy(case, option):
     case.backend._acquire.assert_not_called()
 
 
+@pytest.mark.parametrize("value", [None, False, True, {"threshold_ms": 100}])
+def test_database_read_rejects_availability_strategy(case, value):
+    """A database read is never sent to a second region, so the option is refused instead of ignored."""
+    with pytest.raises(TypeError, match="availability_strategy"):
+        case.call(case.database.read(availability_strategy=value))
+    assert not case.requests
+
+
 @pytest.mark.parametrize("timeout", [0, 0.5])
 def test_resource_read_and_listing_use_one_second_minimum(case, monkeypatch, timeout):
     monkeypatch.setattr(time, "monotonic", lambda: 100.0)
@@ -539,11 +568,12 @@ def test_metadata_query_rejects_timeout_that_rounds_up_to_limit(case):
     case.backend._acquire.assert_not_called()
 
 
-def test_database_listing_still_accepts_content_type(case):
-    case.reply({"Databases": [DATABASE]})
-    pages = case.client.list_databases(content_type="application/json").by_page()
-    assert case.page(pages) == [DATABASE]
-    assert case.requests[0][0].settings.resource.content_type == "application/json"
+@pytest.mark.parametrize("content_type", [None, "application/json"])
+def test_resource_listing_rejects_content_type_before_iteration(case, content_type):
+    for listing in (case.client.list_databases, case.database.list_containers):
+        with pytest.raises(TypeError, match="content_type"):
+            listing(content_type=content_type)
+    assert not case.requests
 
 
 @pytest.mark.parametrize("query,parameters,error", [
@@ -626,7 +656,7 @@ def test_replace_throughput_targets_offer_for_resource_self_link(case, kind):
     assert case.operations == ["read_" + kind, "get_throughput", "replace_throughput"]
     assert json.loads(case.requests[1][0].body_bytes)["parameters"][0]["value"] == props["_self"]
     replacement = case.requests[2][0]
-    assert replacement.item_id == OFFER["id"]
+    assert replacement.target_id == OFFER["id"]
     assert json.loads(replacement.body_bytes) == {**OFFER, "content": {"offerThroughput": 1200}}
 
 
@@ -643,6 +673,21 @@ def test_replace_throughput_expired_budget_prevents_write(case, kind, monkeypatc
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
+def test_get_throughput_inherits_client_controls(case, kind):
+    case.connection.default_headers.update({
+        "x-ms-cosmos-priority-level": "Low",
+        "x-ms-cosmos-throughput-bucket": 0,
+    })
+    case.reply(DATABASE if kind == "database" else CONTAINER)
+    case.reply({"Offers": [OFFER]})
+    case.call(getattr(case, kind).get_throughput())
+    lookup, _ = case.requests[-1]
+    assert lookup.op == "get_throughput"
+    assert lookup.settings.priority == "Low"
+    assert lookup.settings.throughput_bucket == 0
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
 @pytest.mark.parametrize("options", [{"request_options": {"sessionToken": "token"}}, {"max_item_count": 1},
                                      {"read_consistency_strategy": "Session"}, {"priority": "Low"},
                                      {"feed_options": {"throughputBucket": 7}}])
@@ -650,6 +695,22 @@ def test_invalid_throughput_options_fail_before_metadata_lookup(case, kind, opti
     proxy = case.database if kind == "database" else case.container
     with pytest.raises(TypeError):
         case.call(proxy.get_throughput(**options))
+    assert not case.requests
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
+@pytest.mark.parametrize("offer,headers", [
+    (400, {"X-MS-Cosmos-Offer-Autopilot-Settings": '{"maxThroughput":4000}'}),
+    (ThroughputProperties(auto_scale_max_throughput=4000), {"X-MS-Offer-Throughput": "400"}),
+    (None, {"x-ms-offer-throughput": "400", "x-ms-cosmos-offer-autopilot-settings": '{"maxThroughput":4000}'}),
+])
+def test_create_rejects_conflicting_throughput_headers(case, kind, offer, headers):
+    options = {"offer_throughput": offer, "initial_headers": headers}
+    with pytest.raises(ValueError, match="Specify manual throughput or autoscale, not both"):
+        if kind == "database":
+            case.call(case.client.create_database("sales", **options))
+        else:
+            case.call(case.database.create_container("orders", PartitionKey("/pk"), **options))
     assert not case.requests
 
 
@@ -711,8 +772,14 @@ def test_no_offer_is_not_a_missing_resource(case, kind):
     assert case.call(owner.get_throughput()) is None
     case.reply({"Offers": []})
     case.reply(properties)
-    with pytest.raises(CosmosResourceNotFoundError, match="No throughput offer") as caught:
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
         case.call(owner.begin_replace_throughput(900))
+    if kind == "container":
+        assert "no dedicated throughput" in str(caught.value)
+        assert "database.begin_replace_throughput()" in str(caught.value)
+    else:
+        assert "no shared throughput" in str(caught.value)
+        assert "container.begin_replace_throughput()" in str(caught.value)
     assert (caught.value.status_code, caught.value.sub_status) == (404, 20301)
     assert caught.value.diagnostics.sub_status_code == 20301
     assert "replace_throughput" not in case.operations
@@ -785,6 +852,10 @@ async def test_poller_requires_every_charge_for_a_total(case, monkeypatch, looku
 @pytest.mark.parametrize("status", [200, 202])
 async def test_background_poller_only_reads_the_original_offer(case, kind, monkeypatch, status):
     monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0.01)
+    case.connection.default_headers.update({
+        "x-ms-cosmos-priority-level": "Low",
+        "x-ms-cosmos-throughput-bucket": 2,
+    })
     seen = []
     case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
     owner = getattr(case, kind)
@@ -818,7 +889,8 @@ async def test_background_poller_only_reads_the_original_offer(case, kind, monke
         ("begin_replace_throughput", 3, 3.75), ("read_offer", 1, 1.25), ("read_offer", 1, 1.25)
     ]
     assert case.operations[-3:] == ["replace_throughput", "read_offer", "read_offer"]
-    assert all(p.item_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
+    assert all((p.settings.priority, p.settings.throughput_bucket) == ("Low", 2) for p, _ in case.requests[-3:])
+    assert all(p.target_id == OFFER["id"] and not p.body_bytes for p, _ in case.requests[-2:])
 
 
 @pytest.mark.asyncio
@@ -958,7 +1030,7 @@ async def test_resume_throughput_poller_on_new_client(case, kind, properties):
     assert result.get_response_headers()["x-ms-request-charge"] == "6"
     assert result.diagnostics.request_count == 3
     assert resumed.operations == [f"read_{kind}", "get_throughput", "read_offer"]
-    assert resumed.requests[-1][0].item_id == OFFER["id"]
+    assert resumed.requests[-1][0].target_id == OFFER["id"]
 
 
 def _autoscale_content(increment):
@@ -1213,6 +1285,12 @@ def test_invalid_database_read_guards_fail_before_dispatch(case, options, error)
     case.backend._acquire.assert_not_called()
 
 
+def test_database_read_rejects_single_region_string_before_dispatch(case):
+    with pytest.raises(TypeError, match=r'pass excluded_locations=\["East US"\]'):
+        case.call(case.database.read(excluded_locations="East US"))
+    case.backend._acquire.assert_not_called()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("phase", ["read_database", "get_throughput", "replace_throughput"])
 async def test_cancelling_throughput_workflow_waits_for_current_phase(phase):
@@ -1381,63 +1459,6 @@ def test_management_listing_opens_driver_with_configured_credential_and_regions(
     binding.release_driver_handle.assert_called_once_with(handle)
     if auth == "token-credential":
         credential.get_token.assert_called_once_with(scope)
-
-
-def test_concurrent_create_if_absent_has_one_winner_and_each_caller_gets_its_final_headers(case):
-    workers = 8
-    counts = {"read_container": 0, "create_container": 0}
-    lock, thread_gate = Lock(), Barrier(workers)
-    binding, _ = case.backend._acquire.return_value
-
-    def arrive(op):
-        with lock:
-            counts[op] += 1
-            return counts[op]
-
-    def response(op, ix):
-        status = (404 if ix <= workers else 200) if op == "read_container" else (201 if ix == 1 else 409)
-        body = CONTAINER if status < 400 else {"message": "missing" if status == 404 else "already created"}
-        return status, 0, {"x-ms-activity-id": f"{op}-{ix}"}, json.dumps(body).encode(), None
-
-    def invoke(_):
-        return case.database.create_container_if_not_exists(
-            "orders", PartitionKey("/pk"), return_properties=True,
-        )
-
-    async def concurrent_async():
-        gate = asyncio.Event()
-
-        async def send(handle, prepared, **kwargs):
-            op, ix = prepared.op, arrive(prepared.op)
-            if op == "read_container" and ix <= workers:
-                if ix == workers:
-                    gate.set()
-                await asyncio.wait_for(gate.wait(), 5)
-            return response(op, ix)
-
-        binding.read_container_async.side_effect = binding.create_container_async.side_effect = send
-        return await asyncio.gather(*(invoke(ix) for ix in range(workers)))
-
-    def send_sync(handle, prepared, **kwargs):
-        op, ix = prepared.op, arrive(prepared.op)
-        if op == "read_container" and ix <= workers:
-            thread_gate.wait(5)
-        return response(op, ix)
-
-    if case.asynchronous:
-        results = asyncio.run(concurrent_async())
-    else:
-        binding.read_container.side_effect = binding.create_container.side_effect = send_sync
-        with ThreadPoolExecutor(workers) as pool:
-            results = list(pool.map(invoke, range(workers)))
-    assert counts == {"read_container": 2 * workers - 1, "create_container": workers}
-    activity_ids = []
-    for proxy, properties in results:
-        assert proxy.id == properties["id"] == "orders"
-        assert properties["_rid"] == CONTAINER["_rid"] and properties["partitionKey"]["paths"] == ["/pk"]
-        activity_ids.append(properties.get_response_headers()["x-ms-activity-id"])
-    expected = ["create_container-1"] + [f"read_container-{ix}" for ix in range(workers + 1, 2 * workers)]
-    assert sorted(activity_ids) == sorted(expected)
 
 
 def test_stale_rid_error_after_offer_write_is_never_replayed(case):

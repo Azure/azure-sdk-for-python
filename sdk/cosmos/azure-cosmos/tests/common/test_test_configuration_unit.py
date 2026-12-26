@@ -11,8 +11,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import unittest
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock, call
 
 import pytest
 
@@ -156,15 +157,50 @@ def test_invalid_authentication_mode_is_not_silently_key_auth():
 def test_resource_helpers_use_supplied_client_and_shared_settings(helper, id_name, throughput_name, paths):
     """Each container helper uses the given client and the shared ids and throughput."""
     client = Mock()
-    result = getattr(resources, helper)(client)
-    client.create_database_if_not_exists.assert_called_once_with(
+    database = resources.create_database_if_not_exist(client)
+    result = getattr(resources, helper)(database)
+    client.create_database.assert_called_once_with(
         TestSettings.TEST_DATABASE_ID, offer_throughput=TestSettings.THROUGHPUT_FOR_1_PARTITION
     )
-    create = client.create_database_if_not_exists.return_value.create_container_if_not_exists
+    create = database.create_container
     assert create.call_args.kwargs["id"] == getattr(TestSettings, id_name)
     assert create.call_args.kwargs["offer_throughput"] == getattr(TestSettings, throughput_name)
     assert create.call_args.kwargs["partition_key"]["paths"] == paths
     assert result is create.return_value
+
+
+def test_shared_container_setup_checks_existing_partition_key():
+    client = Mock()
+    database = client.get_database_client.return_value
+    container = database.get_container_client.return_value
+    client.create_database.side_effect = exceptions.CosmosResourceExistsError(message="database exists")
+    database.create_container.side_effect = exceptions.CosmosResourceExistsError(message="container exists")
+    container.read.return_value = {"partitionKey": {"paths": ["/" + TestSettings.TEST_CONTAINER_PARTITION_KEY]}}
+    assert resources.create_database_if_not_exist(client) is database
+    assert resources.create_single_partition_container_if_not_exist(database) is container
+    container.read.return_value = {"partitionKey": {"paths": ["/other"]}}
+    with pytest.raises(ValueError, match="Unexpected partition key"):
+        resources.create_single_partition_container_if_not_exist(database)
+
+
+@pytest.mark.parametrize("sub_status,ready,reads", [(1013, True, 2), (1013, False, 10), (0, False, 1)])
+def test_shared_container_conflict_retries_only_in_progress_reads(monkeypatch, sub_status, ready, reads):
+    database = Mock()
+    database.create_container.side_effect = exceptions.CosmosResourceExistsError(status_code=409, message="exists")
+    container = database.get_container_client.return_value
+    error = exceptions.CosmosResourceNotFoundError(status_code=404, sub_status=sub_status, message="not ready")
+    container.read.side_effect = [error, {"partitionKey": {"paths": ["/pk"]}}] if ready else error
+    sleep = Mock()
+    monkeypatch.setattr(resources.time, "sleep", sleep)
+    if ready:
+        assert resources.create_single_partition_container_if_not_exist(database) is container
+    else:
+        with pytest.raises(exceptions.CosmosResourceNotFoundError) as caught:
+            resources.create_single_partition_container_if_not_exist(database)
+        assert caught.value is error
+    database.create_container.assert_called_once()
+    assert container.read.call_count == reads
+    assert sleep.call_count == reads - 1
 
 
 @pytest.mark.parametrize("status", [400, 401, 403, 404, 409])
@@ -244,6 +280,26 @@ def test_container_readiness_uses_data_client_on_exact_container(monkeypatch, au
         container.query_items_change_feed.assert_called_once_with(
             partition_key=["a", "b"], start_time="Beginning", max_item_count=1)
         container.query_items.assert_not_called()
+
+
+def test_multi_partition_change_feed_readiness_resumes_in_each_region(monkeypatch):
+    monkeypatch.setattr(resources, "TestSettings", SimpleNamespace(data_auth_mode="aad", is_emulator=False))
+    monkeypatch.setattr(resources, "account_regions", lambda: (["a"], ["a", "b"]))
+    factory = MagicMock()
+    monkeypatch.setattr(clients, "create_data_client", factory)
+    monkeypatch.setattr(resources.CosmosRuntime, "create", Mock())
+    client = factory.return_value.__enter__.return_value
+    container = client.get_database_client.return_value.get_container_client.return_value
+    feed = container.query_items_change_feed.return_value
+    feed.get_response_headers.return_value = {"x-ms-continuation": "resume"}
+
+    resources.wait_for_container_aad("db", "c", multi_partition_change_feed=True)
+
+    assert [(c.kwargs["preferred_locations"], c.kwargs["excluded_locations"])
+            for c in factory.call_args_list] == [(["a"], ["b"]), (["b"], ["a"])]
+    assert container.query_items_change_feed.call_args_list == [
+        call(start_time="Beginning"), call(continuation="resume"),
+    ] * 2
 
 
 def test_container_readiness_probes_each_target_region(monkeypatch):
@@ -332,6 +388,35 @@ def test_cleanup_ignores_only_already_deleted_database(status):
     client.delete_database.assert_called_once_with("owned-db")
 
 
+@pytest.mark.parametrize("asynchronous", [False, True])
+@pytest.mark.parametrize("delete_status", [404, 403])
+def test_point_response_cleanup_after_lost_create_response(monkeypatch, asynchronous, delete_status):
+    from upsert_item.aio.test_cosmos_responses_async import TestCosmosResponsesAsync
+    from upsert_item.sync.test_cosmos_responses import TestCosmosResponses
+
+    case = TestCosmosResponsesAsync if asynchronous else TestCosmosResponses
+    client = AsyncMock() if asynchronous else Mock()
+    factory = "create_setup_client_async" if asynchronous else "create_setup_client"
+    monkeypatch.setattr(clients, factory, lambda: client)
+    monkeypatch.setattr(resources, "_control_plane_backoff", lambda *_: 0)
+    client.create_database.side_effect = TimeoutError("lost create response")
+    client.delete_database.side_effect = [
+        exceptions.CosmosHttpResponseError(status_code=408, message="lost delete response"),
+        exceptions.CosmosHttpResponseError(status_code=delete_status, message="delete retry"),
+    ]
+
+    result = unittest.TestResult()
+    unittest.defaultTestLoader.loadTestsFromTestCase(case).run(result)
+
+    database_id = client.create_database.call_args.args[0]
+    assert client.delete_database.call_args_list == [call(database_id), call(database_id)]
+    client.close.assert_called_once_with()
+    assert len(result.errors) == (1 if delete_status == 404 else 2)
+    assert "lost create response" in result.errors[0][1]
+    if delete_status == 403:
+        assert "delete retry" in result.errors[1][1]
+
+
 @pytest.fixture
 def setup_module_under_test():
     """Load a fresh copy of tests/conftest.py so its setup hooks can be called
@@ -384,6 +469,20 @@ def test_setup_cleanup_closes_client_even_after_partial_failure(monkeypatch, set
     assert setup.cosmos_sync_client is None
     setup.pytest_sessionfinish(session, 0)
     client.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("host, expected", [
+    ("https://localhost:8081", True),
+    ("https://127.0.0.1:8181/", True),
+    ("https://localhost.example.org:8081/", False),
+    ("https://localhost:8081/dbs", False),
+])
+def test_account_host_selects_emulator_setup(monkeypatch, host, expected):
+    monkeypatch.setenv("ACCOUNT_HOST", host)
+    spec = importlib.util.spec_from_file_location("_test_settings", ROOT / "tests" / "config" / "settings.py")
+    settings = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(settings)
+    assert settings.TestSettings.is_emulator is expected
 
 
 def test_settings_import_does_not_load_sdk_or_create_credentials(tmp_path):

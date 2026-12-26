@@ -47,7 +47,6 @@ from .._base import _build_properties_cache
 from .._cosmos_responses import CosmosDict, CosmosList, CosmosAsyncItemPaged
 from .._global_secondary_index import _normalize_gsi_container_properties
 from .._session_token_helpers import get_latest_session_token
-from ..exceptions import CosmosHttpResponseError
 from ..offer import ThroughputProperties
 from ..partition_key import (PartitionKeyType,
                              _return_undefined_or_empty_partition_key, NonePartitionKeyValue, NullPartitionKeyValue)
@@ -67,7 +66,6 @@ __all__ = ("ContainerProxy",)
 # pylint: disable=missing-client-constructor-parameter-credential,missing-client-constructor-parameter-kwargs
 # pylint: disable=too-many-public-methods
 # pylint: disable=docstring-keyword-should-match-keyword-only
-# cspell:ignore rerank reranker reranking
 
 
 class ContainerProxy:
@@ -223,7 +221,7 @@ class ContainerProxy:
         _remaining(deadline)
         return container
 
-    @validate_operation_keywords(RESULT_HEADERS)
+    @validate_operation_keywords(RESULT_HEADERS, ignore_if_none=("etag", "match_condition"))
     @distributed_trace_async
     async def create_item(  # pylint: disable=unused-argument
         self,
@@ -327,19 +325,27 @@ class ContainerProxy:
     ) -> CosmosDict:
         """Get the item identified by `item`.
 
-        :param item: The ID (name) or dict representing item to retrieve.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
-        :param partition_key: Partition key for the item to retrieve. If the partition key is set to None, it will try
-            to fetch an item with a partition key of null. To learn more about using partition keys, see `here
-            <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
+        :param partition_key: Pass the item's partition key value, not the path. For a hierarchical
+            key, pass every value in the order defined by the container. For example, for
+            ``/customerId`` followed by ``/region``, pass ``["C101", "East"]``.
+            Use ``None`` or ``NullPartitionKeyValue`` for a field set to JSON ``null``.
+            Use ``NonePartitionKeyValue`` for a missing field. Import these classes from
+            ``azure.cosmos.partition_key`` and pass them without parentheses.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
-        :keyword str etag: ETag for a conditional read.
-        :keyword match_condition: Use IfModified with an ETag, or IfMissing for a wildcard condition.
+        :keyword str etag: The saved item's ``_etag`` value. Pass it with
+            ``MatchConditions.IfModified`` to get the item only if it has changed.
+        :keyword match_condition: Use ``MatchConditions.IfModified`` with ``etag`` to check
+            for changes. Use ``MatchConditions.IfMissing`` without ``etag`` to check whether
+            the item exists without retrieving its contents. Omit both arguments for an
+            ordinary read.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
-            It verifies the server certificate even when ``connection_verify=False``.
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
@@ -354,14 +360,22 @@ class ContainerProxy:
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
-            Use True, False, or a dict with ``threshold_ms``. If omitted, uses the client's setting; if that is
-            not set either, hedging is on when the account has two or more regions it can read from.
+            Omit ``availability_strategy`` to use the client's setting. If neither the client nor the read
+            specifies a strategy, hedging is on when at least two regions can serve the read. ``True`` uses
+            the client's configured delay, or 500 ms if none is configured. ``{}`` sets a 500 ms delay.
+            Pass ``{"threshold_ms": 100}`` to wait 100 ms or ``False`` to disable hedging for this read.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The given item couldn't be retrieved.
-        :returns: A CosmosDict representing the retrieved item.
+        :returns: The item, or an empty ``CosmosDict`` with response headers if the item
+            hasn't changed (``IfModified``) or exists (``IfMissing``).
+        :raises ~azure.cosmos.exceptions.CosmosResourceNotFoundError: The item doesn't exist.
+        :raises TypeError: The read condition is unsupported, or ``etag`` is supplied with
+            ``MatchConditions.IfMissing``.
+        :raises ValueError: ``etag`` is supplied without ``match_condition``, or
+            ``MatchConditions.IfModified`` is supplied without a nonempty ``etag``.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
 
         .. admonition:: Example:
@@ -396,7 +410,7 @@ class ContainerProxy:
             read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
             initial_headers: Optional[dict[str, str]] = None,
-            excluded_locations: Optional[list[str]] = None,
+            excluded_locations: Optional[Sequence[str]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             throughput_bucket: Optional[int] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
@@ -442,6 +456,10 @@ class ContainerProxy:
             False (disable hedging even if client has it enabled),
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
+        :keyword int max_item_count: Sets the requested page size, not the total number of results.
+            ``read_items()`` fetches all pages and returns one list. A smaller page size can mean more requests
+            and a higher request charge. To reduce how many orders your app loads at once, pass smaller groups
+            of ``(id, partition_key)`` pairs in separate calls.
         :keyword float timeout: Time limit in seconds for the whole operation, including the container
             lookup and all result pages.
             Outstanding async work is cancelled and drained on failure or cancellation.
@@ -471,7 +489,7 @@ class ContainerProxy:
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -482,7 +500,7 @@ class ContainerProxy:
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
             max_item_count: Optional[int] = None,
-            parameters: Optional[list[dict[str, object]]] = None,
+            parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             partition_key: PartitionKeyType,
             populate_index_metrics: Optional[bool] = None,
             populate_query_metrics: Optional[bool] = None,
@@ -507,7 +525,9 @@ class ContainerProxy:
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -536,10 +556,8 @@ class ContainerProxy:
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [list[dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword partition_key: Partition key at which the query request is targeted. If the partition key is set to
             None, it will perform a cross partition query. To learn more about using partition keys, see `here
             <https://github.com/Azure/azure-sdk-for-python/blob/main/sdk/cosmos/azure-cosmos/docs/PartitionKeys.md>`_.
@@ -587,7 +605,7 @@ class ContainerProxy:
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -599,7 +617,7 @@ class ContainerProxy:
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
             max_item_count: Optional[int] = None,
-            parameters: Optional[list[dict[str, object]]] = None,
+            parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             populate_index_metrics: Optional[bool] = None,
             populate_query_metrics: Optional[bool] = None,
             populate_query_advice: Optional[bool] = None,
@@ -623,7 +641,9 @@ class ContainerProxy:
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -639,10 +659,9 @@ class ContainerProxy:
             the query plan from the gateway.
         :keyword bool enable_scan_in_query: Allow scan on the queries which couldn't be served as
             indexing was opted out on the requested paths.
-        :keyword list[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
-            in this list are specified as the names of the Azure Cosmos locations like, 'West US', 'East US' and so on.
-            If all preferred locations were excluded, primary/hub location will be used.
-            This excluded_location will override existing excluded_locations in client level.
+        :keyword Sequence[str] excluded_locations: Regions to skip for this query, such as ``["West US"]``.
+            These replace the client's exclusions. If all preferred regions are excluded, the client
+            uses the primary region.
         :keyword dict[str, Any] feed_range: The feed range that is used to define the scope.
         :keyword Literal["Local", "Global"] full_text_score_scope: Sets the scope for computing BM25 statistics used
             by FullTextScore in hybrid search queries. When set to "Global" (default), BM25 statistics are computed
@@ -653,10 +672,8 @@ class ContainerProxy:
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [list[dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword bool populate_index_metrics: Used to obtain the index metrics to understand how the query engine used
             existing indexes and how it could use potential new indexes. Please note that this option will incur
             overhead, so it should be enabled only when debugging slow queries.
@@ -700,7 +717,7 @@ class ContainerProxy:
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -711,7 +728,7 @@ class ContainerProxy:
             initial_headers: Optional[dict[str, str]] = None,
             max_integrated_cache_staleness_in_ms: Optional[int] = None,
             max_item_count: Optional[int] = None,
-            parameters: Optional[list[dict[str, object]]] = None,
+            parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             populate_index_metrics: Optional[bool] = None,
             populate_query_metrics: Optional[bool] = None,
             populate_query_advice: Optional[bool] = None,
@@ -735,7 +752,9 @@ class ContainerProxy:
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -764,10 +783,8 @@ class ContainerProxy:
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [List[Dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword bool populate_index_metrics: Used to obtain the index metrics to understand how the query engine used
             existing indexes and how it could use potential new indexes. Please note that this option will incur
             overhead, so it should be enabled only when debugging slow queries.
@@ -812,7 +829,7 @@ class ContainerProxy:
     @distributed_trace
     def query_items(  # pylint: disable=unused-argument, too-many-locals
         self,
-        query: str,
+        query: Union[str, dict[str, Any]],
         *,
         continuation_token_limit: Optional[int] = None,
         enable_scan_in_query: Optional[bool] = None,
@@ -823,7 +840,7 @@ class ContainerProxy:
         initial_headers: Optional[dict[str, str]] = None,
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
         max_item_count: Optional[int] = None,
-        parameters: Optional[list[dict[str, object]]] = None,
+        parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
         partition_key: PartitionKeyType = None,
         populate_index_metrics: Optional[bool] = None,
         populate_query_metrics: Optional[bool] = None,
@@ -862,7 +879,9 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
@@ -889,10 +908,8 @@ class ContainerProxy:
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
             responses are guaranteed to be no staler than this value.
         :keyword int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword parameters: Optional array of parameters to the query.
-            Each parameter is a dict() with 'name' and 'value' keys.
-            Ignored if no query is provided.
-        :paramtype parameters: [list[dict[str, object]]]
+        :keyword parameters: Query parameters with ``name`` and ``value`` keys.
+        :paramtype parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :keyword partition_key: Partition key to query. Omit it or pass ``None`` to leave the query unscoped by key.
         :paramtype partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword Literal["Local", "Global"] full_text_score_scope: Sets the scope for computing BM25 statistics used
@@ -919,7 +936,8 @@ class ContainerProxy:
             or a dict with key ``threshold_ms`` to override the client's configured availability strategy.
             If not provided, uses the client's configured strategy.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
-            Results resume after that page.
+            Pass it unchanged to resume after that page. Omit it or pass ``None`` to start from the beginning.
+            An empty or whitespace-only string raises ``ValueError``.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).
@@ -1319,66 +1337,10 @@ class ContainerProxy:
 
     @validate_operation_keywords(RESULT_HEADERS)
     @distributed_trace_async
-    async def semantic_rerank(  # pylint: disable=unused-argument
-        self,
-        *,
-        context: str,
-        documents: list[str],
-        options: Optional[dict[str, Any]] = None
-    ) -> CosmosDict:
-        """ **provisional** Rerank a list of documents using semantic reranking.
-
-        This method sends ``context`` and ``documents`` to the ranking service specified by
-        ``AZURE_COSMOS_SEMANTIC_RERANKER_INFERENCE_ENDPOINT``. It uses Microsoft Entra
-        credentials and does not read documents from the container.
-
-        Set ``ConnectionPolicy.InferenceRequestTimeout`` before creating the client to limit
-        how long to wait for a connection and for response data (5 seconds each by default).
-        These limits apply to each attempt. Connection failures can trigger up to three
-        retries, so the call can take longer. HTTP 429 and 500 responses are not retried.
-        The client's ``timeout`` and ``CosmosRuntime`` settings do not apply. Closing
-        ``CosmosClient`` also closes the separate HTTP client used for reranking.
-
-        :keyword str context: The reranking context or query string to use for reranking the documents.
-        :keyword list[str] documents: A list of documents (as strings) to be reranked.
-        :keyword dict[str, Any] options: Optional dictionary of additional request options to customize the semantic reranking process.
-
-         Supported options:
-         * **return_documents** (bool): Whether to return the document text in the response. If False, only scores and indices are returned. Default is True.
-         * **top_k** (int): Maximum number of documents to return in the reranked results. If not specified, all documents are returned.
-         * **batch_size** (int): Number of documents to process in each batch. Used for optimizing performance with large document sets.
-         * **sort** (bool): Whether to sort the results by relevance score in descending order. Default is True.
-         * **document_type** (str): Type of documents being reranked. Supported values are "string" and "json".
-         * **target_paths** (str): If document_type is "json", the list of JSON paths to extract text from for reranking. Comma-separated string.
-
-        :returns: A CosmosDict containing the reranking results. The structure typically includes results list with reranked documents and their relevance scores. Each result contains index, relevance_score, and optionally document.
-        :rtype: ~azure.cosmos.CosmosDict[str, Any]
-        :raises ValueError: If the ranking service endpoint is not configured.
-        :raises RuntimeError: If the client is closed.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the semantic reranking operation fails.
-        """
-
-        inference_service = self.client_connection._get_inference_service()
-        if inference_service is None:
-            raise CosmosHttpResponseError(
-                message="Semantic reranking requires a Microsoft Entra ID credential.",
-                response=None
-            )
-
-        result = await inference_service.rerank(
-            reranking_context=context,
-            documents=documents,
-            semantic_reranking_options=options
-        )
-
-        return result
-
-    @validate_operation_keywords(RESULT_HEADERS)
-    @distributed_trace_async
     async def replace_item(  # pylint: disable=unused-argument
         self,
         item: Union[str, Mapping[str, Any]],
-        body: Union[Mapping[str, Any], str, bytes, bytearray],
+        body: Mapping[str, Any],
         *,
         session_token: Optional[str] = None,
         initial_headers: Optional[dict[str, str]] = None,
@@ -1401,11 +1363,13 @@ class ContainerProxy:
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be replaced.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. If you omit ``partition_key``, the client takes it
+            from the replacement body, not the target dictionary.
         :type item: Union[str, dict[str, Any]]
-        :param body: A mapping representing the item to replace, or the item already encoded as
-            JSON text in ``str``, ``bytes`` or ``bytearray``.
-        :type body: Union[Mapping[str, Any], str, bytes, bytearray]
+        :param body: A mapping representing the replacement item.
+        :type body: Mapping[str, Any]
         :keyword str session_token: Token for use with Session consistency.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1429,10 +1393,8 @@ class ContainerProxy:
             the Unicode replacement character (U+FFFD).
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The replace operation failed or the item with
             given id does not exist.
-        :raises TypeError: The body is not a mapping or a JSON object encoded as ``str``, ``bytes``
-            or ``bytearray``, or ``retry_write`` (even ``None``) or ``availability_strategy``
-            (even ``None`` or ``False``) was passed.
-        :raises ValueError: An encoded body is not valid JSON or is not a JSON object.
+        :raises TypeError: The body is not a mapping, or ``retry_write`` (even ``None``) or
+            ``availability_strategy`` (even ``None`` or ``False``) was passed.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict
             when write-response content is suppressed.
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
@@ -1486,14 +1448,17 @@ class ContainerProxy:
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be patched.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
         :param partition_key: Partition key of the item to patch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :param patch_operations: The list of patch operations to apply to the item.
         :type patch_operations: list[dict[str, Any]]
-        :keyword str filter_predicate: A SQL condition, for example ``"from c where c.status = 'active'"``.
-            The patch is applied only if the item matches it. Otherwise the call fails with status 412.
+        :keyword str filter_predicate: A SQL condition, for example ``"FROM c WHERE c.status = 'active'"``.
+            If the item doesn’t match, the service rejects the patch with HTTP 412.
+            Pass ``None`` or ``""`` to apply the patch without a SQL condition.
         :keyword str patch_strategy: Where the operations are applied: ``"Auto"``, ``"ServerSide"``, or
             ``"ClientSide"``.
             ``"ServerSide"`` sends all operations to the service in one request. The service accepts at most
@@ -1517,13 +1482,20 @@ class ContainerProxy:
             The SDK stores the ID in the item's ``_azsdkPatchTracking`` field and skips the change if the ID
             is already there. The field stays in the item and is returned when you read it. When a client-side
             patch contains operations that are not safe to repeat, the SDK creates an ID if you do not pass one.
-            If a call fails and you do not know whether the change was saved, retry with the same ID. You can
-            read it from the error's ``patch_tracking_id`` attribute. Use a new ID for every new change:
-            reusing an ID for a different change makes the SDK skip that change without raising an error.
+            If the call fails, ``getattr(error, "patch_tracking_id", None)`` can return ``None``, for example
+            if the call times out before the client returns the ID it generated. If you may need to retry,
+            create and save a UUID before the first call and pass it as ``patch_tracking_id``.
+            If you exclude the write region, even the first attempt with your own ID can raise
+            ``ServiceResponseError`` because the client can't confirm from another region whether an earlier
+            attempt was already saved.
+            Reuse the ID only for the same change and only while the item retains the tracking entry.
+            Without an ID, don't repeat an increment unless you know it wasn't applied.
+            Use a new ID for each new change. Reusing an ID can silently skip a different change.
             The item keeps an ID for at least 5 minutes, unless more than 1,024 tracked changes are saved to it
             in that time.
             If you cancel the call, ``asyncio.CancelledError`` does not include ``patch_tracking_id``,
-            even if you supplied one. The change may already have been saved. Check the item before retrying.
+            even if you supplied one. The change may already have been saved. For a client-side retry,
+            use the ID you saved before the call.
         :paramtype patch_tracking_id: str or ~uuid.UUID
         :keyword str session_token: Token for use with Session consistency.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
@@ -1596,7 +1568,9 @@ class ContainerProxy:
 
         If the item does not already exist in the container, an exception is raised.
 
-        :param item: The ID (name) or dict representing item to be deleted.
+        :param item: Pass the item ID or a dictionary. If the dictionary contains ``_self``, the client uses
+            that link and ignores ``id``. Otherwise, ``id`` must be a nonempty string. If both fields are
+            missing, the client raises ``KeyError``. Pass the partition key separately.
         :type item: Union[str, dict[str, Any]]
         :param partition_key: Partition key of the item to delete. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
@@ -1832,6 +1806,8 @@ class ContainerProxy:
         :returns: A CosmosList representing the items after the batch operations went through.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The batch failed to execute.
         :raises ~azure.cosmos.exceptions.CosmosBatchOperationError: A transactional batch operation failed in the batch.
+        :raises ~azure.core.exceptions.DecodeError: The service returned a different number of results than
+            the number of operations submitted.
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
         kwargs = call_options(
@@ -1866,13 +1842,12 @@ class ContainerProxy:
         Calling ``by_page()`` again on the same result returns the same ranges without another request;
         call this method again to read them again.
 
-        :keyword bool force_refresh: If True, read the latest ranges from the service instead of the ranges the
-            client has saved. The default is False.
+        :keyword bool force_refresh: If True, ask the service for an updated partition map. If the refresh
+            fails, the client can still return previously saved ranges. The default is False.
         :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
             client's time limit. Must not be negative.
             A value below one second, including zero, is raised to one second.
-        :returns: An iterable of feed-range dictionaries. ``get_response_headers()`` returns the headers of the
-            response the ranges came from.
+        :returns: An iterable of feed-range dictionaries.
         :rtype: CosmosAsyncItemPaged
         :raises TypeError: ``force_refresh`` is not True or False, or an option is not supported.
         :raises ValueError: ``timeout`` is not valid, or a continuation token is passed to ``by_page``.
@@ -1902,7 +1877,11 @@ class ContainerProxy:
         query. All feed ranges and tokens must come from this container; the method can't check this.
 
         Both simple tokens, such as ``0:54``, and vector tokens, such as ``0:1#54``, are supported. For the same
-        partition, the token with more progress wins, and a vector token wins over a simple token.
+        partition, a vector token takes precedence over a simple token. When combining vector tokens, the
+        result can include global progress from one token and regional progress from another.
+
+        If you pass a token for a whole range and newer tokens that cover only part of it, the result keeps the
+        whole-range token too. A malformed token is ignored if its feed range doesn't overlap the target.
 
         :param feed_ranges_to_session_tokens: Pairs of a feed range and the session token saved for it. Get the
             feed ranges from ``feed_range_from_partition_key`` or ``read_feed_ranges`` and pass them unchanged.

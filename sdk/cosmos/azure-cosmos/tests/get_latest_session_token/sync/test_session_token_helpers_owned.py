@@ -12,8 +12,8 @@ import random
 import pytest
 
 from azure.cosmos import CosmosClient
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
+from common.feed_ranges import create_feed_range_in_dict
 from get_latest_session_token._fixtures import create_split_ranges
 
 
@@ -41,8 +41,7 @@ def deterministic_observations():
 @pytest.mark.usefixtures("setup")
 class TestSessionTokenHelpers:
     def test_get_session_token_update(self, setup):
-        feed_range = FeedRangeInternalEpk(
-            Range("AA", "BB", True, False)).to_dict()
+        feed_range = create_feed_range_in_dict(Range("AA", "BB", True, False))
         session_token = "0:1#54#3=50"
         feed_ranges_and_session_tokens = [(feed_range, session_token)]
         session_token = "0:1#51#3=52"
@@ -51,8 +50,7 @@ class TestSessionTokenHelpers:
         assert session_token == "0:1#54#3=52"
 
     def test_many_session_tokens_update_same_range(self, setup):
-        feed_range = FeedRangeInternalEpk(
-            Range("AA", "BB", True, False)).to_dict()
+        feed_range = create_feed_range_in_dict(Range("AA", "BB", True, False))
         feed_ranges_and_session_tokens = []
         for i in range(1000):
             session_token = "0:1#" + str(random.randint(1, 100)) + "#3=" + str(random.randint(1, 100))
@@ -64,16 +62,13 @@ class TestSessionTokenHelpers:
         assert updated_session_token == session_token
 
     def test_many_session_tokens_update(self, setup):
-        feed_range = FeedRangeInternalEpk(
-            Range("AA", "BB", True, False)).to_dict()
+        feed_range = create_feed_range_in_dict(Range("AA", "BB", True, False))
         feed_ranges_and_session_tokens = []
         for i in range(1000):
             session_token = "0:1#" + str(random.randint(1, 100)) + "#3=" + str(random.randint(1, 100))
             feed_ranges_and_session_tokens.append((feed_range, session_token))
-        feed_range1 = FeedRangeInternalEpk(
-            Range("CC", "FF", True, False)).to_dict()
-        feed_range2 = FeedRangeInternalEpk(
-            Range("00", "55", True, False)).to_dict()
+        feed_range1 = create_feed_range_in_dict(Range("CC", "FF", True, False))
+        feed_range2 = create_feed_range_in_dict(Range("00", "55", True, False))
         for i in range(1000):
             session_token = "0:1#" + str(random.randint(1, 100)) + "#3=" + str(random.randint(1, 100))
             if i % 2 == 0:
@@ -88,24 +83,19 @@ class TestSessionTokenHelpers:
 
     @pytest.mark.parametrize("split_ranges, target_feed_range, expected_session_token", create_split_ranges())
     def test_simulated_splits_merges(self, setup, split_ranges, target_feed_range, expected_session_token):
-        actual_split_ranges = []
-        for feed_range, session_token in split_ranges:
-            actual_split_ranges.append((FeedRangeInternalEpk(Range(feed_range[0], feed_range[1],
-                                                True, False)).to_dict(), session_token))
-        target_feed_range = FeedRangeInternalEpk(Range(target_feed_range[0], target_feed_range[1],
-                                               True, False)).to_dict()
+        actual_split_ranges = [
+            (create_feed_range_in_dict(Range(lower, upper, True, False)), token)
+            for (lower, upper), token in split_ranges
+        ]
+        target_feed_range = create_feed_range_in_dict(Range(*target_feed_range, True, False))
         updated_session_token = setup[COLLECTION].get_latest_session_token(actual_split_ranges, target_feed_range)
         assert updated_session_token == expected_session_token
 
     def test_invalid_feed_range(self, setup):
-        feed_range = FeedRangeInternalEpk(
-            Range("AA", "BB", True, False)).to_dict()
+        feed_range = create_feed_range_in_dict(Range("AA", "BB", True, False))
         session_token = "0:1#54#3=50"
         feed_ranges_and_session_tokens = [(feed_range, session_token)]
         with pytest.raises(ValueError, match='There were no overlapping feed ranges with the target.'):
-            setup["created_collection"].get_latest_session_token(feed_ranges_and_session_tokens,
-                                                                 FeedRangeInternalEpk(Range(
-                                                                      "CC",
-                                                                      "FF",
-                                                                      True,
-                                                                      False)).to_dict())
+            setup["created_collection"].get_latest_session_token(
+                feed_ranges_and_session_tokens, create_feed_range_in_dict(Range("CC", "FF", True, False))
+            )

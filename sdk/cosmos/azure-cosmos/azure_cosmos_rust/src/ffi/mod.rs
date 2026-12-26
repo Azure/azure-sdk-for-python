@@ -20,7 +20,7 @@ mod offers;
 
 use crate::wire::{
     extract_body_bytes, extract_create_item_id, extract_database_prepared_inputs,
-    extract_item_operation_inputs, extract_required_item_id,
+    extract_item_operation_inputs, extract_required_item_id, extract_required_target_id,
     partition_key_input::BindingPartitionKey, run_create_database_operation,
     run_create_database_operation_async, run_delete_database_operation,
     run_delete_database_operation_async, run_get_throughput_operation,
@@ -55,14 +55,12 @@ pub(crate) use offers::{
     replace_throughput_async,
 };
 
-const REPLACE_THROUGHPUT_ID_REQUIRED: &str = "replace_throughput: item_id is required (the offer RID to overwrite, resolved from the throughput offer's `_self`)";
-const DELETE_DATABASE_ID_REQUIRED: &str =
-    "delete_database: item_id is required (the id of the database to delete)";
-const READ_DATABASE_ID_REQUIRED: &str =
-    "read_database: item_id is required (the id of the database to read)";
+const REPLACE_THROUGHPUT_ID_REQUIRED: &str = "replace_throughput requires an offer id";
+const DELETE_DATABASE_ID_REQUIRED: &str = "delete_database requires a database id";
+const READ_DATABASE_ID_REQUIRED: &str = "read_database requires a database id";
 
 struct OfferReplaceInputs {
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     offer_id: String,
     body_bytes: Vec<u8>,
 }
@@ -73,18 +71,18 @@ struct OfferReplaceInputs {
 fn extract_account_body_inputs(
     prepared: &Bound<'_, PyAny>,
 ) -> PyResult<(RequestHeadersAndOptions, Vec<u8>)> {
-    let modifiers = extract_settings(prepared)?;
+    let request_settings = extract_settings(prepared)?;
     let body_bytes = extract_body_bytes(prepared)?;
-    Ok((modifiers, body_bytes))
+    Ok((request_settings, body_bytes))
 }
 
 /// Read the inputs for replacing throughput: request settings, the offer id
-/// from `item_id`, and the new throughput body.
+/// from `target_id`, and the new throughput body.
 fn extract_replace_throughput_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<OfferReplaceInputs> {
-    let (modifiers, body_bytes) = extract_account_body_inputs(prepared)?;
-    let offer_id = extract_required_item_id(prepared, REPLACE_THROUGHPUT_ID_REQUIRED)?;
+    let (request_settings, body_bytes) = extract_account_body_inputs(prepared)?;
+    let offer_id = extract_required_target_id(prepared, REPLACE_THROUGHPUT_ID_REQUIRED)?;
     Ok(OfferReplaceInputs {
-        modifiers,
+        request_settings,
         offer_id,
         body_bytes,
     })
@@ -101,7 +99,7 @@ const PATCH_ITEM_ID_REQUIRED: &str = "patch_item requires an item id or a _self 
 struct ItemInputs {
     container_link: String,
     partition_key: BindingPartitionKey,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     target: ItemTarget,
 }
 
@@ -109,7 +107,7 @@ struct ItemInputs {
 struct ItemBodyInputs {
     container_link: String,
     partition_key: BindingPartitionKey,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     item_id: String,
     body_bytes: PyBackedBytes,
 }
@@ -118,7 +116,7 @@ struct ItemBodyInputs {
 struct BodyInputs {
     container_link: String,
     partition_key: BindingPartitionKey,
-    modifiers: RequestHeadersAndOptions,
+    request_settings: RequestHeadersAndOptions,
     body_bytes: PyBackedBytes,
 }
 
@@ -146,7 +144,8 @@ fn extract_item_inputs(
     item_id_error: &'static str,
     partition_key_error: &'static str,
 ) -> PyResult<ItemInputs> {
-    let (container_link, partition_key, modifiers) = extract_item_operation_inputs(prepared)?;
+    let (container_link, partition_key, request_settings) =
+        extract_item_operation_inputs(prepared)?;
     if matches!(partition_key, BindingPartitionKey::Extract) {
         return Err(PyValueError::new_err(partition_key_error));
     }
@@ -156,7 +155,7 @@ fn extract_item_inputs(
     Ok(ItemInputs {
         container_link,
         partition_key,
-        modifiers,
+        request_settings,
         target,
     })
 }
@@ -169,14 +168,14 @@ fn extract_create_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemBodyI
     let BodyInputs {
         container_link,
         partition_key,
-        modifiers,
+        request_settings,
         body_bytes,
     } = extract_body_inputs(prepared)?;
     let item_id = extract_create_item_id(prepared, &body_bytes)?;
     Ok(ItemBodyInputs {
         container_link,
         partition_key,
-        modifiers,
+        request_settings,
         item_id,
         body_bytes,
     })
@@ -184,15 +183,16 @@ fn extract_create_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<ItemBodyI
 
 /// Read the container link, partition key, request settings, and body. Used by item writes.
 fn extract_body_inputs(prepared: &Bound<'_, PyAny>) -> PyResult<BodyInputs> {
-    let (container_link, partition_key, modifiers) = extract_item_operation_inputs(prepared)?;
+    let (container_link, partition_key, request_settings) =
+        extract_item_operation_inputs(prepared)?;
     let body_bytes = prepared
         .getattr("body_bytes")?
-        .downcast_into::<pyo3::types::PyBytes>()?
+        .cast_into::<pyo3::types::PyBytes>()?
         .into();
     Ok(BodyInputs {
         container_link,
         partition_key,
-        modifiers,
+        request_settings,
         body_bytes,
     })
 }

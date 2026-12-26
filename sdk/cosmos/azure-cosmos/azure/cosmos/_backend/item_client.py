@@ -18,7 +18,7 @@ import time
 from types import SimpleNamespace
 from weakref import WeakValueDictionary
 
-from azure.core.exceptions import ODataV4Format, ServiceRequestError, ServiceResponseError
+from azure.core.exceptions import DecodeError, ODataV4Format, ServiceRequestError, ServiceResponseError
 from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
@@ -34,7 +34,7 @@ from ._batch import check_batch_results, prepare_batch
 from .credentials import is_async_credential
 from ._item_request import (
     HEADERS_SET_PER_REQUEST, PreparedRead, binding_partition_key, item_settings, operation_timeout,
-    normalized_key,
+    normalized_key, resolve_item_target,
 )
 from ._read_many import ReadManyRequest
 from ._write_request import DELETE_ALL, prepare_write
@@ -182,6 +182,21 @@ class _Response:
     def body(self):
         return self._body
 
+    def json(self):
+        try:
+            # The driver already replaces invalid bytes when the effective mode is Lossy.
+            data = self._body.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise DecodeError(
+                message=f"Failed to decode response body as UTF-8: {exc.reason}. "
+                        "Set utf8_decoding_mode='Lossy' to replace invalid bytes.",
+                response=self, error=exc,
+            ) from exc
+        try:
+            return json.loads(data)
+        except (ValueError, RecursionError) as exc:
+            raise DecodeError(message=f"Failed to decode JSON data: {exc}", response=self, error=exc) from exc
+
     def error(self, *, query=False):
         cls = {404: CosmosResourceNotFoundError, 409: CosmosResourceExistsError,
                412: CosmosAccessConditionFailedError}.get(self.status_code, CosmosHttpResponseError)
@@ -216,6 +231,7 @@ class OperationContext:
 
     def __init__(self, operation="read_item"):
         self.operation = operation
+        self.batch_size = None
 
     def record(self, response):
         """Keep details from a response. Item operations keep nothing here; subclasses can.
@@ -226,10 +242,10 @@ class OperationContext:
 
 
 @contextmanager
-def _map_errors(binding, deadline, context):
+def _map_errors(extension, deadline, context):
     try:
         yield
-    except binding._DriverTransportError as exc:  # pylint: disable=protected-access
+    except extension._DriverTransportError as exc:  # pylint: disable=protected-access
         record_transport_failure(
             getattr(exc, "_cosmos_request_count", None), getattr(exc, "_cosmos_log_diagnostics", None),
             getattr(exc, "_cosmos_offer_metrics", None),
@@ -239,11 +255,23 @@ def _map_errors(binding, deadline, context):
         if context.operation == "patch_item":
             error.patch_tracking_id = getattr(exc, "patch_tracking_id", None)
         raise error from exc
-    except binding._DriverResponseError as exc:  # pylint: disable=protected-access
+    except extension._DriverResponseError as exc:  # pylint: disable=protected-access
         if len(exc.args) != 1:
             raise RuntimeError("The item operation error response has an unexpected format.") from exc
         response = _Response(exc.args[0])
         context.record(response)
+        # An absent partitionKey can fail container resolution before the binding
+        # sees the key paths. Other malformed metadata can produce the same error.
+        if (response.status_code, response.sub_status) == (500, 20020) and not response.body() and (
+            context.operation in (
+                "read_item", "create_item", "upsert_item", "replace_item", "patch_item", "delete_item"
+            )
+        ):
+            raise CosmosHttpResponseError(
+                status_code=response.status_code, sub_status=response.sub_status, response=response,
+                message="Could not decode container metadata. This SDK does not support partitionless containers "
+                        "(containers created without a partition key).",
+            ) from exc
         raise response.error(query=context.operation == "query_items") from exc
     except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
         attributes = BaseException.__dict__["__dict__"].__get__(exc)
@@ -258,7 +286,7 @@ def _map_errors(binding, deadline, context):
         error = _timeout_error(exc, attributes)
         error.patch_tracking_id = attributes.get("patch_tracking_id")
         raise error from exc
-    except getattr(binding, "_UnsupportedQueryFeatureError", ()) as exc:
+    except getattr(extension, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":
             raise UnsupportedQueryError.from_driver(exc) from exc
         raise
@@ -274,10 +302,10 @@ def _finish(raw, connection, deadline, context):
         context.operation == "read_item" and response.status_code == 304
     ):
         raise response.error()
-    data = json.loads(response.body().decode("utf-8")) if response.body() else {}
+    data = response.json() if response.body() else {}
     is_batch = context.operation == "execute_item_batch"
     if is_batch:
-        check_batch_results(data, headers)
+        check_batch_results(data, response, context.batch_size)
     deleted = context.operation in ("delete_item", "delete_all_items_by_partition_key")
     # Once the service has confirmed a write or batch, return its result even if the time limit has just passed.
     # Only a read is checked against the time limit again here.
@@ -300,7 +328,7 @@ class ItemOperationClient:
         for name in ("consistency_level", "consistencyLevel"):
             if name in options:
                 raise TypeError(f"{name} has been removed; use read_consistency_strategy instead.")
-        self._default_timeout = operation_timeout(options.get("timeout"), client_default=True)
+        self._default_timeout = operation_timeout(options.get("timeout"))
         # None leaves hedging to the default (on). False turns it off. True or a mapping turns it on.
         self._hedging_enabled = None if availability_strategy is None else availability_strategy is not False
         self._strategy = validate_read_consistency_strategy(read_consistency_strategy)
@@ -324,7 +352,7 @@ class ItemOperationClient:
         self._lock = Lock()
         self._metadata_locks = WeakValueDictionary()
         self._acquisition = None
-        self._binding = None
+        self._extension = None
         self._handle = None
         self._bridge = None
         self._closed = False
@@ -380,33 +408,38 @@ class ItemOperationClient:
                 capture_initial_diagnostics=capture_log_diagnostics(),
                 capture_log_diagnostics=capture_log_diagnostics,
             )
+            future = Future()
+            args = (connection.url_connection, connection.master_key, config)
+            runtime = None if self._runtime is None else self._runtime._handle  # pylint: disable=protected-access
             bridge = None
             if credential is not None and loop is not None and is_async_credential(credential):
                 bridge = AsyncTokenCredentialBridge.acquire(credential, loop=loop)
                 credential = bridge
-            future = Future()
-            self._binding, self._bridge, self._acquisition = _rust, bridge, future
-            args = (connection.url_connection, connection.master_key, config)
-            if credential is not None:
-                args += (credential,)
-            runtime = None if self._runtime is None else self._runtime._handle  # pylint: disable=protected-access
-            # Account discovery can request credentials. Run setup on another thread so it
-            # doesn't block the credential's event loop or hold the lock during discovery.
-            Thread(target=self._initialize, args=(future, _rust, args, runtime), daemon=True).start()
+            try:
+                if credential is not None:
+                    args += (credential,)
+                # Account discovery can request credentials, so it must not block their event loop.
+                Thread(target=self._initialize, args=(future, _rust, args, runtime), daemon=True).start()
+            except BaseException:
+                if bridge is not None:
+                    bridge._close_cosmos_async_bridge()
+                raise
+            # _initialize takes this same lock before completing the shared future.
+            self._extension, self._bridge, self._acquisition = _rust, bridge, future
             return _rust, future
 
-    def _initialize(self, future, binding, args, runtime=None):
+    def _initialize(self, future, extension, args, runtime=None):
         try:
-            configure_packaged_query_plan_interop(binding)
+            configure_packaged_query_plan_interop(extension)
             # Without a runtime, the driver uses the shared default runtime.
-            handle = (binding.acquire_driver_handle(*args) if runtime is None
-                      else binding.acquire_driver_handle(*args, runtime=runtime))
+            handle = (extension.acquire_driver_handle(*args) if runtime is None
+                      else extension.acquire_driver_handle(*args, runtime=runtime))
             with self._lock:
                 if not self._closed:
                     self._handle = handle
                     future.set_result(handle)
                     return
-            binding.release_driver_handle(handle)
+            extension.release_driver_handle(handle)
             raise RuntimeError("The Cosmos client is closed.")
         except BaseException as exc:  # pylint: disable=broad-exception-caught
             with self._lock:
@@ -425,7 +458,7 @@ class ItemOperationClient:
             self._acquisition = None
         try:
             if handle is not None:
-                self._binding.release_driver_handle(handle)
+                self._extension.release_driver_handle(handle)
         finally:
             if bridge is not None:
                 bridge._close_cosmos_async_bridge()
@@ -453,7 +486,7 @@ class ItemOperationClient:
         args = self._refresh_args(container_link, rid, options)
         if args is None:
             return False
-        return self._binding.refresh_container_if_recreated(*args)
+        return self._extension.refresh_container_if_recreated(*args)
 
     async def refresh_recreated_container_async(self, container_link, rid, options):
         """Refresh a cached container after a read detects that it was recreated.
@@ -467,7 +500,7 @@ class ItemOperationClient:
         args = self._refresh_args(container_link, rid, options)
         if args is None:
             return False
-        return await self._binding.refresh_container_if_recreated_async(*args)
+        return await self._extension.refresh_container_if_recreated_async(*args)
 
     def _refresh_args(self, container_link, rid, options):
         with self._lock:
@@ -497,12 +530,10 @@ class ItemOperationClient:
             kwargs["timeout"] = self._default_timeout
         connection = container.client_connection
         headers, settings, deadline = item_settings(
-            kwargs, connection.default_headers, client_headers=self._config["headers"]
+            kwargs, connection.default_headers, client_headers=self._config["headers"],
+            client_strategy=getattr(connection, "availability_strategy", None),
         )
-        item_id = item if isinstance(item, str) else None
-        link = None if item_id is not None else item["_self"]
-        if item_id is None and not isinstance(link, str):
-            raise TypeError("An item's _self link must be a string.")
+        item_id, link = resolve_item_target(item)
         return connection, headers, settings, deadline, item_id, link
 
     def read(self, container, item, partition_key, **kwargs):
@@ -518,15 +549,15 @@ class ItemOperationClient:
 
     def _send_raw(self, connection, prepared, deadline, context, *, feed_state=None, **options):
         _remaining(deadline)
-        binding, future = self._acquire(connection, None)
-        with _map_errors(binding, deadline, context):
-            cursor = feed_state.ensure_cursor(binding) if feed_state is not None else None
+        extension, future = self._acquire(connection, None)
+        with _map_errors(extension, deadline, context):
+            cursor = feed_state.ensure_cursor(extension) if feed_state is not None else None
             handle = _wait_for_handle(future, deadline)
             if cursor is not None:
-                return binding.fetch_page_with_cursor(
+                return extension.fetch_page_with_cursor(
                     handle, prepared, cursor, timeout_seconds=_remaining(deadline)
                 )
-            send = getattr(binding, prepared.op)
+            send = getattr(extension, prepared.op)
             return send(handle, prepared, **options, timeout_seconds=_remaining(deadline))
 
     async def read_async(self, container, item, partition_key, **kwargs):
@@ -543,10 +574,10 @@ class ItemOperationClient:
     async def _send_raw_async(self, connection, prepared, deadline, context, *,
                               feed_state=None, enforce_timeout=False, **options):
         _remaining(deadline)
-        binding, future = self._acquire(connection, asyncio.get_running_loop())
-        with _map_errors(binding, deadline, context):
+        extension, future = self._acquire(connection, asyncio.get_running_loop())
+        with _map_errors(extension, deadline, context):
             if feed_state is not None:
-                cursor = feed_state.ensure_cursor(binding)
+                cursor = feed_state.ensure_cursor(extension)
             if future.done():
                 handle = future.result()
             else:
@@ -563,11 +594,11 @@ class ItemOperationClient:
                 handle = future.result()
             remaining = _remaining(deadline)
             if feed_state is not None:
-                operation = binding.fetch_page_with_cursor_async(
+                operation = extension.fetch_page_with_cursor_async(
                     handle, prepared, cursor, timeout_seconds=remaining
                 )
             else:
-                send = getattr(binding, prepared.op + "_async")
+                send = getattr(extension, prepared.op + "_async")
                 operation = send(handle, prepared, **options, timeout_seconds=remaining)
             try:
                 if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
@@ -597,7 +628,8 @@ class ItemOperationClient:
 
     @staticmethod
     def _feed_response(raw, context, state):
-        response = _Response(raw, cursor_page=True)
+        # Only an exhausted cursor can finish without a service response.
+        response = _Response(raw, cursor_page=not state.cursor.has_more)
         context.record(response)
         if not state.accepts(response.status_code):
             state.config.connection.last_response_headers = response.headers.copy()
@@ -642,7 +674,7 @@ class ItemOperationClient:
     def _prepare_write(self, container, op, kwargs):
         context = OperationContext(op)
         if op == "execute_item_batch":
-            prepared, deadline = prepare_batch(
+            prepared, deadline, context.batch_size = prepare_batch(
                 container, kwargs.pop("batch_operations"), kwargs.pop("partition_key"),
                 kwargs, self._default_timeout, self._config["headers"],
             )

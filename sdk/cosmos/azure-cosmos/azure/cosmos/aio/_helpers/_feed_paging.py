@@ -30,9 +30,9 @@ class AsyncFeedPageIterator:
 
     async def __anext__(self):
         state = self.state
-        if state.done:
-            raise StopAsyncIteration
         with state.fetching() as deadline:
+            if state.done:
+                raise StopAsyncIteration
             while True:
                 rows = await _FETCH[state.config.operation](state, deadline, **state.config.tracing)
                 if rows is not None:

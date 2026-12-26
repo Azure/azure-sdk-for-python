@@ -27,18 +27,15 @@ _SCALARS = frozenset({
     "offer_enable_ru_per_minute_throughput", "offer_throughput", "populate_index_metrics",
     "populate_partition_key_range_statistics", "populate_query_advice", "populate_query_metrics",
     "populate_quota_info", "return_properties", "continuation_token_limit", "throughput",
-    "InferenceRequestTimeout", "MaxRetryAttemptCount", "MaxWaitTimeInSeconds",
-    "return_documents", "top_k", "batch_size", "sort",
+    "MaxRetryAttemptCount", "MaxWaitTimeInSeconds",
 })
 _CHOICES = {
     "priority": ("High", "Low"),
     "read_consistency_strategy": _STRATEGIES,
     "utf8_decoding_mode": ("Strict", "Lossy"),
-    "timeout_scope": ("page", "operation"),
     "mode": ("LatestVersion", "AllVersionsAndDeletes"),
     "full_text_score_scope": ("Local", "Global"),
     "connection_mode": ("Gateway", 0),
-    "document_type": ("string", "json"),
 }
 _REGION_OPTIONS = ("preferred_locations", "excluded_locations", "PreferredLocations", "ExcludedLocations")
 
@@ -53,26 +50,6 @@ class _Settings(NamedTuple):
     def render(self) -> dict[str, Any]:
         return {k: v.render() if isinstance(v, _Settings) else v for k, v in self.entries}
 
-    def for_operation(self, operation: str) -> dict[str, Any]:
-        sections = self.render()
-        client = sections.get("client_settings", {})
-        policy = client.get("connection_policy", {})
-        if operation == "semantic_rerank":
-            sections.pop("runtime_settings", None)
-            client = {}
-            policy = {k: v for k, v in policy.items() if k == "InferenceRequestTimeout"}
-        else:
-            policy.pop("InferenceRequestTimeout", None)
-        if policy:
-            client["connection_policy"] = policy
-        else:
-            client.pop("connection_policy", None)
-        if client:
-            sections["client_settings"] = client
-        else:
-            sections.pop("client_settings", None)
-        return sections
-
 
 def _safe_scalar(name: str, value: Any) -> bool:
     # Only retain plain built-ins, not customer subclasses with arbitrary state or callbacks.
@@ -86,16 +63,12 @@ def _safe_scalar(name: str, value: Any) -> bool:
 
 
 def _setting(name: str, value: Any) -> Any:
-    # pylint: disable=unidiomatic-typecheck
     if _safe_scalar(name, value):
         return value
     if name == "availability_strategy":
         return _availability(value)
     if name == "match_condition" and isinstance(value, MatchConditions):
         return value.name
-    if name == "options" and type(value) is dict:
-        names = ("return_documents", "top_k", "batch_size", "sort", "document_type")
-        return _explicit_settings({k: value[k] for k in names if k in value})
     return None
 
 
@@ -142,8 +115,6 @@ def _policy_settings(policy: ConnectionPolicy) -> dict[str, Any]:
         key: getattr(policy, key) for key in ("PreferredLocations", "ExcludedLocations")
         if getattr(policy, key) != getattr(defaults, key)
     })
-    if policy.InferenceRequestTimeout != defaults.InferenceRequestTimeout:
-        settings.update(_explicit_settings({"InferenceRequestTimeout": policy.InferenceRequestTimeout}) or {})
     retry = _explicit_settings({
         key: getattr(policy.RetryOptions, key) for key in ("MaxRetryAttemptCount", "MaxWaitTimeInSeconds")
         if getattr(policy.RetryOptions, key) != getattr(defaults.RetryOptions, key)

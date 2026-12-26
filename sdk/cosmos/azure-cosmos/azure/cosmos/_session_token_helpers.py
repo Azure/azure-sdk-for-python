@@ -32,9 +32,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Tuple, Any, Union
 
-from azure.cosmos._routing.routing_range import Range
+from azure.cosmos._routing.routing_range import Range, canonical_epk
 from azure.cosmos._vector_session_token import VectorSessionToken
-from ._change_feed.feed_range_internal import FeedRangeInternalEpk
 
 # pylint: disable=protected-access
 
@@ -54,11 +53,9 @@ _SessionTokenValue = Union[_SimpleSessionToken, VectorSessionToken]
 
 
 def _has_higher_range_progress(left: _SessionTokenValue, right: _SessionTokenValue) -> bool:
-    # A vector token counts as newer than a simple token. Between two tokens
-    # of the same kind, the larger global LSN is newer.
-    return (isinstance(left, VectorSessionToken), left.global_lsn) > (
-        isinstance(right, VectorSessionToken), right.global_lsn
-    )
+    if isinstance(left, VectorSessionToken):
+        return not isinstance(right, VectorSessionToken) or left._has_higher_global_progress(right)
+    return isinstance(right, _SimpleSessionToken) and left.global_lsn > right.global_lsn
 
 
 def _merge_token_values(left: _SessionTokenValue, right: _SessionTokenValue) -> _SessionTokenValue:
@@ -136,26 +133,11 @@ def parse_session_token(session_token: str) -> Tuple[str, _SessionTokenValue]:
 def split_compound_session_tokens(compound_session_tokens: list[Tuple[Range, str]]) -> list[str]:
     return [segment for _, session_token in compound_session_tokens for segment in session_token.split(",")]
 
-# ex inputs:
-# ["1:1#51", "1:1#55", "1:1#57", "2:1#42", "2:1#45", "2:1#47"] -> ["1:1#57", "2:1#47"]
-def merge_session_tokens_for_same_partition(session_tokens: list[str]) -> list[str]:
-    pk_session_tokens: dict[str, list[str]] = {}
-    for session_token in session_tokens:
-        pk_range_id, _ = parse_session_token(session_token)
-        if pk_range_id in pk_session_tokens:
-            pk_session_tokens[pk_range_id].append(session_token)
-        else:
-            pk_session_tokens[pk_range_id] = [session_token]
-
-    processed_session_tokens = []
-    for session_tokens_same_pk in pk_session_tokens.values():
-        pk_range_id, token_value = parse_session_token(session_tokens_same_pk[0])
-        for session_token in session_tokens_same_pk[1:]:
-            _, token_value_1 = parse_session_token(session_token)
-            token_value = _merge_token_values(token_value, token_value_1)
-        processed_session_tokens.append(pk_range_id + ":" + token_value.session_token)
-
-    return processed_session_tokens
+def _record_progress(progress: dict[str, _SessionTokenValue], segment: str) -> None:
+    partition_id, value = parse_session_token(segment)
+    if partition_id in progress:
+        value = _merge_token_values(progress[partition_id], value)
+    progress[partition_id] = value
 
 # ex inputs:
 # merge scenario
@@ -192,6 +174,7 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
 
         # go through subsets to see if can create current feed range from the subsets
         not_found = True
+        children_more_updated = False
         j = 0
         while not_found and j < len(subsets):
             merged_range = subsets[j][0]
@@ -210,9 +193,6 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
                         session_tokens.append(subset[1])
                         merged_indices.append(subset[2])
                     if feed_range_cmp == merged_range:
-                        # if feed range can be created from the subsets
-                        # take the subsets if their global lsn is larger
-                        # else take the current feed range
                         children_more_updated = True
                         parent_more_updated = True
                         for session_token in session_tokens:
@@ -221,21 +201,21 @@ def merge_ranges_with_subsets(overlapping_ranges: list[Tuple[Range, str]]) -> li
                                 children_more_updated = False
                             else:
                                 parent_more_updated = False
-                        feed_ranges_to_remove = [overlapping_ranges[i] for i in merged_indices]
-                        for feed_range_to_remove in feed_ranges_to_remove:
-                            overlapping_ranges.remove(feed_range_to_remove)
-                        if children_more_updated:
-                            overlapping_ranges.append((merged_range, ','.join(map(str, session_tokens))))
-                            overlapping_ranges.remove(overlapping_ranges[0])
-                        elif not parent_more_updated and not children_more_updated:
-                            session_tokens.append(session_token_cmp)
-                            overlapping_ranges.append((merged_range, ','.join(map(str, session_tokens))))
+                        # Keep newer children separate so each can be checked for another split.
+                        if not children_more_updated:
+                            for index in sorted(merged_indices, reverse=True):
+                                overlapping_ranges.pop(index)
+                            if not parent_more_updated:
+                                session_tokens.append(session_token_cmp)
+                                overlapping_ranges.append((merged_range, ",".join(session_tokens)))
                         not_found = False
                         break
 
             j += 1
 
-        processed_ranges.append(overlapping_ranges.pop(0))
+        parent = overlapping_ranges.pop(0)
+        if not children_more_updated:
+            processed_ranges.append(parent)
     return processed_ranges
 
 def _normalize_feed_range(feed_range: dict[str, Any], name: str) -> Range:
@@ -252,9 +232,23 @@ def _normalize_feed_range(feed_range: dict[str, Any], name: str) -> Range:
         raise TypeError(f"{name} must contain string range bounds.")
     if not all(isinstance(bounds.get(key), bool) for key in ("isMinInclusive", "isMaxInclusive")):
         raise TypeError(f"{name} must contain boolean range inclusivity values.")
-    if bounds["min"].upper() > bounds["max"].upper():
+    low, high = bounds["min"], bounds["max"]
+    start, end = canonical_epk(low, name), canonical_epk(high, name)
+    if start > end:
         raise ValueError(f"{name} has a minimum greater than its maximum.")
-    return FeedRangeInternalEpk.from_json(feed_range).get_normalized_range()
+    if start == end:
+        if not bounds["isMinInclusive"]:
+            return Range(start.hex(), end.hex(), True, False)
+        # Equal bounds describe one key, even when the upper bound is exclusive.
+        point = max(low, high, key=len)
+        interval = Range(point, point, True, True).to_normalized_range()
+    elif bounds["isMinInclusive"] and not bounds["isMaxInclusive"]:
+        return Range(start.hex(), end.hex(), True, False)
+    else:
+        interval = Range(low or "00", high, bounds["isMinInclusive"], bounds["isMaxInclusive"]).to_normalized_range()
+    # Increment inclusive upper or excluded lower bounds at their original width
+    # before dropping padding for comparisons.
+    return Range(canonical_epk(interval.min, name).hex(), canonical_epk(interval.max, name).hex(), True, False)
 
 
 def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str, Any], str]],
@@ -277,6 +271,7 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
     ):
         raise TypeError("feed_ranges_to_session_tokens must contain feed-range and session-token pairs.")
     overlapping_ranges = []
+    progress: dict[str, _SessionTokenValue] = {}
     for pair in feed_ranges_to_session_tokens:
         if not isinstance(pair, (tuple, list)):
             raise TypeError("Each feed_ranges_to_session_tokens entry must be a pair.")
@@ -288,8 +283,10 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
             session_token = pair[1]
             if not isinstance(session_token, str):
                 raise TypeError("A session token must be a string.")
+            # Selecting one ID for an identical range can hide another partition's
+            # regional progress, even when that partition survives on a larger range.
             for segment in session_token.split(","):
-                parse_session_token(segment)
+                _record_progress(progress, segment)
             overlapping_ranges.append((feed_range, session_token))
 
     if len(overlapping_ranges) == 0:
@@ -306,6 +303,7 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
                 not is_compound_session_token(session_token_1) and
                 cur_feed_range == overlapping_ranges[j][0]):
             session_token = merge_session_tokens_with_same_range(session_token, session_token_1)
+            _record_progress(progress, session_token)
             feed_ranges_to_remove = [overlapping_ranges[i], overlapping_ranges[j]]
             for feed_range_to_remove in feed_ranges_to_remove:
                 overlapping_ranges.remove(feed_range_to_remove)
@@ -317,15 +315,8 @@ def get_latest_session_token(feed_ranges_to_session_tokens: list[Tuple[dict[str,
                 i += 1
                 j = i + 1
 
-    # checking for merging of feed ranges that can be created from other feed ranges
     processed_ranges = merge_ranges_with_subsets(overlapping_ranges)
-
-    # break up session tokens that are compound
-    remaining_session_tokens = split_compound_session_tokens(processed_ranges)
-
-    if len(remaining_session_tokens) == 1:
-        return remaining_session_tokens[0]
-    # merge session tokens that have the same partition range ID
-    remaining_session_tokens = merge_session_tokens_for_same_partition(remaining_session_tokens)
-
-    return ",".join(remaining_session_tokens)
+    selected_ids = dict.fromkeys(
+        segment.partition(":")[0] for segment in split_compound_session_tokens(processed_ranges)
+    )
+    return ",".join(f"{partition_id}:{progress[partition_id].session_token}" for partition_id in selected_ids)

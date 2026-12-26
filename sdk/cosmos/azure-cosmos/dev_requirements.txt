@@ -1,6 +1,10 @@
 aiohttp>=3.8.5,<=3.12.2
 azure-monitor-opentelemetry
+hdrhistogram>=0.10.7
 maturin==1.15.0
+packaging>=24.2
+psutil
+tomli; python_version < "3.11"
 ../../core/azure-core
 ../../core/azure-core-tracing-opentelemetry
 ../../identity/azure-identity

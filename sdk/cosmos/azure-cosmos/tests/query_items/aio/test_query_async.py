@@ -26,7 +26,7 @@ from config.settings import TestSettings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import PartitionKey, http_constants
 from query_items._distinct_helpers import DistinctConfig, distinct_query_diagnostics
-from query_items._feed_range_helpers import create_feed_range_in_dict, create_range, decode_composite_checkpoint
+from common.feed_ranges import create_feed_range_in_dict, create_range, decode_composite_checkpoint
 
 
 class _QueryConfig(DistinctConfig):
@@ -69,11 +69,6 @@ class _QueryTestCase(unittest.IsolatedAsyncioTestCase):
         await self.key_db.create_container(id=container_id, partition_key=partition_key, **kwargs)
         return self.database.get_container_client(container_id)
 
-    async def _create_container_if_not_exists_for_test(self, container_id, partition_key, **kwargs):
-        await self.key_db.create_container_if_not_exists(
-            id=container_id, partition_key=partition_key, **kwargs)
-        return self.database.get_container_client(container_id)
-
     async def _delete_container_for_test(self, container_id):
         await self.key_db.delete_container(container_id)
 
@@ -106,13 +101,7 @@ class TestQueryAsync(_QueryTestCase):
         iter_list = [item async for item in query_iterable]
         assert iter_list[0]['id'] == doc_id
 
-        if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing"
-                        ". The query ran.")
-        metrics_header_name = 'x-ms-documentdb-query-metrics'
-        assert metrics_header_name in created_collection.client_connection.last_response_headers
-        metrics_header = created_collection.client_connection.last_response_headers[metrics_header_name]
+        metrics_header = query_iterable.get_response_headers()[http_constants.HttpHeaders.QueryMetrics]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         assert len(metrics) > 1
@@ -138,13 +127,7 @@ class TestQueryAsync(_QueryTestCase):
         iter_list = [item async for item in query_iterable]
         assert iter_list[0]['id'] == doc_id
 
-        if http_constants.HttpHeaders.IndexUtilization not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_index_metrics over Gateway V2, so the "
-                        "index-utilization header is missing"
-                        ". The query ran.")
-        index_header_name = http_constants.HttpHeaders.IndexUtilization
-        assert index_header_name in created_collection.client_connection.last_response_headers
-        index_metrics = created_collection.client_connection.last_response_headers[index_header_name]
+        index_metrics = query_iterable.get_response_headers()[http_constants.HttpHeaders.IndexUtilization]
         assert index_metrics != {}
         assert 'UtilizedSingleIndexes' in index_metrics
         assert 'PotentialSingleIndexes' in index_metrics
@@ -416,10 +399,6 @@ class TestQueryAsync(_QueryTestCase):
             assert pages == [[25]]
             assert pager.continuation_token is None
 
-            if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-                pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                            "metrics header is missing"
-                            ". The COUNT query ran.")
             response_headers = query_iterable.get_response_headers()
             metrics_header = response_headers[http_constants.HttpHeaders.QueryMetrics]
             metrics = dict(
@@ -616,7 +595,7 @@ class TestQueryAsync(_QueryTestCase):
 
     async def test_partitioned_query_response_headers_async(self):
         container_id = "query_response_headers_test" + str(uuid.uuid4())
-        created_collection = await self._create_container_if_not_exists_for_test(
+        created_collection = await self._create_container_for_test(
             container_id, PartitionKey(path="/pk"))
         items = [
             {'id': str(uuid.uuid4()), 'pk': '0', 'val': 5},
@@ -795,13 +774,7 @@ class TestQueryAsync(_QueryTestCase):
         results = [item async for item in query_iterable]
         assert len(results) == 5
 
-        if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing"
-                        ". Paging and the query ran.")
-        # Verify query metrics were populated
-        metrics_header_name = 'x-ms-documentdb-query-metrics'
-        assert metrics_header_name in created_collection.client_connection.last_response_headers
+        assert http_constants.HttpHeaders.QueryMetrics in query_iterable.get_response_headers()
 
         await self._delete_container_for_test(container_id)
 

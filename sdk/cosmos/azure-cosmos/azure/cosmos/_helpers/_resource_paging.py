@@ -4,7 +4,6 @@
 from copy import deepcopy
 from contextlib import contextmanager
 from dataclasses import replace
-import math
 import time
 
 from azure.core.async_paging import AsyncList
@@ -15,7 +14,7 @@ from azure.core.utils import CaseInsensitiveDict
 from .._backend._resource_request import (
     finish, prepare, resource_options, ResourceContext,
 )
-from .._cosmos_responses import CosmosAsyncItemPaged, CosmosItemPaged
+from .._cosmos_responses import CosmosAsyncItemPaged, CosmosItemPaged, _RequestCharge
 from .._diagnostic_logging import PageLogging
 from ._feed_request import _query_body
 
@@ -26,20 +25,20 @@ class MetadataPages:
         self.continuation_token = (config.prepared.settings.query.continuation
                                    if continuation_token is None else continuation_token)
         self._next_token = self.continuation_token
+        self._pending_headers = None
         self.done = False
         self.failed = False
-        self.page_charge = None
+        self.page_charge = _RequestCharge()
 
     @contextmanager
     def fetching(self):
         if self.failed:
             raise RuntimeError("The page iterator failed; start a new iterator to resume.")
         self.failed = True
-        self.page_charge = None
+        self.page_charge = _RequestCharge()
         self._pending_headers = None
-        deadline = self.config.deadline
-        if self.config.page_timeout is not None:
-            deadline = time.monotonic() + self.config.page_timeout
+        timeout = self.config.prepared.settings.timeout_seconds
+        deadline = None if timeout is None else time.monotonic() + timeout
         with self.config.logging.fetch():
             yield deadline
             if self._pending_headers is not None:
@@ -69,18 +68,12 @@ class MetadataPages:
         token = headers.get("x-ms-continuation")
         if token and not rows and token == self._next_token:
             raise RuntimeError(f"{prepared.op} returned an empty page without continuation progress.")
-        # One page can take several requests when the service returns empty pages first,
-        # so the page's charge is the total for all of them.
-        if "x-ms-request-charge" in headers:
-            self.page_charge = (self.page_charge or 0) + float(headers["x-ms-request-charge"])
-            if not math.isfinite(self.page_charge):
-                raise ValueError("The service returned a non-finite request charge.")
+        self.page_charge.add(headers)
         self._next_token = token
         self.done = not token
         if rows or self.done:
             self._pending_headers = headers
-            if self.page_charge is not None:
-                self._pending_headers["x-ms-request-charge"] = str(self.page_charge)
+            self.page_charge.apply(self._pending_headers)
         return rows
 
     def __iter__(self):
@@ -133,14 +126,12 @@ class MetadataFeed:
             op = "list_" + op.removeprefix("query_")
         self.connection = connection
         self.logging = PageLogging()
-        scope = kwargs.get("timeout_scope", options.get("timeoutScope", "page"))
         self.key = "Databases" if op.endswith("databases") else "DocumentCollections"
         body = None if query is None else _query_body(query, parameters, op)
         self.tracing = {key: deepcopy(kwargs[key]) if key.startswith("tracing_") else kwargs[key]
                         for key in ("tracing_attributes", "tracing_options")
                         if key in kwargs}
-        self.prepared, self.deadline, _ = prepare(connection, op, link, body, deepcopy(options), kwargs)
-        self.page_timeout = self.prepared.settings.timeout_seconds if scope == "page" else None
+        self.prepared, _, _ = prepare(connection, op, link, body, deepcopy(options), kwargs)
         self.headers = CaseInsensitiveDict()
         pager_class = CosmosAsyncItemPaged if asynchronous else CosmosItemPaged
         self.pager = pager_class(self, page_iterator_class=MetadataPages, response_headers=self.headers)

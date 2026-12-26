@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from azure.core.exceptions import DecodeError
 
 from azure.cosmos._backend import item_client as item_client_module
 from azure.cosmos._backend.item_client import ItemOperationClient
@@ -19,7 +20,7 @@ from azure.cosmos._backend import _resource_request
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
-from azure.cosmos.partition_key import NonePartitionKeyValue, _Empty, _Undefined
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 
 RANGES = {"PartitionKeyRanges": [
     {"minInclusive": "", "maxExclusive": "7f"}, {"minInclusive": "7F", "maxExclusive": "FF"},
@@ -91,8 +92,13 @@ def service(request, monkeypatch):
     return _Service(request.param, monkeypatch)
 
 
-def test_read_feed_ranges_is_lazy_and_reads_once(service):
-    pager = service.proxy.read_feed_ranges()
+@pytest.mark.parametrize("options", [
+    pytest.param({}, id="default"),
+    pytest.param({"tracing_options": {"enabled": False}}, id="disabled-option"),
+    pytest.param({"tracing_attributes": {"app.operation": "split-work"}}, id="attributes"),
+])
+def test_read_feed_ranges_is_lazy_and_reads_once(service, options):
+    pager = service.proxy.read_feed_ranges(**options)
     assert service.sent == []
     assert service.collect(pager) == EXPECTED
     [(prepared, _)] = service.sent
@@ -271,7 +277,6 @@ def test_response_that_arrives_after_the_time_limit_is_not_kept(service, monkeyp
     ({"PartitionKeyRanges": [5]}, "index 0"),
     ({"PartitionKeyRanges": [{"minInclusive": 1, "maxExclusive": "FF"}]}, "bounds must be strings"),
     ([], "not a JSON object"),
-    (b"not JSON", "Expecting value"),
     (None, "not a JSON object"),
     ({}, "nonempty list"),
     ({"PartitionKeyRanges": {"minInclusive": "", "maxExclusive": "FF"}}, "nonempty list"),
@@ -281,6 +286,13 @@ def test_invalid_read_feed_ranges_responses_fail(service, body, message):
     service.replies["read_feed_ranges"] = (200, body)
     with pytest.raises(ValueError, match=message):
         service.collect(service.proxy.read_feed_ranges())
+
+
+def test_malformed_range_response_preserves_body(service):
+    service.replies["read_feed_ranges"] = (200, b"not JSON")
+    with pytest.raises(DecodeError, match="Expecting value") as caught:
+        service.collect(service.proxy.read_feed_ranges())
+    assert caught.value.response.body() == b"not JSON"
 
 
 def test_service_error_is_raised(service):
@@ -297,6 +309,8 @@ def test_service_error_is_raised(service):
     ({}, RequestPartitionKey("components", (UNDEFINED_PARTITION_KEY,))),
     (["a", {}], RequestPartitionKey("components", ("a", UNDEFINED_PARTITION_KEY))),
     (["a", NonePartitionKeyValue], RequestPartitionKey("components", ("a", UNDEFINED_PARTITION_KEY))),
+    (["a", NullPartitionKeyValue], RequestPartitionKey("components", ("a", None))),
+    ((NullPartitionKeyValue, NonePartitionKeyValue), RequestPartitionKey("components", (None, UNDEFINED_PARTITION_KEY))),
     (["a", _Undefined()], RequestPartitionKey("components", ("a", UNDEFINED_PARTITION_KEY))),
     (["a", _Empty()], RequestPartitionKey("components", ("a", None))),
     (NonePartitionKeyValue, RequestPartitionKey("empty_sentinel")),
@@ -387,6 +401,15 @@ def _with(**changes):
 def test_is_feed_range_subset_rejects_invalid_ranges_before_sending(service, child, error, message):
     with pytest.raises(error, match=message):
         service.run(service.proxy.is_feed_range_subset(FULL, child))
+    assert service.sent == []
+
+
+@pytest.mark.parametrize("max_inclusive", [False, True])
+def test_is_feed_range_subset_rejects_empty_parent_and_child(service, max_inclusive):
+    empty = _with(min="2928", max="2928", isMinInclusive=False, isMaxInclusive=max_inclusive)
+    for parent, child in [(FULL, empty), (empty, FULL)]:
+        with pytest.raises(ValueError, match="must include its lower bound"):
+            service.run(service.proxy.is_feed_range_subset(parent, child))
     assert service.sent == []
 
 

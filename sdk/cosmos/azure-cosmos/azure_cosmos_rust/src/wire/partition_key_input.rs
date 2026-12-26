@@ -47,9 +47,8 @@ impl BindingPartitionKey {
         }
     }
 
-    /// Use this key to look up a feed range. Values, `NonePartitionKeyValue`
-    /// and `[]` are accepted; each is kept apart because they give different
-    /// feed ranges.
+    /// Reject empty sequences before resolving the container. The internal
+    /// empty marker is distinct and still represents the minimum range.
     pub(super) fn into_feed_range_key(self) -> PyResult<FeedRangePartitionKeyInput> {
         let (partition_key, source) = match self {
             Self::Components(key) => (key, FeedRangePartitionKeySource::Standard),
@@ -57,10 +56,11 @@ impl BindingPartitionKey {
                 partition_key_from_components(Vec::new())?,
                 FeedRangePartitionKeySource::EmptySentinel,
             ),
-            Self::EmptySequence => (
-                partition_key_from_components(Vec::new())?,
-                FeedRangePartitionKeySource::ExplicitEmptySequence,
-            ),
+            Self::EmptySequence => {
+                return Err(PyValueError::new_err(
+                    "Partition key must have at least one component.",
+                ))
+            }
             _ => {
                 return Err(PyValueError::new_err(
                     "feed_range_from_partition_key needs a partition key value.",
@@ -82,7 +82,7 @@ pub(crate) fn extract_partition_key(prepared: &Bound<'_, PyAny>) -> PyResult<Bin
         .map_err(|_| PyTypeError::new_err(super::settings::PROTOCOL_MISMATCH))?;
     let kind: String = input.getattr("kind")?.extract()?;
     let values = input.getattr("values")?;
-    let values = values.downcast::<PyTuple>()?;
+    let values = values.cast::<PyTuple>()?;
     if kind != "components" {
         if !values.is_empty() {
             return Err(PyValueError::new_err(
@@ -161,8 +161,8 @@ mod tests {
 
     #[test]
     fn item_calls_reject_partitionless_and_container_wide_keys() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let error = BindingPartitionKey::EmptySentinel
                 .into_item_key()
                 .unwrap_err();

@@ -33,7 +33,7 @@ from ._utils import id_from_properties
 from ._helpers._resource_conditions import resource_arguments, IF_MATCH, IF_NONE_MATCH
 from ._backend._resource_request import resource_options, request as resource_request, nested_options, prepare
 from ._helpers._resource_paging import resource_pager
-from ._helpers._resource_create import create_if_absent
+from ._helpers._resource_create import partition_key_paths
 from ._helpers._resource_throughput import ThroughputPoller, throughput_operation
 from ._cosmos_client_connection import CosmosClientConnection
 from ._base import _set_throughput_options
@@ -140,7 +140,6 @@ class DatabaseProxy(object):
         match_condition: Optional[MatchConditions] = None,
         if_none_match: Optional[str] = None,
         access_condition: Optional[Mapping[str, str]] = None,
-        availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         content_type: Optional[str] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
@@ -154,10 +153,9 @@ class DatabaseProxy(object):
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword dict[str,str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: Database ETag used with ``match_condition`` for a conditional read.
-        :keyword match_condition: Condition translated to a request header. Use
-            ``IfModified`` with an ETag for cache validation; a 304 returns an empty
-            dict. An ``If-Match`` condition is sent, but the service does not check it
-            when reading a database.
+        :keyword match_condition: Use ``MatchConditions.IfModified`` with ``etag`` to read the
+            database properties only if they have changed. If the ETag still matches, the
+            result is an empty dict (304 Not Modified).
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds
             from 0 up to, but not including, 2**64; booleans are not accepted.
@@ -175,7 +173,8 @@ class DatabaseProxy(object):
             excluded_location will override existing excluded_locations in client level.
         :returns: A dict representing the database properties.
         :rtype: ~azure.cosmos.CosmosDict
-        :raises TypeError: An obsolete or unsupported argument was supplied.
+        :raises TypeError: An ``If-Match`` condition or an unsupported argument was supplied.
+            The client rejects ``If-Match`` before sending the request.
             ``no_response`` and ``max_item_count`` are rejected for any value, because this call reads the
             properties of a single resource.
         :raises ValueError: The operation timeout is not a supported numeric duration.
@@ -184,8 +183,8 @@ class DatabaseProxy(object):
         kwargs = resource_arguments("read", IF_NONE_MATCH,
             initial_headers=initial_headers, etag=etag, match_condition=match_condition,
             if_none_match=if_none_match, access_condition=access_condition,
-            availability_strategy=availability_strategy, content_type=content_type, priority=priority,
-            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
+            content_type=content_type, priority=priority, throughput_bucket=throughput_bucket,
+            excluded_locations=excluded_locations, timeout=timeout,
         )
         if read_consistency_strategy is not None:
             kwargs["read_consistency_strategy"] = read_consistency_strategy
@@ -442,7 +441,8 @@ class DatabaseProxy(object):
             creates a container. ``None`` counts as not set. ``no_response``
             is not supported, because container writes always return the container's properties.
             ``max_item_count`` is not supported, because this call returns no pages.
-        :raises ValueError: The operation timeout is invalid.
+            ``partition_key`` must be a ``PartitionKey`` object, not a string.
+        :raises ValueError: The operation timeout is invalid, or ``partition_key`` lists no paths.
         :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
             None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL. Please
             note that analytical storage can only be enabled on Synapse Link enabled accounts.
@@ -503,9 +503,7 @@ class DatabaseProxy(object):
             global_secondary_index=global_secondary_index, content_type=content_type, priority=priority,
             throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
         )
-        return self._create_container(id, partition_key, return_properties, **kwargs)
-
-    def _create_container(self, id, partition_key, return_properties, **kwargs):
+        partition_key_paths(partition_key)
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         offer_throughput = kwargs.pop('offer_throughput', None)
@@ -519,9 +517,7 @@ class DatabaseProxy(object):
         global_secondary_index = kwargs.pop('global_secondary_index', None)
         nested = nested_options(self.client_connection, kwargs)
         kwargs["_resource_deadline"] = nested["_resource_deadline"]
-        definition: dict[str, Any] = {"id": id}
-        if partition_key is not None:
-            definition["partitionKey"] = partition_key
+        definition: dict[str, Any] = {"id": id, "partitionKey": partition_key}
         if indexing_policy is not None:
             if indexing_policy.get("indexingMode") is IndexingMode.Lazy:
                 warnings.warn(
@@ -560,352 +556,6 @@ class DatabaseProxy(object):
         if not return_properties:
             return proxy
         return proxy, result or proxy._read(**nested)
-
-    @overload
-    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, too-many-locals
-        self,
-        id: str,
-        partition_key: "PartitionKey",
-        *,
-        indexing_policy: Optional[dict[str, Any]] = None,
-        default_ttl: Optional[int] = None,
-        offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        unique_key_policy: Optional[dict[str, Any]] = None,
-        conflict_resolution_policy: Optional[dict[str, Any]] = None,
-        initial_headers: Optional[dict[str, str]] = None,
-        analytical_storage_ttl: Optional[int] = None,
-        computed_properties: Optional[list[dict[str, str]]] = None,
-        vector_embedding_policy: Optional[dict[str, Any]] = None,
-        change_feed_policy: Optional[dict[str, Any]] = None,
-        full_text_policy: Optional[dict[str, Any]] = None,
-        global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
-        return_properties: Literal[False] = False,
-        content_type: Optional[str] = None,
-        priority: Optional[Literal["High", "Low"]] = None,
-        throughput_bucket: Optional[int] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-        disable_ru_per_minute_usage: Optional[bool] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> "ContainerProxy":
-        """Create a container if it does not exist already.
-
-        Existing container settings and throughput are neither checked nor updated.
-        For example, requesting ``orders`` with ``default_ttl=86400`` leaves an
-        existing default item lifetime of 3600 seconds unchanged.
-        Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
-        required arguments raise ``TypeError`` before sending a request.
-        ``session_token`` and ``populate_query_metrics`` are rejected, even when ``None``. Passing
-        ``retry_write``, even as ``None``, raises ``TypeError`` before the first read. ``no_response`` raises
-        ``TypeError`` for any value, because container writes always return the container's properties.
-        ``max_item_count`` also raises ``TypeError`` for any value, because this call returns no pages.
-        Unsupported options raise ``TypeError`` before the first request.
-        A supported ``timeout`` is shared across reads, creation, and any read of the
-        global secondary index's source container. For example, a three-second read with ``timeout=10``
-        leaves at most seven seconds. A timeout does not undo a creation
-        the service has already done.
-        If creation conflicts with another caller, read the container using the
-        remaining timeout. If that read reports that the container is still
-        being created, the SDK reads again; only that response permits up to nine additional reads, with waits of
-        100 ms growing to one second within the same timeout. Other read failures
-        propagate without another create. Conditions (``etag``, ``match_condition``, or ``If-Match``/``If-None-Match``
-        in ``initial_headers``) raise ``TypeError``. The workflow is not atomic.
-        A 304 existence read returns empty properties without fetching them again.
-
-        :param str id: ID (name) of container to create.
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
-        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
-        :keyword int default_ttl: Default time to live (TTL) for items in the container. If unused, items do not expire.
-        :keyword offer_throughput: The provisioned throughput for this offer.
-        :type offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, not negative, and less than 2**64.
-            A value below one second, including zero, is raised to one second.
-        :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
-            None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
-            note that analytical storage can only be enabled on Synapse Link enabled accounts.
-        :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
-            container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
-            `here: https://learn.microsoft.com/azure/cosmos-db/nosql/query/computed-properties?tabs=dotnet`
-        :keyword dict[str, Any] vector_embedding_policy: The vector embedding policy for the container. Each vector
-            embedding possesses a predetermined number of dimensions, is associated with an underlying data type, and
-            is generated for a particular distance function. Each vector embedding may also include an optional
-            **provisional** ``embeddingSource`` describing how the embedding is generated by the service.
-            The source object supports ``sourcePaths``
-            (list of item paths whose values are embedded), ``deploymentName``, ``modelName``, ``endpoint``
-            (embedding service endpoint), and ``authType`` (one of ``ApiKey`` or ``Entra``).
-        :keyword dict[str, Any] change_feed_policy: The change feed policy to apply 'retentionDuration' to
-            the container.
-        :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
-            Used to denote the default language to be used for all full text indexes, or to individually
-            assign a language to each full text index path.
-        :keyword global_secondary_index: **provisional** The global secondary index
-            definition for the container.
-            Used to create a global secondary index container derived from a source container
-            via a SQL projection query.
-        :paramtype global_secondary_index: ~azure.cosmos.GlobalSecondaryIndexDefinition or dict[str, Any]
-        :keyword bool return_properties: Specifies whether to return either a ContainerProxy
-            or a tuple of a ContainerProxy and the container properties. If creation returns no properties,
-            False needs no extra read; True reads properties with the remaining timeout, without the create condition.
-            Those properties describe the later read, not a guaranteed creation-time snapshot.
-            A failed properties read propagates without another create attempt.
-        :returns: A `ContainerProxy` instance representing the existing or newly created container.
-        :raises TypeError: Required arguments or options are unsupported.
-        :raises ValueError: The timeout value is invalid.
-        :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The shared operation timeout expired.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The container read or creation failed.
-        :rtype: ~azure.cosmos.ContainerProxy
-        """
-        ...
-
-    @overload
-    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, too-many-locals
-            self,
-            id: str,
-            partition_key: "PartitionKey",
-            *,
-            indexing_policy: Optional[dict[str, Any]] = None,
-            default_ttl: Optional[int] = None,
-            offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-            unique_key_policy: Optional[dict[str, Any]] = None,
-            conflict_resolution_policy: Optional[dict[str, Any]] = None,
-            initial_headers: Optional[dict[str, str]] = None,
-            analytical_storage_ttl: Optional[int] = None,
-            computed_properties: Optional[list[dict[str, str]]] = None,
-            vector_embedding_policy: Optional[dict[str, Any]] = None,
-            change_feed_policy: Optional[dict[str, Any]] = None,
-            full_text_policy: Optional[dict[str, Any]] = None,
-            global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
-            return_properties: Literal[True],
-            content_type: Optional[str] = None,
-            priority: Optional[Literal["High", "Low"]] = None,
-            throughput_bucket: Optional[int] = None,
-            excluded_locations: Optional[Sequence[str]] = None,
-            offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-            disable_ru_per_minute_usage: Optional[bool] = None,
-            timeout: Optional[float] = None,
-            tracing_options: Optional[Mapping[str, Any]] = None,
-            tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> tuple["ContainerProxy", CosmosDict]:
-        """Create a container if it does not exist already.
-
-        Existing container settings and throughput are neither checked nor updated.
-        For example, requesting ``orders`` with ``default_ttl=86400`` leaves an
-        existing default item lifetime of 3600 seconds unchanged.
-        Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
-        required arguments raise ``TypeError`` before sending a request.
-        ``session_token`` and ``populate_query_metrics`` are rejected, even when ``None``. Passing
-        ``retry_write``, even as ``None``, raises ``TypeError`` before the first read. ``no_response`` raises
-        ``TypeError`` for any value, because container writes always return the container's properties.
-        ``max_item_count`` also raises ``TypeError`` for any value, because this call returns no pages.
-        Unsupported options raise ``TypeError`` before the first request.
-        A supported ``timeout`` is shared across reads, creation, and any read of the
-        global secondary index's source container. For example, a three-second read with ``timeout=10``
-        leaves at most seven seconds. A timeout does not undo a creation
-        the service has already done.
-        If creation conflicts with another caller, read the container using the
-        remaining timeout. If that read reports that the container is still
-        being created, the SDK reads again; only that response permits up to nine additional reads, with waits of
-        100 ms growing to one second within the same timeout. Other read failures
-        propagate without another create. Conditions (``etag``, ``match_condition``, or ``If-Match``/``If-None-Match``
-        in ``initial_headers``) raise ``TypeError``. The workflow is not atomic.
-        A 304 existence read returns empty properties without fetching them again.
-
-        :param str id: ID (name) of container to create.
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
-        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
-        :keyword int default_ttl: Default time to live (TTL) for items in the container. If unused, items do not expire.
-        :keyword offer_throughput: The provisioned throughput for this offer.
-        :type offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, not negative, and less than 2**64.
-            A value below one second, including zero, is raised to one second.
-        :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
-            None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
-            note that analytical storage can only be enabled on Synapse Link enabled accounts.
-        :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
-            container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
-            `here: https://learn.microsoft.com/azure/cosmos-db/nosql/query/computed-properties?tabs=dotnet`
-        :keyword dict[str, Any] vector_embedding_policy: The vector embedding policy for the container. Each vector
-            embedding possesses a predetermined number of dimensions, is associated with an underlying data type, and
-            is generated for a particular distance function. Each vector embedding may also include an optional
-            **provisional** ``embeddingSource`` describing how the embedding is generated by the service.
-            The source object supports ``sourcePaths``
-            (list of item paths whose values are embedded), ``deploymentName``, ``modelName``, ``endpoint``
-            (embedding service endpoint), and ``authType`` (one of ``ApiKey`` or ``Entra``).
-        :keyword dict[str, Any] change_feed_policy: The change feed policy to apply 'retentionDuration' to
-            the container.
-        :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
-            Used to denote the default language to be used for all full text indexes, or to individually
-            assign a language to each full text index path.
-        :keyword global_secondary_index: **provisional** The global secondary index
-            definition for the container.
-            Used to create a global secondary index container derived from a source container
-            via a SQL projection query.
-        :paramtype global_secondary_index: ~azure.cosmos.GlobalSecondaryIndexDefinition or dict[str, Any]
-        :keyword bool return_properties: Specifies whether to return either a ContainerProxy
-            or a tuple of a ContainerProxy and the container properties. If creation returns no properties,
-            False needs no extra read; True reads properties with the remaining timeout, without the create condition.
-            Those properties describe the later read, not a guaranteed creation-time snapshot.
-            A failed properties read propagates without another create attempt.
-        :returns: A tuple of the `ContainerProxy` and CosmosDict with properties of the existing
-            or newly created container.
-        :raises TypeError: Required arguments or options are unsupported.
-        :raises ValueError: The timeout value is invalid.
-        :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The shared operation timeout expired.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The container read or creation failed.
-        :rtype: tuple[ ~azure.cosmos.ContainerProxy,  ~azure.cosmos.CosmosDict]
-        """
-        ...
-
-    @validate_operation_keywords(PROPERTIES_HEADERS)
-    @distributed_trace
-    def create_container_if_not_exists(  # pylint: disable=docstring-missing-param, docstring-should-be-keyword, unused-argument, too-many-locals
-        self,
-        id: str,
-        partition_key: 'PartitionKey',
-        *,
-        indexing_policy: Optional[dict[str, Any]] = None,
-        default_ttl: Optional[int] = None,
-        offer_throughput: Optional[Union[int, ThroughputProperties]] = None,
-        unique_key_policy: Optional[dict[str, Any]] = None,
-        conflict_resolution_policy: Optional[dict[str, Any]] = None,
-        initial_headers: Optional[dict[str, str]] = None,
-        analytical_storage_ttl: Optional[int] = None,
-        computed_properties: Optional[list[dict[str, str]]] = None,
-        vector_embedding_policy: Optional[dict[str, Any]] = None,
-        change_feed_policy: Optional[dict[str, Any]] = None,
-        full_text_policy: Optional[dict[str, Any]] = None,
-        global_secondary_index: Optional[Union[GlobalSecondaryIndexDefinition, dict[str, Any]]] = None,
-        return_properties: bool = False,
-        content_type: Optional[str] = None,
-        priority: Optional[Literal["High", "Low"]] = None,
-        throughput_bucket: Optional[int] = None,
-        excluded_locations: Optional[Sequence[str]] = None,
-        offer_enable_ru_per_minute_throughput: Optional[bool] = None,
-        disable_ru_per_minute_usage: Optional[bool] = None,
-        timeout: Optional[float] = None,
-        tracing_options: Optional[Mapping[str, Any]] = None,
-        tracing_attributes: Optional[Mapping[str, Any]] = None,
-    ) -> Union[ContainerProxy, tuple[ContainerProxy, CosmosDict]]:
-        """Create a container if it does not exist already.
-
-        Existing container settings and throughput are neither checked nor updated.
-        For example, requesting ``orders`` with ``default_ttl=86400`` leaves an
-        existing default item lifetime of 3600 seconds unchanged.
-        Only ``id`` and ``partition_key`` may be positional. Missing or duplicate
-        required arguments raise ``TypeError`` before sending a request.
-        ``session_token`` and ``populate_query_metrics`` are rejected, even when ``None``. Passing
-        ``retry_write``, even as ``None``, raises ``TypeError`` before the first read. ``no_response`` raises
-        ``TypeError`` for any value, because container writes always return the container's properties.
-        ``max_item_count`` also raises ``TypeError`` for any value, because this call returns no pages.
-        Unsupported options raise ``TypeError`` before the first request.
-        A supported ``timeout`` is shared across reads, creation, and any read of the
-        global secondary index's source container. For example, a three-second read with ``timeout=10``
-        leaves at most seven seconds. A timeout does not undo a creation
-        the service has already done.
-        If creation conflicts with another caller, read the container using the
-        remaining timeout. If that read reports that the container is still
-        being created, the SDK reads again; only that response permits up to nine additional reads, with waits of
-        100 ms growing to one second within the same timeout. Other read failures
-        propagate without another create. Conditions (``etag``, ``match_condition``, or ``If-Match``/``If-None-Match``
-        in ``initial_headers``) raise ``TypeError``. The workflow is not atomic.
-        A 304 existence read returns empty properties without fetching them again.
-
-        :param str id: ID (name) of container to create.
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
-        :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
-        :keyword int default_ttl: Default time to live (TTL) for items in the container. If unused, items do not expire.
-        :keyword offer_throughput: The provisioned throughput for this offer.
-        :type offer_throughput: Union[int, ~azure.cosmos.ThroughputProperties]
-        :keyword dict[str, Any] unique_key_policy: The unique key policy to apply to the container.
-        :keyword dict[str, Any] conflict_resolution_policy: The conflict resolution policy to apply to the container.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword float timeout: Time limit in seconds for the whole operation, or None to use the client default.
-            Must be finite, non-boolean, not negative, and less than 2**64.
-            A value below one second, including zero, is raised to one second.
-        :keyword int analytical_storage_ttl: Analytical store time to live (TTL) for items in the container.  A value of
-            None leaves analytical storage off and a value of -1 turns analytical storage on with no TTL.  Please
-            note that analytical storage can only be enabled on Synapse Link enabled accounts.
-        :keyword list[dict[str, str]] computed_properties: Sets The computed properties for this
-            container in the Azure Cosmos DB Service. For more Information on how to use computed properties visit
-            `here: https://learn.microsoft.com/azure/cosmos-db/nosql/query/computed-properties?tabs=dotnet`
-        :keyword dict[str, Any] vector_embedding_policy: The vector embedding policy for the container. Each vector
-            embedding possesses a predetermined number of dimensions, is associated with an underlying data type, and
-            is generated for a particular distance function. Each vector embedding may also include an optional
-            **provisional** ``embeddingSource`` describing how the embedding is generated by the service.
-            The source object supports ``sourcePaths``
-            (list of item paths whose values are embedded), ``deploymentName``, ``modelName``, ``endpoint``
-            (embedding service endpoint), and ``authType`` (one of ``ApiKey`` or ``Entra``).
-        :keyword dict[str, Any] change_feed_policy: The change feed policy to apply 'retentionDuration' to
-            the container.
-        :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
-            Used to denote the default language to be used for all full text indexes, or to individually
-            assign a language to each full text index path.
-        :keyword global_secondary_index: **provisional** The global secondary index
-            definition for the container.
-            Used to create a global secondary index container derived from a source container
-            via a SQL projection query.
-        :paramtype global_secondary_index: ~azure.cosmos.GlobalSecondaryIndexDefinition or dict[str, Any]
-        :keyword bool return_properties: Specifies whether to return either a ContainerProxy
-            or a tuple of a ContainerProxy and the container properties. If creation returns no properties,
-            False needs no extra read; True reads properties with the remaining timeout, without the create condition.
-            Those properties describe the later read, not a guaranteed creation-time snapshot.
-            A failed properties read propagates without another create attempt.
-        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
-        :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
-            request. Once the user has reached their provisioned throughput, low priority requests are throttled
-            before high priority requests start getting throttled. Feature must first be enabled at the account
-            level.
-        :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
-            locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
-            US' and so on. If all preferred locations were excluded, primary/hub location will be used. This
-            excluded_location will override existing excluded_locations in client level.
-        :returns: A `ContainerProxy` for the existing or newly created container, or a tuple of that client
-            and a CosmosDict with the container properties.
-        :raises TypeError: Required arguments or options are unsupported.
-        :raises ValueError: The timeout value is invalid.
-        :raises ~azure.cosmos.exceptions.CosmosClientTimeoutError: The shared operation timeout expired.
-        :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The container read or creation failed.
-        :rtype: ~azure.cosmos.ContainerProxy or tuple[ ~azure.cosmos.ContainerProxy,  ~azure.cosmos.CosmosDict]
-        """
-        kwargs = resource_arguments("create_container_if_not_exists",
-            offer_enable_ru_per_minute_throughput=offer_enable_ru_per_minute_throughput,
-            disable_ru_per_minute_usage=disable_ru_per_minute_usage,
-            initial_headers=initial_headers, content_type=content_type, priority=priority,
-            throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
-        )
-        proxy = self.get_container_client(id)
-
-        def create():
-            return self._create_container(
-                id=id,
-                partition_key=partition_key,
-                indexing_policy=indexing_policy,
-                default_ttl=default_ttl,
-                offer_throughput=offer_throughput,
-                unique_key_policy=unique_key_policy,
-                conflict_resolution_policy=conflict_resolution_policy,
-                analytical_storage_ttl=analytical_storage_ttl,
-                computed_properties=computed_properties,
-                vector_embedding_policy=vector_embedding_policy,
-                change_feed_policy=change_feed_policy,
-                full_text_policy=full_text_policy,
-                global_secondary_index=global_secondary_index,
-                return_properties=True,
-                **kwargs
-            )
-
-        return create_if_absent(proxy, create, kwargs, return_properties, offer_throughput)
 
     @validate_operation_keywords(DELETE_HEADERS)
     @distributed_trace
@@ -1045,9 +695,8 @@ class DatabaseProxy(object):
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
-        content_type: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         excluded_locations: Optional[Sequence[str]] = None,
@@ -1058,17 +707,16 @@ class DatabaseProxy(object):
         """List the containers in the database.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
-        :keyword float timeout: Time limit in seconds for each page fetch by default, not for reading
+        :keyword float timeout: Time limit in seconds for each page fetch, not for reading
             the whole iterator. Must be a finite number of seconds from 0 up to, but not including, 2**64;
             booleans are not accepted. A value below one second, including zero, is raised to one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -1081,9 +729,9 @@ class DatabaseProxy(object):
         :returns: An Iterable of container properties (dicts).
         :rtype: CosmosItemPaged
 
-        All settings are keyword-only. ``session_token``, ``populate_query_metrics``,
-        and ``no_response`` are rejected, including explicit ``None`` or ``False``.
-        Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
+        All settings are keyword-only. Passing ``session_token``, ``populate_query_metrics``,
+        ``no_response``, ``content_type`` or ``availability_strategy`` raises ``TypeError``
+        when this method is called, even if the value is ``None`` or ``False``.
         When constructing the pager, a page size or timeout of the wrong type raises
         ``TypeError`` and one out of range raises ``ValueError``. Page size must be
         ``None``, ``-1``, or a positive integer up to ``2147483647``; booleans are not accepted.
@@ -1105,8 +753,9 @@ class DatabaseProxy(object):
                 :caption: List all containers in the database:
         """
         kwargs = resource_arguments("list_containers",
-            initial_headers=initial_headers, content_type=content_type, continuation=continuation,
-            timeout_scope=timeout_scope, priority=priority, throughput_bucket=throughput_bucket,
+            utf8_decoding_mode=utf8_decoding_mode,
+            initial_headers=initial_headers, continuation=continuation,
+            priority=priority, throughput_bucket=throughput_bucket,
             excluded_locations=excluded_locations, timeout=timeout, tracing_options=tracing_options,
             tracing_attributes=tracing_attributes,
         )
@@ -1123,12 +772,12 @@ class DatabaseProxy(object):
         self,
         query: Optional[Union[str, dict[str, Any]]],
         *,
-        parameters: Optional[list[dict[str, Any]]] = None,
+        parameters: Optional[Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]] = None,
         max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         read_consistency_strategy: Optional[str] = None,
+        utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         continuation: Optional[str] = None,
-        timeout_scope: Literal["page", "operation"] = "page",
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         excluded_locations: Optional[Sequence[str]] = None,
@@ -1142,22 +791,22 @@ class DatabaseProxy(object):
         ``SELECT VALUE c.id FROM c`` returns ID strings such as ``"orders"``.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: Reject invalid UTF-8 (Strict) or replace invalid
+            bytes (Lossy). None inherits the client setting.
         :param query: SQL text or a dictionary containing query text and optional parameters.
             Explicit ``None`` without parameters lists every container. ``None`` with
             parameters (even ``[]``) raises ``ValueError``.
         :type query: Union[str, dict[str, Any], None]
         :keyword parameters: Optional query parameters, each with ``name`` and ``value`` keys.
-        :paramtype parameters: list[dict[str, Any]]
+        :paramtype parameters: Union[list[dict[str, Any]], tuple[dict[str, Any], ...]]
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
-        :keyword float timeout: Time limit in seconds for each page fetch by default. Must be a
+        :keyword float timeout: Time limit in seconds for each page fetch. Must be a
             finite number of seconds from 0 up to, but not including, 2**64; booleans are not
             accepted. A value below one second, including zero, is raised to one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
             Results resume after that page.
-        :keyword Literal["page", "operation"] timeout_scope: ``"page"`` (the default) applies ``timeout`` to each
-            page fetch. ``"operation"`` applies it to the whole listing.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account
@@ -1188,7 +837,8 @@ class DatabaseProxy(object):
         fully processed page's continuation token.
         """
         kwargs = resource_arguments("query_containers",
-            initial_headers=initial_headers, continuation=continuation, timeout_scope=timeout_scope,
+            utf8_decoding_mode=utf8_decoding_mode,
+            initial_headers=initial_headers, continuation=continuation,
             priority=priority, throughput_bucket=throughput_bucket, excluded_locations=excluded_locations,
             timeout=timeout, tracing_options=tracing_options, tracing_attributes=tracing_attributes,
         )
@@ -1205,7 +855,7 @@ class DatabaseProxy(object):
     def replace_container(  # pylint:disable=docstring-missing-param
         self,
         container: Union[str, "ContainerProxy", Mapping[str, Any]],
-        partition_key: "PartitionKey",
+        partition_key: Union["PartitionKey", dict[str, Any]],
         *,
         indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
@@ -1237,7 +887,9 @@ class DatabaseProxy(object):
         :param container: The ID (name), dict representing the properties or
             :class:`~azure.cosmos.ContainerProxy` instance of the container to be replaced.
         :type container: Union[str, ~azure.cosmos.ContainerProxy, dict[str, Any]]
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
+        :param partition_key: The container's existing partition key. Pass a ``PartitionKey`` object, or the
+            ``partitionKey`` dictionary from the container's properties.
+        :type partition_key: ~azure.cosmos.PartitionKey or dict[str, Any]
         :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
@@ -1262,6 +914,9 @@ class DatabaseProxy(object):
         :returns: A `ContainerProxy` instance representing the new container.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be replaced.
             This includes if the container with given id does not exist.
+        :raises TypeError: An argument is unsupported or has the wrong type. For example, ``partition_key``
+            isn't a ``PartitionKey`` object or a dictionary.
+        :raises ValueError: The timeout or ETag condition is invalid, or ``partition_key`` lists no paths.
         :rtype: ~azure.cosmos.ContainerProxy
 
         .. admonition:: Example:
@@ -1279,7 +934,7 @@ class DatabaseProxy(object):
     def replace_container(  # pylint:disable=docstring-missing-param
             self,
             container: Union[str, "ContainerProxy", Mapping[str, Any]],
-            partition_key: "PartitionKey",
+            partition_key: Union["PartitionKey", dict[str, Any]],
             *,
             indexing_policy: Optional[dict[str, Any]] = None,
             default_ttl: Optional[int] = None,
@@ -1311,7 +966,9 @@ class DatabaseProxy(object):
         :param container: The ID (name), dict representing the properties or
             :class:`~azure.cosmos.ContainerProxy` instance of the container to be replaced.
         :type container: Union[str, ~azure.cosmos.ContainerProxy, dict[str, Any]]
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
+        :param partition_key: The container's existing partition key. Pass a ``PartitionKey`` object, or the
+            ``partitionKey`` dictionary from the container's properties.
+        :type partition_key: ~azure.cosmos.PartitionKey or dict[str, Any]
         :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
@@ -1336,6 +993,9 @@ class DatabaseProxy(object):
         :returns: A tuple of the `ContainerProxy`and CosmosDict with the container properties.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be replaced.
             This includes if the container with given id does not exist.
+        :raises TypeError: An argument is unsupported or has the wrong type. For example, ``partition_key``
+            isn't a ``PartitionKey`` object or a dictionary.
+        :raises ValueError: The timeout or ETag condition is invalid, or ``partition_key`` lists no paths.
         :rtype: tuple[ ~azure.cosmos.ContainerProxy,  ~azure.cosmos.CosmosDict]
 
         .. admonition:: Example:
@@ -1354,7 +1014,7 @@ class DatabaseProxy(object):
     def replace_container(  # pylint: disable=docstring-missing-param, docstring-should-be-keyword, unused-argument, too-many-locals
         self,
         container: Union[str, 'ContainerProxy', Mapping[str, Any]],
-        partition_key: 'PartitionKey',
+        partition_key: Union['PartitionKey', dict[str, Any]],
         *,
         indexing_policy: Optional[dict[str, Any]] = None,
         default_ttl: Optional[int] = None,
@@ -1394,7 +1054,9 @@ class DatabaseProxy(object):
         :param container: The ID (name), dict representing the properties or
             :class:`~azure.cosmos.ContainerProxy` instance of the container to be replaced.
         :type container: Union[str, ~azure.cosmos.ContainerProxy, dict[str, Any]]
-        :param ~azure.cosmos.PartitionKey partition_key: The partition key to use for the container.
+        :param partition_key: The container's existing partition key. Pass a ``PartitionKey`` object, or the
+            ``partitionKey`` dictionary from the container's properties.
+        :type partition_key: ~azure.cosmos.PartitionKey or dict[str, Any]
         :keyword dict[str, Any] indexing_policy: The indexing policy to apply to the container.
         :keyword int default_ttl: Default time to live (TTL) for items in the container.
             If unspecified, items do not expire.
@@ -1445,6 +1107,9 @@ class DatabaseProxy(object):
             and CosmosDict with the container properties.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: Raised if the container couldn't be replaced.
             This includes if the container with given id does not exist.
+        :raises TypeError: An argument is unsupported or has the wrong type. For example, ``partition_key``
+            isn't a ``PartitionKey`` object or a dictionary.
+        :raises ValueError: The timeout or ETag condition is invalid, or ``partition_key`` lists no paths.
         :rtype: ~azure.cosmos.ContainerProxy or tuple[ ~azure.cosmos.ContainerProxy,  ~azure.cosmos.CosmosDict]
 
         .. admonition:: Example:
@@ -1465,6 +1130,7 @@ class DatabaseProxy(object):
             if_match=if_match, access_condition=access_condition, content_type=content_type, priority=priority,
             throughput_bucket=throughput_bucket, excluded_locations=excluded_locations, timeout=timeout,
         )
+        partition_key_paths(partition_key)
         indexing_policy = kwargs.pop('indexing_policy', None)
         default_ttl = kwargs.pop('default_ttl', None)
         conflict_resolution_policy = kwargs.pop('conflict_resolution_policy', None)
@@ -1594,8 +1260,10 @@ class DatabaseProxy(object):
         :raises ValueError: The token or throughput settings are invalid, or both were supplied.
         :raises TypeError: The throughput type or a request option is unsupported.
         """
-        kwargs = resource_arguments("begin_replace_throughput", content_type=content_type,
-                                    initial_headers=initial_headers, excluded_locations=excluded_locations, timeout=timeout)
+        kwargs = resource_arguments(
+            "begin_replace_throughput", content_type=content_type, initial_headers=initial_headers,
+            excluded_locations=excluded_locations, timeout=timeout,
+        )
         return throughput_operation(
             self, throughput, kwargs, replace=True, continuation_token=continuation_token,
         )

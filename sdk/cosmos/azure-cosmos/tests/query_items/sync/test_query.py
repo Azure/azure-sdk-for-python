@@ -24,7 +24,7 @@ from config.settings import TestSettings
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos import PartitionKey, http_constants
 from query_items._distinct_helpers import DistinctConfig, check_mixed_distinct, distinct_query_diagnostics
-from query_items._feed_range_helpers import create_feed_range_in_dict, create_range, decode_composite_checkpoint
+from common.feed_ranges import create_feed_range_in_dict, create_range, decode_composite_checkpoint
 
 
 class _QueryTestCase(unittest.TestCase):
@@ -84,13 +84,7 @@ class TestQuery(_QueryTestCase):
         iter_list = list(query_iterable)
         self.assertEqual(iter_list[0]['id'], doc_id)
 
-        if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing"
-                        ". The query ran.")
-        METRICS_HEADER_NAME = 'x-ms-documentdb-query-metrics'
-        self.assertTrue(METRICS_HEADER_NAME in created_collection.client_connection.last_response_headers)
-        metrics_header = created_collection.client_connection.last_response_headers[METRICS_HEADER_NAME]
+        metrics_header = query_iterable.get_response_headers()[http_constants.HttpHeaders.QueryMetrics]
         # Validate header is well-formed: "key1=value1;key2=value2;etc"
         metrics = metrics_header.split(';')
         self.assertTrue(len(metrics) > 1)
@@ -114,13 +108,7 @@ class TestQuery(_QueryTestCase):
         iter_list = list(query_iterable)
         self.assertEqual(iter_list[0]['id'], doc_id)
 
-        if http_constants.HttpHeaders.IndexUtilization not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_index_metrics over Gateway V2, so the "
-                        "index-utilization header is missing"
-                        ". The query ran.")
-        INDEX_HEADER_NAME = http_constants.HttpHeaders.IndexUtilization
-        self.assertTrue(INDEX_HEADER_NAME in created_collection.client_connection.last_response_headers)
-        index_metrics = created_collection.client_connection.last_response_headers[INDEX_HEADER_NAME]
+        index_metrics = query_iterable.get_response_headers()[http_constants.HttpHeaders.IndexUtilization]
         self.assertIsNotNone(index_metrics)
         self.assertIn('UtilizedSingleIndexes', index_metrics)
         self.assertIn('PotentialSingleIndexes', index_metrics)
@@ -552,10 +540,6 @@ class TestQuery(_QueryTestCase):
             self.assertEqual([[25]], pages)
             self.assertIsNone(pager.continuation_token)
 
-            if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-                pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                            "metrics header is missing"
-                            ". The COUNT query ran.")
             response_headers = query_iterable.get_response_headers()
             metrics_header = response_headers[http_constants.HttpHeaders.QueryMetrics]
             metrics = dict(
@@ -845,13 +829,7 @@ class TestQuery(_QueryTestCase):
         results = list(query_iterable)
         self.assertEqual(len(results), 5)
 
-        if http_constants.HttpHeaders.QueryMetrics not in query_iterable.get_response_headers():
-            pytest.skip("driver-gap: the SDK does not send populate_query_metrics over Gateway V2, so the "
-                        "metrics header is missing"
-                        ". Paging and the query ran.")
-        # Verify query metrics were populated
-        metrics_header_name = 'x-ms-documentdb-query-metrics'
-        self.assertTrue(metrics_header_name in created_collection.client_connection.last_response_headers)
+        self.assertIn(http_constants.HttpHeaders.QueryMetrics, query_iterable.get_response_headers())
 
         self._delete_container_for_test(created_collection.id)
 

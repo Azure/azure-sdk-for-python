@@ -173,7 +173,9 @@ def test_live_run_still_creates_shared_resources(setup_module_under_test, monkey
         "resources.wait_for_shared_containers_in_regions",
     ]
     assert calls.method_calls[0].args == ()
-    assert all(call.args == (client,) for call in calls.method_calls[1:-1])
+    assert calls.method_calls[1].args == (client,)
+    database = calls.config.create_database_if_not_exist.return_value
+    assert all(call.args == (database,) for call in calls.method_calls[2:-1])
     assert calls.method_calls[-1].args == ()
     assert setup_module_under_test.cosmos_sync_client is client
 

@@ -17,7 +17,9 @@ from .._base import build_options, _validate_resource
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict
 from .._diagnostic_logging import record_excluded_locations, record_timeout
+from .._helpers._arguments import validate_locations
 from ..exceptions import CosmosClientTimeoutError
+from ..http_constants import HttpHeaders
 from ._item_request import _hedging, operation_timeout
 from .item_client import OperationContext, _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
@@ -33,7 +35,7 @@ class PreparedResource:
     protocol_version: ClassVar[int] = 4
     op: str
     container_link: str
-    item_id: Optional[str]
+    target_id: Optional[str]
     body_bytes: bytes
     headers: dict
     settings: RequestSettings
@@ -112,7 +114,7 @@ def resource_options(kwargs, *, feed_operation=None):
         if feed_operation:
             if "availability_strategy" in source or "availabilityStrategy" in source:
                 raise TypeError(f"{feed_operation} does not support availability_strategy.")
-            if feed_operation.startswith("query_") and ("content_type" in source or "contentType" in source):
+            if "content_type" in source or "contentType" in source:
                 raise TypeError(f"{feed_operation} does not support content_type.")
         forbidden = retired.intersection(source)
         if forbidden:
@@ -122,7 +124,7 @@ def resource_options(kwargs, *, feed_operation=None):
             if kwargs[key] is not None and not isinstance(kwargs[key], Mapping):
                 raise TypeError(f"{key} must be a mapping.")
             kwargs[key] = deepcopy(dict(kwargs[key] or {}))
-    extras = {key: kwargs.pop(key) for key in ("read_consistency_strategy",) if key in kwargs}
+    extras = {key: kwargs.pop(key) for key in ("read_consistency_strategy", "utf8_decoding_mode") if key in kwargs}
     return {**build_options(kwargs), **extras}
 
 
@@ -136,10 +138,19 @@ _RESOURCE_FIELDS = {
 _QUERY_FIELDS = {"maxItemCount": "max_item_count", "continuation": "continuation"}
 _COMMON_FIELDS = {"priorityLevel": "priority", "throughputBucket": "throughput_bucket",
                   "excludedLocations": "excluded_locations", "correlatedActivityId": "correlated_activity_id",
-                  "read_consistency_strategy": "read_consistency_strategy"}
+                  "read_consistency_strategy": "read_consistency_strategy", "utf8_decoding_mode": "utf8_decoding_mode"}
 
 
-def _request_headers(options):
+def _reject_header(op, name):
+    if op in ("replace_container", "delete_container") and name.lower() == HttpHeaders.IntendedCollectionRID:
+        raise TypeError(
+            f"{HttpHeaders.IntendedCollectionRID} is not supported. To avoid replacing or deleting a recreated "
+            "container, pass the original container's etag with match_condition=MatchConditions.IfNotModified."
+        )
+    reject_unsupported_header(name, supports_read_consistency=False)
+
+
+def _request_headers(op, options):
     headers = {}
     initial = options.pop("initialHeaders", None)
     if initial is not None and not isinstance(initial, Mapping):
@@ -147,21 +158,25 @@ def _request_headers(options):
     for name, value in (initial or {}).items():
         if not isinstance(name, str):
             raise TypeError("Request header names must be strings.")
-        reject_unsupported_header(name, supports_read_consistency=False)
+        _reject_header(op, name)
         if value is not None:
             headers[name.lower()] = str(value)
     for name in tuple(options):
         if name.lower().startswith("x-ms-") or name.lower() in ("if-match", "if-none-match", "prefer"):
-            reject_unsupported_header(name, supports_read_consistency=False)
+            _reject_header(op, name)
             headers[name.lower()] = str(options.pop(name))
-    for name in ("timeout", "timeoutScope", _Constants.OperationStartTime):
+    for name in ("timeout", _Constants.OperationStartTime):
         options.pop(name, None)
     return headers
 
 
-def _resource_fields(op, options):
+def _resource_fields(op, options, headers):
     allowed = {"contentType"}
     if op in ("create_database", "create_container"):
+        manual = options.get("offerThroughput") is not None or HttpHeaders.OfferThroughput in headers
+        autoscale = options.get("autoUpgradePolicy") is not None or HttpHeaders.AutoscaleSettings in headers
+        if manual and autoscale:
+            raise ValueError("Specify manual throughput or autoscale, not both.")
         allowed.update(("offerThroughput", "autoUpgradePolicy", "offerType", "offerEnableRUPerMinuteThroughput",
                         "disableRUPerMinuteUsage"))
     if op == "read_container":
@@ -192,7 +207,7 @@ def _query_fields(op, options, headers, default_headers):
     return query
 
 
-def _common_fields(op, options, headers, default_headers):
+def _common_fields(options, headers, default_headers):
     common = {field: options.pop(k) for k, field in _COMMON_FIELDS.items() if k in options}
     for field, header in (
         ("priority", "x-ms-cosmos-priority-level"),
@@ -200,23 +215,22 @@ def _common_fields(op, options, headers, default_headers):
     ):
         if common.get(field) is not None:
             headers.pop(header, None)
-        elif header not in headers and op not in ("get_throughput", "replace_throughput", "read_offer"):
+        elif header not in headers:
             common[field] = default_headers.get(header)
     if common.get("priority") is not None:
         if not isinstance(common["priority"], str):
             raise TypeError("priority must be High or Low.")
         common["priority"] = common["priority"].capitalize()
     if common.get("excluded_locations") is not None:
-        if isinstance(common["excluded_locations"], str):
-            raise TypeError("excluded_locations must be a sequence of regions.")
+        validate_locations(common["excluded_locations"], "excluded_locations")
         common["excluded_locations"] = tuple(common["excluded_locations"])
     return common
 
 
 def _settings(op, options, headers, default_headers, timeout, hedging):
-    resource = _resource_fields(op, options)
+    resource = _resource_fields(op, options, headers)
     query = _query_fields(op, options, headers, default_headers)
-    common = _common_fields(op, options, headers, default_headers)
+    common = _common_fields(options, headers, default_headers)
     condition = options.pop("accessCondition", None)
     item = {}
     if condition:
@@ -235,7 +249,7 @@ def prepare(connection, op, link, body, options, kwargs):
     timeout, deadline = budget(connection, kwargs, options)
     unknown = kwargs.keys() - {
         "timeout", "tracing_attributes", "tracing_options", "_resource_deadline", "_resource_started_at",
-        _Constants.OperationStartTime, "timeout_scope", "_resource_metrics",
+        _Constants.OperationStartTime, "_resource_metrics",
     }
     if unknown:
         raise TypeError(f"{op} does not support option {sorted(unknown)[0]!r}.")
@@ -243,12 +257,12 @@ def prepare(connection, op, link, body, options, kwargs):
     if "read_consistency_strategy" in options and not op.startswith(("list_", "query_", "read_")):
         raise TypeError(f"{op} does not accept a per-call read_consistency_strategy.")
     hedging = _hedging(options.pop("availabilityStrategy", None))
-    headers = _request_headers(options)
+    headers = _request_headers(op, options)
     settings = _settings(op, options, headers, connection.default_headers, timeout, hedging)
     if settings.excluded_locations is not None:
         record_excluded_locations(settings.excluded_locations)
     if body is not None and op in ("create_database", "create_container", "replace_container"):
-        _validate_resource(body)
+        _validate_resource(body, resource_type="database" if op == "create_database" else "container")
     if op in ("read_database", "delete_database", "create_container", "list_containers", "query_containers"):
         parts = link.split("/")
         if len(parts) != 2 or parts[0] != "dbs" or not parts[1]:
@@ -257,11 +271,13 @@ def prepare(connection, op, link, body, options, kwargs):
         parts = link.split("/")
         if len(parts) != 4 or parts[::2] != ["dbs", "colls"] or not all(parts):
             raise ValueError("A container link must be 'dbs/<database-id>/colls/<container-id>'.")
-    target = body["_self"] if op == "replace_throughput" and body is not None else link
-    item_id = target.rstrip("/").rsplit("/", 1)[-1] if target else None
+    target_id = None
+    if op in ("read_database", "delete_database", "read_offer", "replace_throughput"):
+        target = body["_self"] if op == "replace_throughput" and body is not None else link
+        target_id = target.rstrip("/").rsplit("/", 1)[-1] if target else None
     payload = (body if isinstance(body, bytes) else
                json.dumps(body, separators=(",", ":"), allow_nan=False).encode() if body is not None else b"")
-    prepared = PreparedResource(op, link, item_id, payload, headers, settings)
+    prepared = PreparedResource(op, link, target_id, payload, headers, settings)
     return prepared, deadline, ResourceContext(connection, op, kwargs.get("_resource_metrics"))
 
 
@@ -293,7 +309,7 @@ def finish(raw, prepared, deadline, context):
         response.status_code == 202 or headers.get("x-ms-offer-replace-pending", "").lower() == "true"
     ):
         return None
-    return CosmosDict(json.loads(response.body()) if response.body() else {}, response_headers=headers)
+    return CosmosDict(response.json() if response.body() else {}, response_headers=headers)
 
 
 def request(connection, op, link, body, options, kwargs):

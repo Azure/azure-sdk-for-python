@@ -339,14 +339,8 @@ def _format_report(fields: Mapping[str, Any]) -> str:
         summary["evidence_incomplete"] = True
     if count is not None and count > shown:
         report["routing"]["attempts_omitted"] = count - shown
-    if fields["operation_type"] == "semantic_rerank":
-        summary.pop("driver_version")
-        timing = report["timing"]
-        timing.pop("driver_wall_ms")
-        timeout = timing.pop("timeout_seconds")
-        timing.update(connection_timeout_seconds=timeout, read_timeout_seconds=timeout)
     if fields["configuration"]:
-        report.update(fields["configuration"].for_operation(fields["operation_type"]))
+        report.update(fields["configuration"].render())
     if fields["overrides"]:
         report["request_overrides"] = fields["overrides"]
     return _compact_json(report)
@@ -589,8 +583,9 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         cosmos_error = error if isinstance(error, _DiagnosticsMixin) else None
         if isinstance(error, CosmosHttpResponseError) and error.status_code != self.status:
             # A metadata refresh can succeed before the original offer error is re-raised.
-            if self.last_failure is not None and self.last_failure[0] == error.status_code:
-                _, self.activity_id, self.received, self.server_duration_ms = self.last_failure
+            status, activity_id, received, duration = self.last_failure or (None, None, False, None)
+            if status is not None and status == error.status_code:
+                self.activity_id, self.received, self.server_duration_ms = activity_id, received, duration
             else:
                 self.activity_id = self.server_duration_ms = None
                 self.received = False
@@ -762,7 +757,7 @@ def operation_logging(
 ) -> ContextManager[_Summary]:
     connection = getattr(owner, "client_connection", None)
     settings = getattr(connection, "_diagnostic_logging", None)
-    if timeout is None and operation != "semantic_rerank":
+    if timeout is None:
         timeout = getattr(getattr(connection, "item_client", None), "_default_timeout", None)
     if not isinstance(settings, DiagnosticLogging):
         settings = None

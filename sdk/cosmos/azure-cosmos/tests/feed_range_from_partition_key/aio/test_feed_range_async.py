@@ -10,8 +10,6 @@ import uuid
 import pytest
 
 from azure.cosmos import PartitionKey
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
-from azure.cosmos._routing.routing_range import Range
 from azure.cosmos.aio import CosmosClient
 from config import settings
 
@@ -35,14 +33,20 @@ class TestFeedRangeAsync(unittest.IsolatedAsyncioTestCase):
     async def test_partition_key_to_feed_range_async(self):
         """The feed range for the sample key '1' is the expected fixed range.
 
-        Checks the lower bound, the upper bound right after it, and which ends are included.
+        A point range includes both ends of the same key.
         """
         feed_range = await self.container.feed_range_from_partition_key("1")
-        feed_range_epk = FeedRangeInternalEpk.from_json(feed_range)
-        expected_range = Range(
-            "3C80B1B7310BB39F29CC4EA05BDD461E",
-            "3c80b1b7310bb39f29cc4ea05bdd461f",
-            True,
-            False,
+        key = "3C80B1B7310BB39F29CC4EA05BDD461E"
+        self.assertEqual(feed_range, {
+            "Range": {"min": key, "max": key, "isMinInclusive": True, "isMaxInclusive": True}
+        })
+
+    async def test_empty_partition_key_is_rejected_async(self):
+        """An empty list is not a partition key, for one key path or several."""
+        hierarchical = await self.database.create_container(
+            id="c_" + uuid.uuid4().hex[:8],
+            partition_key=PartitionKey(path=["/tenant", "/user"], kind="MultiHash"),
         )
-        self.assertEqual(feed_range_epk.get_normalized_range(), expected_range)
+        for container in (self.container, hierarchical):
+            with self.assertRaisesRegex(ValueError, "at least one component"):
+                await container.feed_range_from_partition_key([])

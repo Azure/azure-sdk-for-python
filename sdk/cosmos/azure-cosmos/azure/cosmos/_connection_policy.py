@@ -14,6 +14,7 @@ from typing import Any, Callable, Mapping, Optional, TypeVar
 
 from .documents import ConnectionMode, ConnectionPolicy
 from ._diagnostic_settings import _client_configuration
+from ._helpers._arguments import validate_locations, validate_seconds
 
 
 _Func = TypeVar("_Func", bound=Callable[..., Any])
@@ -39,7 +40,7 @@ _CALL_SETTING_HEADERS = frozenset({
 _REMOVED_POLICY_FIELDS = (
     "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout",
     "ProxyConfiguration", "SSLConfiguration", "DisableSSLVerification",
-    "DBAConnectionTimeout", "MaxBackoff",
+    "DBAConnectionTimeout", "MaxBackoff", "InferenceRequestTimeout",
 )
 
 
@@ -397,7 +398,8 @@ def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any
     :type kwargs: Mapping[str, Any]
     :return: Copied options with supported policy values merged without mutating the input.
     :rtype: dict[str, Any]
-    :raises TypeError: connection_policy is not a ConnectionPolicy or None, or a removed option is used.
+    :raises TypeError: A policy, region, or retry setting has the wrong type, or a removed option is used.
+    :raises ValueError: A region name is blank, the connection mode is unsupported, or a retry setting is out of range.
     """
     reject_removed_options(kwargs)
     resolved = dict(kwargs)
@@ -417,7 +419,8 @@ def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any
         ("preferred_locations", "PreferredLocations"),
         ("excluded_locations", "ExcludedLocations"),
     ):
-        value = getattr(policy, attribute)
+        value = resolved.get(keyword, getattr(policy, attribute))
+        validate_locations(value, keyword)
         if keyword not in resolved and value != getattr(stock, attribute):
             resolved[keyword] = value
 
@@ -425,9 +428,20 @@ def resolve_connection_policy_kwargs(kwargs: Mapping[str, Any]) -> dict[str, Any
         ("retry_throttle_total", "MaxRetryAttemptCount"),
         ("throttle_retry_wait_threshold_seconds", "MaxWaitTimeInSeconds"),
     ):
-        if resolved.get(keyword) is not None:
+        value = resolved.get(keyword)
+        setting = keyword
+        if value is None:
+            value = getattr(policy.RetryOptions, attribute)
+            setting = f"connection_policy.RetryOptions.{attribute}"
+        if value is None:
             continue
-        policy_value = getattr(policy.RetryOptions, attribute)
-        if policy_value is not None and policy_value != getattr(stock.RetryOptions, attribute):
-            resolved[keyword] = policy_value
+        if keyword == "retry_throttle_total":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{setting} must be an integer.")
+            if not 0 <= value < 2**32:
+                raise ValueError(f"{setting} must be between 0 and 4294967295.")
+        else:
+            validate_seconds(value, setting)
+        if value != getattr(stock.RetryOptions, attribute):
+            resolved[keyword] = value
     return resolved

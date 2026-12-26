@@ -59,11 +59,8 @@ _COMMON_OPTIONS = {
     "availability_strategy": Constants.Kwargs.AVAILABILITY_STRATEGY
 }
 
-# Cosmos resource ID validation regex breakdown:
-# ^ Match start of string.
-# [^/\#?] Match any character that is not /\#?\n\r\t.
-# $ End of string
-_VALID_COSMOS_RESOURCE = re.compile(r"^[^/\\#?\t\r\n]*$")
+# Characters an ID can't contain: /, \, #, ?, tab, carriage return and newline.
+_INVALID_ID_CHARACTER = re.compile(r"[/\\#?\t\r\n]")
 
 
 def _get_match_headers(kwargs: dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
@@ -119,19 +116,25 @@ def create_scope_from_url(url: str) -> str:
 
 
 def validate_cache_staleness_value(max_integrated_cache_staleness: Any) -> None:
-    int(max_integrated_cache_staleness)  # Will throw error if data type cant be converted to int
+    message = "max_integrated_cache_staleness_in_ms must be a non-negative integer or None."
+    if type(max_integrated_cache_staleness) is not int:  # pylint: disable=unidiomatic-typecheck
+        raise TypeError(message)
     if max_integrated_cache_staleness < 0:
-        raise ValueError("Parameter 'max_integrated_cache_staleness_in_ms' can only be an "
-                         "integer greater than or equal to zero")
+        raise ValueError(message)
 
 
-def _validate_resource(resource: Mapping[str, Any]) -> None:
+def _validate_resource(resource: Mapping[str, Any], *, resource_type: Optional[str] = None) -> None:
     id_: Optional[str] = resource.get("id")
     if id_:
         try:
-            if _VALID_COSMOS_RESOURCE.match(id_) is None:
+            invalid = _INVALID_ID_CHARACTER.search(id_)
+            if invalid and resource_type:
+                raise ValueError(f"The {resource_type} ID is not valid because it contains {invalid.group()!r}.")
+            if invalid and not (invalid.group() == "\n" and invalid.end() == len(id_)):
                 raise ValueError("Id contains illegal chars.")
             if id_[-1] in [" ", "\n"]:
+                if resource_type:
+                    raise ValueError(f"The {resource_type} ID is not valid because it ends with a space.")
                 raise ValueError("Id ends with a space or newline.")
         except TypeError as e:
             raise TypeError("Id type must be a string.") from e
@@ -294,7 +297,7 @@ def _format_batch_operations(
         elif name == "replace" and len(args) == 2:
             operation = {"operationType": "Replace", "id": args[0], "resourceBody": args[1]}
         elif name == "patch":
-            raise ValueError(f"Patch at batch index {index} is not supported in the vNext preview.")
+            raise ValueError(f"Patch at batch index {index} is not supported in this preview.")
         else:
             raise ValueError(f"Invalid operation name or argument count at batch index {index}.")
 

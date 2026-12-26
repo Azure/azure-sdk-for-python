@@ -12,6 +12,7 @@ from _failover_test_gateway import failover_gateway
 from azure.core.exceptions import AzureError, ServiceRequestError, ServiceResponseError
 from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from azure.cosmos._backend import _item_request, item_client
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
@@ -24,7 +25,11 @@ _SUCCESS = (200, 0, {}, b'{"id":"private-item"}', "diagnostics text")
 
 
 @pytest.fixture(params=[False, True], ids=["sync", "async"])
-def read(request):
+def read(request, monkeypatch):
+    clock = SimpleNamespace(monotonic=lambda: 100.0)
+    monkeypatch.setattr(_item_request, "time", clock)
+    monkeypatch.setattr(item_client, "time", clock)
+
     def run(outcome, *, defaults=None, **options):
         client = ItemOperationClient(defaults or {})
         connection = SimpleNamespace(default_headers={}, session=None, _container_properties_cache={},
@@ -63,13 +68,13 @@ def test_read_time_limit_of_none_uses_client_default(read, options, expected):
     """An explicit None uses the client timeout."""
     before = {key: dict(value) if isinstance(value, dict) else value for key, value in options.items()}
     _, sent = read(_SUCCESS, defaults={"timeout": 10}, **options)
-    assert expected - 1 < sent["timeout_seconds"] <= expected
+    assert sent["timeout_seconds"] == expected
     assert options == before
 
 
 def test_timeout_inner_exception(read):
     _, options = read(_SUCCESS, timeout=1)
-    assert 0 < options["timeout_seconds"] <= 1
+    assert options["timeout_seconds"] == 1
     timeout_error = TimeoutError("deadline expired")
     timeout_error._cosmos_request_count = 3
     with pytest.raises(CosmosClientTimeoutError) as ordinary:

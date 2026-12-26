@@ -15,8 +15,8 @@ from azure.cosmos import PartitionKey, documents
 from azure.cosmos.aio import CosmosClient
 from config.clients import create_data_client_async, create_setup_client_async
 from config.settings import TestSettings, unique_database_id
-from query_items import _feed_range_helpers as test_config
-from query_items._feed_range_helpers import decode_composite_checkpoint
+from common import feed_ranges as test_config
+from common.feed_ranges import decode_composite_checkpoint
 
 
 class _PrefixQueryTestCase(unittest.IsolatedAsyncioTestCase):
@@ -46,7 +46,7 @@ class TestFeedRangeMultiPartitionAsync(_PrefixQueryTestCase):
         """Prefix query resumes all matching items and preserves the COUNT result."""
         db = self.database
         container_id = "FeedRangeMultiPartitionAsyncPrefixPK-" + str(uuid.uuid4())
-        created_container = await db.create_container_if_not_exists(
+        created_container = await db.create_container(
             id=container_id,
             partition_key=PartitionKey(
                 path=['/state', '/city', '/zipcode'],
@@ -127,7 +127,7 @@ class TestFeedRangeMultiPartitionRegressionsAsync(_PrefixQueryTestCase):
         """A prefix query with cross-partition disabled returns the prefix items."""
         # Explicit False with a hierarchical key prefix; the prefix paging tests do not pass this option.
         db = self.database
-        created_container = await db.create_container_if_not_exists(
+        created_container = await db.create_container(
             id="FeedRangeMultiPartitionAsyncPrefixPKDisabled-" + str(uuid.uuid4()),
             partition_key=PartitionKey(
                 path=['/state', '/city', '/zipcode'],
@@ -254,7 +254,7 @@ async def repro_setup_async():
         print(f"\nOwned async multi-partition feed-range database: {DATABASE_ID}")
         try:
             db = client.get_database_client(DATABASE_ID)
-            container = await db.create_container_if_not_exists(
+            container = await db.create_container(
                 id=REPRO_CONTAINER_ID,
                 partition_key=PartitionKey(path="/" + REPRO_PARTITION_KEY, kind="Hash"),
                 offer_throughput=REPRO_THROUGHPUT)
@@ -625,6 +625,9 @@ class TestFeedRangeMultiPartitionAsyncShared:
             page_1 = [it async for it in page_1_iter]
             ct_after_page_1 = pager_pre.continuation_token
             page_1_ids = [item["id"] for item in page_1]
+            assert page_1_ids, "Need a delivered item to identify the partition that must split"
+            key_range = await container.feed_range_from_partition_key(page_1[0][REPRO_PARTITION_KEY])
+            parent = next(bounds for bounds in chosen if bounds[0] <= key_range["Range"]["min"] < bounds[1])
             assert ct_after_page_1, (
                 "expected a non-empty continuation token after page 1")
 
@@ -645,6 +648,9 @@ class TestFeedRangeMultiPartitionAsyncShared:
                 await key_client_for_split.close()
             await asyncio.sleep(10)
             _ = [fr async for fr in container.read_feed_ranges(force_refresh=True)]
+            partitions_after = await _sorted_partition_ranges(container)
+            if not any(parent[0] < mn < parent[1] for mn, _ in partitions_after):
+                pytest.skip("environment-gap: The partition serving page one did not split")
 
             # Step 3 — resume with the saved continuation, same feed_range.
             pager_post = container.query_items(
@@ -656,29 +662,13 @@ class TestFeedRangeMultiPartitionAsyncShared:
 
             combined_ids = page_1_ids + post_ids
             unique = set(combined_ids)
-            duplicate_count = len(combined_ids) - len(unique)
-            # When the parent's backend continuation is dropped during
-            # the post-split explode (children won't accept the
-            # parent's bc), the children restart at offset 0 of their
-            # slice. The lower child can therefore re-emit up to
-            # PAGE_SIZE rows that page 1 already returned. The strict
-            # no-dup invariant only holds when page 1 happened to fully
-            # drain the parent slice; the bounded-replay invariant
-            # always holds and is what we assert here. The strict
-            # no-loss / no-out-of-range guarantee is still enforced by
-            # the ``unique == ground_truth`` check below.
-            assert duplicate_count <= PAGE_SIZE, (
-                f"unexpected duplicate count across the split boundary: "
-                f"{len(combined_ids)} ids returned across page 1 + "
-                f"{len(post_pages)} post-split page(s), {len(unique)} distinct, "
-                f"{duplicate_count} duplicate(s) (max allowed: {PAGE_SIZE}).")
+            assert len(combined_ids) == len(unique), "Duplicate items after resuming across a split"
 
             oversized = [(i, len(p)) for i, p in enumerate(post_pages) if len(p) > PAGE_SIZE]
             assert not oversized, (
                 f"page-size limit violated post-split; sizes="
                 f"{[len(p) for p in post_pages]}; oversized={oversized}.")
 
-            partitions_after = await _sorted_partition_ranges(container)
             post_split_overlaps = [(mn, mx) for (mn, mx) in partitions_after
                                    if min(p1_max, mx) > max(p0_min, mn)]
             ground_truth = await _ids_via_per_partition_scan(container, post_split_overlaps)
@@ -800,7 +790,7 @@ class TestFeedRangeMultiPartitionAsyncShared:
         try:
             db = client.get_database_client(DATABASE_ID)
             container_id = "FeedRangeMultiPartitionAsyncFullPK-" + str(uuid.uuid4())
-            created_container = await db.create_container_if_not_exists(
+            created_container = await db.create_container(
                 id=container_id,
                 partition_key=PartitionKey(
                     path=['/state', '/city', '/zipcode'],

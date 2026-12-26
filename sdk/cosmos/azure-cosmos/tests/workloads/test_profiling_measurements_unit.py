@@ -29,8 +29,12 @@ STAMP = "20260919-120000000"
 
 
 @pytest.fixture
-def modules(monkeypatch):
+def workload_path(monkeypatch):
     monkeypatch.syspath_prepend(str(WORKLOADS))
+
+
+@pytest.fixture
+def modules(workload_path):
     return {name: importlib.import_module(name) for name in (
         "perf_stats", "perf_results", "perf_validate", "latency_report",
         "mixed_report", "coldstart_report", "client_service_duration_report", "perf_reporter",
@@ -1885,6 +1889,8 @@ def test_bounded_query_lifecycle_preserves_point_option(
         "WORKLOAD_OPERATIONS": {"query"},
         "WORKLOAD_QUERY_MANIFEST": str(path),
         "WORKLOAD_QUERY_SCENARIO": "aggregate",
+        "CONCURRENT_REQUESTS": 1,
+        "WORKLOAD_ARRIVAL_RATE": 0,
         "WORKLOAD_MANAGE_CLIENT_LIFECYCLE": True,
         "WORKLOAD_LOOP_LAG_MONITOR": False,
         "_install_async_stop": lambda event: None,
@@ -3448,6 +3454,7 @@ def test_build_check_matches_requested_build_kind(monkeypatch, kind, has_counter
     ((), "customer"),
     (("_debug_operation_count",), "unknown"),
 ])
+@pytest.mark.usefixtures("workload_path")
 def test_binding_build_kind_follows_counter_exports(monkeypatch, names, kind):
     import types
     import azure.cosmos as sdk
@@ -4501,6 +4508,7 @@ def test_driver_transport_check_validates_exit_and_evidence(tmp_path, verdict, p
     ("gateway_v2", 0), ("gateway", 1), ("mixed", 2), ("missing", 2),
     ("no_item_client", 2), ("no_counters", 2), ("read_failure", 2), ("no_binding_entry", 2), ("no_requests", 2),
 ])
+@pytest.mark.usefixtures("workload_path")
 def test_driver_transport_check_requires_binding_read_evidence(monkeypatch, capsys, scenario, expected_rc):
     from types import SimpleNamespace
     import azure.cosmos as sdk
@@ -5299,14 +5307,20 @@ def test_late_stop_observation_does_not_count_an_undue_slot(modules, monkeypatch
         stop = asyncio.Event()
         built = []
 
+        async def wait_until_slot():
+            await asyncio.sleep(0)  # Let the scheduled task start before advancing the clock.
+            # The second timer expires late, after the planned stop at 1.9 ms.
+            clock["now"] = 1_000_000 if len(built) == 1 else 2_400_000
+            raise asyncio.TimeoutError
+
+        monkeypatch.setattr(stop, "wait", wait_until_slot)
+
         async def call(**kwargs):
             return {}
 
         def build_call(op):
             built.append(op)
-            clock["now"] = (len(built) - 1) * 1_000_000  # each slot is built when due
-            if len(built) == 3:  # stop planned at 1.9 ms, observed at 2.4 ms (slot 3 is due at 2 ms)
-                clock["now"] = 2_400_000
+            if len(built) == 3:
                 stop.set()
             return "ReadItem", call, (), {}
 
@@ -5354,6 +5368,33 @@ def test_fixed_rate_stall_does_not_extend_planned_window(modules, monkeypatch, s
     assert schedule["launched_count"] == len(calls)
     assert schedule["peak_inflight"] == len(calls)
     assert schedule["not_launched_count"] == 2 - len(calls)
+
+
+def test_fixed_rate_rechecks_clock_after_early_wakeup(modules, monkeypatch):
+    utils = modules["workload_utils"]
+    stats = modules["perf_stats"].Stats()
+    now = 0
+    starts = []
+    sleep = asyncio.sleep
+
+    async def wake_early(delay):
+        nonlocal now
+        await sleep(0)
+        now += min(round(delay * 1_000_000_000), 5_000_000)
+
+    async def call():
+        starts.append(now)
+        return {}
+
+    def build_call(op):
+        return "ReadItem", call, (), {}
+
+    monkeypatch.setattr(utils.time, "perf_counter_ns", lambda: now)
+    monkeypatch.setattr(asyncio, "sleep", wake_early)
+    asyncio.run(utils.run_fixed_rate(
+        None, [], stats, ["read"], 100, 10, build_call=build_call, window_ns=(0, 20_000_000),
+    ))
+    assert starts == [0, 10_000_000]
 
 
 def test_fixed_rate_fractional_interval_excludes_end_boundary(modules, monkeypatch):

@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
+from azure.core.exceptions import DecodeError, ServiceRequestError
 
 from azure.cosmos import exceptions
 from azure.cosmos._backend.item_client import ItemOperationClient
@@ -23,7 +24,7 @@ from azure.cosmos._diagnostic_logging import DiagnosticLogging
 from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
-from azure.cosmos.partition_key import NonePartitionKeyValue
+from azure.cosmos.partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Undefined
 
 CHANGE = {"current": {"id": "a", "pk": "p1"}, "metadata": {"lsn": 42, "crts": 1700000000}}
 LOWER_HALF = {"Range": {"min": "", "max": "7F", "isMinInclusive": True, "isMaxInclusive": False}}
@@ -172,11 +173,48 @@ def _collect(feed, pager):
     return asyncio.run(collect()) if feed.async_mode else list(pager)
 
 
+@pytest.mark.parametrize("retryable", [True, False])
+def test_direct_iteration_after_setup_failure(feed, retryable):
+    fetch = feed.driver.fetch_page_with_cursor_async if feed.async_mode else feed.driver.fetch_page_with_cursor
+    original = fetch.side_effect
+
+    def fail_once(handle, prepared, cursor, **options):
+        cursor.can_retry_setup = retryable
+        fetch.side_effect = original
+        raise ServiceRequestError("Setup failed")
+
+    fetch.side_effect = fail_once
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    with pytest.raises(ServiceRequestError, match="Setup failed"):
+        _collect(feed, pager)
+    fetch.assert_called_once()
+
+    if retryable:
+        assert _collect(feed, pager) == [CHANGE]
+    else:
+        with pytest.raises(RuntimeError, match="Change feed pager failed"):
+            _collect(feed, pager)
+        fetch.assert_called_once()
+    feed.driver._ItemFeedCursor.assert_called_once()
+
+
+def test_direct_iteration_does_not_hide_a_failed_second_page(feed):
+    feed.pages = [(200, [CHANGE]), (503, []), (304, [])]
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    assert (asyncio.run(pager.__anext__()) if feed.async_mode else next(pager)) == CHANGE
+    with pytest.raises(exceptions.CosmosHttpResponseError):
+        _collect(feed, pager)
+    with pytest.raises(RuntimeError, match="Start a new change feed"):
+        _collect(feed, pager)
+    assert len(feed.calls) == 2
+
+
 def test_direct_iteration_stops_after_a_complete_empty_round(feed):
     feed.pages = [(200, [CHANGE]), (304, []), (200, [CHANGE])]
     pager = feed.proxy.query_items_change_feed()
 
     assert _collect(feed, pager) == [CHANGE]
+    assert _collect(feed, pager) == []
     assert len(feed.calls) == 2
     assert pager.get_response_headers()["x-ms-continuation"].endswith(".c1.2")
 
@@ -256,6 +294,7 @@ def test_scoped_checkpoint_restores_key_and_mode(feed, source):
 @pytest.mark.parametrize("original,conflict", [
     ({"partition_key": "a"}, {"partition_key": "b"}),
     ({"partition_key": False}, {"partition_key": 0}),
+    ({"partition_key": ["a", NonePartitionKeyValue]}, {"partition_key": ["a", None]}),
     ({"partition_key": None}, {"feed_range": LOWER_HALF}),
     ({"feed_range": LOWER_HALF}, {"feed_range": {"Range": {"min": "7F", "max": "FF"}}}),
     ({}, {"partition_key": None}),
@@ -381,6 +420,16 @@ def test_deprecated_keywords_warn_at_the_caller(feed, name, replacement):
     assert caught[0].filename == __file__
 
 
+@pytest.fixture
+def page_clock(monkeypatch):
+    clock = SimpleNamespace(now=1000.0)
+    clock.monotonic = lambda: clock.now
+    monkeypatch.setattr(_feed_paging, "time", clock)
+    monkeypatch.setattr(item_client_module, "time", clock)
+    return clock
+
+
+@pytest.mark.usefixtures("page_clock")
 @pytest.mark.parametrize("kwargs,limit", [
     ({"timeout": 5}, 5),
 ])
@@ -388,36 +437,33 @@ def test_time_limit_comes_from_the_keyword(feed, kwargs, limit):
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(**kwargs))
     sent = feed.calls[0][0].settings.timeout_seconds
-    assert 0 < sent <= limit
-    assert sent > limit - 1
+    assert sent == limit
 
 
+@pytest.mark.usefixtures("page_clock")
 @pytest.mark.parametrize("timeout", [0, 0.5])
 def test_timeout_below_one_second_is_raised_to_one_second(feed, timeout):
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(timeout=timeout))
-    assert 0.5 < feed.calls[0][0].settings.timeout_seconds <= 1
+    assert feed.calls[0][0].settings.timeout_seconds == 1
 
 
+@pytest.mark.usefixtures("page_clock")
 def test_timeout_none_uses_the_client_default(feed):
     feed.connection.item_client._default_timeout = 17
     feed.pages = [(304, [])]
     feed.read_pages(feed.proxy.query_items_change_feed(timeout=None))
     sent = feed.calls[0][0].settings.timeout_seconds
-    assert 16 < sent <= 17
+    assert sent == 17
 
 
-def test_time_limit_applies_to_each_page(feed, monkeypatch):
-    clock = SimpleNamespace(now=1000.0)
-    clock.monotonic = lambda: clock.now
-    monkeypatch.setattr(_feed_paging, "time", clock)
-    monkeypatch.setattr(item_client_module, "time", clock)
+def test_time_limit_applies_to_each_page(feed, page_clock):
     feed.pages = [(200, [CHANGE]), (200, [CHANGE]), (304, [])]
     pager = feed.proxy.query_items_change_feed(timeout=5)
     iterator, read = feed.page_iterator(pager)
     for _ in feed.pages:
         read()
-        clock.now += 60
+        page_clock.now += 60
     assert [prepared.settings.timeout_seconds for prepared, _ in feed.calls] == [5, 5, 5]
 
 
@@ -485,6 +531,19 @@ def test_custom_headers_are_sent_but_not_saved_in_the_token(feed):
     read()
     assert feed.calls[0][0].headers == {"x-client": "2", "x-custom": "1"}
     assert iterator.continuation_token.endswith(".c1.1")
+
+
+def test_malformed_change_feed_page_does_not_advance_checkpoint(feed):
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(start_time="Beginning"))
+    read()
+    token = iterator.continuation_token
+    assert token
+    fetch = feed.driver.fetch_page_with_cursor_async if feed.async_mode else feed.driver.fetch_page_with_cursor
+    fetch.side_effect = [(200, 0, {"x-ms-continuation": "c1.2"}, b'{"Documents":', None)]
+    with pytest.raises(DecodeError) as caught:
+        read()
+    assert caught.value.response.body() == b'{"Documents":'
+    assert iterator.continuation_token == token
 
 
 def test_failed_page_keeps_the_last_token_and_the_pager_stops(feed):
@@ -611,6 +670,22 @@ _POINTS = {
 }
 
 
+@pytest.mark.parametrize("low,high,expected", [
+    ("2928", "2928", ["2928", "2929"]),
+    ("292800", "2928", ["292800", "292801"]),
+])
+def test_change_feed_resumes_point_range_in_either_form(feed, low, high, expected):
+    """A one-key range keeps the same request range whether its ends are equal or the end is excluded."""
+    point = {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": False}}
+    iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(feed_range=point))
+    read()
+    point = {"Range": {"min": low, "max": low, "isMinInclusive": True, "isMaxInclusive": True}}
+    _read_one_page(feed, feed.proxy.query_items_change_feed(
+        feed_range=point, continuation=iterator.continuation_token,
+    ))
+    assert [_body(prepared)["feed_range"] for prepared, _ in feed.calls] == [expected] * 2
+
+
 @pytest.mark.parametrize("mode", ["LatestVersion", "AllVersionsAndDeletes"])
 @pytest.mark.parametrize("point", sorted(_POINTS))
 @pytest.mark.parametrize("by_page", [False, True])
@@ -638,6 +713,10 @@ def test_feed_range_for_one_partition_key_resumes_with_the_same_range(feed, mode
 @pytest.mark.parametrize("key,values", [
     (None, (None,)), (False, (False,)), (0, (0,)), ("", ("",)),
     (["a", 0, None], ("a", 0, None)), (NonePartitionKeyValue, (Ellipsis,)),
+    (["a", NonePartitionKeyValue], ("a", Ellipsis)),
+    (["a", _Undefined()], ("a", Ellipsis)),
+    (["a", NullPartitionKeyValue], ("a", None)),
+    ((NonePartitionKeyValue, "a", NullPartitionKeyValue), (Ellipsis, "a", None)),
 ])
 def test_partition_key_resumes_in_both_modes(feed, mode, key, values):
     iterator, read = feed.page_iterator(feed.proxy.query_items_change_feed(mode=mode, partition_key=key))
@@ -747,6 +826,24 @@ def test_options_that_do_not_apply_are_rejected_from_every_source(feed, name, ne
 def test_undeclared_conditions_are_rejected_even_when_none(feed, kwargs):
     with pytest.raises(TypeError, match=next(iter(kwargs))):
         feed.proxy.query_items_change_feed(**kwargs)
+    assert not feed.calls
+
+
+@pytest.mark.parametrize("name,value", [
+    ("X-Ms-Start-Epk", "00"),
+    ("x-ms-end-epk", "01"),
+    ("X-MS-READ-KEY-TYPE", "EffectivePartitionKeyRange"),
+])
+def test_range_routing_headers_are_rejected_before_paging(feed, name, value):
+    with pytest.raises(TypeError, match=name.lower()):
+        feed.proxy.query_items_change_feed(initial_headers={name: value})
+    feed.connection.item_client._acquire.assert_not_called()
+    assert not feed.calls
+
+
+def test_container_id_header_is_rejected(feed):
+    with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
+        feed.proxy.query_items_change_feed(initial_headers={"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="})
     assert not feed.calls
 
 

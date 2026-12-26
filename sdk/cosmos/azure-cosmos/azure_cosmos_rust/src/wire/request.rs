@@ -16,11 +16,13 @@ use pyo3::types::{PyBytes, PyBytesMethods};
 
 use azure_core::http::headers::{HeaderName, HeaderValue};
 use azure_data_cosmos_driver::{
-    models::{ActivityId, CosmosOperation, PartitionKey, PartitionKeyValue, SessionToken},
+    models::{
+        ActivityId, CosmosOperation, PartitionKey, PartitionKeyValue, PatchTrackingId, SessionToken,
+    },
     options::{
         AvailabilityStrategy, BinaryEncodingOptions, ContentResponseOnWrite,
-        EndToEndOperationLatencyPolicy, ExcludedRegions, OperationOptionsBuilder, PatchStrategy,
-        ReadConsistencyStrategy, ThroughputControlOptions, Utf8DecodingMode,
+        EndToEndOperationLatencyPolicy, ExcludedRegions, OperationOptions, OperationOptionsBuilder,
+        PatchStrategy, ReadConsistencyStrategy, ThroughputControlOptions, Utf8DecodingMode,
     },
 };
 
@@ -37,23 +39,24 @@ use super::partition_key_input::{extract_partition_key, BindingPartitionKey};
 /// Some settings become the typed fields below. The rest are kept as custom
 /// headers. Code for a specific call may use a custom header before the
 /// request is sent; for example, patch turns If-Match into a patch condition.
+#[derive(Default)]
 pub(crate) struct RequestHeadersAndOptions {
     /// Activity ID to send with the request.
-    pub(crate) activity_header: Option<String>,
+    pub(crate) activity_id: Option<String>,
     /// Session token to send with the request.
-    pub(crate) session_header: Option<String>,
+    pub(crate) session_token: Option<String>,
     /// `no_response=True` gives Disabled and `False` gives Enabled. `None`
     /// leaves the driver's default: create, upsert and replace skip the item,
     /// and patch returns it. Used only for writes; it does not affect reads.
     pub(crate) content_response_on_write: Option<ContentResponseOnWrite>,
     /// Regions this request must not use.
-    pub(crate) excluded_regions_value: Option<ExcludedRegions>,
+    pub(crate) excluded_regions: Option<ExcludedRegions>,
     /// Time limit from the `timeout_seconds` setting. Time already spent in
     /// the Python part of the SDK is not subtracted.
-    pub(crate) configured_driver_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
+    pub(crate) configured_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
     /// Time left from the timeout passed to this call. It covers the
     /// container lookup and the request together.
-    pub(crate) remaining_binding_timeout: Option<Duration>,
+    pub(crate) remaining_timeout: Option<Duration>,
     /// Hedging for this request. Not set: the client setting is used.
     /// Disabled: hedging is off for this call. Hedging: on, with the given
     /// threshold.
@@ -62,6 +65,7 @@ pub(crate) struct RequestHeadersAndOptions {
     pub(crate) read_consistency_strategy: Option<ReadConsistencyStrategy>,
     /// How patch sends its conditions. Set only by the patch code.
     pub(crate) patch_strategy: Option<PatchStrategy>,
+    pub(crate) patch_tracking_id: Option<PatchTrackingId>,
     /// Priority level and throughput bucket.
     pub(crate) throughput_control: Option<ThroughputControlOptions>,
     /// What to do with response text that is not valid UTF-8: Strict
@@ -73,23 +77,8 @@ pub(crate) struct RequestHeadersAndOptions {
 
 #[cfg(test)]
 impl RequestHeadersAndOptions {
-    /// Empty request settings for tests: no headers, no options, and response
-    /// content turned on.
     pub(crate) fn for_tests() -> Self {
-        Self {
-            activity_header: None,
-            session_header: None,
-            content_response_on_write: None,
-            excluded_regions_value: None,
-            configured_driver_timeout_policy: None,
-            remaining_binding_timeout: None,
-            availability_strategy: None,
-            read_consistency_strategy: None,
-            patch_strategy: None,
-            throughput_control: None,
-            utf8_decoding_mode: None,
-            custom_headers: HashMap::new(),
-        }
+        Self::default()
     }
 }
 
@@ -99,8 +88,8 @@ pub(crate) fn extract_item_operation_inputs<'py>(
 ) -> PyResult<(String, BindingPartitionKey, RequestHeadersAndOptions)> {
     let container_link: String = prepared.getattr("container_link")?.extract()?;
     let partition_key = extract_partition_key(prepared)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((container_link, partition_key, modifiers))
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((container_link, partition_key, request_settings))
 }
 
 /// Copy the request body bytes.
@@ -108,20 +97,34 @@ pub(crate) fn extract_body_bytes<'py>(prepared: &Bound<'py, PyAny>) -> PyResult<
     // Copy the bytes in one step instead of reading them one by one.
     Ok(prepared
         .getattr("body_bytes")?
-        .downcast::<PyBytes>()?
+        .cast::<PyBytes>()?
         .as_bytes()
         .to_vec())
 }
 
-/// Read `item_id`, or raise `ValueError(error_message)` when it is not set.
-pub(crate) fn extract_required_item_id<'py>(
-    prepared: &Bound<'py, PyAny>,
+fn extract_required_id(
+    prepared: &Bound<'_, PyAny>,
+    field: &'static str,
     error_message: &'static str,
 ) -> PyResult<String> {
     prepared
-        .getattr("item_id")?
+        .getattr(field)?
         .extract::<Option<String>>()?
         .ok_or_else(|| PyValueError::new_err(error_message))
+}
+
+pub(crate) fn extract_required_item_id(
+    prepared: &Bound<'_, PyAny>,
+    error_message: &'static str,
+) -> PyResult<String> {
+    extract_required_id(prepared, "item_id", error_message)
+}
+
+pub(crate) fn extract_required_target_id(
+    prepared: &Bound<'_, PyAny>,
+    error_message: &'static str,
+) -> PyResult<String> {
+    extract_required_id(prepared, "target_id", error_message)
 }
 
 /// Item ID for create and upsert. Use `item_id` when it is set and not empty;
@@ -176,50 +179,75 @@ pub(super) fn with_request_ids(
     op
 }
 
-/// Build the request options from the request settings.
-///
-/// Callers pass `content_response` only for writes (including patch); `None`
-/// leaves that option unset.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn build_operation_options(
-    content_response: Option<ContentResponseOnWrite>,
-    excluded_regions: Option<ExcludedRegions>,
-    configured_driver_timeout_policy: Option<EndToEndOperationLatencyPolicy>,
-    availability_strategy: Option<AvailabilityStrategy>,
-    throughput_control: Option<ThroughputControlOptions>,
-    utf8_decoding_mode: Option<Utf8DecodingMode>,
-    read_consistency_strategy: Option<ReadConsistencyStrategy>,
-    custom_headers: HashMap<HeaderName, HeaderValue>,
-) -> azure_data_cosmos_driver::options::OperationOptions {
-    // The Python part of the SDK reads JSON text, so binary responses are
-    // turned off.
-    let mut builder = OperationOptionsBuilder::new()
-        .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false));
-    if let Some(strategy) = read_consistency_strategy {
-        builder = builder.with_read_consistency_strategy(strategy);
+impl RequestHeadersAndOptions {
+    /// A lookup shares routing and time limits, not the request's headers,
+    /// write conditions, throughput controls or consistency override.
+    pub(super) fn lookup_options(
+        &self,
+        deadline: Option<tokio::time::Instant>,
+    ) -> OperationOptions {
+        Self {
+            excluded_regions: self.excluded_regions.clone(),
+            configured_timeout_policy: super::deadline::driver_time_limit(
+                deadline,
+                self.configured_timeout_policy.clone(),
+            ),
+            availability_strategy: self.availability_strategy,
+            utf8_decoding_mode: self.utf8_decoding_mode,
+            read_consistency_strategy: Some(ReadConsistencyStrategy::Default),
+            ..Self::default()
+        }
+        .into_operation_options(None)
     }
-    if let Some(mode) = utf8_decoding_mode {
-        builder = builder.with_utf8_decoding_mode(mode);
+
+    pub(super) fn into_operation(
+        mut self,
+        op: CosmosOperation,
+        content_response: Option<ContentResponseOnWrite>,
+    ) -> (CosmosOperation, OperationOptions) {
+        let op = with_request_ids(op, self.activity_id.take(), self.session_token.take());
+        if !op.is_read_only() {
+            self.read_consistency_strategy = None;
+        }
+        (op, self.into_operation_options(content_response))
     }
-    if let Some(cr) = content_response {
-        builder = builder.with_content_response_on_write(cr);
+
+    pub(super) fn into_operation_options(
+        self,
+        content_response: Option<ContentResponseOnWrite>,
+    ) -> OperationOptions {
+        // The Python part of the SDK reads JSON text, so binary responses are
+        // turned off.
+        let mut builder = OperationOptionsBuilder::new()
+            .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false));
+        if let Some(strategy) = self.read_consistency_strategy {
+            builder = builder.with_read_consistency_strategy(strategy);
+        }
+        if let Some(mode) = self.utf8_decoding_mode {
+            builder = builder.with_utf8_decoding_mode(mode);
+        }
+        if let Some(cr) = content_response {
+            builder = builder.with_content_response_on_write(cr);
+        }
+        if let Some(regions) = self.excluded_regions {
+            builder = builder.with_excluded_regions(regions);
+        }
+        if let Some(policy) = self.configured_timeout_policy {
+            builder = builder.with_end_to_end_latency_policy(policy);
+        }
+        if let Some(strategy) = self.availability_strategy {
+            builder = builder.with_availability_strategy(strategy);
+        }
+        if let Some(control) = self.throughput_control {
+            builder = builder.with_throughput_control(control);
+        }
+        if !self.custom_headers.is_empty() {
+            builder = builder.with_custom_headers(self.custom_headers);
+        }
+        let mut options = builder.build();
+        options.patch_strategy = self.patch_strategy;
+        options
     }
-    if let Some(regions) = excluded_regions {
-        builder = builder.with_excluded_regions(regions);
-    }
-    if let Some(policy) = configured_driver_timeout_policy {
-        builder = builder.with_end_to_end_latency_policy(policy);
-    }
-    if let Some(strategy) = availability_strategy {
-        builder = builder.with_availability_strategy(strategy);
-    }
-    if let Some(control) = throughput_control {
-        builder = builder.with_throughput_control(control);
-    }
-    if !custom_headers.is_empty() {
-        builder = builder.with_custom_headers(custom_headers);
-    }
-    builder.build()
 }
 
 /// Convert one JSON value into one partition key value.
@@ -354,34 +382,33 @@ pub(super) fn extract_partition_key_from_body(
             "Container metadata requires partition-key paths",
         ));
     }
-    let retrieve = |tokens: Vec<&str>| -> PyResult<Option<Value>> {
+    let undefined = || Value::Object(Default::default());
+    let retrieve = |tokens: Vec<&str>| -> PyResult<Value> {
         let mut value = document;
         for token in tokens {
             if !value.get().starts_with('{') {
-                return Ok(None);
+                return Ok(undefined());
             }
             value = match raw_property(value, token, false)
                 .map_err(|error| PyValueError::new_err(format!("Invalid item JSON: {error}")))?
             {
                 Some(value) => value,
-                None => return Ok(None),
+                None => return Ok(undefined()),
             };
         }
         if value.get().starts_with('{') {
-            Ok(None)
+            Ok(undefined())
         } else {
-            serde_json::from_str(value.get())
-                .map(Some)
-                .map_err(|error| {
-                    PyValueError::new_err(format!("Invalid partition-key value: {error}"))
-                })
+            serde_json::from_str(value.get()).map_err(|error| {
+                PyValueError::new_err(format!("Invalid partition-key value: {error}"))
+            })
         }
     };
     let values = match definition.kind() {
         PartitionKeyKind::MultiHash => definition
             .paths()
             .iter()
-            .map(|path| Ok(retrieve(partition_key_path_tokens(path)?)?.unwrap_or(Value::Null)))
+            .map(|path| retrieve(partition_key_path_tokens(path)?))
             .collect::<PyResult<Vec<Value>>>()?,
         PartitionKeyKind::Hash | PartitionKeyKind::Range => {
             let mut tokens = Vec::new();
@@ -390,11 +417,8 @@ pub(super) fn extract_partition_key_from_body(
             }
             match retrieve(tokens)? {
                 // A non-empty list gives one value per level.
-                Some(Value::Array(values)) if !values.is_empty() => values,
-                Some(value) => vec![value],
-                // The container's systemKey flag is not available here, so a
-                // missing value always becomes undefined.
-                None => vec![Value::Object(Default::default())],
+                Value::Array(values) if !values.is_empty() => values,
+                value => vec![value],
             }
         }
         _ => return Err(PyValueError::new_err("Unsupported partition-key kind")),
@@ -488,20 +512,19 @@ pub(crate) fn extract_database_prepared_inputs<'py>(
     prepared: &Bound<'py, PyAny>,
     error_message: &'static str,
 ) -> PyResult<(String, RequestHeadersAndOptions)> {
-    let database_id = extract_required_item_id(prepared, error_message)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, modifiers))
+    let database_id = extract_required_target_id(prepared, error_message)?;
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((database_id, request_settings))
 }
 
-/// Read the database ID and request settings for listing or querying
-/// containers.
-pub(crate) fn extract_container_feed_prepared_inputs<'py>(
+/// Read the database ID and request settings for creating, listing or querying containers.
+pub(crate) fn extract_database_link_inputs<'py>(
     prepared: &Bound<'py, PyAny>,
 ) -> PyResult<(String, RequestHeadersAndOptions)> {
     let link: String = prepared.getattr("container_link")?.extract()?;
     let database_id = parse_database_link(&link)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, modifiers))
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((database_id, request_settings))
 }
 
 /// Read the database ID, container ID and request settings for reading,
@@ -511,8 +534,8 @@ pub(crate) fn extract_container_point_prepared_inputs<'py>(
 ) -> PyResult<(String, String, RequestHeadersAndOptions)> {
     let link: String = prepared.getattr("container_link")?.extract()?;
     let (database_id, container_id) = parse_container_link(&link)?;
-    let modifiers = super::settings::extract_settings(prepared)?;
-    Ok((database_id, container_id, modifiers))
+    let request_settings = super::settings::extract_settings(prepared)?;
+    Ok((database_id, container_id, request_settings))
 }
 
 /// Parse `dbs/<db>` into a database name.
@@ -533,7 +556,7 @@ mod tests {
     use pyo3::types::PyDict;
 
     fn empty_request(py: Python<'_>) -> Bound<'_, PyAny> {
-        py.import_bound("types")
+        py.import("types")
             .unwrap()
             .getattr("SimpleNamespace")
             .unwrap()
@@ -543,19 +566,19 @@ mod tests {
 
     #[test]
     fn body_is_copied_as_bytes_not_read_one_byte_at_a_time() {
-        pyo3::prepare_freethreaded_python();
-        let owned = Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        pyo3::Python::initialize();
+        let owned = Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                "class Body(bytes):\n    def __iter__(self):\n        raise AssertionError('must copy bytes directly')\n",
-                "body_copy_test.py",
-                "body_copy_test",
+                c"class Body(bytes):\n    def __iter__(self):\n        raise AssertionError('must copy bytes directly')\n",
+                c"body_copy_test.py",
+                c"body_copy_test",
             )
             .unwrap();
             let body = module
                 .getattr("Body")
                 .unwrap()
-                .call1((PyBytes::new_bound(py, b"\0\xff{}"),))
+                .call1((PyBytes::new(py, b"\0\xff{}"),))
                 .unwrap();
             let request = empty_request(py);
             request.setattr("body_bytes", body).unwrap();
@@ -566,14 +589,15 @@ mod tests {
 
     #[test]
     fn body_must_be_bytes_not_a_list_or_bytearray() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
             let request = empty_request(py);
             for value in [
-                vec![1u8, 2u8].into_py(py),
-                pyo3::types::PyByteArray::new_bound(py, b"{}")
+                pyo3::types::PyList::new(py, [1u8, 2u8])
+                    .unwrap()
                     .into_any()
                     .unbind(),
+                pyo3::types::PyByteArray::new(py, b"{}").into_any().unbind(),
             ] {
                 request.setattr("body_bytes", value).unwrap();
                 assert!(extract_body_bytes(&request)
@@ -581,7 +605,7 @@ mod tests {
                     .is_instance_of::<pyo3::exceptions::PyTypeError>(py));
             }
             request
-                .setattr("body_bytes", PyBytes::new_bound(py, b""))
+                .setattr("body_bytes", PyBytes::new(py, b""))
                 .unwrap();
             assert!(extract_body_bytes(&request).unwrap().is_empty());
         });
@@ -640,7 +664,7 @@ mod tests {
 
     #[test]
     fn partition_key_from_body_keeps_value_shapes_and_path_rules() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for (kind, paths, body, header) in [
             ("Hash", vec!["/pk"], r#"{"pk":"a"}"#, r#"["a"]"#),
             ("Hash", vec!["/pk"], r#"{"pk":null}"#, "[null]"),
@@ -677,17 +701,18 @@ mod tests {
                 r#"{"tenant":"t","id":"minted"}"#,
                 r#"["t","minted"]"#,
             ),
+            ("MultiHash", vec!["/a", "/b"], r#"{"a":"x"}"#, r#"["x",{}]"#),
             (
                 "MultiHash",
-                vec!["/a", "/b"],
-                r#"{"a":"x"}"#,
-                r#"["x",null]"#,
+                vec!["/a", "/b", "/c/d"],
+                r#"{"b":null,"c":{"d":"x"}}"#,
+                r#"[{},null,"x"]"#,
             ),
             (
                 "MultiHash",
                 vec!["/a", "/b"],
                 r#"{"a":{},"b":null}"#,
-                "[null,null]",
+                "[{},null]",
             ),
         ] {
             let definition = serde_json::from_value(serde_json::json!({
@@ -704,7 +729,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_rejects_invalid_input_instead_of_guessing() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for (kind, path, body) in [
             ("Hash", "/pk", "not JSON"),
             ("Hash", "/pk", "[]"),
@@ -726,7 +751,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_ignores_unrelated_surrogates_without_changing_bytes() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         for (kind, paths, body, header) in [
             (
                 "Hash",
@@ -825,7 +850,7 @@ mod tests {
                 "MultiHash",
                 vec!["/tenant", "/id"],
                 r#"{"tenant":{"note":"\ud800"},"id":"order"}"#,
-                r#"[null,"order"]"#,
+                r#"[{},"order"]"#,
             ),
             (
                 "Hash",
@@ -851,7 +876,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_still_rejects_malformed_ignored_fields() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");
         for body in [
             br#"{"pk":"p","note":"\ud80"}"#.as_slice(),
@@ -876,7 +901,7 @@ mod tests {
     fn body_key_extraction_rejects_valid_json_that_is_not_an_object() {
         // replace_item accepts JSON text, so valid JSON of the wrong shape reaches
         // this check and must fail before a request is sent.
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");
         for body in [b"[1, 2]".as_slice(), br#""order""#, b"5", b"null"] {
             let error = super::extract_partition_key_from_body(&definition, body).unwrap_err();
@@ -891,7 +916,7 @@ mod tests {
 
     #[test]
     fn body_key_extraction_rejects_surrogates_in_selected_driver_strings() {
-        pyo3::prepare_freethreaded_python();
+        pyo3::Python::initialize();
         let definition = azure_data_cosmos_driver::models::PartitionKeyDefinition::from("/pk");
         for body in [
             br#"{"pk":"\ud800"}"#.as_slice(),
@@ -908,31 +933,29 @@ mod tests {
     }
     #[test]
     fn database_input_extraction_does_not_require_container_fields() {
-        pyo3::prepare_freethreaded_python();
-        Python::with_gil(|py| {
-            let attributes = PyDict::new_bound(py);
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let attributes = PyDict::new(py);
             attributes.set_item("protocol_version", 4).unwrap();
             attributes
                 .set_item("settings", crate::wire::settings::test_settings(py))
                 .unwrap();
-            attributes
-                .set_item("headers", PyDict::new_bound(py))
-                .unwrap();
-            attributes.set_item("item_id", "db1").unwrap();
+            attributes.set_item("headers", PyDict::new(py)).unwrap();
+            attributes.set_item("target_id", "db1").unwrap();
             let prepared = py
-                .import_bound("types")
+                .import("types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap()
                 .call((), Some(&attributes))
                 .unwrap();
 
-            let (database_id, modifiers) =
+            let (database_id, request_settings) =
                 extract_database_prepared_inputs(&prepared, "database id required")
                     .expect("database extraction must succeed");
 
             assert_eq!(database_id, "db1");
-            assert!(modifiers.custom_headers.is_empty());
+            assert!(request_settings.custom_headers.is_empty());
         });
     }
 }

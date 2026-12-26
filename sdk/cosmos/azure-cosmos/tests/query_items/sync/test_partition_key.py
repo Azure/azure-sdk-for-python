@@ -196,7 +196,7 @@ class TestPartitionKey:
         pk_val: PkField = partition_key.NonePartitionKeyValue  # type: ignore[assignment]
         # Control-plane container creation.
         container_id = "container_with_no_pk" + str(uuid.uuid4())
-        setup["key_db"].create_container_if_not_exists(
+        setup["key_db"].create_container(
             id=container_id,
             partition_key=PartitionKey(path="/pk", kind='Hash', version=version)
         )
@@ -213,7 +213,7 @@ class TestPartitionKey:
         pk_vals = [None, partition_key.NullPartitionKeyValue]
         # Control-plane container creation.
         container_id = "container_with_nul_pk" + str(uuid.uuid4())
-        setup["key_db"].create_container_if_not_exists(
+        setup["key_db"].create_container(
             id=container_id,
             partition_key=PartitionKey(path="/pk", kind='Hash', version=version)
         )

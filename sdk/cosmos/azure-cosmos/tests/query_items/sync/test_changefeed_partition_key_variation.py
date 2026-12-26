@@ -91,7 +91,7 @@ class TestChangeFeedPKVariation(unittest.TestCase):
     def setUpClass(cls):
         # Key-auth setup client is used for container lifecycle (control-plane) in this test.
         cls.key_client = clients.create_setup_client()
-        cls.key_db = cls.key_client.create_database_if_not_exists(cls.TEST_DATABASE_ID)
+        cls.key_db = cls.key_client.create_database(cls.TEST_DATABASE_ID)
         # Microsoft Entra ID (or key) client for data-plane operations
         cls.client = clients.create_data_client()
         cls.db = cls.client.get_database_client(cls.TEST_DATABASE_ID)

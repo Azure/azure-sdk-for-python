@@ -6,6 +6,7 @@ import base64
 import inspect
 import json
 import time
+import uuid
 from collections import Counter
 
 import pytest
@@ -13,12 +14,14 @@ import pytest_asyncio
 
 from _item_routing import assert_regions, record_item_regions
 from azure.cosmos import PartitionKey
-from azure.cosmos.exceptions import CosmosHttpResponseError
-from azure.cosmos.partition_key import _get_partition_key_from_partition_key_definition
+from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceExistsError, CosmosResourceNotFoundError
+from azure.cosmos.http_constants import HttpHeaders
 from common.change_feed_samples import load_change_feed_sample
 from config.clients import create_data_client, create_data_client_async, create_setup_client
+from config.diagnostics import fault_rule_hit_count
 from config.resources import wait_for_container_aad_async
 from config.settings import TestSettings, unique_database_id
+from execute_item_batch._helpers import requires_fault_probes, rule
 from query_items.sync.test_excluded_locations import read_item_test_data
 
 
@@ -77,6 +80,67 @@ async def poll(container, **kwargs):
     return rows, token
 
 
+async def create_order(container, item):
+    """Create an item, even if the reply to the first attempt is lost.
+
+    The client can then send the create again and get a 409, because the item already
+    exists. The unique createId shows whether this call created the stored item.
+    """
+    item = {**item, "createId": uuid.uuid4().hex}
+    try:
+        await result(container.create_item(item))
+    except CosmosResourceExistsError:
+        stored = await result(container.read_item(item["id"], partition_key=item["pk"]))
+        if stored.get("createId") != item["createId"]:
+            raise
+
+
+async def delete_order(container, item):
+    """Delete an item, even if the reply to the first attempt is lost.
+
+    The client can then send the delete again and get a 404, because the item is
+    already gone. A 404 alone does not prove that, so the test must also find
+    exactly one delete for the item in the change feed.
+    """
+    try:
+        await result(container.delete_item(item["id"], partition_key=item["pk"]))
+    except CosmosResourceNotFoundError:
+        pass
+
+
+async def check_all_versions_and_deletes(container):
+    """Create and delete four items, and check that the feed lists each change exactly once."""
+    mode = "AllVersionsAndDeletes"
+    try:
+        empty, start = await poll(container, mode=mode)
+    except CosmosHttpResponseError as error:
+        if error.status_code != 400 or "All Versions and Deletes" not in str(error) or "must be enabled" not in str(error):
+            raise
+        pytest.skip("environment-gap: this account does not have All Versions and Deletes enabled")
+    assert empty == []
+    _, scoped = await poll(container, mode=mode, partition_key="pk1")
+    items = [{"id": f"doc{i}", "pk": f"pk{i}"} for i in range(4)]
+    for item in items:
+        await create_order(container, item)
+    creates, after_create = await poll(container, mode=mode, continuation=start)
+    expected = sorted(i["id"] for i in items)
+    assert sorted((r["metadata"]["operationType"], r["current"]["id"]) for r in creates) == [
+        ("create", item_id) for item_id in expected
+    ]
+    scoped_rows, _ = await poll(container, mode=mode, partition_key="pk1", continuation=scoped)
+    assert [r["current"]["id"] for r in scoped_rows] == ["doc1"]
+    for item in items:
+        await delete_order(container, item)
+    deletes, _ = await poll(container, mode=mode, continuation=after_create)
+    assert sorted((r["metadata"]["operationType"], r["metadata"].get("id") or r["previous"]["id"])
+                  for r in deletes) == [("delete", item_id) for item_id in expected]
+    replay, _ = await poll(container, mode=mode, continuation=start)
+    assert Counter((r["metadata"]["operationType"], r["current"].get("id") or r["metadata"].get("id")
+                    or r["previous"]["id"]) for r in replay) == Counter(
+        (op, item_id) for op in ("create", "delete") for item_id in expected
+    )
+
+
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
 @pytest.mark.asyncio
@@ -92,6 +156,55 @@ async def test_feed_range_sample_resumes_after_empty_page(containers, asynchrono
     output = capsys.readouterr().out
     assert "Processed 3 new changes (skipped the 1 already-processed items)" in output
     assert output.count("New change: resume-demo-") == 3
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("feed", ["partition-query", "unrestricted-query", "change-feed"])
+async def test_page_checkpoint_survives_competing_failure(containers, asynchronous, feed):
+    _, create = containers
+    orders = create()
+    for order_id in ("1", "2", "3"):
+        await result(orders.create_item({"id": order_id, "pk": "customer"}))
+
+    def make_pager(continuation=None):
+        if feed == "change-feed":
+            start = {"start_time": "Beginning"} if continuation is None else {"continuation": continuation}
+            return orders.query_items_change_feed(partition_key="customer", max_item_count=1, **start)
+        scope = {"partition_key": "customer"} if feed == "partition-query" else {}
+        return orders.query_items("SELECT * FROM c", max_item_count=1, continuation=continuation, **scope)
+
+    pager = make_pager()
+    pages = pager.by_page()
+    first = [row async for row in await anext(pages)] if asynchronous else list(next(pages))
+    assert len(first) == 1
+    before = pager.get_response_headers()
+    activity_id = before[HttpHeaders.ActivityId]
+    charge = before[HttpHeaders.RequestCharge]
+    assert activity_id and float(charge) > 0
+
+    # Replace the shared headers before asking the page iterator for its checkpoint.
+    with pytest.raises(CosmosResourceNotFoundError) as caught:
+        await result(orders.read_item("missing", partition_key="customer"))
+    failed_id = caught.value.headers[HttpHeaders.ActivityId]
+    assert failed_id and failed_id != activity_id
+    assert orders.client_connection.last_response_headers[HttpHeaders.ActivityId] == failed_id
+
+    token = pages.continuation_token
+    assert token
+    after = pager.get_response_headers()
+    assert after[HttpHeaders.ActivityId] == activity_id
+    assert after[HttpHeaders.RequestCharge] == charge
+    assert after[HttpHeaders.Continuation] == token
+    assert orders.client_connection.last_response_headers[HttpHeaders.ActivityId] == failed_id
+
+    resumed = make_pager(token)
+    remaining = [row async for row in resumed] if asynchronous else list(resumed)
+    rows = first + remaining
+    if feed == "change-feed":
+        rows = [row["current"] for row in rows]
+    assert sorted(row["id"] for row in rows) == ["1", "2", "3"]
 
 
 @pytest.mark.cosmosEmulator
@@ -142,10 +255,7 @@ async def test_partition_key_version_1_properties(containers, asynchronous):
     _, create = containers
     container = create(PartitionKey(path="/pk", version=1))
     properties = await result(container.read())
-    definition = dict(properties["partitionKey"])
-    definition.pop("version", None)
-    key = _get_partition_key_from_partition_key_definition(definition)
-    assert key.kind == "Hash" and key.version == 1
+    assert properties["partitionKey"]["version"] == 1
     for value in ("one", "two", "three"):
         await result(container.create_item({"id": value, "pk": value}))
         assert await result(container.feed_range_from_partition_key(value))
@@ -178,35 +288,39 @@ async def test_container_recreate_change_feed(containers, asynchronous):
 async def test_query_change_feed_all_versions_and_deletes(containers, asynchronous):
     _, create = containers
     container = create(**({"change_feed_policy": {"retentionDuration": 10}} if TestSettings.is_emulator else {}))
-    mode = "AllVersionsAndDeletes"
+    await check_all_versions_and_deletes(container)
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.cosmosSdkFaultInjection
+@requires_fault_probes
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_all_versions_and_deletes_after_lost_replies(containers, asynchronous):
+    # The service saves the first create and the first delete, but both replies are lost.
+    db, create = containers
+    orders = create(**({"change_feed_policy": {"retentionDuration": 10}} if TestSettings.is_emulator else {}))
+    faults = [rule(orders, operation, error_type="ResponseTimeoutAfterService", hit_limit=1)
+              for operation in ("CreateItem", "DeleteItem")]
+    client = (create_data_client_async if asynchronous else create_data_client)(fault_rules=faults)
     try:
-        empty, start = await poll(container, mode=mode)
-    except CosmosHttpResponseError as error:
-        if error.status_code != 400 or "All Versions and Deletes" not in str(error) or "must be enabled" not in str(error):
-            raise
-        pytest.skip("environment-gap: this account does not have All Versions and Deletes enabled")
-    assert empty == []
-    _, scoped = await poll(container, mode=mode, partition_key="pk1")
-    items = [{"id": f"doc{i}", "pk": f"pk{i}"} for i in range(4)]
-    for item in items:
-        await result(container.create_item(item))
-    creates, after_create = await poll(container, mode=mode, continuation=start)
-    expected = sorted(i["id"] for i in items)
-    assert sorted((r["metadata"]["operationType"], r["current"]["id"]) for r in creates) == [
-        ("create", item_id) for item_id in expected
-    ]
-    scoped_rows, _ = await poll(container, mode=mode, partition_key="pk1", continuation=scoped)
-    assert [r["current"]["id"] for r in scoped_rows] == ["doc1"]
-    for item in items:
-        await result(container.delete_item(item["id"], partition_key=item["pk"]))
-    deletes, _ = await poll(container, mode=mode, continuation=after_create)
-    assert sorted((r["metadata"]["operationType"], r["metadata"].get("id") or r["previous"]["id"])
-                  for r in deletes) == [("delete", item_id) for item_id in expected]
-    replay, _ = await poll(container, mode=mode, continuation=start)
-    assert Counter((r["metadata"]["operationType"], r["current"].get("id") or r["metadata"].get("id")
-                    or r["previous"]["id"]) for r in replay) == Counter(
-        (op, item_id) for op in ("create", "delete") for item_id in expected
-    )
+        if asynchronous:
+            await client.__aenter__()
+        await check_all_versions_and_deletes(client.get_database_client(db.id).get_container_client(orders.id))
+        assert [fault_rule_hit_count(client, fault["id"]) for fault in faults] == [1, 1]
+    finally:
+        await result(client.close())
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_create_order_keeps_a_real_conflict(containers, asynchronous):
+    _, create = containers
+    orders = create()
+    await result(orders.create_item({"id": "doc0", "pk": "pk0"}))
+    with pytest.raises(CosmosResourceExistsError):
+        await create_order(orders, {"id": "doc0", "pk": "pk0"})
 
 
 @pytest.mark.cosmosEmulator
@@ -260,7 +374,7 @@ async def test_query_change_feed_all_versions_and_deletes_errors(containers, asy
 async def test_query_change_feed_with_multi_partition(containers, asynchronous):
     db, create = containers
     container = create(offer_throughput=11000)
-    await wait_for_container_aad_async(db.id, container.id, change_feed=True)
+    await wait_for_container_aad_async(db.id, container.id, multi_partition_change_feed=True)
     for i, key in enumerate(("pk", "pk2", "pk3", "pk4"), 1):
         await result(container.create_item({"id": f"doc{i}", "pk": key}))
     rows, token = await poll(container, start_time="Beginning")

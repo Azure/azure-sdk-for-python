@@ -13,6 +13,7 @@ from azure.core import MatchConditions
 from .._base import _get_match_headers, validate_cache_staleness_value
 from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._availability_strategy_config import DEFAULT_THRESHOLD_MS
+from .._helpers._arguments import validate_locations, validate_seconds
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from .partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from .request_settings import (
@@ -33,14 +34,55 @@ class PreparedRead:
     headers: dict[str, str]
 
 
+def resolve_item_target(item: str | Mapping[str, Any]) -> tuple[Optional[str], Optional[str]]:
+    """Return the item ID or the saved item's self link, never both.
+
+    :param item: The item ID, or an item dictionary. A dictionary's ``_self`` link is used when
+        present; otherwise its ``id`` is used.
+    :type item: str or Mapping[str, Any]
+    :return: The item ID and the self link. Exactly one of them is set.
+    :rtype: tuple[Optional[str], Optional[str]]
+    :raises KeyError: The dictionary has neither ``_self`` nor ``id``.
+    :raises TypeError: ``item`` is not a string or a dictionary, or ``_self`` or ``id`` is not a string.
+    :raises ValueError: ``id`` is an empty string.
+    """
+    if isinstance(item, str):
+        return _validate_item_id(item), None
+    if not isinstance(item, Mapping):
+        raise TypeError("Pass an item ID or an item dictionary.")
+    missing = object()
+    link = item.get("_self", missing)
+    if link is not missing:
+        if not isinstance(link, str):
+            raise TypeError("An item's _self link must be a string.")
+        return None, link
+    item_id = item.get("id", missing)
+    if item_id is missing:
+        raise KeyError(
+            "The item has no '_self' link or 'id'. Pass the item ID, or call create_item() "
+            "with no_response=False to get the saved item back."
+        )
+    return _validate_item_id(item_id), None
+
+
+def _validate_item_id(item_id: object) -> str:
+    if not isinstance(item_id, str):
+        raise TypeError("The item 'id' must be a string.")
+    if not item_id:
+        raise ValueError("The item 'id' must not be empty.")
+    return item_id
+
+
 def normalize_key_component(value):
-    if isinstance(value, dict) and not value:
+    if value is NonePartitionKeyValue or isinstance(value, _Undefined) or (isinstance(value, Mapping) and not value):
         return UNDEFINED_PARTITION_KEY
+    if value is NullPartitionKeyValue or isinstance(value, _Empty):
+        return None
     if isinstance(value, str):
         text = str.__str__(value)
-        if text.isascii():
-            return text
-        return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+        if not text.isascii():
+            text = text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+        return text
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
@@ -51,17 +93,12 @@ def normalize_key_component(value):
 
 
 def binding_partition_key(value):
-    if isinstance(value, _Undefined):
-        return BindingPartitionKey("components", (UNDEFINED_PARTITION_KEY,))
     if isinstance(value, _Empty):
         return BindingPartitionKey("empty_sentinel")
     if isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
         if not value:
             return BindingPartitionKey("empty_sequence")
-        return BindingPartitionKey("components", tuple(
-            None if isinstance(component, (_Undefined, _Empty)) else normalize_key_component(component)
-            for component in value
-        ))
+        return BindingPartitionKey("components", tuple(map(normalize_key_component, value)))
     return BindingPartitionKey("components", (normalize_key_component(value),))
 
 
@@ -108,7 +145,8 @@ _RESERVED_FEED_HEADERS = frozenset({
     "x-ms-documentdb-responsecontinuationtokenlimitinkb",
 })
 
-_READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | {
+_RANGE_ROUTING_HEADERS = frozenset({"x-ms-start-epk", "x-ms-end-epk", "x-ms-read-key-type"})
+_READ_MANY_UNSUPPORTED_HEADERS = _MULTI_ITEM_UNSUPPORTED_HEADERS | _RANGE_ROUTING_HEADERS | {
     "if-none-match", "if-match", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
     "x-ms-documentdb-isquery", "x-ms-cosmos-correlated-activityid",
 }
@@ -122,13 +160,12 @@ HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADER
 }
 
 
-def operation_timeout(timeout, name="timeout", *, client_default=False):
-    """Validate the initial timeout and round only per-call overrides up to one second.
+def operation_timeout(timeout, name="timeout"):
+    """Validate the initial timeout and round values below one second up to one second.
 
     :param timeout: The timeout in seconds, or None for no timeout.
     :type timeout: float or int or None
     :param str name: The option name to use in error messages.
-    :keyword bool client_default: Whether the value sets the client's default timeout.
     :return: The initial time limit in seconds, or None.
     :rtype: float or int or None
     :raises TypeError: The timeout is not a number.
@@ -136,13 +173,7 @@ def operation_timeout(timeout, name="timeout", *, client_default=False):
     """
     if timeout is None:
         return None
-    if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
-        raise TypeError(f"{name} must be a number of seconds.")
-    # A large integer below the limit can round up to it when sent as seconds.
-    if not 0 <= timeout < 2**64 or float(timeout) >= 2**64:
-        raise ValueError(f"{name} must be finite, not negative and less than 2**64.")
-    if client_default and timeout < 1:
-        raise ValueError(f"{name} must be at least one second.")
+    validate_seconds(timeout, name)
     return max(timeout, 1)
 
 
@@ -187,6 +218,14 @@ def check_conditions(operation, conditions):
     is_read = operation == "read_item"
     allowed = "if-none-match" if is_read else "if-match"
     for name, value in conditions:
+        if is_read and name == "if-match":
+            raise TypeError(
+                "read_item() does not support If-Match conditions "
+                "(MatchConditions.IfNotModified or MatchConditions.IfPresent). "
+                "To check the version you read, compare the returned _etag with your saved ETag. "
+                "To prevent overwriting a newer version, pass the saved ETag with "
+                "MatchConditions.IfNotModified on the write itself."
+            )
         if operation in ("create_item", "execute_item_batch", "delete_all_items_by_partition_key") or name != allowed:
             raise TypeError(f"{operation}() does not support {name.title()} conditions.")
         if not isinstance(value, str):
@@ -212,10 +251,7 @@ def _operation_options(operation):
         if change_feed:
             excluded += ("availability_strategy", "max_integrated_cache_staleness_in_ms")
         supported = {k: v for k, v in supported.items() if k not in excluded}
-        unsupported_headers = _RESERVED_FEED_HEADERS
-        if change_feed:
-            # The change feed sends the caller's own headers as given.
-            unsupported_headers = frozenset()
+        unsupported_headers = _RANGE_ROUTING_HEADERS if change_feed else _RESERVED_FEED_HEADERS
     if operation == "read_items":
         supported = {key: value for key, value in supported.items() if key not in ("access_condition", "content_type")}
         unsupported_headers = _READ_MANY_UNSUPPORTED_HEADERS
@@ -233,7 +269,7 @@ def _operation_options(operation):
             }
             unsupported_headers |= _MULTI_ITEM_UNSUPPORTED_HEADERS | {
                 "x-ms-max-item-count", "x-ms-documentdb-partitionkey", "x-ms-documentdb-partitionkeyrangeid",
-                "content-type",
+                "x-ms-start-epk", "x-ms-end-epk", "content-type",
             }
         elif operation == "execute_item_batch":
             unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS
@@ -242,6 +278,7 @@ def _operation_options(operation):
 
 def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     kwargs: dict[str, Any], default_headers, *, operation="read_item", started=None, client_headers=None,
+    client_strategy=None,
 ):
     """Check the request options shared by item reads and writes before doing any network work.
 
@@ -254,6 +291,8 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
     :paramtype started: float or None
     :keyword client_headers: The headers set on the client for every request, or None.
     :paramtype client_headers: Mapping[str, str] or None
+    :keyword client_strategy: The client's hedging strategy to reuse when the request specifies True.
+    :paramtype client_strategy: CrossRegionHedgingStrategy or None
     :return: The request headers, the request settings, and the deadline (None when there is no timeout).
     :rtype: tuple[dict[str, str], RequestSettings, float or None]
     """
@@ -323,6 +362,8 @@ def item_settings(  # pylint: disable=too-many-branches,too-many-statements
         # including a feed_options that request_options hides.
         condition = conditions[0][1] if conditions else None
 
+    if options.get("availabilityStrategy") is True and client_strategy is not None:
+        options["availabilityStrategy"] = {"threshold_ms": client_strategy.threshold_ms}
     settings = _build_item_settings(options, headers, default_headers, operation, is_read, condition)
     if settings.excluded_locations is not None:
         record_excluded_locations(settings.excluded_locations)
@@ -358,11 +399,10 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
         validate_cache_staleness_value(max_age)
         headers.pop("x-ms-dedicatedgateway-max-age", None)
         # A value of 0 sends no header, as in earlier versions.
-        if type(max_age) is int and max_age == 0:  # pylint: disable=unidiomatic-typecheck
+        if max_age == 0:
             max_age = None
     regions = options.get("excludedLocations")
-    if isinstance(regions, str):
-        raise TypeError("excluded_locations must be a sequence of region strings.")
+    validate_locations(regions, "excluded_locations")
     timeout = operation_timeout(options.get("timeout"), f"{operation} timeout")
     return RequestSettings(
         priority=priority,

@@ -312,8 +312,6 @@ def _prepare_call(operation: str, kwargs: dict[str, Any], supported: tuple[str, 
 
 def resource_arguments(operation: str, *supported: str, **options: Any) -> dict[str, Any]:
     started = time.monotonic()
-    if "timeout_scope" in options and options["timeout_scope"] not in ("page", "operation"):
-        raise ValueError("timeout_scope must be 'page' or 'operation'.")
     arguments = call_options(**options)
     _prepare_call(operation, arguments, supported, "")
     arguments["_resource_started_at"] = started

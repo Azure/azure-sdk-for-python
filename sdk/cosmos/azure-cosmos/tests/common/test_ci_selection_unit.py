@@ -29,20 +29,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 
 # Tests that no CI pipeline runs yet, each with the reason. These tests are not
 # skipped; they are simply not run in CI.
-_RERANKER_GAP = "environment-gap: no semanticReranker CI job with a configured inference service"
-CI_SELECTION_GAPS = {
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker": _RERANKER_GAP,
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_json_documents":
-        _RERANKER_GAP,
-    "semantic_rerank/sync/test_semantic_reranker.py::TestSemanticReranker::test_semantic_reranker_nested_json_documents":
-        _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async":
-        _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_json_documents":
-        _RERANKER_GAP,
-    "semantic_rerank/aio/test_semantic_reranker_async.py::TestSemanticRerankerAsync::test_semantic_reranker_async_nested_json_documents":
-        _RERANKER_GAP,
-}
+CI_SELECTION_GAPS = {}
 
 
 def _config_nodes(value):

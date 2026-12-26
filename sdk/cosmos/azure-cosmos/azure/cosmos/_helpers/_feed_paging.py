@@ -6,20 +6,17 @@ from __future__ import annotations
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
-import json
-import math
 from threading import Lock
 import time
 
-from azure.core.exceptions import AzureError
+from azure.core.exceptions import AzureError, DecodeError
 from azure.core.tracing.decorator import distributed_trace
 from azure.core.utils import CaseInsensitiveDict
 
 from .. import _utils
 from .._backend.item_client import _remaining
-from .._cosmos_responses import CosmosItemPaged
+from .._cosmos_responses import CosmosItemPaged, _RequestCharge
 from .._query_advisor import get_query_advice_info
-from .._response_decoding import decode_response_body
 from ..exceptions import CosmosClientTimeoutError
 from ..http_constants import HttpHeaders
 from ._feed_request import FeedConfig, validate_token
@@ -28,7 +25,7 @@ from ._feed_request import FeedConfig, validate_token
 @dataclass
 class _PageResponses:
     headers: CaseInsensitiveDict = field(default_factory=CaseInsensitiveDict)
-    charge: float | None = None
+    charge: _RequestCharge = field(default_factory=_RequestCharge)
     last_body: dict | None = None
 
 
@@ -52,7 +49,7 @@ def _snapshot_headers(headers):
 
 class QueryHeaders(CaseInsensitiveDict):
     # Several independent by_page() iterators can publish to one pager.
-    page_id: object | None = None
+    owner: object | None = None
 
 
 class FeedPageState:  # pylint: disable=too-many-instance-attributes
@@ -62,8 +59,8 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         self.config = config
         self.headers = headers
         self.token = self.delivered = token
-        # Marks the delivered page until its continuation token is read.
-        self.pending_page = None
+        self.iterator_id = object()
+        self.bookmark_pending = False
         self.last_service_token = token
         self.cursor = None
         self.failed = self.done = False
@@ -74,9 +71,9 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
     def is_query(self):
         return self.config.operation == "query_items"
 
-    def ensure_cursor(self, binding):
+    def ensure_cursor(self, extension):
         if self.cursor is None:
-            cursor = binding._ItemFeedCursor()  # pylint: disable=protected-access
+            cursor = extension._ItemFeedCursor()  # pylint: disable=protected-access
             if not hasattr(cursor, "can_retry_setup") or (self.is_query and not hasattr(cursor, "query_continuation")):
                 raise RuntimeError("The installed azure-cosmos package is missing a component needed to read "
                                    "item pages. Reinstall the package and try again.")
@@ -100,15 +97,20 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
 
     @contextmanager
     def fetching(self):
-        if self.failed:
-            raise RuntimeError(self.failed_message())
         with _holding(self.lock, f"Concurrent use of a {self.config.operation} pager is not supported."):
+            if self.failed:
+                raise RuntimeError(self.failed_message())
+            if self.done:
+                # Let the iterator signal exhaustion without recording a fetch or a failure.
+                yield None
+                return
             try:
                 self.page = _PageResponses()
                 with self.config.logging.fetch():
                     yield None if self.config.timeout is None else time.monotonic() + self.config.timeout
             except BaseException as error:
-                if self.is_query and isinstance(error, AzureError) and not error.continuation_token:
+                if (isinstance(error, AzureError) and not error.continuation_token
+                        and (self.is_query or isinstance(error, DecodeError))):
                     error.continuation_token = self.delivered
                 if not (isinstance(error, AzureError) and not isinstance(error, CosmosClientTimeoutError)
                         and self.cursor is not None and self.cursor.can_retry_setup):
@@ -118,12 +120,15 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
 
     @property
     def continuation_token(self):
-        if self.pending_page is None or self.failed:
+        if not self.bookmark_pending or self.failed:
             return self.delivered
         with _holding(self.lock, "Cannot save a continuation during a page fetch."):
-            page, self.delivered = self.pending_page, self.cursor.query_continuation()
-            self.pending_page = None
-            if self.delivered is not None and self.headers.page_id is page:
+            # A fetch may have finished or failed before we acquired the lock.
+            if not self.bookmark_pending or self.failed:
+                return self.delivered
+            self.delivered = self.cursor.query_continuation()
+            self.bookmark_pending = False
+            if self.delivered is not None and self.headers.owner is self.iterator_id:
                 self.headers["x-ms-continuation"] = self.delivered
             return self.delivered
 
@@ -136,11 +141,8 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         self.config.connection.last_response_headers = _snapshot_headers(headers)
         self.page.headers.update(headers)
         self.page.last_body = body
-        if "x-ms-request-charge" in headers:
-            self.page.charge = (self.page.charge or 0) + float(headers["x-ms-request-charge"])
-            if not math.isfinite(self.page.charge):
-                raise ValueError("The service returned a non-finite request charge.")
-            self.page.headers["x-ms-request-charge"] = str(self.page.charge)
+        self.page.charge.add(headers)
+        self.page.charge.apply(self.page.headers)
 
     def consume(self, response, deadline):
         headers = response.headers
@@ -148,7 +150,7 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         token = headers.get("x-ms-continuation")
         if not isinstance(more, bool):
             raise RuntimeError(f"The {self.config.operation} response contained invalid paging information.")
-        body = json.loads(decode_response_body(response.body(), operation_context=self.config.operation))
+        body = response.json()
         rows = body.get("Documents") if isinstance(body, dict) else None
         if not isinstance(rows, list):
             raise ValueError(f"{self.config.operation} received an invalid Documents response envelope.")
@@ -159,20 +161,22 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
         self.last_service_token = token
         _remaining(deadline)
         # A cursor may finish without another service response.
-        if rows or headers:
+        if rows or headers or more or response.request_count is not None:
             self.capture(headers, body)
         if not rows and more:
             return None
         _remaining(deadline)
-        final = self.page.headers if self.page.last_body is not None else self.headers.copy()
-        if token is None:
-            final.pop("x-ms-continuation", None)
-        self.headers.clear()
-        self.headers.update(final)
         if self.page.last_body is not None:
+            final = self.page.headers
+            if token is None:
+                final.pop("x-ms-continuation", None)
+            self.headers.clear()
+            self.headers.update(final)
+            self.headers.owner = self.iterator_id
             self.config.connection.last_response_headers = _snapshot_headers(final)
-        self.headers.page_id = page = object()
-        self.pending_page = page if more else None
+        elif self.headers.owner is self.iterator_id:
+            self.headers.pop("x-ms-continuation", None)
+        self.bookmark_pending = more
         self.done = not more
         if self.done:
             self.delivered = None
@@ -202,9 +206,9 @@ class FeedPageIterator:
 
     def __next__(self):
         state = self.state
-        if state.done:
-            raise StopIteration
         with state.fetching() as deadline:
+            if state.done:
+                raise StopIteration
             while True:
                 rows = _FETCH[state.config.operation](state, deadline, **state.config.tracing)
                 if rows is not None:

@@ -34,6 +34,13 @@
             "TestSamples": "false",
             "ChecksOverride": "whl,sdist"
         },
+        "Emulator Tests Python 3.12 HTTP 1.1": {
+            "PythonVersion": "3.12",
+            "CoverageArg": "--disablecov",
+            "TestSamples": "false",
+            "ChecksOverride": "whl",
+            "CosmosForceHttp11": "true"
+        },
         "Emulator Tests Python 3.13 Standard": {
             "PythonVersion": "3.13",
             "CoverageArg": "--disablecov",

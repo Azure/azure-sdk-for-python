@@ -94,7 +94,6 @@ async def test_database_lifecycle(client):
     assert (await client.get_database_client("db1").read())["id"] == "db1"
     with pytest.raises(CosmosResourceExistsError):
         await client.create_database("db1")
-    assert (await client.create_database_if_not_exists("db1")).id == "db1"
     await client.create_database("db2")
     assert await _ids(client.list_databases()) == ["db1", "db2"]
     found = client.query_databases("SELECT * FROM r WHERE r.id = @id", parameters=[{"name": "@id", "value": "db2"}])
@@ -114,7 +113,6 @@ async def test_container_lifecycle(client):
     assert properties["partitionKey"]["paths"] == ["/pk"]
     with pytest.raises(CosmosResourceExistsError):
         await database.create_container("c1", PartitionKey(path="/pk"))
-    assert (await database.create_container_if_not_exists("c1", PartitionKey(path="/pk"))).id == "c1"
     await database.create_container("c2", PartitionKey(path="/pk"))
     assert await _ids(database.list_containers()) == ["c1", "c2"]
     found = database.query_containers("SELECT * FROM r WHERE r.id = @id", parameters=[{"name": "@id", "value": "c2"}])

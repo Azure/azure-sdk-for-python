@@ -64,6 +64,10 @@ _OFFER = "It was removed in this version of the SDK. Use get_throughput() instea
 _REPLACE_THROUGHPUT = "Use begin_replace_throughput() and call result() on the returned poller."
 _CONFLICTS = "Conflict APIs are not available in the preview."
 REMOVED_MEMBERS = [
+    ("client", "create_database_if_not_exists",
+     "Use create_database() to create a database or get_database_client() to access an existing one."),
+    ("database", "create_container_if_not_exists",
+     "Use create_container() to create a container or get_container_client() to access an existing one."),
     ("client", "get_database_account",
      "Account settings are not part of this client. Read them through the Azure management API, "
      "for example with the azure-mgmt-cosmosdb package."),
@@ -72,6 +76,8 @@ REMOVED_MEMBERS = [
     *[("database", name, _USERS) for name in (
         "get_user_client", "list_users", "query_users", "create_user", "upsert_user", "replace_user", "delete_user",
     )],
+    ("container", "semantic_rerank",
+     "Semantic reranking is not a Cosmos DB operation. Use a separate reranking service."),
     ("container", "scripts",
      "Stored procedures, triggers, and user-defined functions are not supported in this version of the SDK."),
     ("container", "is_system_key",
@@ -130,7 +136,7 @@ def test_misspelled_member_keeps_the_usual_error(api, kind):
 
 @pytest.mark.parametrize("client", [CosmosClient, AsyncCosmosClient])
 @pytest.mark.parametrize("field", [
-    "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout",
+    "ReadTimeout", "RecoveryReadTimeout", "DBAReadTimeout", "InferenceRequestTimeout",
     "ProxyConfiguration", "SSLConfiguration", "DisableSSLVerification",
 ])
 @pytest.mark.parametrize("value", [None, False, 30])
@@ -216,12 +222,10 @@ CLIENT_KEY = "a2V5"
 # Every public method that sends a request, with arguments that let it start, and the guidance it gives.
 OPERATIONS = [
     ("client", "create_database", ("sales",), {}, PROPERTIES_HEADERS),
-    ("client", "create_database_if_not_exists", ("sales",), {}, PROPERTIES_HEADERS),
     ("client", "delete_database", ("sales",), {}, DELETE_HEADERS),
     ("client", "list_databases", (), {}, PAGER_HEADERS),
     ("client", "query_databases", ("SELECT * FROM r",), {}, PAGER_HEADERS),
     ("database", "create_container", ("orders",), {}, PROPERTIES_HEADERS),
-    ("database", "create_container_if_not_exists", ("orders",), {}, PROPERTIES_HEADERS),
     ("database", "replace_container", ("orders",), {}, PROPERTIES_HEADERS),
     ("database", "delete_container", ("orders",), {}, DELETE_HEADERS),
     ("database", "list_containers", (), {}, PAGER_HEADERS),
@@ -251,7 +255,7 @@ NEVER_OFFERED = {
     "client": {"close", "get_database_client"},
     "database": {"get_container_client"},
     "container": {
-        "feed_range_from_partition_key", "get_latest_session_token", "is_feed_range_subset", "semantic_rerank",
+        "feed_range_from_partition_key", "get_latest_session_token", "is_feed_range_subset",
     },
 }
 
@@ -278,7 +282,6 @@ def test_connection_retry_policy_is_not_public():
 @pytest.mark.parametrize("method,args", [
     ("feed_range_from_partition_key", ("pk",)),
     ("is_feed_range_subset", ({}, {})),
-    ("semantic_rerank", ()),
 ])
 def test_tracing_cannot_consume_undeclared_keywords(api, method, args):
     with pytest.raises(TypeError, match="merge_span"):
@@ -335,7 +338,7 @@ def test_undeclared_keywords_fail_before_dispatch(api, kind, name, args, kwargs,
     ("enable_diagnostics_logging", True), ("diagnostics_handler", None),
 ], ids=["hook-none", "hook", "logger-none", "logger", "logging-off", "logging-on", "client-logging", "handler"])
 def test_removed_keyword_is_refused_before_any_request(api, kind, name, args, kwargs, replacement, keyword, value):
-    """The keyword is refused even when it is None or False, and the error says how to read the headers.
+    """The keyword is refused even when it is None or False, and the error suggests an alternative.
     Methods that return a pager refuse it when the pager is created, before any page is fetched.
     """
     target = _target(api, kind)
@@ -348,7 +351,14 @@ def test_removed_keyword_is_refused_before_any_request(api, kind, name, args, kw
             pytest.fail(f"{name} created a pager instead of refusing {keyword}")
         finish(result)
     assert str(caught.value).startswith(f"{name} does not accept {keyword} in this version of the SDK")
-    assert str(caught.value).endswith(replacement)
+    if name == "read_feed_ranges":
+        # The pager returns no response headers, so the error points to diagnostics_handler instead.
+        assert str(caught.value).endswith(
+            "To receive a summary of each lookup, set diagnostics_handler on CosmosClient."
+        )
+        assert "get_response_headers" not in str(caught.value)
+    else:
+        assert str(caught.value).endswith(replacement)
     assert api.connection.mock_calls == []
 
 

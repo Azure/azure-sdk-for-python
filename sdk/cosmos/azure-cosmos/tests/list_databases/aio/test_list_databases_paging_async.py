@@ -44,8 +44,7 @@ def database_ids():
         client.close()
 
 
-@pytest.mark.parametrize("content_type", [None, "application/vnd.alpha-bank+json"])
-async def test_listed_databases_include_created_ones_with_system_properties_async(database_ids, content_type):
+async def test_listed_databases_include_created_ones_with_system_properties_async(database_ids):
     """Every created database is listed with its id, _rid, _self, _etag and _ts properties."""
     async with _data_client() as client:
         page_headers = []
@@ -55,7 +54,6 @@ async def test_listed_databases_include_created_ones_with_system_properties_asyn
             page_count = 0
             pager = client.list_databases(
                 max_item_count=2,
-                content_type=content_type,
                 timeout=10,
                 throughput_bucket=1,
                 initial_headers={"x-list-databases-test": "async"},

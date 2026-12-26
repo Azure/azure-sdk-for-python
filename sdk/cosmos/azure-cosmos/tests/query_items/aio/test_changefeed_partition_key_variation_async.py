@@ -62,7 +62,7 @@ class TestChangeFeedPKVariationAsync(unittest.IsolatedAsyncioTestCase):
         self.client = clients.create_data_client_async()
         await self.key_client.__aenter__()
         await self.client.__aenter__()
-        self.key_db = await self.key_client.create_database_if_not_exists(self.TEST_DATABASE_ID)
+        self.key_db = await self.key_client.create_database(self.TEST_DATABASE_ID)
         self.db = self.client.get_database_client(self.TEST_DATABASE_ID)
 
     async def asyncTearDown(self):

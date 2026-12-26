@@ -48,7 +48,7 @@ pub(crate) struct RuntimeContext {
 #[pyclass(frozen, module = "azure.cosmos._rust", name = "_DriverHandle")]
 pub(crate) struct DriverHandle {
     driver: Arc<CosmosDriver>,
-    capture_log_diagnostics: Option<PyObject>,
+    capture_log_diagnostics: Option<Py<PyAny>>,
     #[cfg(feature = "test-probes")]
     fault_rules: std::collections::HashMap<String, Arc<FaultInjectionRule>>,
 }
@@ -63,7 +63,7 @@ impl DriverHandle {
                 if error.is_instance_of::<pyo3::exceptions::PyException>(py)
                     || error.is_instance_of::<pyo3::panic::PanicException>(py) =>
             {
-                error.write_unraisable_bound(py, Some(capture.bind(py)));
+                error.write_unraisable(py, Some(capture.bind(py)));
                 Ok(false)
             }
             result => result,
@@ -158,7 +158,7 @@ fn enabled() -> bool {
 
 impl ClientSettings {
     fn from_python(config: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
-        validate_runtime_configuration(config)?;
+        reject_unsupported_client_settings(config)?;
         let Some(config) = config else {
             return Ok(Self::default());
         };
@@ -206,9 +206,9 @@ impl ClientSettings {
 
 fn get_numeric_config_opt<'py, T>(config: &Bound<'py, PyAny>, name: &str) -> PyResult<Option<T>>
 where
-    T: FromPyObject<'py>,
+    T: pyo3::conversion::FromPyObjectOwned<'py>,
 {
-    let Some(value) = get_config_opt::<PyObject>(config, name)? else {
+    let Some(value) = get_config_opt::<Py<PyAny>>(config, name)? else {
         return Ok(None);
     };
     let value = value.bind(config.py());
@@ -222,14 +222,16 @@ where
             "{name} must be numeric, not bool"
         )));
     }
-    value
-        .extract()
-        .map(Some)
-        .map_err(|error| PyValueError::new_err(format!("client config field {name:?}: {error}")))
+    value.extract().map(Some).map_err(|error| {
+        PyValueError::new_err(format!(
+            "client config field {name:?}: {}",
+            Into::<PyErr>::into(error)
+        ))
+    })
 }
 
 fn account_scope(py: Python<'_>, endpoint: &str) -> PyResult<String> {
-    py.import_bound("azure.cosmos._base")?
+    py.import("azure.cosmos._base")?
         .getattr("create_scope_from_url")?
         .call1((endpoint,))?
         .extract()
@@ -262,13 +264,15 @@ pub(crate) fn runtime_context() -> &'static RuntimeContext {
 }
 
 /// Reject unsupported client configuration without initializing a runtime.
-#[pyfunction(name = "_validate_runtime_configuration")]
+#[pyfunction(name = "_reject_unsupported_client_settings")]
 #[pyo3(signature = (config=None))]
-pub(crate) fn validate_runtime_configuration(config: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
+pub(crate) fn reject_unsupported_client_settings(
+    config: Option<&Bound<'_, PyAny>>,
+) -> PyResult<()> {
     if let Some(config) = config {
         crate::wire::settings::reject_consistency_level(config)?;
         #[cfg(not(feature = "test-probes"))]
-        if get_config_opt::<Vec<PyObject>>(config, "fault_injection_rules")?
+        if get_config_opt::<Vec<Py<PyAny>>>(config, "fault_injection_rules")?
             .is_some_and(|rules| !rules.is_empty())
         {
             return Err(PyValueError::new_err(
@@ -345,7 +349,7 @@ pub(crate) fn acquire_driver_handle(
 
     let settings = ClientSettings::from_python(config)?;
     let capture_log_diagnostics = config
-        .map(|c| get_config_opt::<PyObject>(c, "capture_log_diagnostics"))
+        .map(|c| get_config_opt::<Py<PyAny>>(c, "capture_log_diagnostics"))
         .transpose()?
         .flatten();
     let capture_initial = config
@@ -356,7 +360,7 @@ pub(crate) fn acquire_driver_handle(
     let runtime_ctx = runtime_context();
     let selected_runtime = match runtime {
         Some(runtime) => runtime.clone(),
-        None => py.allow_threads(|| runtime_ctx.tokio_rt.block_on(default_runtime()))?,
+        None => py.detach(|| runtime_ctx.tokio_rt.block_on(default_runtime()))?,
     };
 
     let operation_options = operation_options_from_settings(&settings)?;
@@ -409,7 +413,7 @@ pub(crate) fn acquire_driver_handle(
         .tokio_rt
         .spawn(async move { driver_runtime.create_driver(driver_options).await });
     let driver = py
-        .allow_threads(|| runtime_ctx.tokio_rt.block_on(build_task))
+        .detach(|| runtime_ctx.tokio_rt.block_on(build_task))
         .map_err(|join_error| {
             PyRuntimeError::new_err(format!("driver init task failed: {join_error}"))
         })?
@@ -622,9 +626,6 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
     if let Some(seconds) = settings.operation_timeout_seconds {
         let timeout = Duration::try_from_secs_f64(seconds)
             .map_err(|_| PyValueError::new_err("timeout must be finite seconds within range"))?;
-        if timeout < Duration::from_secs(1) {
-            return Err(PyValueError::new_err("timeout must be at least one second"));
-        }
         builder =
             builder.with_end_to_end_latency_policy(EndToEndOperationLatencyPolicy::new(timeout));
     }
@@ -704,8 +705,8 @@ fn client_headers_from_config(
 ) -> PyResult<BTreeMap<String, String>> {
     let mut headers = BTreeMap::new();
     if let Some(config) = config {
-        if let Some(value) = get_config_opt::<PyObject>(config, "headers")? {
-            for pair in value.bind(config.py()).call_method0("items")?.iter()? {
+        if let Some(value) = get_config_opt::<Py<PyAny>>(config, "headers")? {
+            for pair in value.bind(config.py()).call_method0("items")?.try_iter()? {
                 let (name, value) = pair?.extract::<(String, String)>()?;
                 crate::wire::settings::validate_custom_header(&name)?;
                 headers.insert(name.to_ascii_lowercase(), value);
@@ -745,12 +746,15 @@ pub(crate) fn read_consistency_from_str(strategy: &str) -> PyResult<ReadConsiste
 /// Missing or None yields Ok(None); a wrongly typed value raises ValueError.
 pub(crate) fn get_config_opt<'py, T>(config: &Bound<'py, PyAny>, attr: &str) -> PyResult<Option<T>>
 where
-    T: FromPyObject<'py>,
+    T: pyo3::conversion::FromPyObjectOwned<'py>,
 {
     match config.getattr(attr) {
-        Ok(value) => value
-            .extract::<Option<T>>()
-            .map_err(|e| PyValueError::new_err(format!("client config field {attr:?}: {e}"))),
+        Ok(value) => value.extract::<Option<T>>().map_err(|e| {
+            PyValueError::new_err(format!(
+                "client config field {attr:?}: {}",
+                Into::<PyErr>::into(e)
+            ))
+        }),
         Err(err) => {
             if err.is_instance_of::<PyAttributeError>(config.py()) {
                 Ok(None)
@@ -809,7 +813,7 @@ pub(crate) fn _debug_cached_account_regions(
 ) -> PyResult<Option<(Vec<String>, Vec<String>)>> {
     let driver = driver_handle.driver();
     let runtime = require_runtime_context("inspect cached account regions")?;
-    Ok(py.allow_threads(|| {
+    Ok(py.detach(|| {
         runtime.tokio_rt.block_on(async {
             driver
                 .cached_account_regions_for_testing()
@@ -1122,8 +1126,8 @@ mod client_settings_tests {
     #[test]
     fn client_config_rejects_invalid_retries_and_regions() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let config = PyModule::import_bound(py, "types")
+        Python::attach(|py| {
+            let config = PyModule::import(py, "types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap()
@@ -1164,8 +1168,8 @@ mod client_settings_tests {
     #[test]
     fn client_hedging_rejects_invalid_threshold_instead_of_disabling_silently() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let config = PyModule::import_bound(py, "types")
+        Python::attach(|py| {
+            let config = PyModule::import(py, "types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap()
@@ -1185,9 +1189,9 @@ mod client_settings_tests {
     #[test]
     fn client_read_consistency_preserves_explicit_and_absent_strategies() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let config = py
-                .import_bound("types")
+                .import("types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap()
@@ -1255,16 +1259,16 @@ mod client_settings_tests {
     #[test]
     fn retired_client_network_settings_are_rejected_without_initialization() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                r#"
+                cr#"
 class Config:
     proxy_allowed = False
     connection_timeout_seconds = 1.25
 "#,
-                "runtime_settings_test.py",
-                "runtime_settings_test",
+                c"runtime_settings_test.py",
+                c"runtime_settings_test",
             )
             .expect("module must compile");
             let config = module
@@ -1272,10 +1276,10 @@ class Config:
                 .and_then(|cls| cls.call0())
                 .expect("Config() should construct");
 
-            let error = super::validate_runtime_configuration(Some(&config)).unwrap_err();
+            let error = super::reject_unsupported_client_settings(Some(&config)).unwrap_err();
             assert!(error.is_instance_of::<PyValueError>(py));
             assert!(error.to_string().contains("CosmosRuntime"));
-            assert!(super::validate_runtime_configuration(None).is_ok());
+            assert!(super::reject_unsupported_client_settings(None).is_ok());
         });
     }
 
@@ -1288,8 +1292,8 @@ class Config:
         );
 
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let cred = PyString::new_bound(py, "token-credential").into_any();
+        Python::attach(|py| {
+            let cred = PyString::new(py, "token-credential").into_any();
             let both = validate_auth_inputs(Some("master-key"), Some(&cred))
                 .expect_err("both auth inputs should fail");
             assert!(
@@ -1302,17 +1306,17 @@ class Config:
     #[test]
     fn get_config_opt_ignores_only_missing_attribute() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(
+        Python::attach(|py| {
+            let module = PyModule::from_code(
                 py,
-                r#"
+                cr#"
 class Config:
     @property
     def exploding(self):
         raise RuntimeError("boom")
 "#,
-                "runtime_config_test.py",
-                "runtime_config_test",
+                c"runtime_config_test.py",
+                c"runtime_config_test",
             )
             .expect("module must compile");
             let config = module
@@ -1341,7 +1345,7 @@ class Config:
             let sender = sender.clone();
             workers.push(std::thread::spawn(move || {
                 barrier.wait();
-                let address = Python::with_gil(|_py| {
+                let address = Python::attach(|_py| {
                     super::runtime_context().tokio_rt as *const tokio::runtime::Runtime as usize
                 });
                 sender.send(address).unwrap();
@@ -1362,7 +1366,7 @@ class Config:
     #[test]
     fn driver_work_uses_the_async_bridge_executor() {
         crate::test_support::prepare_python();
-        Python::with_gil(|_py| {
+        Python::attach(|_py| {
             let context = super::runtime_context();
             assert!(std::ptr::eq(
                 context.tokio_rt,
@@ -1374,10 +1378,10 @@ class Config:
     #[test]
     fn client_overall_deadline_is_distinct_from_connection_settings() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
-            let module = PyModule::from_code_bound(py,
-                "from types import SimpleNamespace\nconfig = SimpleNamespace(operation_timeout_seconds=30)",
-                "timeout_config.py", "timeout_config").unwrap();
+        Python::attach(|py| {
+            let module = PyModule::from_code(py,
+                c"from types import SimpleNamespace\nconfig = SimpleNamespace(operation_timeout_seconds=30)",
+                c"timeout_config.py", c"timeout_config").unwrap();
             let config = module.getattr("config").unwrap();
             let options = operation_options_from_config(Some(&config)).unwrap();
             assert_eq!(
@@ -1401,7 +1405,17 @@ class Config:
                     Duration::from_secs(expected)
                 );
             }
-            for invalid in [0.5, f64::NAN, f64::INFINITY] {
+            for seconds in [0.0, 0.5] {
+                config
+                    .setattr("operation_timeout_seconds", seconds)
+                    .unwrap();
+                let options = operation_options_from_config(Some(&config)).unwrap();
+                assert_eq!(
+                    options.end_to_end_latency_policy.unwrap().timeout(),
+                    Duration::from_secs(1)
+                );
+            }
+            for invalid in [-0.5, f64::NAN, f64::INFINITY] {
                 config
                     .setattr("operation_timeout_seconds", invalid)
                     .unwrap();
@@ -1413,15 +1427,15 @@ class Config:
     #[test]
     fn client_headers_configure_driver_and_reject_trigger_headers() {
         crate::test_support::prepare_python();
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let config = py
-                .import_bound("types")
+                .import("types")
                 .unwrap()
                 .getattr("SimpleNamespace")
                 .unwrap()
                 .call0()
                 .unwrap();
-            let headers = pyo3::types::PyDict::new_bound(py);
+            let headers = pyo3::types::PyDict::new(py);
             headers.set_item("X-Application", "first").unwrap();
             config.setattr("headers", &headers).unwrap();
             let options = operation_options_from_config(Some(&config)).unwrap();
@@ -1467,7 +1481,7 @@ class Config:
             .block_on(emulator.runtime_builder().build())
             .unwrap();
         let weak_first = Arc::downgrade(&first);
-        Python::with_gil(|py| {
+        Python::attach(|py| {
             let first = Py::new(py, RuntimeHandle::new(first)).unwrap();
             let second = Py::new(py, RuntimeHandle::new(second)).unwrap();
             let acquire = |runtime: &Py<RuntimeHandle>| {

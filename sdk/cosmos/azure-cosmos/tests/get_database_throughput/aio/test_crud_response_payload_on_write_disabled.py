@@ -49,11 +49,7 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         await self.key_client.delete_database(created_db.id)
         read_db = self.key_client.get_database_client(created_db.id)
         await self.__assert_http_failure_with_status(StatusCodes.NOT_FOUND, read_db.read)
-        database_proxy = await self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=5000)
-        assert database_id == database_proxy.id
-        db_throughput = await database_proxy.get_throughput()
-        assert 5000 == db_throughput.offer_throughput
-        database_proxy = await self.key_client.create_database_if_not_exists(id=database_id, offer_throughput=6000)
+        database_proxy = await self.key_client.create_database(id=database_id, offer_throughput=5000)
         assert database_id == database_proxy.id
         db_throughput = await database_proxy.get_throughput()
         assert 5000 == db_throughput.offer_throughput

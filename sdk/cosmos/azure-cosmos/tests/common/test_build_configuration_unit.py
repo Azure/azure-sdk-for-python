@@ -11,30 +11,21 @@ that installs but is wrong, and such mistakes are often found only after release
 """
 
 import ast
-import importlib.util
 import re
 from pathlib import Path
 
 import pytest
 
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib
-
-
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
-
-# The package builder is in the package folder, not in the installed SDK.
-_BACKEND_SPEC = importlib.util.spec_from_file_location(
-    "azure_cosmos_package_builder", PACKAGE_ROOT / "azure_cosmos_package_builder.py"
-)
-build_backend = importlib.util.module_from_spec(_BACKEND_SPEC)
-_BACKEND_SPEC.loader.exec_module(build_backend)
 
 
 def _read_toml(path):
     """Read one configuration file and return its contents."""
+    try:
+        import tomllib
+    except ImportError:
+        import tomli as tomllib
+
     with path.open("rb") as stream:
         return tomllib.load(stream)
 
@@ -57,7 +48,8 @@ def test_wheel_targets_and_build_settings():
     assert wheels["linux"]["manylinux-x86_64-image"] == "manylinux_2_28"
     assert wheels["linux"]["manylinux-aarch64-image"] == "manylinux_2_28"
     assert config["build-system"]["requires"] == ["maturin==1.15.0", "packaging>=24.2"]
-    assert config["build-system"]["build-backend"] == build_backend.__name__ == "azure_cosmos_package_builder"
+    assert config["build-system"]["build-backend"] == "azure_cosmos_package_builder"
+    assert (PACKAGE_ROOT / "azure_cosmos_package_builder.py").is_file()
     assert config["build-system"]["backend-path"] == ["."]
     assert config["tool"]["maturin"]["locked"] is True
     assert config["tool"]["maturin"]["module-name"] == "azure.cosmos._rust"
@@ -140,15 +132,14 @@ def test_driver_library_is_pinned_with_expected_features():
         dependency = binding[group]["azure_data_cosmos_driver"]
         assert dependency["workspace"] is True
         assert "path" not in dependency
-    assert set(binding["dependencies"]["azure_data_cosmos_driver"]["features"]) == {
-        "__internal_native_query_plan", "unstable_patch"
-    }
+    assert binding["dependencies"]["azure_data_cosmos_driver"]["features"] == ["unstable_patch"]
     assert binding["dev-dependencies"]["azure_data_cosmos_driver"]["features"] == [
         "__internal_in_memory_emulator", "fault_injection"
     ]
     assert binding["features"] == {
         "default": ["extension-module"],
         "extension-module": ["pyo3/extension-module"],
+        "native-query-plan": ["azure_data_cosmos_driver/__internal_native_query_plan"],
         "test-probes": [
             "azure_data_cosmos_driver/fault_injection", "azure_data_cosmos_driver/__internal_in_memory_emulator"
         ],
@@ -223,6 +214,7 @@ def test_source_archive_lists_build_files():
     }
     assert {
         "azure_cosmos_package_builder.py",
+        "azure_cosmos_wheel_notices.py",
         "azure/cosmos/_rust.pyi",
         "LICENSE",
         "rust-toolchain.toml",

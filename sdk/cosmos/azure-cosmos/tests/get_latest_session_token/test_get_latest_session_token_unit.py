@@ -15,10 +15,10 @@ import pytest
 
 from azure.cosmos import ContainerProxy
 from azure.cosmos.aio import ContainerProxy as AsyncContainerProxy
-from azure.cosmos._change_feed.feed_range_internal import FeedRangeInternalEpk
 from azure.cosmos._routing.routing_range import Range
 from azure.cosmos._session_token_helpers import get_latest_session_token, parse_session_token
 from azure.cosmos.http_constants import HttpHeaders
+from common.feed_ranges import create_feed_range_in_dict
 from get_latest_session_token._fixtures import create_split_ranges
 
 
@@ -26,7 +26,7 @@ PACKAGE = Path(__file__).resolve().parents[2]
 
 
 def _range(minimum="AA", maximum="DD"):
-    return FeedRangeInternalEpk(Range(minimum, maximum, True, False)).to_dict()
+    return create_feed_range_in_dict(Range(minimum, maximum, True, False))
 
 
 def _source_function(path, name, namespace=None):
@@ -52,6 +52,32 @@ def _call(async_client, pairs, target):
     if async_client:
         result = asyncio.run(result)
     return result
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("unrelated", ["1:10", "malformed"])
+def test_zero_padded_boundary_does_not_include_adjacent_partition(async_client, unrelated):
+    pairs = [(_range("40", "8000"), unrelated), (_range("80", "90"), "2:20")]
+    target = _range("80", "90")
+    before = deepcopy((pairs, target))
+    assert _call(async_client, pairs, target) == "2:20"
+    assert (pairs, target) == before
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("upper_inclusive", [False, True])
+@pytest.mark.parametrize("low,high,successor", [
+    ("80", "8000", "8001"),
+    ("8000", "80", "8001"),
+    ("", "00", "01"),
+    ("80", "80", "81"),
+])
+def test_padded_point_uses_the_full_boundary_width(async_client, upper_inclusive, low, high, successor):
+    point = _range(low, high)
+    point["Range"]["isMaxInclusive"] = upper_inclusive
+    pairs = [(point, "1:10"), (_range(successor, "90"), "malformed")]
+    assert _call(async_client, pairs, point) == "1:10"
+    assert _call(async_client, [(_range(low, successor), "1:10")], point) == "1:10"
 
 
 @pytest.mark.parametrize("async_client", [False, True])
@@ -87,6 +113,39 @@ def test_split_merge_result_preserves_existing_cases_for_every_input_order(pairs
         result = get_latest_session_token(inputs, _range(*target))
         assert sorted(result.split(",")) == sorted(expected.split(","))
         assert inputs == before
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+def test_nested_split_keeps_only_fully_updated_ranges(async_client):
+    target = _range("00", "FF")
+    pairs = [
+        (target, "0:10"),
+        (_range("00", "80"), "1:20"),
+        (_range("80", "FF"), "2:21"),
+        (_range("00", "40"), "3:30"),
+        (_range("40", "80"), "4:31"),
+    ]
+    for ordering in permutations(pairs):
+        result = _call(async_client, list(ordering), target)
+        assert sorted(result.split(",")) == ["2:21", "3:30", "4:31"]
+
+    partial = _call(async_client, pairs[:-1], target)
+    assert sorted(partial.split(",")) == ["1:20", "2:21", "3:30"]
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+def test_each_split_parent_is_replaced_by_its_own_children(async_client):
+    pairs = [
+        (_range("00", "40"), "0:10"),
+        (_range("40", "80"), "1:10"),
+        (_range("00", "20"), "2:20"),
+        (_range("20", "40"), "3:20"),
+        (_range("40", "60"), "4:20"),
+        (_range("60", "80"), "5:20"),
+    ]
+    target = _range("00", "80")
+    for ordering in permutations(pairs):
+        assert _call(async_client, list(ordering), target) == "2:20,3:20,4:20,5:20"
 
 
 @pytest.mark.parametrize("async_client", [False, True])
@@ -156,6 +215,8 @@ def test_invalid_pair_entries_fail_explicitly(async_client, entry):
     ({"Range": {"min": 1, "max": "DD", "isMinInclusive": True, "isMaxInclusive": False}}, TypeError),
     ({"Range": {"min": "AA", "max": "DD", "isMinInclusive": "true", "isMaxInclusive": False}}, TypeError),
     ({"Range": {"min": "DD", "max": "AA", "isMinInclusive": True, "isMaxInclusive": False}}, ValueError),
+    (_range("40", "800"), ValueError),
+    (_range("40", "GG"), ValueError),
 ])
 def test_invalid_range_contents_raise_value_error(async_client, target, error):
     """A target range whose Range, bound or flag has the wrong type raises TypeError.
@@ -172,13 +233,49 @@ def test_merge_can_combine_values_instead_of_returning_one_input(async_client):
 
 
 @pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("observations,expected", [
+    ([(_range("AA", "BB"), "0:1#55#3=54")], "0:1#60#3=54"),
+    ([(_range("AA", "BB"), "0:1#55#3=54"), (_range("BB", "DD"), "0:1#57#3=52")], "0:1#60#3=54"),
+    ([(_range("AA", "BB"), "0:1#65#3=45"), (_range("BB", "DD"), "0:1#63#3=48")], "0:1#65#3=50"),
+    ([(_range("AA", "BB"), "1:1#55#3=54")], "0:1#60#3=50"),
+])
+def test_nested_ranges_preserve_regional_progress_only_for_same_partition(async_client, observations, expected):
+    pairs = [(_range(), "0:1#60#3=50"), *observations]
+    for ordering in permutations(pairs):
+        assert _call(async_client, list(ordering), _range()) == expected
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+def test_same_range_selection_preserves_progress_for_a_retained_partition(async_client):
+    pairs = [
+        (_range(), "0:1#60#3=50"),
+        (_range("AA", "BB"), "0:1#55#3=54"),
+        (_range("AA00", "BB00"), "1:1#56#3=52"),
+    ]
+    for ordering in permutations(pairs):
+        assert _call(async_client, list(ordering), _range()) == "0:1#60#3=54"
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+def test_same_range_selection_cannot_hide_incompatible_regions(async_client):
+    pairs = [
+        (_range(), "0:1#60#3=50"),
+        (_range("AA", "BB"), "0:1#55#4=54"),
+        (_range("AA", "BB"), "1:1#56#4=52"),
+    ]
+    for ordering in permutations(pairs):
+        with pytest.raises(ValueError, match="different region IDs"):
+            _call(async_client, list(ordering), _range())
+
+
+@pytest.mark.parametrize("async_client", [False, True])
 def test_partial_target_coverage_does_not_require_observations_for_missing_ranges(async_client):
     assert _call(async_client, [(_range("AA", "BB"), "0:1#2")], _range()) == "0:1#2"
 
 
 @pytest.mark.parametrize("async_client", [False, True])
 def test_closed_point_ranges_are_accepted_and_inputs_remain_unchanged(async_client):
-    target = FeedRangeInternalEpk(Range("AA", "AA", True, True)).to_dict()
+    target = create_feed_range_in_dict(Range("AA", "AA", True, True))
     before = deepcopy(target)
     assert _call(async_client, [(target, "0:1#2")], target) == "0:1#2"
     assert target == before
@@ -251,6 +348,7 @@ def test_simple_tokens_preserve_existing_range_selection_cases(async_client, pai
 @pytest.mark.parametrize("left_max,right_min,keep_parent", [
     ("40", "80", True),
     ("80", "80", False),
+    ("80", "8000", False),
     ("90", "80", False),
 ])
 def test_children_must_cover_parent_before_replacing_its_observation(
@@ -303,6 +401,34 @@ def test_range_mergeability_requires_overlap_or_an_included_shared_boundary(left
 
 
 @pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("setting,expected", [
+    (None, {"1:2#50", "2:2#60"}),
+    ("false", {"0:1#100"}),
+])
+def test_split_range_progress_respects_token_version(async_client, setting, expected, monkeypatch):
+    name = "AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE"
+    if setting is None:
+        monkeypatch.delenv(name, raising=False)
+    else:
+        monkeypatch.setenv(name, setting)
+    pairs = [
+        (_range(), "0:1#100"),
+        (_range("AA", "BB"), "1:2#50"),
+        (_range("BB", "DD"), "2:2#60"),
+    ]
+    for ordering in permutations(pairs):
+        assert set(_call(async_client, list(ordering), _range()).split(",")) == expected
+
+
+@pytest.mark.parametrize("async_client", [False, True])
+def test_same_range_keeps_partition_id_from_newer_version(async_client, monkeypatch):
+    monkeypatch.setenv("AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE", "true")
+    pairs = [(_range(), "0:1#100"), (_range(), "1:2#50")]
+    for ordering in permutations(pairs):
+        assert _call(async_client, list(ordering), _range()) == "1:2#50"
+
+
+@pytest.mark.parametrize("async_client", [False, True])
 @pytest.mark.parametrize("enabled,expected", [("true", "0:2#5#3=99"), ("false", "0:2#100#3=99")])
 def test_existing_different_version_merge_setting_is_preserved(async_client, enabled, expected, monkeypatch):
     monkeypatch.setenv("AZURE_COSMOS_SESSION_TOKEN_FALSE_PROGRESS_MERGE", enabled)
@@ -311,9 +437,10 @@ def test_existing_different_version_merge_setting_is_preserved(async_client, ena
 
 
 @pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("other_range", [_range(), _range("AA", "BB")])
 @pytest.mark.parametrize("other_token", ["0:1#3#4=2", "0:1#3#3=1#4=2"])
-def test_incompatible_same_version_regions_raise_value_error(async_client, other_token):
-    inputs = [(_range(), "0:1#2#3=1"), (_range(), other_token)]
+def test_incompatible_same_version_regions_raise_value_error(async_client, other_range, other_token):
+    inputs = [(_range(), "0:1#4#3=1"), (other_range, other_token)]
     with pytest.raises(ValueError) as caught:
         _call(async_client, inputs, _range())
     assert str(caught.value) == "Cannot combine session tokens of the same version with different region IDs."

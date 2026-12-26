@@ -8,7 +8,7 @@ operations that accept `timeout`, a non-`None` value overrides the client
 default; `None` inherits it. For paged results, each public page fetch gets its
 own budget. The budget does not apply to the entire iteration.
 
-The client default must be at least one second. On an individual call,
+On the client or an individual call, values below one second round up.
 `timeout=0` and `timeout=0.5` both give the call one second. A negative
 timeout raises `ValueError`. A retry uses the remaining time, not a new
 one-second budget.

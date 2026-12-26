@@ -19,11 +19,13 @@ from concurrent.futures import Future
 from copy import deepcopy
 import inspect
 import json
+import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
 from azure.core import MatchConditions
+from azure.core.exceptions import DecodeError
 
 from azure.cosmos import CosmosDict
 from azure.cosmos._backend import _item_request, item_client as item_client_module
@@ -78,7 +80,9 @@ def point_read_fixture(request, monkeypatch):
             clock.now += timeout_seconds
             raise TimeoutError("the read ran out of time")
         clock.now += context.read_delay
-        body = b"" if context.status == 304 else json.dumps(context.body).encode()
+        body = context.body if isinstance(context.body, bytes) else json.dumps(context.body).encode()
+        if context.status == 304:
+            body = b""
         return context.status, 0, dict(context.headers), body, None
 
     service_call = AsyncMock(side_effect=read) if async_mode else Mock(side_effect=read)
@@ -168,9 +172,12 @@ def test_cache_staleness_is_sent_only_when_positive(point_read, value, expected)
     assert "x-ms-dedicatedgateway-max-age" not in point_read.prepared.headers
 
 
-@pytest.mark.parametrize("value,error", [("", ValueError), ([], TypeError), (False, TypeError), (0.0, TypeError)])
+@pytest.mark.parametrize("value,error", [
+    ("", TypeError), ("5", TypeError), ([], TypeError), (False, TypeError), (True, TypeError),
+    (0.0, TypeError), (1.5, TypeError), (-1, ValueError),
+])
 def test_invalid_cache_staleness_is_not_treated_as_unset(point_read, value, error):
-    with pytest.raises(error):
+    with pytest.raises(error, match="max_integrated_cache_staleness_in_ms must be a non-negative integer"):
         point_read.call("item", "pk", max_integrated_cache_staleness_in_ms=value)
     point_read.assert_nothing_sent()
 
@@ -412,6 +419,19 @@ def test_request_hedging_setting_reaches_read(point_read, value, expected):
     assert (None if hedging is None else (hedging.enabled, hedging.threshold_ms)) == expected
 
 
+@pytest.mark.parametrize("options, expected", [
+    ({"availability_strategy": True}, (True, 100)),
+    ({"availability_strategy": {}}, (True, 500)),
+    ({"availability_strategy": {"threshold_ms": 150}}, (True, 150)),
+    ({"availability_strategy": False}, (False, None)),
+])
+def test_read_hedging_with_client_threshold(point_read, options, expected):
+    point_read.connection.availability_strategy = SimpleNamespace(threshold_ms=100)
+    point_read.call("item", "pk", **options)
+    hedging = point_read.prepared.settings.hedging
+    assert (hedging.enabled, hedging.threshold_ms) == expected
+
+
 class _FakeConnection:
     """Stands in for the client's connection so no account is contacted."""
 
@@ -489,6 +509,13 @@ def test_etag_with_exists_or_missing_condition_fails_before_sending(point_read, 
     point_read.assert_nothing_sent()
 
 
+def test_read_rejects_nested_headers_before_sending(point_read):
+    shared = {"initialHeaders": {"If-None-Match": '"old"'}}
+    with pytest.raises(TypeError, match="request_options"):
+        point_read.call("item", "pk", request_options=shared, initial_headers={"x-client": "new"})
+    point_read.assert_nothing_sent()
+
+
 @pytest.mark.parametrize("kwargs,value", [
     ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, '"v1"'),
     ({"match_condition": MatchConditions.IfMissing}, "*"),
@@ -510,6 +537,12 @@ def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
     assert "if-none-match" not in point_read.prepared.headers
 
 
+def test_container_id_header_is_rejected_before_sending(point_read):
+    with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
+        point_read.call("item", "pk", initial_headers={"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="})
+    point_read.assert_nothing_sent()
+
+
 @pytest.mark.parametrize("kwargs", [
     {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
     {"match_condition": MatchConditions.IfPresent},
@@ -518,14 +551,20 @@ def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
 ])
 def test_if_match_is_rejected_before_sending(point_read, kwargs):
     """A read supports only If-None-Match, so any If-Match condition raises before anything is sent."""
-    with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match"):
+    with pytest.raises(TypeError, match=r"read_item\(\) does not support If-Match") as exc:
         point_read.call("item", "pk", **kwargs)
+    message = str(exc.value)
+    assert "MatchConditions.IfNotModified" in message
+    assert "MatchConditions.IfPresent" in message
+    assert "compare the returned _etag" in message
+    assert "MatchConditions.IfNotModified on the write" in message
     point_read.assert_nothing_sent()
 
 
 def test_service_412_raises_access_condition_failed(point_read):
     """A 412 reply raises ``CosmosAccessConditionFailedError`` and the read is not sent again."""
     point_read.status = 412
+    point_read.body = b"not JSON"
     with pytest.raises(CosmosAccessConditionFailedError):
         point_read.call("item", "pk", etag='"old"', match_condition=MatchConditions.IfModified)
     point_read.service_call.assert_called_once()
@@ -541,6 +580,33 @@ def test_older_etag_returns_service_reply_unchanged(point_read):
 # ---------------------------------------------------------------------------
 # Response headers
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("body,cause", [(b'{"id":', json.JSONDecodeError), (b'{"id":"\xff"}', UnicodeDecodeError)])
+def test_malformed_read_preserves_response_and_decode_error(point_read, body, cause):
+    point_read.body = body
+    point_read.headers["x-ms-request-charge"] = "1.25"
+    with pytest.raises(DecodeError) as caught:
+        point_read.call("item", "pk")
+    error = caught.value
+    assert error.status_code == error.response.status_code == 200
+    assert error.response.headers["x-ms-request-charge"] == "1.25"
+    assert error.response.body() == body
+    assert isinstance(error.__cause__, cause)
+    assert error.inner_exception is error.__cause__
+    point_read.service_call.assert_called_once()
+
+
+def test_read_preserves_integer_conversion_error(point_read):
+    limit = getattr(sys, "get_int_max_str_digits", lambda: 0)()
+    if not limit:
+        pytest.skip("This Python runtime has no integer conversion limit.")
+    point_read.body = b'{"n":' + b"1" * (limit + 1) + b"}"
+    with pytest.raises(DecodeError) as caught:
+        point_read.call("item", "pk")
+    assert type(caught.value.__cause__) is ValueError
+    assert caught.value.inner_exception is caught.value.__cause__
+    assert caught.value.response.body() == point_read.body
 
 
 @pytest.mark.parametrize("status", [200, 304])
@@ -577,10 +643,28 @@ def test_item_dictionary_is_read_by_its_self_link(point_read, id_fields):
     assert point_read.prepared.item_self_link == _SELF_LINK
 
 
-def test_item_dictionary_without_self_link_fails_before_sending(point_read):
-    """A dictionary without ``_self`` raises ``KeyError``; the read does not fall back to its ``id``."""
-    with pytest.raises(KeyError, match="_self"):
-        point_read.call({"id": "item"}, "pk")
+def test_item_dictionary_without_self_link_uses_id(point_read):
+    """A dictionary without ``_self`` is read by its ``id`` and the partition key passed with it."""
+    point_read.call({"id": "item"}, "pk")
+    assert point_read.prepared.item_id == "item"
+    assert point_read.prepared.item_self_link is None
+    assert _key(point_read.prepared) == ("components", ("pk",))
+
+
+def test_empty_item_dictionary_fails_before_sending(point_read):
+    """A dictionary with neither ``_self`` nor ``id`` raises KeyError that says how to fix the call."""
+    with pytest.raises(KeyError, match="Pass the item ID.*no_response=False"):
+        point_read.call({}, "pk")
+    point_read.assert_nothing_sent()
+
+
+@pytest.mark.parametrize("item,error", [
+    ("", ValueError), ({"id": ""}, ValueError), ({"id": None}, TypeError), ({"id": 42}, TypeError),
+])
+def test_invalid_item_id_fails_before_sending(point_read, item, error):
+    """Without ``_self``, an empty ``id`` or an ``id`` that is not a string is rejected before sending."""
+    with pytest.raises(error, match="id"):
+        point_read.call(item, "pk")
     point_read.assert_nothing_sent()
 
 
@@ -687,6 +771,8 @@ def test_waiting_for_first_time_setup_counts_against_timeout(point_read, monkeyp
     (None, (None,)),
     (NullPartitionKeyValue, (None,)),
     (NonePartitionKeyValue, (UNDEFINED_PARTITION_KEY,)),
+    (["Vancouver", NullPartitionKeyValue], ("Vancouver", None)),
+    (["Vancouver", NonePartitionKeyValue], ("Vancouver", UNDEFINED_PARTITION_KEY)),
 ])
 def test_empty_partition_key_values_keep_their_meaning(point_read, key, expected):
     """``None`` and ``NullPartitionKeyValue`` mean a stored JSON null; ``NonePartitionKeyValue`` means
@@ -785,7 +871,7 @@ def test_low_level_read_accepts_every_supported_strategy(method, strategy):
 
 def _refresh_client(handle="handle", client_timeout=None):
     client = ItemOperationClient({"timeout": client_timeout})
-    client._binding = SimpleNamespace(
+    client._extension = SimpleNamespace(
         refresh_container_if_recreated=Mock(return_value=True),
         refresh_container_if_recreated_async=AsyncMock(return_value=True),
     )
@@ -800,8 +886,8 @@ def _refresh(client, use_async, rid, options):
 
 
 def _refresh_call(client, use_async):
-    driver = client._binding
-    return driver.refresh_container_if_recreated_async if use_async else driver.refresh_container_if_recreated
+    extension = client._extension
+    return extension.refresh_container_if_recreated_async if use_async else extension.refresh_container_if_recreated
 
 
 @pytest.mark.parametrize("use_async", [False, True])

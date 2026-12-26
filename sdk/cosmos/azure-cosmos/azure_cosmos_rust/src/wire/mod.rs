@@ -46,16 +46,17 @@ pub(crate) use diagnostics::CAPTURE_LOG_DIAGNOSTICS;
 pub(crate) use diagnostics::{attempt_count, diagnostics_json_count, operation_count, retry_count};
 pub(crate) use driver_runner::async_completion_path;
 pub use errors::{_DriverResponseError, _DriverTransportError, _UnsupportedQueryFeatureError};
-pub(crate) use items::{execute_item_operation_async, execute_item_operation_sync, ItemTarget};
+pub(crate) use items::{
+    execute_item_operation_async, execute_item_operation_sync, ItemCall, ItemTarget,
+};
 pub(crate) use offers::{
     run_get_throughput_operation, run_get_throughput_operation_async, run_offer_operation,
     run_offer_operation_async,
 };
 pub(crate) use request::{
-    extract_body_bytes, extract_container_feed_prepared_inputs,
-    extract_container_point_prepared_inputs, extract_create_item_id,
-    extract_database_prepared_inputs, extract_item_operation_inputs, extract_required_item_id,
-    RequestHeadersAndOptions,
+    extract_body_bytes, extract_container_point_prepared_inputs, extract_create_item_id,
+    extract_database_link_inputs, extract_database_prepared_inputs, extract_item_operation_inputs,
+    extract_required_item_id, extract_required_target_id, RequestHeadersAndOptions,
 };
 
 /// Cancels a running task when this guard is dropped, for example when an async

@@ -4,6 +4,8 @@
 # license information.
 # -------------------------------------------------------------------------
 from azure.cosmos.aio import CosmosClient
+from azure.cosmos import exceptions
+from azure.cosmos.http_constants import SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
 import asyncio
 import config
@@ -143,14 +145,30 @@ async def demonstrate_user_agent_in_operations():
     ) as client:
         try:
             # Create database
-            db = await client.create_database_if_not_exists(id=DATABASE_ID)
+            try:
+                db = await client.create_database(id=DATABASE_ID)
+            except exceptions.CosmosResourceExistsError:
+                db = client.get_database_client(DATABASE_ID)
             print(f'Database created/accessed with user agent: {custom_suffix}')
             
             # Create container
-            container = await db.create_container_if_not_exists(
-                id=CONTAINER_ID,
-                partition_key=PartitionKey(path='/id')
-            )
+            try:
+                container = await db.create_container(
+                    id=CONTAINER_ID,
+                    partition_key=PartitionKey(path='/id')
+                )
+            except exceptions.CosmosResourceExistsError:
+                container = db.get_container_client(CONTAINER_ID)
+                for attempt in range(10):
+                    try:
+                        properties = await container.read()
+                        break
+                    except exceptions.CosmosResourceNotFoundError as error:
+                        if error.sub_status != SubStatusCodes.CONTAINER_CREATE_IN_PROGRESS or attempt == 9:
+                            raise
+                        await asyncio.sleep(min(0.1 * 2**attempt, 1))
+                if properties["partitionKey"]["paths"] != ["/id"]:
+                    raise ValueError(f"Unexpected partition key for {CONTAINER_ID}")
             print(f'Container created/accessed with user agent: {custom_suffix}')
             
             # Create or upsert an item
@@ -195,7 +213,7 @@ async def demonstrate_concurrent_operations_with_user_agents():
             {'masterKey': MASTER_KEY},
             user_agent_suffix=user_agent_suffix
         ) as client:
-            db = await client.create_database_if_not_exists(id=DATABASE_ID)
+            await client.get_database_client(DATABASE_ID).read()
             print(f'{operation_name} completed with user agent: {user_agent_suffix}')
     
     # Run multiple operations concurrently with different user agents

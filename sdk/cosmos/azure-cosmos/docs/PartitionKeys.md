@@ -12,7 +12,7 @@ When you create a container you must define its partition key path (e.g. `/parti
 ```python
 from azure.cosmos import PartitionKey
 
-container = database.create_container_if_not_exists(
+container = database.create_container(
     id="items",
     partition_key=PartitionKey(path="/partition_key", kind="Hash", version=2)
 )
