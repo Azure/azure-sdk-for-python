@@ -30,6 +30,8 @@ def reject_unsupported_header(name: str, *, supports_read_consistency: bool = Tr
         if not supports_read_consistency:
             raise TypeError(f"Omit {name}; this operation has no per-call replacement.")
         raise TypeError(f"{name} is not supported; use read_consistency_strategy instead.")
+    if name.lower() == "x-ms-cosmos-intended-collection-rid":
+        raise TypeError("x-ms-cosmos-intended-collection-rid is not supported.")
     if name.lower() in (
         "x-ms-documentdb-pre-trigger-include",
         "x-ms-documentdb-post-trigger-include",

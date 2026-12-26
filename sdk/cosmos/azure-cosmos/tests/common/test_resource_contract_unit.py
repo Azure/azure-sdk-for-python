@@ -56,6 +56,33 @@ def test_management_operations_reject_unsupported_keywords_before_dispatch(case,
     assert not case.requests
 
 
+def test_container_operations_reject_explicit_rid_before_dispatch(case):
+    headers = {"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="}
+    for operation, args, suggests_etag in (
+        (case.container.read, (), False),
+        (case.database.replace_container, (case.container.id, PartitionKey("/pk")), True),
+        (case.database.delete_container, (case.container.id,), True),
+    ):
+        with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported") as caught:
+            case.call(operation(*args, initial_headers=headers))
+        assert ("MatchConditions.IfNotModified" in str(caught.value)) is suggests_etag
+    assert not case.requests
+
+
+@pytest.mark.parametrize("cached", [False, True], ids=["new-client", "container-already-read"])
+def test_throughput_calls_reject_explicit_rid_before_dispatch(case, cached):
+    """The result is the same whether or not the client has already read the container."""
+    if cached:
+        case.reply(CONTAINER)
+        case.call(case.container.read())
+    sent = len(case.requests)
+    headers = {"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="}
+    for operation, args in ((case.container.get_throughput, ()), (case.container.begin_replace_throughput, (800,))):
+        with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
+            case.call(operation(*args, initial_headers=headers))
+    assert len(case.requests) == sent
+
+
 @pytest.mark.parametrize("kind", ["database", "container"])
 def test_invalid_resource_id_identifies_character_before_create(case, kind):
     with pytest.raises(ValueError, match=rf"The {kind} ID is not valid because it contains '/'"):

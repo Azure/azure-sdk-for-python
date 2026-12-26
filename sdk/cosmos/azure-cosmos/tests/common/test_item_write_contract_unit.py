@@ -387,6 +387,7 @@ def _args(operation):
     {"request_options": {"preTriggerInclude": "audit"}},
     {"initial_headers": {"X-MS-DOCUMENTDB-PRE-TRIGGER-EXCLUDE": "audit"}},
     {"feed_options": {"initialHeaders": {"x-ms-documentdb-post-trigger-exclude": "audit"}}},
+    {"initial_headers": {"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="}},
     {"availability_strategy": True}, {"request_options": {"availabilityStrategy": {"threshold_ms": 5}}},
     {"feed_options": {"availabilityStrategy": None}},
     {"populate_query_metrics": None}, {"request_options": {"populateQueryMetrics": False}},

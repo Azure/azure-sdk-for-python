@@ -405,6 +405,7 @@ capitalization, the last one is used. Which value is sent depends on the header:
 | `Accept`, `Cache-Control`, `User-Agent`, `x-ms-version` | Always the client's value. |
 | `Authorization`, `x-ms-date` | Always the client's value. The client sets them when it signs the request. |
 | `Content-Type` | The client's value for queries and patch. For other calls, the app's value. |
+| `x-ms-cosmos-intended-collection-rid` | Not sent. The call raises `TypeError`. To avoid replacing or deleting a recreated container, pass the original container's `etag` with `match_condition=MatchConditions.IfNotModified`. |
 
 For example, `initial_headers={"x-ms-version": "2018-12-31"}` still sends the
 client's version. A `Content-Type` that the app sets on a write is sent as given,

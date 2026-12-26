@@ -792,6 +792,12 @@ def test_undeclared_conditions_are_rejected_even_when_none(feed, kwargs):
     assert not feed.calls
 
 
+def test_container_id_header_is_rejected(feed):
+    with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
+        feed.proxy.query_items_change_feed(initial_headers={"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="})
+    assert not feed.calls
+
+
 @pytest.mark.parametrize("name,kind", [("If-None-Match", "If-None-Match"), ("if-match", "If-Match")])
 def test_condition_headers_are_rejected_from_every_source(feed, name, kind):
     headers = {name: '"position"', "x-app": "value"}

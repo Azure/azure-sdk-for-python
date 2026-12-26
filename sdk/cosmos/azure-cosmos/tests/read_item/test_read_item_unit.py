@@ -537,6 +537,12 @@ def test_if_none_match_conditions_are_sent(point_read, kwargs, value):
     assert "if-none-match" not in point_read.prepared.headers
 
 
+def test_container_id_header_is_rejected_before_sending(point_read):
+    with pytest.raises(TypeError, match="x-ms-cosmos-intended-collection-rid is not supported"):
+        point_read.call("item", "pk", initial_headers={"X-Ms-Cosmos-Intended-Collection-Rid": "AQAAAAIAAAA="})
+    point_read.assert_nothing_sent()
+
+
 @pytest.mark.parametrize("kwargs", [
     {"etag": '"v1"', "match_condition": MatchConditions.IfNotModified},
     {"match_condition": MatchConditions.IfPresent},

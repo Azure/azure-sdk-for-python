@@ -141,7 +141,16 @@ _COMMON_FIELDS = {"priorityLevel": "priority", "throughputBucket": "throughput_b
                   "read_consistency_strategy": "read_consistency_strategy", "utf8_decoding_mode": "utf8_decoding_mode"}
 
 
-def _request_headers(options):
+def _reject_header(op, name):
+    if op in ("replace_container", "delete_container") and name.lower() == HttpHeaders.IntendedCollectionRID:
+        raise TypeError(
+            f"{HttpHeaders.IntendedCollectionRID} is not supported. To avoid replacing or deleting a recreated "
+            "container, pass the original container's etag with match_condition=MatchConditions.IfNotModified."
+        )
+    reject_unsupported_header(name, supports_read_consistency=False)
+
+
+def _request_headers(op, options):
     headers = {}
     initial = options.pop("initialHeaders", None)
     if initial is not None and not isinstance(initial, Mapping):
@@ -149,12 +158,12 @@ def _request_headers(options):
     for name, value in (initial or {}).items():
         if not isinstance(name, str):
             raise TypeError("Request header names must be strings.")
-        reject_unsupported_header(name, supports_read_consistency=False)
+        _reject_header(op, name)
         if value is not None:
             headers[name.lower()] = str(value)
     for name in tuple(options):
         if name.lower().startswith("x-ms-") or name.lower() in ("if-match", "if-none-match", "prefer"):
-            reject_unsupported_header(name, supports_read_consistency=False)
+            _reject_header(op, name)
             headers[name.lower()] = str(options.pop(name))
     for name in ("timeout", _Constants.OperationStartTime):
         options.pop(name, None)
@@ -248,7 +257,7 @@ def prepare(connection, op, link, body, options, kwargs):
     if "read_consistency_strategy" in options and not op.startswith(("list_", "query_", "read_")):
         raise TypeError(f"{op} does not accept a per-call read_consistency_strategy.")
     hedging = _hedging(options.pop("availabilityStrategy", None))
-    headers = _request_headers(options)
+    headers = _request_headers(op, options)
     settings = _settings(op, options, headers, connection.default_headers, timeout, hedging)
     if settings.excluded_locations is not None:
         record_excluded_locations(settings.excluded_locations)
