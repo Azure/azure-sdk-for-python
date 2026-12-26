@@ -436,24 +436,3 @@ class _OperationType:
             _OperationType.SqlQuery,
             _OperationType.QueryPlan
         )
-
-class _QueryFeature:
-    NoneQuery: Literal["NoneQuery"] = "NoneQuery"
-    Aggregate: Literal["Aggregate"] = "Aggregate"
-    CompositeAggregate: Literal["CompositeAggregate"] = "CompositeAggregate"
-    Distinct: Literal["Distinct"] = "Distinct"
-    GroupBy: Literal["GroupBy"] = "GroupBy"
-    MultipleAggregates: Literal["MultipleAggregates"] = "MultipleAggregates"
-    MultipleOrderBy: Literal["MultipleOrderBy"] = "MultipleOrderBy"
-    OffsetAndLimit: Literal["OffsetAndLimit"] = "OffsetAndLimit"
-    OrderBy: Literal["OrderBy"] = "OrderBy"
-    Top: Literal["Top"] = "Top"
-    NonStreamingOrderBy: Literal["NonStreamingOrderBy"] = "NonStreamingOrderBy"
-    HybridSearch: Literal["HybridSearch"] = "HybridSearch"
-    CountIf: Literal["CountIf"] = "CountIf"
-    WeightedRankFusion: Literal["WeightedRankFusion"] = "WeightedRankFusion"
-
-class _DistinctType:
-    NoneType: Literal["None"] = "None"
-    Ordered: Literal["Ordered"] = "Ordered"
-    Unordered: Literal["Unordered"] = "Unordered"

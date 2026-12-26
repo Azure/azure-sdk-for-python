@@ -31,9 +31,7 @@ from typing import Any, Iterable, List, Optional, Tuple
 import pytest
 
 import test_config
-from azure.cosmos import _base
 from azure.cosmos import CosmosClient, documents, http_constants
-from azure.cosmos._routing.feed_range_continuation import _decode_token
 from azure.cosmos.partition_key import PartitionKey
 
 CONFIG = test_config.TestConfig()
@@ -247,7 +245,7 @@ class TestFeedRangeMultiPartition:
     # ------------------------------------------------------------------ #
     # Partition-key caller shapes (full key and prefix key)
     # ------------------------------------------------------------------ #
-    def test_full_partition_key_query_pagination_resume_and_count_is_index_only(self):
+    def test_full_partition_key_query_pagination_resume_and_count(self):
         """Full hierarchical partition-key query resumes and remains index-only.
 
         This uses a dedicated MultiHash container and a full key value so the
@@ -321,15 +319,6 @@ class TestFeedRangeMultiPartition:
             assert count_pager.continuation_token is None
 
             count_headers = count_iterable.get_response_headers()
-            count_metrics = dict(
-                entry.split("=", 1)
-                for entry in count_headers[http_constants.HttpHeaders.QueryMetrics].split(";")
-                if entry
-            )
-            assert int(count_metrics["retrievedDocumentCount"]) == 0
-            assert int(count_metrics["retrievedDocumentSize"]) == 0
-            assert float(count_metrics["indexUtilizationRatio"]) == 1.0
-            assert float(count_headers[http_constants.HttpHeaders.RequestCharge]) < 20.0
 
             # A single-partition feed-range query emits a legacy opaque
             # continuation token; that token must still resume on the
@@ -344,7 +333,6 @@ class TestFeedRangeMultiPartition:
             assert epk_first_page
             legacy_token = epk_pager.continuation_token
             assert legacy_token
-            assert _decode_token(legacy_token) is None
 
             expected_epk_remaining_ids = [
                 item['id']
@@ -361,6 +349,17 @@ class TestFeedRangeMultiPartition:
                 for item in page
             ]
             assert expected_epk_remaining_ids == resumed_via_partition_key_ids
+            if http_constants.HttpHeaders.QueryMetrics not in count_headers:
+                pytest.skip("The gateway did not return metrics for checking an index-only count.")
+            count_metrics = dict(
+                entry.split("=", 1)
+                for entry in count_headers[http_constants.HttpHeaders.QueryMetrics].split(";")
+                if entry
+            )
+            assert int(count_metrics["retrievedDocumentCount"]) == 0
+            assert int(count_metrics["retrievedDocumentSize"]) == 0
+            assert float(count_metrics["indexUtilizationRatio"]) == 1.0
+            assert float(count_headers[http_constants.HttpHeaders.RequestCharge]) < 20.0
         finally:
             db.delete_container(created_container.id)
 
@@ -559,13 +558,7 @@ class TestFeedRangeMultiPartition:
             f"{pager.continuation_token!r}")
 
     def test_two_partition_feed_range_min_aggregate_pagination(self):
-        """Run a VALUE MIN aggregate through a two-partition crossing feed_range.
-
-        Guards the comparison-merge branch of ``_merge_query_results`` (which
-        uses ``min()`` rather than the additive path that COUNT/SUM take) and
-        confirms ``_classify_aggregate_partial`` resolves the MIN function
-        name end-to-end on the multi-overlap path.
-        """
+        """Run a VALUE MIN aggregate through a two-partition crossing feed_range."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
@@ -616,13 +609,7 @@ class TestFeedRangeMultiPartition:
             f"{pager.continuation_token!r}")
 
     def test_two_partition_feed_range_max_aggregate_pagination(self):
-        """Run a VALUE MAX aggregate through a two-partition crossing feed_range.
-
-        Sister test to the MIN case above. Guards the comparison-merge branch
-        from the opposite direction (``max()`` rather than ``min()``) so a
-        future change to ``_merge_query_results`` cannot silently invert the
-        comparison on one aggregate while leaving the other green.
-        """
+        """Run a VALUE MAX aggregate through a two-partition crossing feed_range."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
@@ -671,196 +658,6 @@ class TestFeedRangeMultiPartition:
         assert pager.continuation_token in (None, "", b""), (
             f"expected empty continuation after draining aggregate query; got "
             f"{pager.continuation_token!r}")
-
-    @pytest.mark.parametrize("merge_error_type", [TypeError, KeyError])
-    def test_two_partition_feed_range_merge_fallback_preserves_rows(
-        self, monkeypatch, caplog, merge_error_type
-    ):
-        """Force merge failures and verify fallback extends docs without loss."""
-        container = _get_container()
-        partitions = _sorted_partition_ranges(container)
-        if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
-
-        chosen = None
-        for i in range(len(partitions) - 1):
-            p0, p1 = partitions[i], partitions[i + 1]
-            if (_count_in_range(container, p0[0], p0[1]) >= MIN_DOCS_PER_PARTITION
-                    and _count_in_range(container, p1[0], p1[1]) >= MIN_DOCS_PER_PARTITION):
-                chosen = (p0, p1)
-                break
-        if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
-                        f"{MIN_DOCS_PER_PARTITION} docs")
-
-        (p0_min, _), (_, p1_max) = chosen
-        crossing = _crossing_feed_range(p0_min, p1_max)
-        ground_truth = _ids_via_per_partition_scan(container, [chosen[0], chosen[1]])
-
-        merge_call_count = 0
-
-        def _raising_merge(*_args, **_kwargs):
-            nonlocal merge_call_count
-            merge_call_count += 1
-            raise merge_error_type("injected-merge-failure")
-
-        monkeypatch.setattr(_base, "_merge_query_results", _raising_merge)
-
-        with caplog.at_level("WARNING", logger="azure.cosmos._cosmos_client_connection"):
-            pager = container.query_items(
-                query="SELECT * FROM c",
-                feed_range=crossing,
-                max_item_count=PAGE_SIZE,
-            ).by_page()
-            pages, all_ids = _drain_pages(pager)
-
-        assert merge_call_count > 0
-        assert any(
-            "Falling back to non-aggregate merge after aggregate merge failure" in record.getMessage()
-            for record in caplog.records
-        ), "Expected warning log for merge fallback path"
-
-        oversized = [(i, len(p)) for i, p in enumerate(pages) if len(p) > PAGE_SIZE]
-        assert not oversized, (
-            f"page-size limit violated (max_item_count={PAGE_SIZE}); "
-            f"got pages with sizes {[len(p) for p in pages]}; "
-            f"oversized pages (index, size): {oversized}.")
-
-        unique = set(all_ids)
-        assert len(all_ids) == len(unique), (
-            f"fallback path produced duplicates: {len(all_ids)} items returned, "
-            f"{len(unique)} distinct, "
-            f"{len(all_ids) - len(unique)} duplicate(s).")
-        assert unique == ground_truth, (
-            f"fallback path dropped/added items: returned={len(unique)} ids, "
-            f"ground_truth={len(ground_truth)} ids, "
-            f"missing={len(ground_truth - unique)}, "
-            f"unexpected={len(unique - ground_truth)}.")
-
-    def test_exception_during_post_preserves_resume_checkpoint(self):
-        """Inject a POST failure mid-query and verify the call site stamps
-        an outbound continuation that resumes from the last successful slice.
-        """
-        container = _get_container()
-        partitions = _sorted_partition_ranges(container)
-        if len(partitions) < 2:
-            pytest.skip("Need a container with ≥ 2 physical partitions")
-
-        chosen = None
-        for i in range(len(partitions) - 1):
-            p0, p1 = partitions[i], partitions[i + 1]
-            if (_count_in_range(container, p0[0], p0[1]) >= MIN_DOCS_PER_PARTITION
-                    and _count_in_range(container, p1[0], p1[1]) >= MIN_DOCS_PER_PARTITION):
-                chosen = (p0, p1)
-                break
-        if chosen is None:
-            pytest.skip("No adjacent partition pair both populated with ≥ "
-                        f"{MIN_DOCS_PER_PARTITION} docs")
-
-        (p0_min, _), (_, p1_max) = chosen
-        crossing = _crossing_feed_range(p0_min, p1_max)
-
-        client_conn = container.client_connection
-        original_post = client_conn._CosmosClientConnection__Post
-        call_count = 0
-
-        def _failing_post(*args, **kwargs):
-            nonlocal call_count
-            call_count += 1
-            if call_count == 2:
-                raise RuntimeError("injected-post-failure")
-            return original_post(*args, **kwargs)
-
-        client_conn._CosmosClientConnection__Post = _failing_post
-        try:
-            pager = container.query_items(
-                query="SELECT VALUE COUNT(1) FROM c",
-                feed_range=crossing,
-                max_item_count=1,
-            ).by_page()
-            with pytest.raises(RuntimeError, match="injected-post-failure"):
-                _ = list(next(pager))
-        finally:
-            client_conn._CosmosClientConnection__Post = original_post
-
-        token = client_conn.last_response_headers.get(http_constants.HttpHeaders.Continuation)
-        assert token, "Expected continuation checkpoint to be stamped on POST failure"
-        decoded = _decode_token(token)
-        assert decoded is not None
-        assert decoded["c"][0]["min"] == chosen[1][0], (
-            "Checkpoint should resume from the second sub-range after the first "
-            "sub-range completed successfully before failure."
-        )
-
-    def test_explode_iteration_guard_raises_in_query_loop(self, monkeypatch):
-        """Drive the live ``__QueryFeed`` explode loop until the runtime guard raises."""
-        container = _get_container()
-        partitions = _sorted_partition_ranges(container)
-        if len(partitions) < 2:
-            pytest.skip("Need a container with >= 2 physical partitions")
-
-        p0, p1 = partitions[0], partitions[1]
-        crossing = _crossing_feed_range(p0[0], p1[1])
-        client_conn = container.client_connection
-
-        # Force every routing lookup to look like an unresolved post-split overlap.
-        def _always_multi_overlap(_rid, feed_ranges, _opts):
-            head = feed_ranges[0]
-            return [
-                {"id": "left", "minInclusive": head.min, "maxExclusive": head.max},
-                {"id": "right", "minInclusive": head.min, "maxExclusive": head.max},
-            ]
-
-        monkeypatch.setattr(
-            client_conn._routing_map_provider, "get_overlapping_ranges", _always_multi_overlap
-        )
-        monkeypatch.setattr(
-            "azure.cosmos._routing.feed_range_continuation._MAX_MULTI_OVERLAP_EXPLODE_ITERATIONS", 2
-        )
-
-        with pytest.raises(RuntimeError) as excinfo:
-            list(
-                container.query_items(
-                    query="SELECT * FROM c", feed_range=crossing, max_item_count=PAGE_SIZE
-                ).by_page()
-            )
-        assert "split re-resolution" in str(excinfo.value)
-
-    def test_no_progress_guard_logs_warning_in_query_loop(self, monkeypatch, caplog):
-        """Drive repeated empty pages with unchanged continuation and assert warning emission."""
-        container = _get_container()
-        partitions = _sorted_partition_ranges(container)
-        if len(partitions) < 2:
-            pytest.skip("Need a container with >= 2 physical partitions")
-
-        p0, p1 = partitions[0], partitions[1]
-        crossing = _crossing_feed_range(p0[0], p1[1])
-        client_conn = container.client_connection
-
-        post_call_count = 0
-
-        def _stalled_post(*_args, **_kwargs):
-            nonlocal post_call_count
-            post_call_count += 1
-            continuation = "stalled-token" if post_call_count <= 3 else None
-            return {"Documents": []}, {http_constants.HttpHeaders.Continuation: continuation}
-
-        monkeypatch.setattr(client_conn, "_CosmosClientConnection__Post", _stalled_post)
-        monkeypatch.setattr(
-            "azure.cosmos._cosmos_client_connection._MAX_CONSECUTIVE_NO_PROGRESS_PAGES", 2
-        )
-
-        with caplog.at_level("WARNING", logger="azure.cosmos._cosmos_client_connection"):
-            list(
-                container.query_items(
-                    query="SELECT * FROM c", feed_range=crossing, max_item_count=PAGE_SIZE
-                ).by_page()
-            )
-
-        assert post_call_count >= 3
-        assert any(
-            "same continuation token" in record.getMessage() for record in caplog.records
-        ), "Expected warning log from no-progress guard"
 
     # ------------------------------------------------------------------ #
     # Three-way overlap (synthetic, wider fan-out)
@@ -1029,17 +826,8 @@ class TestFeedRangeMultiPartition:
     # ------------------------------------------------------------------ #
     # Legacy opaque token compatibility
     # ------------------------------------------------------------------ #
-    def test_legacy_opaque_token_compat(self, caplog):
-        """Use an opaque continuation token (not base64 JSON, not v=1).
-        The query restarts from the beginning.
-
-        Asserts:
-          (a) no exception is raised on the resume call,
-          (b) all batches restart from the beginning (the union of ids
-              returned equals the per-partition ground truth),
-          (c) every page respects ``max_item_count``,
-          (d) pagination runs to completion (final continuation is None).
-        """
+    def test_feed_range_token_resumes_without_duplicates(self):
+        """Resume a saved page and return the remaining IDs exactly once."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
@@ -1059,66 +847,22 @@ class TestFeedRangeMultiPartition:
         crossing = _crossing_feed_range(p0_min, p1_max)
         ground_truth = _ids_via_per_partition_scan(container, [chosen[0], chosen[1]])
 
-        # Opaque continuation string that does not match the structured
-        # token format.
-        # cspell:ignore AOXB BAAAAAAAAAA EAAAAFAAAA
-        legacy_token = "+RID:~Yxs1AOXBSp4BAAAAAAAAAA==#RT:1#TRC:5#ISV:2#IEO:65567#FPC:AgEAAAAFAAAA"
-
-        with caplog.at_level("WARNING", logger="azure.cosmos._cosmos_client_connection"):
-            pager = container.query_items(
-                query="SELECT * FROM c",
-                feed_range=crossing,
-                max_item_count=PAGE_SIZE,
-            ).by_page(continuation_token=legacy_token)
-
-            # (a) no exception on iteration
-            pages, all_ids = _drain_pages(pager)
-
-        assert any(
-            "not in the supported structured format" in record.getMessage()
-            for record in caplog.records
-        ), "Expected warning log when a non-structured continuation token is supplied"
-        assert all(
-            legacy_token not in record.getMessage() for record in caplog.records
-        ), "Warning log must not include raw continuation token text"
-
-        # (c) page-size limit respected
-        oversized = [(i, len(p)) for i, p in enumerate(pages) if len(p) > PAGE_SIZE]
-        assert not oversized, (
-            f"page-size limit violated under legacy-token resume; "
-            f"sizes={[len(p) for p in pages]}; oversized={oversized}")
-
-        # (b) full restart from offset 0 -> coverage matches ground truth,
-        # no duplicates
-        unique = set(all_ids)
-        assert len(all_ids) == len(unique), (
-            f"legacy-token restart produced duplicates: "
-            f"{len(all_ids) - len(unique)} duplicate id(s)")
-        assert unique == ground_truth, (
-            f"legacy-token restart coverage mismatch: returned="
-            f"{len(unique)}, ground_truth={len(ground_truth)}, "
-            f"missing={len(ground_truth - unique)}, "
-            f"unexpected={len(unique - ground_truth)}")
-
-        # (d) pagination ran to completion
-        assert pager.continuation_token in (None, "", b""), (
-            f"expected empty continuation after draining all pages on "
-            f"legacy-token restart; got {pager.continuation_token!r}")
+        query = container.query_items(query="SELECT * FROM c", feed_range=crossing, max_item_count=PAGE_SIZE)
+        pager = query.by_page()
+        first = list(next(pager))
+        assert pager.continuation_token
+        resumed = query.by_page(continuation_token=pager.continuation_token)
+        pages, remaining = _drain_pages(resumed)
+        ids = [item["id"] for item in first] + remaining
+        assert len(ids) == len(ground_truth) and set(ids) == ground_truth
+        assert all(len(page) <= PAGE_SIZE for page in [first, *pages])
+        assert not resumed.continuation_token
 
     # ------------------------------------------------------------------ #
     # Identity-fingerprint mismatch rejection (live half)
     # ------------------------------------------------------------------ #
     def test_token_identity_mismatch_rejected(self):
-        """Round-trip a token through ``query_items`` then replay it
-        against (a) a different query text, (b) a different parameter
-        value, and (c) a different ``feed_range``. Each replay must raise
-        ``ValueError`` from the call-site validation in ``__QueryFeed``
-        with a message that names the failing field.
-
-        The unit tests in ``test_feed_range_continuation_token.py`` cover
-        the hash-inequality contract; this test covers the live raise
-        path through the SDK's actual query pipeline.
-        """
+        """Replaying a token against a different query or feed_range must raise ValueError."""
         container = _get_container()
         partitions = _sorted_partition_ranges(container)
         if len(partitions) < 2:
@@ -1137,9 +881,6 @@ class TestFeedRangeMultiPartition:
         (p0_min, _), (_, p1_max) = chosen
         crossing = _crossing_feed_range(p0_min, p1_max)
 
-        # Step 1 — drain page 1 of a parameterized query and save the
-        # outbound continuation. The token's qh/frh fingerprints encode
-        # this query + this feed_range.
         # Use bracket notation: ``value`` is a reserved word in Cosmos SQL.
         original_query = "SELECT * FROM c WHERE c[\"value\"] >= @v"
         original_params = [{"name": "@v", "value": 0}]

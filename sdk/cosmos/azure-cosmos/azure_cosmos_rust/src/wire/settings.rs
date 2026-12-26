@@ -436,7 +436,7 @@ pub(crate) fn validate_custom_header(name: &str) -> PyResult<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use pyo3::types::PyDict;
 
@@ -484,7 +484,7 @@ mod tests {
     }
 
     /// A request with every setting present and set to None.
-    fn prepared<'py>(py: Python<'py>, operation: &str) -> Bound<'py, PyAny> {
+    pub(in crate::wire) fn prepared<'py>(py: Python<'py>, operation: &str) -> Bound<'py, PyAny> {
         let groups = _request_settings_schema();
         let settings = PyDict::new_bound(py);
         for name in CORE_FIELDS {

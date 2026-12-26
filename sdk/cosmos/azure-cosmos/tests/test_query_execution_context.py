@@ -6,10 +6,8 @@ import uuid
 
 import pytest
 
-import azure.cosmos._base as base
 import azure.cosmos.cosmos_client as cosmos_client
 import test_config
-from azure.cosmos._execution_context import base_execution_context as base_execution_context
 from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 
@@ -139,62 +137,26 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
     def _test_default_execution_context(self, options, query, expected_number_of_results):
 
         page_size = options['maxItemCount']
-        collection_link = get_document_collection_link(self.created_db, self.created_collection)
-        path = base.GetPathFromLink(collection_link, 'docs')
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
+        if query is None:
+            items = self.created_collection.read_all_items(max_item_count=page_size)
+        else:
+            items = self.created_collection.query_items(query=query, max_item_count=page_size)
 
-        def fetch_fn(options):
-            return self.client.client_connection.QueryFeed(path,
-                                                           collection_id,
-                                                           query,
-                                                           options)
+        expected_ids = {d['id'] for d in self.document_definitions}
+        if query:
+            expected_ids.remove(query['parameters'][0]['value'])
+        self.assertEqual(len(expected_ids), expected_number_of_results)
+        self.assertCountEqual([row['id'] for row in items], expected_ids)
 
-        ######################################
-        # test next() behavior
-        ######################################
-        ex = base_execution_context._DefaultQueryExecutionContext(self.client.client_connection, options, fetch_fn)
-
-        it = ex.__iter__()
-
-        def invokeNext():
-            return next(it)
-
-        results = {}
-        # validate that invocations of next() produces the same results as expected
-        for _ in range(expected_number_of_results):
-            item = invokeNext()
-            results[item['id']] = item
-
-        self.assertEqual(len(results), expected_number_of_results)
-
-        # after the result set is exhausted, invoking next must raise a StopIteration exception
-        self.assertRaises(StopIteration, invokeNext)
-
-        ######################################
-        # test fetch_next_block() behavior
-        ######################################
-        ex = base_execution_context._DefaultQueryExecutionContext(self.client.client_connection, options, fetch_fn)
-
-        results = {}
-        cnt = 0
-        fetched_res = ex.fetch_next_block()
-        fetched_size = 0
-        while fetched_res is not None and len(fetched_res) > 0:
-            fetched_size = len(fetched_res)
-
-            for item in fetched_res:
-                results[item['id']] = item
-            cnt += fetched_size
-            fetched_res = ex.fetch_next_block()
-
-        # validate the number of collected results
-        self.assertEqual(len(results), expected_number_of_results)
-
-        self.assertTrue(fetched_size > 0, "fetched size is 0")
-        self.assertTrue(fetched_size <= page_size, "fetched page size greater than page size")
-
-        # no more results will be returned
-        self.assertEqual(ex.fetch_next_block(), [])
+        pages = items.by_page()
+        by_page = []
+        for page in pages:
+            rows = list(page)
+            self.assertTrue(0 < len(rows) <= page_size)
+            by_page.extend(row['id'] for row in rows)
+        self.assertCountEqual(by_page, expected_ids)
+        with self.assertRaises(StopIteration):
+            next(pages)
 
     @classmethod
     def insert_doc(cls, document_definitions):

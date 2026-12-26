@@ -9,11 +9,7 @@ from azure.core.utils import CaseInsensitiveDict
 
 
 class CosmosItemPaged(ItemPaged[dict[str, Any]]):
-    """A custom ItemPaged class that provides access to response headers from query operations.
-
-    This class wraps the standard ItemPaged and provides access to the most recent
-    response headers captured during pagination via a shared dict populated by __QueryFeed.
-    """
+    """An item pager that also provides the response headers from the most recent page."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         popped = kwargs.pop('response_headers', None)
@@ -30,11 +26,7 @@ class CosmosItemPaged(ItemPaged[dict[str, Any]]):
 
 
 class CosmosAsyncItemPaged(AsyncItemPaged[dict[str, Any]]):
-    """A custom AsyncItemPaged class that provides access to response headers from async query operations.
-
-    This class wraps the standard AsyncItemPaged and provides access to the most recent
-    response headers captured during pagination via a shared dict populated by __QueryFeed.
-    """
+    """An async item pager that also provides the response headers from the most recent page."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         popped = kwargs.pop('response_headers', None)

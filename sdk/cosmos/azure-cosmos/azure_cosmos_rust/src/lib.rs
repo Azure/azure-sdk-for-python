@@ -14,6 +14,20 @@ fn _rust(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<driver_runtime::RuntimeHandle>()?;
     m.add_class::<runtime::DriverHandle>()?;
     m.add_class::<wire::read_many::ReadItemsCursor>()?;
+    m.add_class::<wire::item_feed::ItemFeedCursor>()?;
+    m.add_function(wrap_pyfunction!(
+        wire::item_feed::fetch_page_with_cursor,
+        m
+    )?)?;
+    m.add_function(wrap_pyfunction!(
+        wire::item_feed::fetch_page_with_cursor_async,
+        m
+    )?)?;
+    m.add(
+        "_UnsupportedQueryFeatureError",
+        m.py()
+            .get_type_bound::<wire::_UnsupportedQueryFeatureError>(),
+    )?;
     m.add_function(wrap_pyfunction!(
         wire::settings::_request_settings_schema,
         m

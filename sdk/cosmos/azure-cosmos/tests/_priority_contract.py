@@ -13,9 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from azure.cosmos import _retry_utility, _rust
-from azure.cosmos.aio import _retry_utility_async
-from azure.cosmos.http_constants import HttpHeaders
+from azure.cosmos import _rust
 
 
 @contextmanager
@@ -30,36 +28,6 @@ def priority_request(operation, priority):
     for call in mock_request.call_args_list:
         # The second argument is the prepared request.
         assert call.args[1].settings.priority == priority
-
-
-@contextmanager
-def query_priority_headers():
-    """Collects the priority header of every query request sent while active."""
-    seen = []
-    original = _retry_utility.ExecuteFunction
-
-    def record(function, *args, **kwargs):
-        if len(args) > 4:  # The fifth argument is the request.
-            seen.append(args[4].headers.get(HttpHeaders.PriorityLevel, ""))
-        return original(function, *args, **kwargs)
-
-    with patch.object(_retry_utility, "ExecuteFunction", record):
-        yield seen
-
-
-@contextmanager
-def query_priority_headers_async():
-    """Async version of query_priority_headers."""
-    seen = []
-    original = _retry_utility_async.ExecuteFunctionAsync
-
-    async def record(function, *args, **kwargs):
-        if len(args) > 4:  # The fifth argument is the request.
-            seen.append(args[4].headers.get(HttpHeaders.PriorityLevel, ""))
-        return await original(function, *args, **kwargs)
-
-    with patch.object(_retry_utility_async, "ExecuteFunctionAsync", record):
-        yield seen
 
 
 def assert_priority_contract(container):
@@ -81,9 +49,8 @@ def assert_priority_contract(container):
         with priority_request("read_item", priority):
             item = container.read_item(identifier, key, priority=priority)
         assert item["id"] == identifier
-    with query_priority_headers() as seen:
+    with priority_request("fetch_page_with_cursor", "High"):
         rows = list(container.query_items("Select * from c", partition_key="pk1", priority="High"))
-    assert seen and all(value == "High" for value in seen)
     assert any(row["id"] == "item1" for row in rows)
     with patch.object(_rust, "read_item", wraps=_rust.read_item) as mock_request:
         with pytest.raises(ValueError, match=r"^priority must be 'High' or 'Low'\.$"):
@@ -106,13 +73,12 @@ async def assert_priority_contract_async(container):
         with priority_request("read_item_async", priority):
             item = await container.read_item(identifier, key, priority=priority)
         assert item["id"] == identifier
-    with query_priority_headers_async() as seen:
+    with priority_request("fetch_page_with_cursor_async", "High"):
         rows = [
             row async for row in container.query_items(
                 "Select * from c", partition_key="pk1", priority="High"
             )
         ]
-    assert seen and all(value == "High" for value in seen)
     assert any(row["id"] == "item1" for row in rows)
     with patch.object(_rust, "read_item_async", wraps=_rust.read_item_async) as mock_request:
         with pytest.raises(ValueError, match=r"^priority must be 'High' or 'Low'\.$"):

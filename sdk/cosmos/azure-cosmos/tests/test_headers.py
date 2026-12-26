@@ -134,9 +134,11 @@ class TestHeaders(unittest.TestCase):
         for i in range(10):
             self.data_container.create_item(body={'id': ''.format(i) + str(uuid.uuid4()), 'pk': 'mypk'})
 
-        self.data_container.read_all_items(
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with patch.object(_rust, "fetch_page_with_cursor", wraps=_rust.fetch_page_with_cursor) as operation:
+            list(self.data_container.read_all_items(throughput_bucket=request_throughput_bucket_number))
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
+            self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
     def test_container_query_items_throughput_bucket(self):
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -144,11 +146,12 @@ class TestHeaders(unittest.TestCase):
         self.data_container.create_item(body=document_definition)
 
         query = 'SELECT * from c'
-        self.data_container.query_items(
-            query=query,
-            partition_key='pk',
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)
+        with patch.object(_rust, "fetch_page_with_cursor", wraps=_rust.fetch_page_with_cursor) as operation:
+            list(self.data_container.query_items(
+                query=query, partition_key='pk', throughput_bucket=request_throughput_bucket_number))
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
+            self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
     def test_container_replace_item_throughput_bucket(self):
         created_document = self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})

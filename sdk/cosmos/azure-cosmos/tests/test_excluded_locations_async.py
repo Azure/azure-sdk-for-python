@@ -8,6 +8,7 @@ import uuid
 import test_config
 import pytest
 import pytest_asyncio
+from _item_routing import ItemRegions
 
 from azure.cosmos.documents import _OperationType as OperationType
 from azure.cosmos.http_constants import ResourceType
@@ -110,20 +111,20 @@ class TestExcludedLocationsAsync:
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup
+        regions = ItemRegions()
         async with test_config.TestConfig.create_data_client_async(
                                 preferred_locations=preferred_locations,
                                 excluded_locations=client_excluded_locations,
-                                multiple_write_locations=True) as client:
+                                multiple_write_locations=True,
+                                **regions.client_options()) as client:
             db, container = await init_container_async(client)
 
             # API call: read_all_items
-            if request_excluded_locations is None:
-                all_items = [item async for item in container.read_all_items()]
-            else:
-                all_items = [item async for item in container.read_all_items(excluded_locations=request_excluded_locations)]
+            options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
+            assert ITEM_ID in {item["id"] async for item in container.read_all_items(**options)}
 
-            # Verify endpoint locations
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
+        # Verify endpoint locations
+        regions.check(expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     async def test_query_items_with_partition_key_async(self, test_data):
@@ -131,21 +132,22 @@ class TestExcludedLocationsAsync:
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup
+        regions = ItemRegions()
         async with test_config.TestConfig.create_data_client_async(
                                 preferred_locations=preferred_locations,
                                 excluded_locations=client_excluded_locations,
-                                multiple_write_locations=True) as client:
+                                multiple_write_locations=True,
+                                **regions.client_options()) as client:
             db, container = await init_container_async(client)
 
             # API call: query_items
             query = 'select * from c'
-            if request_excluded_locations is None:
-                all_items = [item async for item in container.query_items(query, partition_key=PREFIX_PARTITION_KEY)]
-            else:
-                all_items = [item async for item in container.query_items(query, partition_key=PREFIX_PARTITION_KEY, excluded_locations=request_excluded_locations)]
+            options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
+            items = [item async for item in container.query_items(query, partition_key=PREFIX_PARTITION_KEY, **options)]
+            assert any(item["id"] == ITEM_ID for item in items)
 
-            # Verify endpoint locations
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
+        # Verify endpoint locations
+        regions.check(expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     async def test_query_items_with_query_plan_async(self, test_data):
@@ -153,21 +155,22 @@ class TestExcludedLocationsAsync:
         preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
 
         # Client setup
+        regions = ItemRegions()
         async with test_config.TestConfig.create_data_client_async(
                                 preferred_locations=preferred_locations,
                                 excluded_locations=client_excluded_locations,
-                                multiple_write_locations=True) as client:
+                                multiple_write_locations=True,
+                                **regions.client_options()) as client:
             db, container = await init_container_async(client)
 
             # API call: query_items
             query = 'Select top 10 value count(c.id) from c'
-            if request_excluded_locations is None:
-                all_items = [item async for item in container.query_items(query)]
-            else:
-                all_items = [item async for item in container.query_items(query, excluded_locations=request_excluded_locations)]
+            options = {} if request_excluded_locations is None else {"excluded_locations": request_excluded_locations}
+            counts = [item async for item in container.query_items(query, **options)]
+            assert len(counts) == 1 and counts[0] >= 1
 
-            # Verify endpoint locations
-            verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
+        # Verify endpoint locations
+        regions.check(expected_locations)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     async def test_query_items_change_feed_async(self, test_data):

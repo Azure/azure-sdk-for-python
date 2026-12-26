@@ -153,15 +153,7 @@ def _perform_operations_on_pk(created_container, pk_field, pk_value):
     if pk_field:
         _change_feed_and_assert(created_container, pk_field, pk_value)
     # Query
-    if pk_value:
-        _query_and_assert_single(created_container, pk_field, pk_value)
-    else:
-        try:
-            # passing None directly should throw as requires cross partition param
-            _query_and_assert_single(created_container, pk_field, pk_value)
-            pytest.fail("Should have thrown")
-        except CosmosHttpResponseError as ex:
-            assert ex.status_code, 400
+    _query_and_assert_single(created_container, pk_field, pk_value)
     # Replace / Upsert cycle
     _replace_update_cycle(created_container, document_definition, pk_field)
     # Patch

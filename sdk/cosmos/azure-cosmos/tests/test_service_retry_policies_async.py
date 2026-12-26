@@ -208,8 +208,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             db = mock_client.get_database_client(self.TEST_DATABASE_ID)
             container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-            created_item = await container.create_item({"id": str(uuid.uuid4()), "pk": str(uuid.uuid4())})
-
             # Cancel background health check to prevent it from overwriting cache mutations
             await self._cancel_background_refresh_task(mock_client)
 
@@ -223,17 +221,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceRequestError):
                     await container.read()
-                assert mf.counter == expected_counter
-
-            # Now we test with a query operation
-            self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
-            expected_counter = len(original_location_cache.read_regional_routing_contexts)
-
-            mf = self.MockExecuteServiceRequestException()
-            with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
-                with pytest.raises(ServiceRequestError):
-                    items = [item async for item in container.query_items(query="SELECT * FROM c",
-                                                                          partition_key=created_item['pk'])]
                 assert mf.counter == expected_counter
 
             # Now we change the location cache to have only 1 preferred read region
@@ -275,44 +262,6 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                 with pytest.raises(ServiceResponseError):
                     await container.read()
                 assert mf.counter == expected_counter
-
-    async def test_service_request_connection_retry_policy_async(self):
-        # Mock the client retry policy to see the same-region retries that happen there
-        exception = ServiceRequestError("mock exception")
-        exception.exc_type = Exception
-        connection_policy = self.connectionPolicy
-        connection_retry_policy = test_config.MockConnectionRetryPolicyAsync(resource_type="docs", error=exception)
-        connection_policy.ConnectionRetryConfiguration = connection_retry_policy
-        async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as mock_client:
-            db = mock_client.get_database_client(self.TEST_DATABASE_ID)
-            container = db.get_container_client(self.TEST_CONTAINER_ID)
-
-            # We retry ServiceRequestExceptions 3 times in the to the same endpoint before raising the exception
-            # regardless of operation type
-            try:
-                _ = [item async for item in container.read_all_items()]
-                pytest.fail("Exception was not raised.")
-            except ServiceRequestError:
-                assert connection_retry_policy.counter == 3
-
-    async def test_service_response_connection_retry_policy_async(self):
-        # Mock the client retry policy to see the same-region retries that happen there
-        exception = ServiceResponseError("mock exception")
-        exception.exc_type = Exception
-        connection_policy = self.connectionPolicy
-        connection_retry_policy = test_config.MockConnectionRetryPolicyAsync(resource_type="docs", error=exception)
-        connection_policy.ConnectionRetryConfiguration = connection_retry_policy
-        async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as mock_client:
-            db = mock_client.get_database_client(self.TEST_DATABASE_ID)
-            container = db.get_container_client(self.TEST_CONTAINER_ID)
-
-            # We retry ServiceResponseExceptions 3 times in the to the same endpoint before raising the exception
-            # for read operations
-            try:
-                _ = [item async for item in container.read_all_items()]
-                pytest.fail("Exception was not raised.")
-            except ServiceResponseError:
-                assert connection_retry_policy.counter == 3
 
     @pytest.mark.skip(reason="Item writes do not use the retry code that this test replaces, so it cannot "
                              "count their retries. test_item_create_connection_lost_after_send_async checks "

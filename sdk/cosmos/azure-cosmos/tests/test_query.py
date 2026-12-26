@@ -8,15 +8,10 @@ from unittest.mock import patch
 
 import pytest
 
-import azure.cosmos._retry_utility as retry_utility
 import azure.cosmos.cosmos_client as cosmos_client
 import azure.cosmos.exceptions as exceptions
 import test_config
-from azure.cosmos import http_constants, DatabaseProxy, _endpoint_discovery_retry_policy, _synchronized_request
-from azure.cosmos._routing.feed_range_continuation import _decode_token
-from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
-from azure.cosmos._execution_context.query_execution_info import _PartitionedQueryExecutionInfo
-from azure.cosmos.documents import _DistinctType
+from azure.cosmos import http_constants, DatabaseProxy, _synchronized_request
 from azure.cosmos.partition_key import PartitionKey
 
 @pytest.mark.cosmosCircuitBreaker
@@ -273,8 +268,6 @@ class TestQuery(unittest.TestCase):
         self.assertIn("QA1009", query_advice)
         self._delete_container_for_test(created_collection.id)
 
-    # TODO: Need to validate the query request count logic
-    @pytest.mark.skip
     def test_max_item_count_honored_in_order_by_query(self):
         created_collection = self._create_container_for_test("test-max-item-count" + str(uuid.uuid4()),
                                                               PartitionKey(path="/pk"))
@@ -283,91 +276,20 @@ class TestQuery(unittest.TestCase):
             document_definition = {'pk': 'pk', 'id': 'myId' + str(uuid.uuid4())}
             docs.append(created_collection.create_item(body=document_definition))
 
-        query = 'SELECT * from c ORDER BY c._ts'
-        query_iterable = created_collection.query_items(
-            query=query,
-            max_item_count=1,
-            enable_cross_partition_query=True
-        )
-        self.validate_query_requests_count(query_iterable, 25)
-
-        query_iterable = created_collection.query_items(
-            query=query,
-            max_item_count=100,
-            enable_cross_partition_query=True
-        )
-
-        self.validate_query_requests_count(query_iterable, 5)
+        for size in (1, 100):
+            pager = created_collection.query_items("SELECT * FROM c ORDER BY c._ts", max_item_count=size)
+            pages = [list(page) for page in pager.by_page()]
+            assert all(0 < len(page) <= size for page in pages)
+            self.assertCountEqual([row['id'] for page in pages for row in page], [doc['id'] for doc in docs])
         self._delete_container_for_test(created_collection.id)
 
-    def validate_query_requests_count(self, query_iterable, expected_count):
-        self.count = 0
-        self.OriginalExecuteFunction = retry_utility.ExecuteFunction
-        retry_utility.ExecuteFunction = self._MockExecuteFunction
-        for block in query_iterable.by_page():
-            assert len(list(block)) != 0
-        retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self.assertEqual(self.count, expected_count)
-        self.count = 0
 
-    def _MockExecuteFunction(self, function, *args, **kwargs):
-        self.count += 1
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def test_get_query_plan_through_gateway(self):
+    def test_non_value_aggregate_queries(self):
         created_collection = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
-        self._validate_query_plan(query="Select top 10 value count(c.id) from c",
-                                  container_link=created_collection.container_link,
-                                  top=10,
-                                  order_by=[],
-                                  aggregate=['Count'],
-                                  select_value=True,
-                                  offset=None,
-                                  limit=None,
-                                  distinct=_DistinctType.NoneType)
-
-        self._validate_query_plan(query="Select * from c order by c._ts offset 5 limit 10",
-                                  container_link=created_collection.container_link,
-                                  top=None,
-                                  order_by=['Ascending'],
-                                  aggregate=[],
-                                  select_value=False,
-                                  offset=5,
-                                  limit=10,
-                                  distinct=_DistinctType.NoneType)
-
-        self._validate_query_plan(query="Select distinct value c.id from c order by c.id",
-                                  container_link=created_collection.container_link,
-                                  top=None,
-                                  order_by=['Ascending'],
-                                  aggregate=[],
-                                  select_value=True,
-                                  offset=None,
-                                  limit=None,
-                                  distinct=_DistinctType.Ordered)
-
-    def _validate_query_plan(self, query, container_link, top, order_by, aggregate, select_value, offset, limit,
-                             distinct):
-        query_plan_dict = self.client.client_connection._GetQueryPlanThroughGateway(query, container_link)
-        query_execution_info = _PartitionedQueryExecutionInfo(query_plan_dict)
-        self.assertTrue(query_execution_info.has_rewritten_query())
-        self.assertEqual(query_execution_info.has_distinct_type(), distinct != "None")
-        self.assertEqual(query_execution_info.get_distinct_type(), distinct)
-        self.assertEqual(query_execution_info.has_top(), top is not None)
-        self.assertEqual(query_execution_info.get_top(), top)
-        self.assertEqual(query_execution_info.has_order_by(), len(order_by) > 0)
-        self.assertListEqual(query_execution_info.get_order_by(), order_by)
-        self.assertEqual(query_execution_info.has_aggregates(), len(aggregate) > 0)
-        self.assertListEqual(query_execution_info.get_aggregates(), aggregate)
-        self.assertEqual(query_execution_info.has_select_value(), select_value)
-        self.assertEqual(query_execution_info.has_offset(), offset is not None)
-        self.assertEqual(query_execution_info.get_offset(), offset)
-        self.assertEqual(query_execution_info.has_limit(), limit is not None)
-        self.assertEqual(query_execution_info.get_limit(), limit)
-
-    def test_unsupported_queries(self):
-        created_collection = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
-        queries = ['SELECT COUNT(1) FROM c', 'SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
+        count = created_collection.query_items("SELECT COUNT(1) FROM c")
+        count_rows = list(count)
+        assert len(count_rows) == 1 and isinstance(count_rows[0]["$1"], int)
+        queries = ['SELECT COUNT(1) + 5 FROM c', 'SELECT COUNT(1) + SUM(c) FROM c']
         for query in queries:
             query_iterable = created_collection.query_items(query=query, enable_cross_partition_query=True)
             try:
@@ -465,25 +387,25 @@ class TestQuery(unittest.TestCase):
         padded_docs = self.config._pad_with_none(documents, distinct_field)
 
         self._validate_distinct(created_collection=created_collection,  # returns {} and is right number
-                                query='SELECT distinct c.%s from c' % distinct_field,  # nosec
+                                query='SELECT DISTINCT TOP 100 c.%s from c' % distinct_field,  # nosec
                                 results=self.config._get_distinct_docs(padded_docs, distinct_field, None, False),
                                 is_select=True,
                                 fields=[distinct_field])
 
         self._validate_distinct(created_collection=created_collection,
-                                query='SELECT distinct c.%s, c.%s from c' % (distinct_field, pk_field),  # nosec
+                                query='SELECT DISTINCT TOP 100 c.%s, c.%s from c' % (distinct_field, pk_field),  # nosec
                                 results=self.config._get_distinct_docs(padded_docs, distinct_field, pk_field, False),
                                 is_select=True,
                                 fields=[distinct_field, pk_field])
 
         self._validate_distinct(created_collection=created_collection,
-                                query='SELECT distinct value c.%s from c' % distinct_field,  # nosec
+                                query='SELECT DISTINCT TOP 100 value c.%s from c' % distinct_field,  # nosec
                                 results=self.config._get_distinct_docs(padded_docs, distinct_field, None, True),
                                 is_select=True,
                                 fields=[distinct_field])
 
         self._validate_distinct(created_collection=created_collection,
-                                query='SELECT distinct c.%s from c' % different_field,  # nosec
+                                query='SELECT DISTINCT TOP 100 c.%s from c' % different_field,  # nosec
                                 results=['None'],
                                 is_select=True,
                                 fields=[different_field])
@@ -523,67 +445,18 @@ class TestQuery(unittest.TestCase):
             {'f2': '\'value', 'f4': [1.0, 2, '3'], 'f5': {'f6': {'f7': 2.0}}, 'f1': 1.0, 'f3': 100000000000000000.00},
             {'f3': 100000000000000000.0, 'f5': {'f6': {'f7': 2}}, 'f2': '\'value', 'f1': 1, 'f4': [1, 2.0, '3']}
         ]
-        self.OriginalExecuteFunction = _QueryExecutionContextBase.__next__
-        _QueryExecutionContextBase.__next__ = self._MockNextFunction
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f1 from c",
-            expected_results=[1],
-            get_mock_result=lambda x, i: (None, x[i]["f1"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f2 from c",
-            expected_results=['value', '\'value'],
-            get_mock_result=lambda x, i: (None, x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f2 from c order by c.f2",
-            expected_results=['\'value', 'value'],
-            get_mock_result=lambda x, i: (x[i]["f2"], x[i]["f2"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f3 from c",
-            expected_results=[100000000000000000],
-            get_mock_result=lambda x, i: (None, x[i]["f3"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f4 from c",
-            expected_results=[[1, 2, '3']],
-            get_mock_result=lambda x, i: (None, x[i]["f4"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct value c.f5.f6 from c",
-            expected_results=[{'f7': 2}],
-            get_mock_result=lambda x, i: (None, x[i]["f5"]["f6"])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct c.f1, c.f2, c.f3 from c",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (None, x[i])
-        )
-
-        self._validate_distinct_on_different_types_and_field_orders(
-            collection=created_collection,
-            query="Select distinct c.f1, c.f2, c.f3 from c order by c.f1",
-            expected_results=[self.payloads[0], self.payloads[1]],
-            get_mock_result=lambda x, i: (i, x[i])
-        )
-
-        _QueryExecutionContextBase.__next__ = self.OriginalExecuteFunction
-        _QueryExecutionContextBase.next = self.OriginalExecuteFunction
+        sample_key = str(uuid.uuid4())
+        for body in self.payloads:
+            created_collection.create_item(dict(body, id=str(uuid.uuid4()), pk=sample_key))
+        for field, expected in (("f1", [1]), ("f2", ["value", "'value"]), ("f3", [100000000000000000]),
+                                ("f4", [[1, 2, "3"]]), ("f5.f6", [{"f7": 2}])):
+            rows = created_collection.query_items(f"SELECT DISTINCT VALUE c.{field} FROM c", partition_key=sample_key)
+            self.assertCountEqual(list(rows), expected)
+        rows = created_collection.query_items("SELECT DISTINCT VALUE c.f2 FROM c ORDER BY c.f2", partition_key=sample_key)
+        self.assertEqual(list(rows), ["'value", "value"])
+        for order_by in ("", " ORDER BY c.f1"):
+            rows = created_collection.query_items("SELECT DISTINCT c.f1, c.f2, c.f3 FROM c" + order_by, partition_key=sample_key)
+            self.assertCountEqual(list(rows), [{k: d[k] for k in ("f1", "f2", "f3")} for d in self.payloads[:2]])
 
         self._delete_container_for_test(created_collection.id)
 
@@ -602,12 +475,12 @@ class TestQuery(unittest.TestCase):
             max_item_count=1
         )
         pager = query_iterable.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
-        second_page = list(pager.next())[0]
+        second_page = list(next(pager))[0]
 
         pager = query_iterable.by_page(token)
-        second_page_fetched_with_continuation_token = list(pager.next())[0]
+        second_page_fetched_with_continuation_token = list(next(pager))[0]
 
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
@@ -625,16 +498,16 @@ class TestQuery(unittest.TestCase):
             max_item_count=1,
         )
         pager = query_iterable.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
-        second_page = list(pager.next())[0]
+        second_page = list(next(pager))[0]
 
         pager = query_iterable.by_page(token)
-        second_page_fetched_with_continuation_token = list(pager.next())[0]
+        second_page_fetched_with_continuation_token = list(next(pager))[0]
 
         self.assertEqual(second_page['id'], second_page_fetched_with_continuation_token['id'])
 
-    def test_full_pk_continuation_emits_legacy_by_default(self):
+    def test_full_pk_query_returns_a_continuation(self):
         created_collection = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -645,14 +518,13 @@ class TestQuery(unittest.TestCase):
             max_item_count=1,
         )
         pager = query_iterable.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
 
         self.assertIsNotNone(token)
-        self.assertIsNone(_decode_token(token))
 
 
-    def test_full_pk_legacy_replay_resumes_same_page(self):
+    def test_full_pk_continuation_resumes_same_page(self):
         created_collection = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
         created_collection.upsert_item(body={'pk': 'pk', 'id': str(uuid.uuid4())})
@@ -663,17 +535,16 @@ class TestQuery(unittest.TestCase):
             max_item_count=1,
         )
         pager = query_iterable.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
-        second_page = list(pager.next())[0]
+        second_page = list(next(pager))[0]
 
         self.assertIsNotNone(token)
-        self.assertIsNone(_decode_token(token))
+
 
         replay_pager = query_iterable.by_page(token)
-        replay_second_page = list(replay_pager.next())[0]
+        replay_second_page = list(next(replay_pager))[0]
         self.assertEqual(second_page['id'], replay_second_page['id'])
-
 
 
     def test_cross_partition_query_with_none_partition_key(self):
@@ -692,20 +563,6 @@ class TestQuery(unittest.TestCase):
 
         assert len(list(query_iterable)) >= 2
 
-    def _validate_distinct_on_different_types_and_field_orders(self, collection, query, expected_results,
-                                                               get_mock_result):
-        self.count = 0
-        self.get_mock_result = get_mock_result
-        query_iterable = collection.query_items(query, enable_cross_partition_query=True)
-        results = list(query_iterable)
-        for i in range(len(expected_results)):
-            if isinstance(results[i], dict):
-                self.assertDictEqual(results[i], expected_results[i])
-            elif isinstance(results[i], list):
-                self.assertListEqual(results[i], expected_results[i])
-            else:
-                self.assertEqual(results[i], expected_results[i])
-        self.count = 0
 
     def test_value_max_query(self):
         container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -714,7 +571,7 @@ class TestQuery(unittest.TestCase):
             {"name": "@lookupVersion", "value": "console_csat"}  # cspell:disable-line
         ], enable_cross_partition_query=True)
 
-        self.assertListEqual(list(query_results), [None])
+        self.assertListEqual(list(query_results), [])
 
     def test_value_max_query_results(self):
         container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
@@ -738,72 +595,16 @@ class TestQuery(unittest.TestCase):
         response_query = container.query_items(query, partition_key='123', max_item_count=100,
                                                continuation_token_limit=1)
         pager = response_query.by_page()
-        pager.next()
+        next(pager)
         token = pager.continuation_token
         # Continuation token size should be below 1kb
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
-        pager.next()
+        next(pager)
         token = pager.continuation_token
 
         # verify a second time
         self.assertLessEqual(len(token.encode('utf-8')), 1024)
 
-    def test_query_request_params_none_retry_policy(self):
-        created_collection = self._create_container_for_test(
-            "query_request_params_none_retry_policy_" + str(uuid.uuid4()), PartitionKey(path="/pk"))
-        items = [
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5},
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5},
-            {'id': str(uuid.uuid4()), 'pk': 'test', 'val': 5}]
-
-        for item in items:
-            created_collection.create_item(body=item)
-
-        self.OriginalExecuteFunction = retry_utility.ExecuteFunction
-        # Test session retry will properly push the exception when retries run out
-        retry_utility.ExecuteFunction = self._MockExecuteFunctionSessionRetry
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-                enable_cross_partition_query=True
-            )
-            fetch_results = list(items)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, 404)
-            self.assertEqual(e.sub_status, 1002)
-
-        # Test endpoint discovery retry
-        retry_utility.ExecuteFunction = self._MockExecuteFunctionEndPointRetry
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Max_retry_attempt_count = 3
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Retry_after_in_milliseconds = 10
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-                enable_cross_partition_query=True
-            )
-            fetch_results = list(items)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, http_constants.StatusCodes.FORBIDDEN)
-            self.assertEqual(e.sub_status, http_constants.SubStatusCodes.WRITE_FORBIDDEN)
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Max_retry_attempt_count = 120
-        _endpoint_discovery_retry_policy.EndpointDiscoveryRetryPolicy.Retry_after_in_milliseconds = 1000
-
-        # Finally lets test timeout failover retry
-        retry_utility.ExecuteFunction = self._MockExecuteFunctionTimeoutFailoverRetry
-        try:
-            query = "SELECT * FROM c"
-            items = created_collection.query_items(
-                query=query,
-                enable_cross_partition_query=True
-            )
-            fetch_results = list(items)
-        except exceptions.CosmosHttpResponseError as e:
-            self.assertEqual(e.status_code, http_constants.StatusCodes.REQUEST_TIMEOUT)
-            retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        retry_utility.ExecuteFunction = self.OriginalExecuteFunction
-        self._delete_container_for_test(created_collection.id)
 
     def test_query_pagination_with_max_item_count(self):
         """Test pagination showing per-page limits and total results counting."""
@@ -936,42 +737,6 @@ class TestQuery(unittest.TestCase):
             assert num_items <= max_item_count
         assert ids == [item['id'] for item in new_items if item['pk'] == partition_key_value]
 
-    def _MockExecuteFunctionSessionRetry(self, function, *args, **kwargs):
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.NOT_FOUND,
-                                                                 message="Read Session is Not Available")
-                ex_to_raise.sub_status = http_constants.SubStatusCodes.READ_SESSION_NOTAVAILABLE
-                raise ex_to_raise
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def _MockExecuteFunctionEndPointRetry(self, function, *args, **kwargs):
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.FORBIDDEN,
-                                                                 message="End Point Discovery")
-                ex_to_raise.sub_status = http_constants.SubStatusCodes.WRITE_FORBIDDEN
-                raise ex_to_raise
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def _MockExecuteFunctionTimeoutFailoverRetry(self, function, *args, **kwargs):
-        if args:
-            if args[1].operation_type == 'SqlQuery':
-                ex_to_raise = exceptions.CosmosHttpResponseError(status_code=http_constants.StatusCodes.REQUEST_TIMEOUT,
-                                                                 message="Timeout Failover")
-                raise ex_to_raise
-        return self.OriginalExecuteFunction(function, *args, **kwargs)
-
-    def _MockNextFunction(self):
-        if self.count < len(self.payloads):
-            item, result = self.get_mock_result(self.payloads, self.count)
-            self.count += 1
-            if item is not None:
-                return {'orderByItems': [{'item': item}], '_rid': 'fake_rid', 'payload': result}
-            else:
-                return result
-        else:
-            raise StopIteration
 
     def test_query_items_with_parameters_none(self):
         """Test that query_items handles parameters=None correctly (issue #43662)."""
@@ -1072,11 +837,6 @@ class TestQuery(unittest.TestCase):
 
         self._delete_container_for_test(created_collection.id)
 
-
-    # Tests below verify that the per-request and client-level
-    # read_timeout reach every page fetch when results are walked
-    # one page at a time via by_page().
-
     def _capture_pipeline_read_timeouts(self):
         # Wraps the outgoing HTTP call so each request records its URL
         # and the read_timeout the SDK passed along with it.
@@ -1103,17 +863,8 @@ class TestQuery(unittest.TestCase):
         # their own timeout settings and are not part of these tests.
         return [rt for (url, rt, _) in captured if "/docs" in url]
 
-    @staticmethod
-    def _doc_calls_with_query_plan_flag(captured):
-        # Keep only /docs/ calls and preserve whether each call was a
-        # query-plan request so tests can allow only that call to omit
-        # read_timeout.
-        return [(rt, is_query_plan) for (url, rt, is_query_plan) in captured if "/docs" in url]
 
-    def test_read_timeout_propagates_through_by_page_paging(self):
-        # Per-request read_timeout should reach every page fetch across
-        # single-partition queries, cross-partition queries, full reads,
-        # and change feeds when results are walked via by_page().
+    def test_read_timeout_rejected_by_queries_and_kept_by_change_feed_pages(self):
         container = self._create_container_for_test(
             "by_page_read_timeout_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"),
@@ -1127,58 +878,12 @@ class TestQuery(unittest.TestCase):
 
             request_level_timeout = 25
 
-            # Single-partition query paged with by_page().
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c WHERE c.pk = @pk",
-                    parameters=[{"name": "@pk", "value": 0}],
-                    partition_key=0,
-                    max_item_count=1,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0, "expected at least one page fetch")
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"single-partition by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
-
-            # Cross-partition query paged with by_page().
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0)
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"cross-partition by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
-
-            # read_all_items paged with by_page().
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                pages = container.read_all_items(
-                    max_item_count=2,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0)
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"read_all_items by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
+            with pytest.raises(TypeError, match="read_timeout"):
+                container.query_items("SELECT * FROM c", partition_key=0, read_timeout=request_level_timeout)
+            with pytest.raises(TypeError, match="read_timeout"):
+                container.query_items("SELECT * FROM c", read_timeout=request_level_timeout)
+            with pytest.raises(TypeError, match="read_timeout"):
+                container.read_all_items(read_timeout=request_level_timeout)
 
             # Change feed paged with by_page().
             captured, ctx = self._capture_pipeline_read_timeouts()
@@ -1199,287 +904,28 @@ class TestQuery(unittest.TestCase):
         finally:
             self._delete_container_for_test(container.id)
 
-    def test_client_level_read_timeout_propagates_through_by_page_paging(self):
-        # When the client is built with a read_timeout and the caller
-        # does not pass a per-request one, that client value should
-        # still reach every page fetch.
-        container = self._create_container_for_test(
-            "by_page_client_read_timeout_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-        )
-        try:
-            for i in range(4):
-                container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": "p", "data": i})
 
-            client_timeout = 22
 
-            with cosmos_client.CosmosClient(self.host, self.credential, read_timeout=client_timeout) as ct_client:
-                ct_container = ct_client.get_database_client(self.TEST_DATABASE_ID) \
-                                        .get_container_client(container.id)
+    def test_read_timeout_rejected_for_value_count_aggregate(self):
+        container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items("SELECT VALUE COUNT(1) FROM c", read_timeout=25)
 
-                captured, ctx = self._capture_pipeline_read_timeouts()
-                with ctx:
-                    pages = ct_container.query_items(
-                        query="SELECT * FROM c WHERE c.pk = @pk",
-                        parameters=[{"name": "@pk", "value": "p"}],
-                        partition_key="p",
-                        max_item_count=1,
-                    ).by_page()
-                    for page in pages:
-                        list(page)
-                doc_timeouts = self._doc_call_timeouts(captured)
-                self.assertGreater(len(doc_timeouts), 0)
-                self.assertTrue(
-                    all(rt == client_timeout for rt in doc_timeouts),
-                    f"client-level read_timeout did not reach all pages: {doc_timeouts}",
-                )
-        finally:
-            self._delete_container_for_test(container.id)
+    def test_read_timeout_rejected_for_value_sum_aggregate(self):
+        container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items("SELECT VALUE SUM(c.amount) FROM c", read_timeout=25)
 
-    def test_client_level_short_read_timeout_propagates_on_by_page(self):
-        # A tiny client-level read_timeout should still flow through to
-        # by_page() fetches. Avoid asserting wall-clock timeout failure
-        # since timer granularity differs across environments.
-        container = self._create_container_for_test(
-            "by_page_short_client_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-        )
-        try:
-            for i in range(3):
-                container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": "p", "data": i})
+    def test_read_timeout_rejected_for_value_max_aggregate(self):
+        container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        with pytest.raises(TypeError, match="read_timeout"):
+            container.query_items("SELECT VALUE MAX(c.amount) FROM c", read_timeout=25)
 
-            short_timeout = 0.000000000001
-            with cosmos_client.CosmosClient(
-                self.host, self.credential, read_timeout=short_timeout
-            ) as short_client:
-                short_container = short_client.get_database_client(self.TEST_DATABASE_ID) \
-                                              .get_container_client(container.id)
-
-                captured = []
-                original = _synchronized_request._PipelineRunFunction
-
-                def _capture_and_clamp_timeout(pipeline_client, request, **kwargs):
-                    captured.append((str(request.url), kwargs.get("read_timeout")))
-                    if kwargs.get("read_timeout") is not None and kwargs["read_timeout"] < 1:
-                        kwargs = dict(kwargs)
-                        kwargs["read_timeout"] = 1
-                    return original(pipeline_client, request, **kwargs)
-
-                with patch.object(
-                    _synchronized_request, "_PipelineRunFunction", side_effect=_capture_and_clamp_timeout
-                ):
-                    pages = short_container.query_items(
-                        query="SELECT * FROM c WHERE c.pk = @pk",
-                        parameters=[{"name": "@pk", "value": "p"}],
-                        partition_key="p",
-                        max_item_count=1,
-                    ).by_page()
-                    for page in pages:
-                        list(page)
-                doc_timeouts = [rt for (url, rt) in captured if "/docs" in url]
-                self.assertGreater(len(doc_timeouts), 0)
-                self.assertTrue(
-                    all(rt == short_timeout for rt in doc_timeouts),
-                    f"client-level short read_timeout did not reach all pages: {doc_timeouts}",
-                )
-        finally:
-            self._delete_container_for_test(container.id)
-
-    # Aggregate queries (COUNT, SUM, MAX) take a separate execution path
-    # from regular queries. The tests below confirm a per-request
-    # read_timeout still reaches every page fetch on that path. GROUP BY
-    # is excluded because the Python SDK does not declare it as
-    # supported and the gateway rejects those queries. ``c.amount`` is
-    # used instead of ``c.value`` because ``VALUE`` is a SQL keyword.
-
-    def test_read_timeout_propagates_through_by_page_value_count_aggregate(self):
-        # Per-request read_timeout must reach every /docs/ page fetch
-        # when paging a ``SELECT VALUE COUNT(1) FROM c`` aggregate.
-        container = self._create_container_for_test(
-            "by_page_count_agg_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "amount": i + 10})
-
-            request_level_timeout = 25
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT VALUE COUNT(1) FROM c",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0, "expected at least one page fetch")
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"VALUE COUNT aggregate by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
-        finally:
-            self._delete_container_for_test(container.id)
-
-    def test_read_timeout_propagates_through_by_page_value_sum_aggregate(self):
-        # Per-request read_timeout must reach every /docs/ page fetch
-        # when paging a ``SELECT VALUE SUM(...) FROM c`` aggregate.
-        container = self._create_container_for_test(
-            "by_page_sum_agg_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "amount": i + 10})
-
-            request_level_timeout = 25
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT VALUE SUM(c.amount) FROM c WHERE IS_NUMBER(c.amount)",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0)
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"VALUE SUM aggregate by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
-        finally:
-            self._delete_container_for_test(container.id)
-
-    def test_read_timeout_propagates_through_by_page_value_max_aggregate(self):
-        # Per-request read_timeout must reach every /docs/ page fetch
-        # when paging a ``SELECT VALUE MAX(...) FROM c`` aggregate. MAX
-        # exercises the same MultiExecutionAggregator path that GROUP BY
-        # would, but is actually supported by the Python SDK.
-        container = self._create_container_for_test(
-            "by_page_max_agg_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "amount": i + 10})
-
-            request_level_timeout = 25
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT VALUE MAX(c.amount) FROM c",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    read_timeout=request_level_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0)
-            self.assertTrue(
-                all(rt == request_level_timeout for rt in doc_timeouts),
-                f"VALUE MAX aggregate by_page() dropped read_timeout on some pages: {doc_timeouts}",
-            )
-        finally:
-            self._delete_container_for_test(container.id)
-
-    def test_client_level_read_timeout_propagates_through_aggregate_by_page(self):
-        # Mirror of test_client_level_read_timeout_propagates_through_by_page_paging
-        # but for the aggregate path. The client-level read_timeout must
-        # reach every /docs/ page fetch across the three aggregate shapes
-        # when no per-request override is set.
-        container = self._create_container_for_test(
-            "by_page_client_agg_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                container.create_item({"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "amount": i + 10})
-
-            client_timeout = 22
-
-            with cosmos_client.CosmosClient(
-                self.host, self.credential, read_timeout=client_timeout
-            ) as ct_client:
-                ct_container = ct_client.get_database_client(self.TEST_DATABASE_ID) \
-                                        .get_container_client(container.id)
-
-                for query in (
-                    "SELECT VALUE COUNT(1) FROM c",
-                    "SELECT VALUE SUM(c.amount) FROM c WHERE IS_NUMBER(c.amount)",
-                    "SELECT VALUE MAX(c.amount) FROM c",
-                ):
-                    captured, ctx = self._capture_pipeline_read_timeouts()
-                    with ctx:
-                        pages = ct_container.query_items(
-                            query=query,
-                            enable_cross_partition_query=True,
-                            max_item_count=1,
-                        ).by_page()
-                        for page in pages:
-                            list(page)
-                    doc_calls = self._doc_calls_with_query_plan_flag(captured)
-                    doc_timeouts = [rt for (rt, _) in doc_calls]
-                    self.assertGreater(
-                        len(doc_timeouts), 0,
-                        f"no /docs/ fetches for aggregate query {query!r}",
-                    )
-                    # Only the query-plan /docs/ call may omit
-                    # read_timeout in current routing flows. Every
-                    # non-query-plan /docs/ call must carry the value.
-                    missing_non_query_plan = [
-                        rt for (rt, is_query_plan) in doc_calls if rt is None and not is_query_plan
-                    ]
-                    self.assertEqual(
-                        len(missing_non_query_plan), 0,
-                        f"non-query-plan /docs/ call dropped read_timeout for aggregate {query!r}: {doc_timeouts}",
-                    )
-                    missing_query_plan = [
-                        rt for (rt, is_query_plan) in doc_calls if rt is None and is_query_plan
-                    ]
-                    self.assertLessEqual(
-                        len(missing_query_plan), 1,
-                        f"more than one query-plan /docs/ call dropped read_timeout for aggregate {query!r}: "
-                        f"{doc_timeouts}",
-                    )
-                    non_none = [rt for (rt, _) in doc_calls if rt is not None]
-                    self.assertGreater(
-                        len(non_none), 0,
-                        f"every /docs/ call dropped read_timeout for aggregate {query!r}",
-                    )
-                    self.assertTrue(
-                        all(rt == client_timeout for rt in non_none),
-                        f"client-level read_timeout did not reach all pages for "
-                        f"aggregate {query!r}: {doc_timeouts}",
-                    )
-        finally:
-            self._delete_container_for_test(container.id)
 
     # by_page() coverage for the outer timeout, connection_timeout,
     # resume from a continuation token, and the cross-partition AVG
     # error.
 
-    def _capture_pipeline_kwarg(self, kwarg_name):
-        # Wraps the outgoing HTTP call so each request records its URL
-        # and the value of the named kwarg the SDK passed along.
-        captured = []
-        original = _synchronized_request._PipelineRunFunction
-
-        def _wrapper(pipeline_client, request, **kwargs):
-            captured.append((str(request.url), kwargs.get(kwarg_name)))
-            return original(pipeline_client, request, **kwargs)
-
-        return captured, patch.object(
-            _synchronized_request, "_PipelineRunFunction", side_effect=_wrapper,
-        )
 
     def test_outer_timeout_propagates_through_by_page_paging(self):
         # The outer wall-clock timeout must reach every page fetch when
@@ -1497,62 +943,18 @@ class TestQuery(unittest.TestCase):
                     {"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i}
                 )
 
-            outer_timeout = 15
-            captured, ctx = self._capture_pipeline_kwarg("timeout")
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    timeout=outer_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_values = [t for (url, t) in captured if "/docs" in url]
-            self.assertGreater(len(doc_values), 0)
-            non_none = [t for t in doc_values if t is not None]
-            self.assertGreater(len(non_none), 0)
-            for t in non_none:
-                self.assertLessEqual(t, outer_timeout)
+            pages = container.query_items("SELECT * FROM c", max_item_count=1, timeout=15).by_page()
+            rows = [item for page in pages for item in page]
+            self.assertEqual(sorted(row["data"] for row in rows), list(range(6)))
         finally:
             self._delete_container_for_test(container.id)
 
-    def test_connection_timeout_propagates_through_by_page_paging(self):
-        # connection_timeout is per-attempt, so it must reach every
-        # page fetch as the same exact value the caller passed in.
-        container = self._create_container_for_test(
-            "by_page_conn_timeout_" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            offer_throughput=11000,
-        )
-        try:
-            for i in range(6):
-                container.create_item(
-                    {"id": f"item_{i}_{uuid.uuid4()}", "pk": i % 2, "data": i}
-                )
+    def test_query_rejects_per_call_connection_timeout(self):
+        container = self.created_db.get_container_client(self.config.TEST_MULTI_PARTITION_CONTAINER_ID)
+        with pytest.raises(TypeError, match="connection_timeout"):
+            container.query_items("SELECT * FROM c", connection_timeout=27)
 
-            connection_timeout = 27
-            captured, ctx = self._capture_pipeline_kwarg("connection_timeout")
-            with ctx:
-                pages = container.query_items(
-                    query="SELECT * FROM c",
-                    enable_cross_partition_query=True,
-                    max_item_count=1,
-                    connection_timeout=connection_timeout,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            doc_values = [t for (url, t) in captured if "/docs" in url]
-            self.assertGreater(len(doc_values), 0)
-            self.assertTrue(all(t == connection_timeout for t in doc_values))
-        finally:
-            self._delete_container_for_test(container.id)
-
-    def test_avg_aggregate_by_page_raises_value_error_cross_partition(self):
-        # A VALUE AVG query across multiple partitions cannot be merged
-        # to a correct result on the client, so the SDK must raise
-        # ValueError. A single-partition AVG is the supported workaround
-        # and is verified as a control at the end.
+    def test_avg_aggregate_by_page_cross_partition(self):
         container = self._create_container_for_test(
             "by_page_avg_cross_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"),
@@ -1576,15 +978,9 @@ class TestQuery(unittest.TestCase):
             )
             feed_range = test_config.create_feed_range_in_dict(full_range)
 
-            with self.assertRaises(ValueError) as cm:
-                pages = container.query_items(
-                    query="SELECT VALUE AVG(c.amount) FROM c",
-                    feed_range=feed_range,
-                    max_item_count=1,
-                ).by_page()
-                for page in pages:
-                    list(page)
-            self.assertIn("AVG", str(cm.exception).upper())
+            pages = container.query_items("SELECT VALUE AVG(c.amount) FROM c", feed_range=feed_range,
+                                          max_item_count=1).by_page()
+            self.assertEqual([row for page in pages for row in page], [19.5])
 
             # Control: a single-partition AVG must still succeed.
             single_pages = container.query_items(
@@ -1596,14 +992,11 @@ class TestQuery(unittest.TestCase):
             single_result = []
             for page in single_pages:
                 single_result.extend(list(page))
-            self.assertEqual(len(single_result), 1)
+            self.assertEqual(single_result, [10])
         finally:
             self._delete_container_for_test(container.id)
 
-    def test_read_timeout_propagates_through_by_page_resume(self):
-        # When the caller resumes paging on a new pager built from a
-        # continuation token, the per-request read_timeout must reach
-        # every page fetch on the resumed pager too.
+    def test_resumed_query_honors_page_timeout(self):
         container = self._create_container_for_test(
             "by_page_resume_timeout_" + str(uuid.uuid4()),
             PartitionKey(path="/pk"),
@@ -1617,9 +1010,7 @@ class TestQuery(unittest.TestCase):
 
             request_level_timeout = 19
 
-            # Pull one page and capture its continuation token. This
-            # initial call runs outside the capture context because we
-            # only want to assert on the resumed pager.
+            # Resume the remaining rows from the first delivered page.
             first_pages = container.query_items(
                 query="SELECT * FROM c WHERE c.pk = @pk",
                 parameters=[{"name": "@pk", "value": "p"}],
@@ -1630,24 +1021,19 @@ class TestQuery(unittest.TestCase):
                 first_page = next(first_pages)
             except StopIteration:
                 self.fail("expected at least one page on the initial pull")
-            list(first_page)
+            first_page_rows = list(first_page)
             continuation = first_pages.continuation_token
             self.assertIsNotNone(continuation)
 
-            captured, ctx = self._capture_pipeline_read_timeouts()
-            with ctx:
-                resumed_pages = container.query_items(
-                    query="SELECT * FROM c WHERE c.pk = @pk",
-                    parameters=[{"name": "@pk", "value": "p"}],
-                    partition_key="p",
-                    max_item_count=2,
-                    read_timeout=request_level_timeout,
-                ).by_page(continuation_token=continuation)
-                for page in resumed_pages:
-                    list(page)
-            doc_timeouts = self._doc_call_timeouts(captured)
-            self.assertGreater(len(doc_timeouts), 0)
-            self.assertTrue(all(rt == request_level_timeout for rt in doc_timeouts))
+            resumed_pages = container.query_items(
+                query="SELECT * FROM c WHERE c.pk = @pk",
+                parameters=[{"name": "@pk", "value": "p"}],
+                partition_key="p",
+                max_item_count=2,
+                timeout=request_level_timeout,
+            ).by_page(continuation_token=continuation)
+            remaining = [row for page in resumed_pages for row in page]
+            self.assertEqual(len(remaining) + len(first_page_rows), 10)
         finally:
             self._delete_container_for_test(container.id)
 

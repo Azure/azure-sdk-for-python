@@ -91,9 +91,12 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         for i in range(10):
             await self.data_container.create_item(body={'id': ''.format(i) + str(uuid.uuid4()), 'pk': 'mypk'})
 
-        async for item in self.data_container.read_all_items(throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook):
-            pass
+        with patch.object(_rust, "fetch_page_with_cursor_async", wraps=_rust.fetch_page_with_cursor_async) as operation:
+            async for _ in self.data_container.read_all_items(throughput_bucket=request_throughput_bucket_number):
+                pass
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
+            self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
     async def test_container_query_items_throughput_bucket_async(self):
         doc_id = 'MyId' + str(uuid.uuid4())
@@ -101,11 +104,14 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         await self.data_container.create_item(body=document_definition)
 
         query = 'SELECT * from c'
-        query_results = [item async for item in self.data_container.query_items(
-            query=query,
-            partition_key='pk',
-            throughput_bucket=request_throughput_bucket_number,
-            raw_response_hook=request_raw_response_hook)]
+        with patch.object(_rust, "fetch_page_with_cursor_async", wraps=_rust.fetch_page_with_cursor_async) as operation:
+            async for _ in self.data_container.query_items(
+                query=query, partition_key='pk', throughput_bucket=request_throughput_bucket_number
+            ):
+                pass
+        self.assertTrue(operation.called)
+        for call in operation.call_args_list:
+            self.assertEqual(call.args[1].settings.throughput_bucket, request_throughput_bucket_number)
 
     async def test_container_replace_item_throughput_bucket_async(self):
         created_document = await self.data_container.create_item(body={'id': '1' + str(uuid.uuid4()), 'pk': 'mypk'})
