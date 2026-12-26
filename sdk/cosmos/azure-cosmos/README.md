@@ -1420,6 +1420,9 @@ The client calls the function for each completed operation or page fetch, even w
 The function runs before your application receives the result or exception. Keep it short.
 On a shared sync client, several threads can call it at once. On an async client, it blocks the event loop.
 
+If your handler raises an exception, the client issues a Python warning, and your app still gets the
+operation's result or error. Calls rejected for invalid arguments don't reach the handler.
+
 If the handler starts another Cosmos DB operation, that operation still gets diagnostics but doesn't
 invoke the same handler again. This also applies to async tasks created inside the handler.
 
