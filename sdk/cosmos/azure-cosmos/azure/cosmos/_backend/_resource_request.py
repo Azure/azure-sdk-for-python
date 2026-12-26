@@ -19,6 +19,7 @@ from .._cosmos_responses import CosmosDict
 from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._helpers._arguments import validate_locations
 from ..exceptions import CosmosClientTimeoutError
+from ..http_constants import HttpHeaders
 from ._item_request import _hedging, operation_timeout
 from .item_client import OperationContext, _remaining, _Response
 from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
@@ -160,9 +161,13 @@ def _request_headers(options):
     return headers
 
 
-def _resource_fields(op, options):
+def _resource_fields(op, options, headers):
     allowed = {"contentType"}
     if op in ("create_database", "create_container"):
+        manual = options.get("offerThroughput") is not None or HttpHeaders.OfferThroughput in headers
+        autoscale = options.get("autoUpgradePolicy") is not None or HttpHeaders.AutoscaleSettings in headers
+        if manual and autoscale:
+            raise ValueError("Specify manual throughput or autoscale, not both.")
         allowed.update(("offerThroughput", "autoUpgradePolicy", "offerType", "offerEnableRUPerMinuteThroughput",
                         "disableRUPerMinuteUsage"))
     if op == "read_container":
@@ -214,7 +219,7 @@ def _common_fields(options, headers, default_headers):
 
 
 def _settings(op, options, headers, default_headers, timeout, hedging):
-    resource = _resource_fields(op, options)
+    resource = _resource_fields(op, options, headers)
     query = _query_fields(op, options, headers, default_headers)
     common = _common_fields(options, headers, default_headers)
     condition = options.pop("accessCondition", None)

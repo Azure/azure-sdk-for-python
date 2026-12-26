@@ -672,6 +672,22 @@ def test_invalid_throughput_options_fail_before_metadata_lookup(case, kind, opti
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
+@pytest.mark.parametrize("offer,headers", [
+    (400, {"X-MS-Cosmos-Offer-Autopilot-Settings": '{"maxThroughput":4000}'}),
+    (ThroughputProperties(auto_scale_max_throughput=4000), {"X-MS-Offer-Throughput": "400"}),
+    (None, {"x-ms-offer-throughput": "400", "x-ms-cosmos-offer-autopilot-settings": '{"maxThroughput":4000}'}),
+])
+def test_create_rejects_conflicting_throughput_headers(case, kind, offer, headers):
+    options = {"offer_throughput": offer, "initial_headers": headers}
+    with pytest.raises(ValueError, match="Specify manual throughput or autoscale, not both"):
+        if kind == "database":
+            case.call(case.client.create_database("sales", **options))
+        else:
+            case.call(case.database.create_container("orders", PartitionKey("/pk"), **options))
+    assert not case.requests
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
 @pytest.mark.parametrize("field", ["offer_throughput", "auto_scale_max_throughput", "auto_scale_increment_percent"])
 @pytest.mark.parametrize("value", [True, False, "700", 700.0])
 def test_throughput_fields_require_integers_before_dispatch(case, kind, field, value):
