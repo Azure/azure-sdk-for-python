@@ -396,8 +396,8 @@ operation span; it does not rename it.
 
 ### Custom headers that the client also sets
 
-`initial_headers` accepts the headers in the table below in any
-capitalization. If the same header is given more than once in different
+Except where the table says otherwise, `initial_headers` accepts these headers in
+any capitalization. If the same header is given more than once in different
 capitalization, the last one is used. Which value is sent depends on the header:
 
 | Header | Value sent |
