@@ -33,22 +33,26 @@ class AsyncChangeFeedPageIterator:
 class _AsyncChangeFeedItems(CosmosAsyncItemPaged):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._items = None
-
-    @staticmethod
-    async def _read_items(pages):
-        async for page in pages:
-            empty = True
-            async for row in page:
-                empty = False
-                yield row
-            if empty and pages.state.caught_up():
-                return
+        self._pages = None
+        self._items = AsyncList(())
+        self._finished = False
 
     async def __anext__(self):
-        if self._items is None:
-            self._items = self._read_items(self.by_page())
-        return await self._items.__anext__()
+        if self._finished:
+            raise StopAsyncIteration
+        if self._pages is None:
+            self._pages = self.by_page()
+        async for row in self._items:
+            return row
+        async for page in self._pages:
+            self._items = page
+            async for row in self._items:
+                return row
+            if self._pages.state.caught_up():
+                break
+        self._finished = True
+        self._pages = None
+        raise StopAsyncIteration
 
 
 def change_feed_pager(proxy, kwargs):

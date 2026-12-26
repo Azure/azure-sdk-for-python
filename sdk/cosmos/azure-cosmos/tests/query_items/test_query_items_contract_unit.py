@@ -284,6 +284,31 @@ def test_initial_setup_service_error_can_retry_same_page_iterator(query, status)
     assert float(pager.get_response_headers()["x-ms-request-charge"]) == 2
 
 
+@pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
+def test_direct_query_retries_setup_on_the_same_cursor(query):
+    pager = query.proxy.query_items("SELECT * FROM c")
+    query.setup_status = 503
+    with pytest.raises(CosmosHttpResponseError):
+        next(pager)
+    query.setup_status = 0
+    assert next(pager) == query.pages[0][0]
+    assert query.calls[0][1] is query.calls[1][1]
+
+
+@pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
+def test_direct_query_does_not_hide_a_failed_second_page(query):
+    query.pages[0] = [{"id": "a"}, {"id": "b"}]
+    pager = query.proxy.query_items("SELECT * FROM c")
+    assert next(pager) == {"id": "a"}
+    assert pager.next() == {"id": "b"}
+    query.status = 503
+    with pytest.raises(CosmosHttpResponseError):
+        next(pager)
+    with pytest.raises(RuntimeError, match="Query pager failed"):
+        next(pager)
+    assert len(query.calls) == 2
+
+
 def test_first_execution_service_error_still_invalidates(query):
     query.status = 503
     pages = query.proxy.query_items("SELECT * FROM c").by_page()

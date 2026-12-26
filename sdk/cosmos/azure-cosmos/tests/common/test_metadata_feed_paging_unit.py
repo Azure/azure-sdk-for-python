@@ -172,6 +172,21 @@ def test_listing_between_pages_keeps_outer_continuation_token(metadata_case):
     assert _next(case, pages) == [{"id": "c2"}]
 
 
+@pytest.mark.parametrize("listing_case", ["sync"], indirect=True)
+def test_direct_listing_does_not_hide_a_failed_second_page(listing_case):
+    case = listing_case
+    case.responses[""] = _page(["db1"], "next", body=b'{"Databases":[{"id":"db1"}]}')
+    case.responses["next"] = _page([], status=503)
+    pager = case.client.list_databases()
+    assert next(pager) == {"id": "db1"}
+    with pytest.raises(CosmosHttpResponseError):
+        next(pager)
+    with pytest.raises(RuntimeError, match="page iterator failed"):
+        next(pager)
+    assert pager.get_response_headers()["x-ms-continuation"] == "next"
+    assert len(case.requests) == 2
+
+
 @pytest.mark.parametrize("skip_empty", [False, True])
 def test_page_failure_keeps_continuation_token_and_stops_pager(metadata_case, skip_empty):
     """If the second page fails, the error reaches the caller and the continuation

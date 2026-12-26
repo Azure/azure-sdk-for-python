@@ -2,7 +2,7 @@
 # Copyright (c) 2024 Microsoft Corporation
 
 import math
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Iterable, Iterator, Mapping, Optional
 
 from azure.core.async_paging import AsyncItemPaged
 from azure.core.paging import ItemPaged
@@ -41,6 +41,23 @@ class CosmosItemPaged(ItemPaged[dict[str, Any]], _DiagnosticsMixin):
         popped = kwargs.pop('response_headers', None)
         self._response_headers: CaseInsensitiveDict = popped if popped is not None else CaseInsensitiveDict()
         super().__init__(*args, **kwargs)
+        self._direct_pages: Optional[Iterator[Iterator[dict[str, Any]]]] = None
+        self._current_page: Iterator[dict[str, Any]] = iter(())
+
+    def __next__(self) -> dict[str, Any]:
+        # Keep the page iterator after a fetch error so it can retry setup or report a failed pager.
+        if self._direct_pages is None:
+            self._direct_pages = self.by_page()
+        for item in self._current_page:
+            return item
+        for page in self._direct_pages:
+            self._current_page = page
+            for item in page:
+                return item
+        self._direct_pages = iter(())
+        raise StopIteration
+
+    next = __next__
 
     def get_response_headers(self) -> CaseInsensitiveDict:
         """Returns a copy of the response headers from the most recent page fetch.

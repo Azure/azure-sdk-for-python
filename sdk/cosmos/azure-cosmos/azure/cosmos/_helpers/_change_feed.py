@@ -366,22 +366,26 @@ class ChangeFeedPageIterator(FeedPageIterator):
 class _ChangeFeedItems(CosmosItemPaged):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._items = None
-
-    @staticmethod
-    def _read_items(pages):
-        for page in pages:
-            empty = True
-            for row in page:
-                empty = False
-                yield row
-            if empty and pages.state.caught_up():
-                return
+        self._pages = None
+        self._items = iter(())
+        self._finished = False
 
     def __next__(self):
-        if self._items is None:
-            self._items = self._read_items(self.by_page())
-        return next(self._items)
+        if self._finished:
+            raise StopIteration
+        if self._pages is None:
+            self._pages = self.by_page()
+        for row in self._items:
+            return row
+        for page in self._pages:
+            self._items = page
+            for row in self._items:
+                return row
+            if self._pages.state.caught_up():
+                break
+        self._finished = True
+        self._pages = None
+        raise StopIteration
 
     next = __next__
 

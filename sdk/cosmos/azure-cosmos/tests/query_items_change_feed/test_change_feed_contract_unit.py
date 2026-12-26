@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
-from azure.core.exceptions import DecodeError
+from azure.core.exceptions import DecodeError, ServiceRequestError
 
 from azure.cosmos import exceptions
 from azure.cosmos._backend.item_client import ItemOperationClient
@@ -173,11 +173,48 @@ def _collect(feed, pager):
     return asyncio.run(collect()) if feed.async_mode else list(pager)
 
 
+@pytest.mark.parametrize("retryable", [True, False])
+def test_direct_iteration_after_setup_failure(feed, retryable):
+    fetch = feed.driver.fetch_page_with_cursor_async if feed.async_mode else feed.driver.fetch_page_with_cursor
+    original = fetch.side_effect
+
+    def fail_once(handle, prepared, cursor, **options):
+        cursor.can_retry_setup = retryable
+        fetch.side_effect = original
+        raise ServiceRequestError("Setup failed")
+
+    fetch.side_effect = fail_once
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    with pytest.raises(ServiceRequestError, match="Setup failed"):
+        _collect(feed, pager)
+    fetch.assert_called_once()
+
+    if retryable:
+        assert _collect(feed, pager) == [CHANGE]
+    else:
+        with pytest.raises(RuntimeError, match="Change feed pager failed"):
+            _collect(feed, pager)
+        fetch.assert_called_once()
+    feed.driver._ItemFeedCursor.assert_called_once()
+
+
+def test_direct_iteration_does_not_hide_a_failed_second_page(feed):
+    feed.pages = [(200, [CHANGE]), (503, []), (304, [])]
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    assert (asyncio.run(pager.__anext__()) if feed.async_mode else next(pager)) == CHANGE
+    with pytest.raises(exceptions.CosmosHttpResponseError):
+        _collect(feed, pager)
+    with pytest.raises(RuntimeError, match="Start a new change feed"):
+        _collect(feed, pager)
+    assert len(feed.calls) == 2
+
+
 def test_direct_iteration_stops_after_a_complete_empty_round(feed):
     feed.pages = [(200, [CHANGE]), (304, []), (200, [CHANGE])]
     pager = feed.proxy.query_items_change_feed()
 
     assert _collect(feed, pager) == [CHANGE]
+    assert _collect(feed, pager) == []
     assert len(feed.calls) == 2
     assert pager.get_response_headers()["x-ms-continuation"].endswith(".c1.2")
 
