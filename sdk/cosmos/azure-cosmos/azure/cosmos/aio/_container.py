@@ -489,7 +489,7 @@ class ContainerProxy:
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -525,7 +525,9 @@ class ContainerProxy:
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -603,7 +605,7 @@ class ContainerProxy:
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -639,7 +641,9 @@ class ContainerProxy:
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -713,7 +717,7 @@ class ContainerProxy:
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -748,7 +752,9 @@ class ContainerProxy:
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -823,7 +829,7 @@ class ContainerProxy:
     @distributed_trace
     def query_items(  # pylint: disable=unused-argument, too-many-locals
         self,
-        query: str,
+        query: Union[str, dict[str, Any]],
         *,
         continuation_token_limit: Optional[int] = None,
         enable_scan_in_query: Optional[bool] = None,
@@ -873,7 +879,9 @@ class ContainerProxy:
         name is "products," and is aliased as "p" for easier referencing in
         the WHERE clause.
 
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.

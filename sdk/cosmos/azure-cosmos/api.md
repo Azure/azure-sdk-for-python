@@ -216,7 +216,7 @@ namespace azure.cosmos
         @overload
         def query_items(
                 self, 
-                query: str, 
+                query: Union[str, dict[str, Any]],
                 parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ]]] = None, 
                 partition_key: Optional[PartitionKeyType] = None, 
                 *, 
@@ -248,7 +248,7 @@ namespace azure.cosmos
         @overload
         def query_items(
                 self, 
-                query: str, 
+                query: Union[str, dict[str, Any]],
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: Optional[str] = ..., 
@@ -1296,7 +1296,7 @@ namespace azure.cosmos.aio
         @overload
         def query_items(
                 self, 
-                query: str, 
+                query: Union[str, dict[str, Any]],
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: Optional[str] = ..., 
@@ -1328,7 +1328,7 @@ namespace azure.cosmos.aio
         @overload
         def query_items(
                 self, 
-                query: str, 
+                query: Union[str, dict[str, Any]],
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: Optional[str] = ..., 
@@ -1360,7 +1360,7 @@ namespace azure.cosmos.aio
         @overload
         def query_items(
                 self, 
-                query: str, 
+                query: Union[str, dict[str, Any]],
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: Optional[str] = ..., 
@@ -2234,7 +2234,7 @@ namespace azure.cosmos.container
         @overload
         def query_items(
                 self, 
-                query: str, 
+                query: Union[str, dict[str, Any]],
                 parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ]]] = None, 
                 partition_key: Optional[PartitionKeyType] = None, 
                 *, 
@@ -2266,7 +2266,7 @@ namespace azure.cosmos.container
         @overload
         def query_items(
                 self, 
-                query: str, 
+                query: Union[str, dict[str, Any]],
                 *, 
                 availability_strategy: Optional[Union[bool, dict[str, Any]]] = ..., 
                 continuation: Optional[str] = ..., 

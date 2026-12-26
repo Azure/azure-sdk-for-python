@@ -319,6 +319,16 @@ Supply a nonempty string `id` when creating an item. Remove
 `enable_automatic_id_generation`. If your app generates an ID, reuse it when
 retrying the same create.
 
+If the container is partitioned by `/customerId` and the order has
+`customerId="customer-17"`, omit `partition_key` on `create_item`,
+`upsert_item`, and `replace_item`. vNext takes the key from the order.
+In v4, these methods didn't accept `partition_key`.
+
+Passing `partition_key="customer-18"` routes the write to customer-18
+without changing the order's `customerId`. Create and upsert fail with
+HTTP 400. Replace fails with HTTP 404 if customer-18 has no order with
+that ID, or HTTP 400 if it does.
+
 `create_item`, `upsert_item`, and `replace_item` return an empty result by
 default. In v4, you could pass the default result of `create_item()` to
 `read_item()`. In vNext, that result contains neither `_self` nor `id`, so
@@ -438,6 +448,16 @@ increment again could raise the quantity to **4 instead of 3**.
 | `"Auto"` | The client chooses `"ClientSide"` because applying the increment twice changes the result. This is the default when you omit `filter_predicate`. |
 | `"ClientSide"` | The client reads the order, changes the quantity from 2 to 3, and replaces the order only if it hasn't changed since the read. It stores a tracking ID in `_azsdkPatchTracking` to recognize a retry of the same increment. The read and replacement can cost more request units than a single patch. |
 | `"ServerSide"` | The client sends the increment directly to the service without adding a tracking field. If the reply is lost and the outcome is uncertain, the client won't automatically resend the increment. |
+
+In v4, adding `1` to `reward_points: 5.5` saved `6.5`. In vNext, `"Auto"`
+chooses `"ClientSide"` for this unfiltered increment and rejects it. The
+client also rejects adding `1` to a missing field or to `9223372036854775807`
+(the largest signed 64-bit integer).
+
+Use `patch_strategy="ServerSide"` for these increments. As in v4, adding
+`1` to `9223372036854775807` returns a Python `float` (`9.223372036854776e+18`)
+rather than an integer. The service doesn't use `patch_tracking_id`, so
+retrying after a lost reply can apply the increment twice.
 
 Passing `filter_predicate=""` has the same effect as omitting it. The empty
 string doesn’t force `"ServerSide"` or prevent you from choosing `"ClientSide"`.
@@ -620,6 +640,30 @@ For vector or hybrid queries that need to buffer more than 1,000 rows, set
 Unset `AZURE_COSMOS_MAX_ITEM_BUFFER_VECTOR_SEARCH` and
 `AZURE_COSMOS_HYBRID_SEARCH_MAX_ITEMS`.
 
+### Check which queries run and what they return
+
+In v4, `SELECT DISTINCT VALUE c.status FROM c` returned all distinct order
+statuses across partitions. In vNext, iterating over this query raises
+`ValueError` before you get any rows. To get every status, use
+`SELECT DISTINCT VALUE c.status FROM c ORDER BY c.status`. Adding `TOP`
+instead limits how many statuses you get.
+
+Some queries run successfully but return no rows. For example, when no orders
+match, `SELECT VALUE MAX(c.total) FROM c WHERE c.status = @status` returns
+`[]` in vNext. Across partitions, v4 returned `[None]`. With `partition_key`,
+both versions return `[]`.
+
+If `c.total` contains both numbers and strings, `SELECT VALUE AVG(c.total) FROM c`
+and `SELECT VALUE SUM(c.total) FROM c` return `[]` in vNext. Across partitions,
+v4 could return `[None]` for `AVG` and either `[None]` or `[0]` for `SUM`.
+With `partition_key`, both versions return `[]` for these mixed values.
+
+Check for a row before reading the first result. Don't treat a missing row as
+zero: `SELECT VALUE COUNT(1) FROM c WHERE c.status = @status` still returns
+`[0]` when no orders match.
+
+### Resume a query
+
 In v4, resuming an `ORDER BY` query that covered more than one partition
 could fail with HTTP 400. vNext can resume these queries. If your app saved
 query progress in v4, start the query again after upgrading. Don't pass a
@@ -640,10 +684,14 @@ finding a continuation token in the response headers. To resume, pass the saved 
 unchanged to `by_page(continuation_token=token)` with the same query and
 partition scope.
 
-Some queries that span partitions can't be resumed. Examples include `GROUP BY`,
-aggregates, `DISTINCT` without `ORDER BY`, and vector or hybrid search. For
-these, reading `pages.continuation_token` raises `ValueError`. Keep reading
-from the same page iterator instead.
+Some queries that span partitions can return rows but can't resume from a
+continuation token. For example, a `GROUP BY` query can return one row per
+order status, but reading `pages.continuation_token` while more groups
+remain raises `ValueError`. Keep reading from the same page iterator instead.
+The same restriction applies to unordered `DISTINCT` queries with a total
+limit and to vector or hybrid search. A single aggregate without `GROUP BY`,
+such as `SELECT VALUE COUNT(1) FROM c`, returns at most one row. Once you've
+read it, there's nothing left to resume.
 
 See how to page through query results using continuation tokens:
 [Sync example](../samples/document_management.py) |

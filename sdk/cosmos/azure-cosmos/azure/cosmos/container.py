@@ -695,7 +695,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
             partition_key: Optional[PartitionKeyType] = None,
             *,
@@ -731,7 +731,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :param parameters: Query parameters with ``name`` and ``value`` keys.
         :type parameters: Union[list[dict[str, object]], tuple[dict[str, object], ...]]
         :param partition_key: Partition key at which the query request is targeted. If the partition key is set to
@@ -810,7 +812,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @overload
     def query_items(  # pylint: disable=too-many-locals
             self,
-            query: str,
+            query: Union[str, dict[str, Any]],
             *,
             continuation_token_limit: Optional[int] = None,
             enable_scan_in_query: Optional[bool] = None,
@@ -846,7 +848,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         the WHERE clause.
 
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
-        :param str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword int continuation_token_limit: The size limit in kb of the response continuation token in the query
             response. Valid values are positive integers.
             A value of 0 is the same as not passing a value (default no limit).
@@ -923,7 +927,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     @distributed_trace
     def query_items(  # pylint: disable=docstring-missing-param, too-many-statements, unused-argument, too-many-locals
         self,
-        query: str,
+        query: Union[str, dict[str, Any]],
         parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
         partition_key: PartitionKeyType = None,
         *,
@@ -1017,7 +1021,9 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
-        :keyword str query: The Azure Cosmos DB SQL query to execute.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. Pass ``parameters`` separately only with a SQL string.
+        :type query: Union[str, dict[str, Any]]
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
             ``feed_range``, or with part of a hierarchical partition key are not hedged.

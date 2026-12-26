@@ -1679,7 +1679,7 @@ Azure Cosmos DB gateway, the service endpoint that receives client requests.
 
 | What changed from v4 | What to do |
 |---|---|
-| **More cross-partition aggregates run, but an aggregate can return no row.** vNext supports `GROUP BY` and `SELECT COUNT(1) FROM c` without `VALUE`. For `SELECT VALUE MAX(c.total)` with no matches, v4 returned `[None]`; vNext returns `[]`. The same difference applies to `AVG` over mixed numeric and string values. | Don't assume an aggregate always returns a first row. A count of zero, a row containing `None`, and no row are different results. |
+| **More cross-partition aggregates run, but an aggregate can return no row.** vNext supports `GROUP BY` and `SELECT COUNT(1) FROM c` without `VALUE`. Across partitions, v4 returned `[None]` for `SELECT VALUE MAX(c.total) FROM c` with no matches and for `AVG` over mixed numbers and strings. For `SUM` over mixed values, v4 could return `[None]` or `[0]`. vNext returns `[]` in these cases. | With `partition_key`, both versions return `[]` for these examples. Check for a row before reading it. A count of zero, a row containing `None`, and no row are different results. |
 | **Mixed-type ordering no longer reliably signals bad data.** For a cross-partition `ORDER BY` comparing numbers and strings, v4 raised `ValueError`; vNext returns sorted results without converting the strings to numbers. | If numeric ordering matters, validate the stored values rather than relying on the query to reject them. |
 | **Unordered cross-partition `DISTINCT` needs a total-result limit.** v4 returned every distinct status. In vNext, `SELECT DISTINCT VALUE c.status FROM c` raises `ValueError` during iteration. | To get all statuses, add `ORDER BY c.status`. If a partial answer is acceptable, use `TOP` or `OFFSET ... LIMIT` within `max_buffered_query_window`. |
 
@@ -1716,6 +1716,11 @@ resuming. You can read a cross-partition `GROUP BY` query to the end using
 the same iterator, but you can't resume it from a continuation token. Reading
 `pages.continuation_token` while more groups remain raises `ValueError`.
 
+Pass a SQL string and supply `parameters` separately, or pass a dictionary
+with a `query` string and optional `parameters`. If you pass a dictionary,
+don't also pass `parameters` as an argument, even if the dictionary contains
+only `query`.
+
 **Sync signature.** On the async client, only `query` can be passed by position.
 `parameters` and `partition_key` are keyword-only. The method returns
 `CosmosAsyncItemPaged`.
@@ -1723,7 +1728,7 @@ the same iterator, but you can't resume it from a continuation token. Reading
 ```python
 def query_items(
     self,
-    query: str,
+    query: Union[str, dict[str, Any]],
     parameters: Optional[Union[list[dict[str, object]], tuple[dict[str, object], ...]]] = None,
     partition_key: Optional[PartitionKeyType] = None,
     *,
@@ -2068,6 +2073,7 @@ write methods.
 | What changed from v4 | What to do |
 |---|---|
 | **A client-side patch can cost more request units and add `_azsdkPatchTracking` to the stored item.** v4 did not add this field. vNext tracks a client-side patch if it is unsafe to repeat or you supply `patch_tracking_id`. More than 10 operations alone don't trigger tracking. | Preserve the field when replacing the item with `replace_item` or `upsert_item`. |
+| **Client-side increments reject three cases that worked in v4.** Adding `1` to `5.5`, to a missing field, or to `9223372036854775807` fails with HTTP 400. `Auto` selects `ClientSide` for these unfiltered increments. | Use `patch_strategy="ServerSide"`. The results are `6.5`, a new field set to `1`, and a Python `float` (`9.223372036854776e+18`), respectively. Server-side patches ignore `patch_tracking_id`, so retrying after a lost reply can apply the increment twice. |
 | **Concurrent increments to the same item can return HTTP 412 even if you supplied no ETag.** vNext checks for intervening writes rather than overwriting another app's update. | Handle `CosmosAccessConditionFailedError`; do not count a failed increment as successful. |
 | **v4 rejected a patch with more than 10 operations (HTTP 400).** In vNext, the default strategy can apply more than 10 client-side when no `filter_predicate` is set. | Keep filtered patches and explicit `ServerSide` patches to 10 operations or fewer. Do not remove a filter just to exceed the limit: that also removes the condition protecting the update. |
 | **`patch_operations` must be a non-empty list of dictionaries.** v4 treated an empty list as a successful no-op and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a non-list input or a non-dictionary entry. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
