@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 import math
 from typing import Any, ClassVar, Literal, NoReturn, Optional, Union
+from .._availability_strategy_config import DEFAULT_THRESHOLD_MS
 from .partition_key_input import BindingPartitionKey
 from .read_consistency import validate_read_consistency_strategy
 
@@ -72,17 +73,36 @@ class _ValidatedSettings:
             self._invalid_type(name)
 
 
+_THRESHOLD_MS_ERROR = "threshold_ms must be a whole number of milliseconds from 1 to 2**64 - 1."
+
+
 @dataclass(frozen=True)
 class HedgingSettings(_ValidatedSettings):
     enabled: bool
     threshold_ms: Optional[int] = None
 
+    @classmethod
+    def from_strategy(cls, value: Any) -> HedgingSettings | None:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return cls(value, DEFAULT_THRESHOLD_MS if value else None)
+        if not isinstance(value, dict):
+            raise TypeError("availability_strategy must be a bool or a dict with threshold_ms.")
+        for key in value:
+            if key != "threshold_ms":
+                raise TypeError(f"availability_strategy does not support {key!r}; use threshold_ms only.")
+        return cls(True, value.get("threshold_ms", DEFAULT_THRESHOLD_MS))
+
     def __post_init__(self) -> None:
         self._check_type("enabled", self.enabled, bool, optional=False)
-        self._check_type("threshold_ms", self.threshold_ms, int)
+        # Only an exact int is accepted, so True is not taken as 1 ms.
+        # pylint: disable-next=unidiomatic-typecheck
+        if self.threshold_ms is not None and type(self.threshold_ms) is not int:
+            raise TypeError(_THRESHOLD_MS_ERROR)
         if self.enabled:
             if self.threshold_ms is None or not 0 < self.threshold_ms < 2**64:
-                raise ValueError("Enabled hedging requires a positive u64 threshold_ms")
+                raise ValueError(_THRESHOLD_MS_ERROR)
         elif self.threshold_ms is not None:
             raise ValueError("Disabled hedging must not specify threshold_ms")
 

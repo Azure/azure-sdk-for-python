@@ -211,9 +211,17 @@ def test_zero_bucket_overrides_header_and_client_default(point_read, initial_hea
     assert point_read.prepared.settings.throughput_bucket == 7
 
 
-def test_read_rejects_hedging_step_interval(point_read):
-    with pytest.raises(TypeError, match="threshold_ms"):
-        point_read.call("item", "pk", availability_strategy={"threshold_ms": 100, "threshold_steps_ms": 50})
+@pytest.mark.parametrize("strategy,error", [
+    ({"threshold_ms": 100, "threshold_steps_ms": 50}, TypeError),
+    ({"threshhold_ms": 150}, TypeError),
+    ({"threshold_ms": True}, TypeError),
+    ({"threshold_ms": 1.25}, TypeError),
+    ({"threshold_ms": 0}, ValueError),
+    ({"threshold_ms": 2**64}, ValueError),
+])
+def test_read_rejects_invalid_hedging_strategy(point_read, strategy, error):
+    with pytest.raises(error, match="threshold_ms (must be a whole number|only)"):
+        point_read.call("item", "pk", availability_strategy=strategy)
     point_read.assert_nothing_sent()
 
 
@@ -411,7 +419,8 @@ def test_supported_options_are_used_and_caller_dict_is_not_changed(point_read):
 
 @pytest.mark.parametrize("value, expected", [
     (None, None), (False, (False, None)), (True, (True, 500)), ({"threshold_ms": 200}, (True, 200)),
-], ids=["not-set", "off", "on", "custom-wait"])
+    ({"threshold_ms": 2**64 - 1}, (True, 2**64 - 1)),
+], ids=["not-set", "off", "on", "custom-wait", "max-wait"])
 def test_request_hedging_setting_reaches_read(point_read, value, expected):
     """Not set leaves the client's setting in place; False, True or a wait time is sent with the read."""
     point_read.call("item", "pk", availability_strategy=value)
@@ -447,7 +456,8 @@ class _FakeConnection:
 @pytest.mark.parametrize("async_client", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("value, expected", [
     ("not-set", (None, None)), (False, (False, None)), (True, (True, 500)), ({"threshold_ms": 200}, (True, 200)),
-], ids=["not-set", "off", "on", "custom-wait"])
+    ({}, (True, 500)), ({"threshold_ms": 2**64 - 1}, (True, 2**64 - 1)),
+], ids=["not-set", "off", "on", "custom-wait", "empty", "max-wait"])
 def test_client_hedging_setting_reaches_driver(monkeypatch, async_client, value, expected):
     """The client's hedging setting reaches the driver in one of three states.
 

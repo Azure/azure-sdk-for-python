@@ -20,9 +20,11 @@ from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._helpers._arguments import validate_locations
 from ..exceptions import CosmosClientTimeoutError
 from ..http_constants import HttpHeaders
-from ._item_request import _hedging, operation_timeout
+from ._item_request import operation_timeout
 from .item_client import OperationContext, _remaining, _Response
-from .request_settings import ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header
+from .request_settings import (
+    HedgingSettings, ItemSettings, QuerySettings, RequestSettings, ResourceSettings, reject_unsupported_header,
+)
 
 _RESOURCE_WRITES = {
     "create_database", "delete_database", "create_container", "replace_container", "delete_container",
@@ -256,7 +258,7 @@ def prepare(connection, op, link, body, options, kwargs):
     options = dict(options)
     if "read_consistency_strategy" in options and not op.startswith(("list_", "query_", "read_")):
         raise TypeError(f"{op} does not accept a per-call read_consistency_strategy.")
-    hedging = _hedging(options.pop("availabilityStrategy", None))
+    hedging = HedgingSettings.from_strategy(options.pop("availabilityStrategy", None))
     headers = _request_headers(op, options)
     settings = _settings(op, options, headers, connection.default_headers, timeout, hedging)
     if settings.excluded_locations is not None:

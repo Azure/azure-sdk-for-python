@@ -125,9 +125,10 @@ def reject_unsupported_client_arguments(kwargs: Mapping[str, Any], *, strategy: 
     """
     # pylint: disable=import-outside-toplevel
     from ._availability_strategy_config import THRESHOLD_STEPS_ERROR, reject_threshold_steps
-    from ._backend.request_settings import reject_trigger_option, reject_unsupported_header
+    from ._backend.request_settings import HedgingSettings, reject_trigger_option, reject_unsupported_header
 
     reject_threshold_steps(strategy)
+    HedgingSettings.from_strategy(strategy)
     for options in _option_mappings(kwargs):
         if "network_span_namer" in options:
             raise TypeError(

@@ -12,7 +12,6 @@ from azure.core import MatchConditions
 
 from .._base import _get_match_headers, validate_cache_staleness_value
 from .._diagnostic_logging import record_excluded_locations, record_timeout
-from .._availability_strategy_config import DEFAULT_THRESHOLD_MS
 from .._helpers._arguments import validate_locations, validate_seconds
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from .partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
@@ -107,16 +106,6 @@ def normalized_key(value):
     if value is NonePartitionKeyValue:
         return _Undefined()
     return None if value is NullPartitionKeyValue else value
-
-
-def _hedging(value):
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        return HedgingSettings(value, DEFAULT_THRESHOLD_MS if value else None)
-    if not isinstance(value, dict) or value.keys() - {"threshold_ms"}:
-        raise TypeError("availability_strategy must be a bool or a mapping with threshold_ms.")
-    return HedgingSettings(True, value.get("threshold_ms", DEFAULT_THRESHOLD_MS))
 
 
 _OPTIONS = {
@@ -411,7 +400,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
         correlated_activity_id=named("correlatedActivityId", "x-ms-cosmos-correlated-activityid"),
         session_token=named("sessionToken", "x-ms-session-token") or headers.pop("x-ms-session-token", None),
         excluded_locations=tuple(regions) if regions is not None else None,
-        hedging=_hedging(options.get("availabilityStrategy")),
+        hedging=HedgingSettings.from_strategy(options.get("availabilityStrategy")),
         timeout_seconds=timeout,
         read_consistency_strategy=options.get("read_consistency_strategy"),
         utf8_decoding_mode=options.get("utf8DecodingMode"),

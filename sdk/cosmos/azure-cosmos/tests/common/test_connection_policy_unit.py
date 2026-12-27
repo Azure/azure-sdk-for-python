@@ -593,6 +593,23 @@ def test_removed_policy_fields_are_refused(
 
 
 @pytest.mark.parametrize("from_connection_string", [False, True])
+@pytest.mark.parametrize("strategy,error", [
+    ({"threshhold_ms": 150}, TypeError),
+    ({"threshold_ms": 150, "unknown": 1}, TypeError),
+    ({"threshold_ms": True}, TypeError),
+    ({"threshold_ms": 1.25}, TypeError),
+    ({"threshold_ms": 0}, ValueError),
+    ({"threshold_ms": 2**64}, ValueError),
+])
+def test_invalid_hedging_strategy_fails_before_setup(
+    client_module, setup_spies, from_connection_string, strategy, error,
+):
+    with pytest.raises(error, match="threshold_ms (must be a whole number|only)"):
+        construct(client_module, from_connection_string, availability_strategy=strategy)
+    assert_no_setup(setup_spies)
+
+
+@pytest.mark.parametrize("from_connection_string", [False, True])
 @pytest.mark.parametrize("value", [None, 0, 2])
 def test_hedging_concurrency_options_are_refused(client_module, setup_spies, from_connection_string, value):
     """The option that controls how many hedged requests run at once is refused with any value, even ``None``.
