@@ -8,11 +8,31 @@ import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import pytest
+
 from azure.cosmos._backend import item_client
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._helpers import _feed_paging
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
+
+
+@pytest.fixture
+def recording(monkeypatch, request):
+    trace = pytest.importorskip("opentelemetry.trace", reason="Tracing is not installed.")
+    sdk = pytest.importorskip("opentelemetry.sdk.trace", reason="The tracing SDK is not installed.")
+    instrumentation = pytest.importorskip("azure.core.instrumentation")
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    provider = sdk.TracerProvider()
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(trace, "get_tracer_provider", lambda: provider)
+    instrumentation._get_tracer_cached.cache_clear()
+    request.addfinalizer(instrumentation._get_tracer_cached.cache_clear)
+    request.addfinalizer(provider.shutdown)
+    return trace, provider, exporter
 
 
 def scripted_feed(operation, async_mode, monkeypatch, **client_options):

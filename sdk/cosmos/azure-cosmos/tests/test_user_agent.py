@@ -30,10 +30,9 @@ class TestUserAgent(unittest.TestCase):
                 "tests.")
 
     def _check(self, user_agent_kw: dict[str, Any]) -> None:
-        self.client = CosmosClient(self.host, self.masterKey, **user_agent_kw)
-        created_database = self.client.get_database_client(test_config.TestConfig.TEST_DATABASE_ID)
-        read_result = created_database.read()
-        assert read_result['id'] == created_database.id
+        with CosmosClient(self.host, self.masterKey, **user_agent_kw) as client:
+            created_database = client.get_database_client(test_config.TestConfig.TEST_DATABASE_ID)
+            assert created_database.read()['id'] == created_database.id
 
     def test_user_agent_special_characters(self):
         # Values cover normal, accented, apostrophe, unicode, and spaces / symbols
@@ -41,19 +40,18 @@ class TestUserAgent(unittest.TestCase):
         for ua in user_agents:
             # Prefix usage
             self._check({'user_agent': ua})
-            # Suffix usage
-            self._check({'user_agent_suffix': ua})
+            if ua == "TestUserAgent":
+                self._check({'user_agent_suffix': ua})
+            else:
+                with pytest.raises(ValueError, match="user_agent_suffix"):
+                    self._check({'user_agent_suffix': ua})
 
         # Explicit negative test for disallowed unicode (same logic as previous unicode test)
         bad = "UnicodeChar鱀InUserAgent"  # expecting potential encode issues when used as prefix
-        try:
-            # Prefix usage
+        with pytest.raises(UnicodeEncodeError):
             self._check({'user_agent': bad})
-            # Suffix usage
+        with pytest.raises(UnicodeEncodeError):
             self._check({'user_agent_suffix': bad})
-            pytest.fail("Unicode characters should not be allowed.")
-        except UnicodeEncodeError as e:
-            assert "ordinal not in range(256)" in e.reason
 
     def test_user_agent_with_features(self):
         def _run_case(use_suffix: bool) -> None:
@@ -102,9 +100,9 @@ class TestUserAgent(unittest.TestCase):
         # user_agent + user_agent_overwrite=False at client level
         self._check({'user_agent': 'MyApp/1.0', 'user_agent_overwrite': False})
         # user_agent_suffix + user_agent_overwrite=True at client level
-        self._check({'user_agent_suffix': 'MyApp/1.0', 'user_agent_overwrite': True})
+        self._check({'user_agent_suffix': 'MyApp-1', 'user_agent_overwrite': True})
         # user_agent_suffix + user_agent_overwrite=False at client level
-        self._check({'user_agent_suffix': 'MyApp/1.0', 'user_agent_overwrite': False})
+        self._check({'user_agent_suffix': 'MyApp-1', 'user_agent_overwrite': False})
         # user_agent_overwrite=True alone (no custom user_agent string)
         self._check({'user_agent_overwrite': True})
         # user_agent_overwrite=False alone

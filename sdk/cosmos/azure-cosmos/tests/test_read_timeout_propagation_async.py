@@ -4,6 +4,7 @@
 """Timeout contracts for item, change-feed and metadata queries."""
 
 import unittest
+from unittest.mock import patch
 from typing import Any, Optional
 
 import pytest
@@ -94,22 +95,6 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
         """Builds a client routed through the capturing transport."""
         return self.configs.create_data_client_async(transport=capture, **kw)
 
-    def _assert_all_query_document_fetch_read_timeouts_equal(
-        self, capture: _AsyncCaptureTransport, expected: float
-    ) -> None:
-        observed = capture.query_document_fetch_read_timeouts()
-        assert observed, (
-            "no /docs query requests captured; the test did not run a document query. "
-            "captured={}".format(capture.captured)
-        )
-        bad = [v for v in observed if v != expected]
-        assert not bad, (
-            "document query request used read_timeout={} (expected {}). "
-            "all /docs query read_timeouts: {}. all captures: {}".format(
-                bad, expected, observed, capture.captured
-            )
-        )
-
     async def test_per_call_read_timeout_rejected_on_single_partition_query_async(self):
         capture = _AsyncCaptureTransport()
         client = self._build_client(capture)
@@ -147,61 +132,27 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_per_call_read_timeout_propagates_to_change_feed_async(self):
         """Per-call ``read_timeout`` reaches the wire for change-feed reads."""
-        capture = _AsyncCaptureTransport()
-        client = self._build_client(capture)
-        try:
-            container = (
-                client.get_database_client(self.TEST_DATABASE_ID)
-                .get_container_client(self.SINGLE_PARTITION_ID)
-            )
-            _ = [item async for item in container.query_items_change_feed(
-                start_time="Beginning",
-                read_timeout=19.0,
-            )]
-        finally:
-            await client.close()
-        self._assert_all_query_document_fetch_read_timeouts_equal(capture, 19.0)
+        async with self.configs.create_data_client_async() as client:
+            container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(self.SINGLE_PARTITION_ID)
+            transport = client.client_connection.pipeline_client._pipeline._transport
+            for state in ("cold", "warm"):
+                with self.subTest(cache=state), patch.object(transport, "send", wraps=transport.send) as send:
+                    async for _ in container.query_items_change_feed(start_time="Beginning", read_timeout=19.0):
+                        pass
+                    observed = [call.kwargs.get("read_timeout") for call in send.call_args_list
+                                if _is_query_document_fetch(call.args[0].url)]
+                    assert observed and all(timeout == 19.0 for timeout in observed)
 
-    async def test_per_call_read_timeout_propagates_to_database_query_containers_async(self):
-        """Per-call ``read_timeout`` reaches the wire when querying containers."""
-        capture = _AsyncCaptureTransport()
-        client = self._build_client(capture)
-        try:
+    async def test_per_call_read_timeout_rejected_on_database_query_containers_async(self):
+        async with self.configs.create_data_client_async() as client:
             db = client.get_database_client(self.TEST_DATABASE_ID)
-            _ = [c async for c in db.query_containers(
-                query="SELECT * FROM c",
-                read_timeout=20.0,
-            )]
-        finally:
-            await client.close()
-        # query_containers hits the /colls endpoint.
-        observed = [c["read_timeout"] for c in capture.captured if "/colls" in c["url"]]
-        assert observed, "no /colls request captured: {}".format(capture.captured)
-        assert all(v == 20.0 for v in observed), (
-            "db.query_containers dropped per-call read_timeout. captured={}".format(
-                capture.captured
-            )
-        )
+            with pytest.raises(TypeError, match="read_timeout"):
+                _ = [c async for c in db.query_containers(query="SELECT * FROM c", read_timeout=20.0)]
 
-    async def test_per_call_read_timeout_propagates_to_client_query_databases_async(self):
-        """Per-call ``read_timeout`` reaches the wire when querying databases."""
-        capture = _AsyncCaptureTransport()
-        client = self._build_client(capture)
-        try:
-            _ = [d async for d in client.query_databases(
-                query="SELECT * FROM c",
-                read_timeout=21.0,
-            )]
-        finally:
-            await client.close()
-        # query_databases hits the /dbs endpoint with no collection suffix.
-        observed = [c["read_timeout"] for c in capture.captured if "/dbs" in c["url"]]
-        assert observed, "no /dbs request captured: {}".format(capture.captured)
-        assert all(v == 21.0 for v in observed), (
-            "client.query_databases dropped per-call read_timeout. captured={}".format(
-                capture.captured
-            )
-        )
+    async def test_per_call_read_timeout_rejected_on_client_query_databases_async(self):
+        async with self.configs.create_data_client_async() as client:
+            with pytest.raises(TypeError, match="read_timeout"):
+                _ = [d async for d in client.query_databases(query="SELECT * FROM c", read_timeout=21.0)]
 
     async def test_per_call_read_timeout_is_rejected_even_with_client_default_async(self):
         capture = _AsyncCaptureTransport()

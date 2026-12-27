@@ -33,8 +33,8 @@ def _reply_to_query(handler, data_reply, item, attempts):
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
                      container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None,
-                     partition_ranges=None, data_reply=None):
-    """Serve local regions; inject faults only on point reads and item writes.
+                     partition_ranges=None, data_reply=None, container_headers=None, drop_container_reads_in=None):
+    """Serve local regions and inject faults into selected requests.
 
     A None fault closes the connection after receiving the request, without a reply.
     read_headers and write_headers, when given, collect the headers of each item read and item write.
@@ -99,6 +99,11 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             elif path.endswith("/colls/coll"):
                 if container_reads is not None:
                     container_reads.append(self.server.region)
+                if container_headers is not None:
+                    container_headers.append(self.headers)
+                if self.server.region == drop_container_reads_in:
+                    self.close_connection = True
+                    return
                 body = {
                     "id": "coll", "_rid": collection_rid, "_self": f"dbs/{database_rid}/colls/{collection_rid}/",
                     "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2},

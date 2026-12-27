@@ -95,13 +95,16 @@ class TestCircuitBreakerEmulator:
             custom_transport.add_fault(predicate,
                                    error)
         custom_setup = self.setup_method_with_custom_transport(custom_transport, default_endpoint=self.host, multiple_write_locations=mm)
+        # Load metadata through the test transport before the partition delete.
+        target = custom_setup["col"]
+        target.client_connection._refresh_container_properties_cache(target.container_link)
         setup = self.setup_method_with_custom_transport(None, default_endpoint=self.host, multiple_write_locations=mm)
         return setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate
 
     def test_pk_range_wrapper(self):
         _, _, _, _, custom_setup, _, _ = self.setup_info()
         container = custom_setup['col']
-        prop = container.read()
+        prop = container.client_connection._container_properties_cache[container.container_link]
         headers = {HttpHeaders.IntendedCollectionRID: prop['_rid']}
         # check request with partition key flow
         request = RequestObject(

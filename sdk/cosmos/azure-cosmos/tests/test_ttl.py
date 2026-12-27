@@ -71,8 +71,7 @@ class TestTimeToLive(unittest.TestCase):
             self.key_db.create_container,  # control-plane
             collection_id,
             PartitionKey(path='/id'),
-            None,
-            ttl)
+            default_ttl=ttl)
 
         document_definition = {
             'id': 'doc1' + str(uuid.uuid4()),

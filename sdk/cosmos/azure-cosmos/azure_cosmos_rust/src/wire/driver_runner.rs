@@ -119,3 +119,49 @@ pub(super) fn async_task_error(join_error: tokio::task::JoinError) -> PyErr {
         }
     })
 }
+
+/// Runs an operation and waits for its result. The GIL is released while
+/// waiting, but the calling thread is blocked.
+pub(super) fn run_driver_operation_sync<'py, R, F, Fut>(
+    py: Python<'py>,
+    driver_handle: &crate::runtime::DriverHandle,
+    operation_name: &str,
+    operation_future_factory: F,
+    convert_response: ResponseTupleConverter<R>,
+) -> PyResult<Bound<'py, PyTuple>>
+where
+    F: FnOnce(Arc<CosmosDriver>) -> Fut + Send,
+    Fut: Future<Output = R> + Send,
+    R: Send,
+{
+    run_prepared_driver_operation_sync(
+        py,
+        driver_handle,
+        operation_name,
+        move |driver| Ok(operation_future_factory(driver)),
+        convert_response,
+    )
+}
+
+/// Starts an operation as a background task and returns an awaitable. If the
+/// customer app cancels the awaitable, the task is cancelled too.
+pub(super) fn run_driver_operation_async<'py, R, F, Fut>(
+    py: Python<'py>,
+    driver_handle: &crate::runtime::DriverHandle,
+    operation_name: &str,
+    operation_future_factory: F,
+    convert_response: ResponseTupleConverter<R>,
+) -> PyResult<Bound<'py, PyAny>>
+where
+    F: FnOnce(Arc<CosmosDriver>) -> Fut + Send + 'static,
+    Fut: Future<Output = R> + Send + 'static,
+    R: Send + 'static,
+{
+    run_prepared_driver_operation_async(
+        py,
+        driver_handle,
+        operation_name,
+        move |driver| Ok(operation_future_factory(driver)),
+        convert_response,
+    )
+}

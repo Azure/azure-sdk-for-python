@@ -16,7 +16,7 @@ import uuid
 import pytest
 import requests
 from azure.core import MatchConditions
-from azure.core.exceptions import ServiceRequestError, ServiceResponseError
+from azure.core.exceptions import ServiceResponseError
 from azure.core.pipeline.transport import RequestsTransport, RequestsTransportResponse
 from typing import Any, Dict, Optional
 
@@ -2027,9 +2027,7 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
             id='composite_index_spatial_index' + str(uuid.uuid4()),
             indexing_policy=indexing_policy,
             partition_key=PartitionKey(path='/id', kind='Hash'),
-            headers={"Foo": "bar"},
-            user_agent="blah",
-            user_agent_overwrite=True,
+            initial_headers={"Foo": "bar"},
             logging_enable=True,
         )
         # TODO: check on why Custom_logger was passed into the read here before

@@ -17,6 +17,7 @@ from threading import Lock, Thread
 import time
 from types import SimpleNamespace
 from urllib.parse import unquote
+from weakref import WeakValueDictionary
 
 from azure.core.exceptions import ODataV4Format, ServiceRequestError, ServiceResponseError
 from azure.core.utils import CaseInsensitiveDict
@@ -203,11 +204,24 @@ class ItemOperationClient:
         if isinstance(options.get("connection_verify"), str):
             self._custom_transport = "connection_verify"
         self._lock = Lock()
+        self._metadata_locks = WeakValueDictionary()
         self._acquisition = None
         self._binding = None
         self._handle = None
         self._bridge = None
         self._closed = False
+
+    def metadata_lock(self, link, candidate):
+        """Share a lock between proxies reading the same container.
+
+        :param str link: The container link.
+        :param candidate: The proxy's lock to use if no lock exists for this link.
+        :type candidate: threading.Lock or asyncio.Lock
+        :return: The lock for this container.
+        :rtype: threading.Lock or asyncio.Lock
+        """
+        with self._lock:
+            return self._metadata_locks.setdefault(link, candidate)
 
     def _acquire(self, connection, loop):
         _rust = import_module("azure.cosmos._rust")  # Load the extension only when an item operation needs it.
@@ -343,8 +357,13 @@ class ItemOperationClient:
         timeout = options.get("timeout")
         if timeout is None:
             timeout = self._default_timeout
+        deadline = options.get("_resource_deadline")
         remaining = None
-        if timeout is not None:
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None
+        elif timeout is not None:
             started = options.get(_Constants.OperationStartTime, time.time())
             remaining = started + timeout - time.time()
             if remaining <= 0:
@@ -468,7 +487,7 @@ class ItemOperationClient:
 
     # pylint: disable-next=client-method-has-more-than-5-positional-arguments
     async def _send_raw_async(self, connection, prepared, deadline, session, diagnostics_log, path,
-                              *, feed_state=None, **options):
+                              *, feed_state=None, enforce_timeout=False, **options):
         _remaining(deadline)
         binding, future = self._acquire(connection, asyncio.get_running_loop())
         with _map_errors(binding, deadline, diagnostics_log, session, path):
@@ -488,7 +507,7 @@ class ItemOperationClient:
             else:
                 send = getattr(binding, prepared.op + "_async")
                 operation = send(handle, prepared, **options, timeout_seconds=remaining)
-            if (feed_state is not None or prepared.op == "read_items") and remaining is not None:
+            if (enforce_timeout or feed_state is not None or prepared.op == "read_items") and remaining is not None:
                 return await asyncio.wait_for(operation, remaining)
             return await operation
 

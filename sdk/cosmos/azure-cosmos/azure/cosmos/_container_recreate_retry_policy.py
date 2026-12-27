@@ -43,7 +43,6 @@ class ContainerRecreateRetryPolicy:
         self._intended_headers = http_constants.HttpHeaders.IntendedCollectionRID
         self.container_rid = None
         self.container_link = None
-        self.link = None
         self._headers = dict(request.headers) if request else {}
         if self._headers and self._intended_headers in self._headers:
             self.container_rid = self._headers[self._intended_headers]
@@ -136,26 +135,6 @@ class ContainerRecreateRetryPolicy:
             else:
                 new_partition_key = json.dumps([options["partitionKey"]])
         return new_partition_key
-
-    def should_update_throughput_link(self, body: Optional[str], cached_container: Optional[dict[str, Any]]) -> bool:
-        body_dict = self.__str_to_dict(body) if body else None
-        if not body_dict:
-            return False
-        try:
-            # If this is a request to get throughput properties then we will update the link
-            if body_dict["query"] == "SELECT * FROM root r WHERE r.resource=@link":
-                self.link = cached_container["_self"] if cached_container else None
-                return True
-        except (TypeError, IndexError, KeyError):
-            return False
-        return False
-
-    def _update_throughput_link(self, body: str) -> str:
-        body_dict = self.__str_to_dict(body) if body else None
-        if not body_dict:
-            return body
-        body_dict["parameters"][0]["value"] = self.link
-        return json.dumps(body_dict, separators=(',', ':'))
 
     def __str_to_dict(self, dict_string: str) -> dict:
         try:

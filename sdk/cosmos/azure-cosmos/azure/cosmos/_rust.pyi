@@ -1,11 +1,12 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Type declarations for the item read and write functions in the compiled extension module."""
+"""Type declarations for the operations in the compiled extension module."""
 # pylint: disable=unused-argument
 
 from typing import Any, Awaitable
 
 from ._backend._item_request import PreparedRead
+from ._backend._resource_request import PreparedResource
 from ._backend._read_many import PreparedReadMany
 from ._backend._write_request import PreparedWrite
 from ._helpers._feed_request import PreparedFeed
@@ -109,4 +110,109 @@ def delete_item(
 ) -> _Result: ...
 def delete_item_async(
     driver_handle: _DriverHandle, prepared: PreparedWrite, *, timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+
+def get_throughput(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def get_throughput_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def replace_throughput(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def replace_throughput_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def create_database(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def create_database_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def read_database(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def read_database_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def delete_database(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def delete_database_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def list_databases(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def list_databases_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def query_databases(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def query_databases_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def create_container(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def create_container_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def read_container(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def read_container_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def replace_container(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def replace_container_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def delete_container(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def delete_container_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def list_containers(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def list_containers_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> Awaitable[_Result]: ...
+def query_containers(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
+) -> _Result: ...
+def query_containers_async(
+    driver_handle: _DriverHandle, prepared: PreparedResource, *,
+    timeout_seconds: float | None = None,
 ) -> Awaitable[_Result]: ...

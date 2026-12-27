@@ -16,7 +16,7 @@ from azure.cosmos import _rust
 from azure.cosmos import http_constants
 from azure.cosmos.aio import CosmosClient, _retry_utility_async, DatabaseProxy
 from azure.cosmos.partition_key import PartitionKey
-from test_headers import partition_merge_support_response_hook
+from test_headers import assert_partition_merge_support
 
 client_throughput_bucket_number = 2
 request_throughput_bucket_number = 3
@@ -25,10 +25,6 @@ client_priority = "Low"
 def client_raw_response_hook(response):
     assert (response.http_request.headers[http_constants.HttpHeaders.ThroughputBucket]
             == str(client_throughput_bucket_number))
-
-def request_raw_response_hook(response):
-    assert (response.http_request.headers[http_constants.HttpHeaders.ThroughputBucket]
-            == str(request_throughput_bucket_number))
 
 def client_priority_raw_response_hook(response):
     assert (response.http_request.headers[http_constants.HttpHeaders.PriorityLevel]
@@ -200,12 +196,19 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         # add items for partition key 2
         pk2_item = await data_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2))
 
+        buckets = []
+
+        def capture_delete(response):
+            request = response.http_request
+            if request.method == "POST" and request.url.rstrip("/").endswith("/operations/partitionkeydelete"):
+                buckets.append(request.headers.get(http_constants.HttpHeaders.ThroughputBucket))
+
         try:
-            # delete all items for partition key 1
             await data_collection.delete_all_items_by_partition_key(
                 partition_key1,
                 throughput_bucket=request_throughput_bucket_number,
-                raw_response_hook=request_raw_response_hook)
+                raw_response_hook=capture_delete)
+            self.assertEqual(buckets, [str(request_throughput_bucket_number)])
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))
@@ -248,9 +251,11 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         assert client_ids[0] == client_ids[1]
 
     async def test_partition_merge_support_header(self):
-        # This test only runs read API to verify if the header was set correctly, because all APIs are using the same
-        # base method to set the header(GetHeaders).
-        await self.data_container.read(raw_response_hook=partition_merge_support_response_hook)
+        headers = []
+        with failover_gateway(200, container_headers=headers) as (options, _, _):
+            async with CosmosClient(**options) as client:
+                await client.get_database_client("db").get_container_client("coll").read()
+        assert_partition_merge_support(headers)
 
     async def test_client_level_priority_async(self):
         # Test that priority level set at client level is used for all requests

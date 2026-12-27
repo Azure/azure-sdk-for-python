@@ -66,16 +66,16 @@ def _feed_range(feed):
     return low, high
 
 
-def _query_body(query, parameters):
+def _query_body(query, parameters, operation="query_items"):
     if isinstance(query, dict):
         if query.keys() - {"query", "parameters"} or "query" not in query or parameters is not None:
             raise ValueError("Supply query parameters once, with a query string or SQL query specification.")
         parameters = query.get("parameters")
         query = query["query"]
     if not isinstance(query, str):
-        raise TypeError("query_items requires the SQL query to be a string.")
+        raise TypeError(f"{operation} requires the SQL query to be a string.")
     if not query.strip():
-        raise ValueError("query_items requires a nonempty SQL query string.")
+        raise ValueError(f"{operation} requires a nonempty SQL query string.")
     payload = {"query": query}
     if parameters is not None:
         if not isinstance(parameters, (list, tuple)):

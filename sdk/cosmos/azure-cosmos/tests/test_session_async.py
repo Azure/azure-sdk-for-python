@@ -362,9 +362,12 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
     async def test_session_token_swr_for_ops_async(self):
         # Session token should not be sent for control plane operations
         # control-plane container create/read/delete via key_db
-        test_container = await self.key_db.create_container(str(uuid.uuid4()), PartitionKey(path="/id"), raw_response_hook=test_config.no_token_response_hook)
-        await self.key_db.get_container_client(container=self.created_container).read(raw_response_hook=test_config.no_token_response_hook)
-        await self.key_db.delete_container(test_container, raw_response_hook=test_config.no_token_response_hook)
+        with expect_write_settings("create_container_async", session_token=None):
+            test_container = await self.key_db.create_container(str(uuid.uuid4()), PartitionKey(path="/id"))
+        with expect_write_settings("read_container_async", session_token=None):
+            await self.key_db.get_container_client(container=self.created_container).read()
+        with expect_write_settings("delete_container_async", session_token=None):
+            await self.key_db.delete_container(test_container)
 
         # Read the container first so the SDK knows its partition key and passes the session token itself.
         # Otherwise the token is added after the point this test can check.
@@ -410,11 +413,9 @@ class TestSessionAsync(unittest.IsolatedAsyncioTestCase):
 
         # Session token should not be sent for control plane operations
         # control-plane container creation
-        test_container_ref = await self.key_db.create_container(
-            "Container with space" + str(uuid.uuid4()),
-            PartitionKey(path="/pk"),
-            raw_response_hook=test_config.no_token_response_hook
-        )
+        with expect_write_settings("create_container_async", session_token=None):
+            test_container_ref = await self.key_db.create_container(
+                "Container with space" + str(uuid.uuid4()), PartitionKey(path="/pk"))
         # Data-plane proxy for data operations
         test_container = self.created_db.get_container_client(test_container_ref.id)
         try:

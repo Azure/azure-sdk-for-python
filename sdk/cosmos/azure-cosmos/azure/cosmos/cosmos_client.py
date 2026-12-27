@@ -30,7 +30,12 @@ from azure.core.paging import ItemPaged
 from azure.core.pipeline.policies import RetryMode
 from azure.core.tracing.decorator import distributed_trace
 
-from ._base import build_options, _set_throughput_options
+from ._utils import id_from_properties
+from ._helpers._resource_conditions import check_conditions, IF_MATCH
+from ._backend._resource_request import resource_options, request as resource_request
+from ._helpers._resource_paging import resource_pager
+from ._helpers._resource_create import create_if_absent
+from ._base import _set_throughput_options
 from ._constants import _Constants as Constants
 from ._backend.item_client import ItemOperationClient
 from ._cosmos_client_connection import CosmosClientConnection, CredentialDict
@@ -38,7 +43,6 @@ from ._cosmos_responses import CosmosDict
 from ._retry_utility import ConnectionRetryPolicy
 from .database import DatabaseProxy, _get_database_link
 from .documents import ConnectionPolicy, DatabaseAccount, _validate_endpoint_discovery
-from .exceptions import CosmosResourceNotFoundError
 
 if TYPE_CHECKING:
     from . import ThroughputProperties
@@ -324,7 +328,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
+        response_hook: Optional[
+            Callable[[Mapping[str, Any], Mapping[str, Any]], None]
+        ] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[False] = False,
         **kwargs: Any
@@ -335,9 +341,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :keyword Callable[[Mapping[str, Any]], None] response_hook: A callable invoked with the response metadata.
+        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
+            A callable invoked with the response metadata and database properties.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
         :returns: A `DatabaseProxy` instance representing the database.
@@ -362,7 +368,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
+        response_hook: Optional[
+            Callable[[Mapping[str, Any], Mapping[str, Any]], None]
+        ] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[True],
         **kwargs: Any
@@ -373,7 +381,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword Dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any]], None] response_hook: A callable invoked with the response metadata.
+        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
+            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -392,20 +401,36 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """
         ...
 
+    @overload
+    def create_database(
+        self,
+        id: str,
+        *,
+        offer_throughput: Optional[Union[int, "ThroughputProperties"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
+        throughput_bucket: Optional[int] = None,
+        return_properties: bool,
+        **kwargs: Any,
+    ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
+
     @distributed_trace
+    @check_conditions()
     def create_database(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
         self,
-        *args: Any,
+        id: str,
+        *,
+        offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
         **kwargs: Any
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
         """Create a new database with the given ID (name).
 
-        :param Any args: args
         :param str id: ID (name) of the database to create.
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any]], None] response_hook: A callable invoked with the response metadata.
+        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
+            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -413,6 +438,26 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             and CosmosDict with the database properties.
         :rtype: ~azure.cosmos.DatabaseProxy or tuple [~azure.cosmos.DatabaseProxy, ~azure.cosmos.CosmosDict]
         :raises ~azure.cosmos.exceptions.CosmosResourceExistsError: Database with the given ID already exists.
+        :raises TypeError: An extra positional argument or an unsupported option is supplied.
+
+        ``timeout`` is a finite, non-boolean number of seconds >= 1 and < 2**64.
+        One time limit covers input checks, the client's one-time preparation, and the request;
+        synchronous setup cannot be forcibly interrupted. Hook headers and properties are
+        independent copies. Hook failures do not retry or undo creation.
+        Request-option dictionaries are not modified. Manual throughput and
+        autoscale are mutually exclusive; an empty ThroughputProperties is invalid.
+        Unsupported options raise ``TypeError``; they are not ignored.
+
+        Client priority and throughput-bucket defaults apply unless a per-call
+        value or matching initial header overrides them. Nonempty typed options
+        take precedence over matching initial headers, regardless of dictionary
+        order. These request settings do not provision database capacity.
+        Without a throughput input, no shared database throughput is requested.
+
+        Only ``id`` may be positional. ``populate_query_metrics`` and ``session_token``
+        do not apply to database creation and raise ``TypeError``, including when set
+        to ``None``. ``etag`` and ``match_condition`` also raise ``TypeError``; setting
+        them to ``None`` counts as not setting them.
 
         .. admonition:: Example:
 
@@ -423,44 +468,11 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
                 :dedent: 0
                 :caption: Create a database in the Cosmos DB account:
         """
-        session_token = kwargs.get('session_token')
-        if session_token is not None:
-            warnings.warn(
-                "The 'session_token' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-
-        id = args[0] if args else kwargs.pop("id")
-        # Keep positional arguments for populate_query_metrics and offer_throughput for backwards compatibility
-        populate_query_metrics = args[1] if len(args) > 1 else kwargs.pop("populate_query_metrics", None)
-        offer_throughput = args[2] if len(args) > 2 else kwargs.pop("offer_throughput", None)
-        if len(args) > 3:
-            raise TypeError(f"Unexpected positional arguments: {args[3:]}")
-
         return_properties = kwargs.pop("return_properties", False)
-
-        if populate_query_metrics is not None:
-            warnings.warn(
-                "The 'populate_query_metrics' flag does not apply to this method"
-                " and will be removed in the future",
-                UserWarning,
-            )
-
-        request_options = build_options(kwargs)
+        request_options = resource_options(kwargs)
         _set_throughput_options(offer=offer_throughput, request_options=request_options)
-        result = self.client_connection.CreateDatabase(database={"id": id}, options=request_options, **kwargs)
+        result = resource_request(self.client_connection, "create_database", "",
+                                  {"id": id}, request_options, kwargs)
         if not return_properties:
             return DatabaseProxy(self.client_connection, id=result["id"], properties=result)
         return DatabaseProxy(self.client_connection, id=result["id"], properties=result), result
@@ -472,7 +484,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         *,
         offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
         initial_headers: Optional[dict[str, str]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
+        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
         return_properties: Literal[False] = False,
         **kwargs: Any
@@ -489,7 +501,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any]], None] response_hook: A callable invoked with the response metadata.
+        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
+            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -506,7 +519,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             *,
             offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
             initial_headers: Optional[dict[str, str]] = None,
-            response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
+            response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
             throughput_bucket: Optional[int] = None,
             return_properties: Literal[True],
             **kwargs: Any
@@ -523,7 +536,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any]], None] response_hook: A callable invoked with the response metadata.
+        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
+            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -533,10 +547,26 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """
         ...
 
+    @overload
+    def create_database_if_not_exists(
+        self,
+        id: str,
+        *,
+        offer_throughput: Optional[Union[int, "ThroughputProperties"]] = None,
+        initial_headers: Optional[dict[str, str]] = None,
+        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
+        throughput_bucket: Optional[int] = None,
+        return_properties: bool,
+        **kwargs: Any,
+    ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]: ...
+
     @distributed_trace
+    @check_conditions()
     def create_database_if_not_exists(  # pylint:disable=docstring-missing-param, docstring-should-be-keyword
         self,
-        *args: Any,
+        id: str,
+        *,
+        offer_throughput: Optional[Union[int, 'ThroughputProperties']] = None,
         **kwargs: Any
     ) -> Union[DatabaseProxy, tuple[DatabaseProxy, CosmosDict]]:
         """
@@ -547,12 +577,12 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             This function does not check or update existing database settings or
             offer throughput if they differ from what is passed in.
 
-        :param Any args: args
         :param str id: ID (name) of the database to read or create.
         :keyword Union[int, ~azure.cosmos.ThroughputProperties] offer_throughput: The provisioned throughput
             for this database.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword Callable[[Mapping[str, Any]], None] response_hook: A callable invoked with the response metadata.
+        :keyword Callable[[Mapping[str, Any], Mapping[str, Any]], None] response_hook:
+            A callable invoked with the response metadata and database properties.
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :keyword bool return_properties: Specifies whether to return either a DatabaseProxy
             or a Tuple containing a DatabaseProxy and the associated database properties.
@@ -560,181 +590,225 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             and CosmosDict with the database properties.
         :rtype: ~azure.cosmos.DatabaseProxy or tuple [~azure.cosmos.DatabaseProxy, ~azure.cosmos.CosmosDict]
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The database read or creation failed.
+
+        Only ``id`` may be positional. ``populate_query_metrics`` and ``session_token``
+        do not apply to this operation and raise ``TypeError``, including when set
+        to ``None``. ``etag`` and ``match_condition`` also raise ``TypeError``; setting
+        them to ``None`` counts as not setting them.
+
+        Database IDs use the same format validation as ``create_database``
+        before the existence read. For example, ``"sales/"`` raises
+        ``ValueError`` even when ``"sales"`` exists.
+
+        If another caller creates the database between the read and creation
+        attempt, read it once more and return it without changing its settings.
+        Any error from that follow-up read is propagated.
+
+        An explicit ``timeout`` is one time limit across input checks, the client's one-time preparation,
+        read, creation, and conflict recovery. Synchronous setup cannot be
+        interrupted, but its elapsed time is deducted before sending a request.
+        Throughput types, manual integer representation, and conflicting modes
+        are checked before the existence read, even when the database exists.
+        For example, nested ``offerThroughput="4000"`` raises ``TypeError``;
+        use integer ``4000`` instead. The SDK does not check service capacity
+        limits or the full contents of autoscale settings and headers; the
+        service checks those.
+        Conditional headers are not supported.
+        The success hook receives independent copies of the final response's
+        headers and properties, outside the request timeout and retry handling.
+        It must be synchronous. Async functions, async callable objects and
+        their partials raise ``TypeError`` before the existence read.
+
+        Client priority and throughput-bucket defaults apply to each step.
+        Nonempty per-call typed options override matching initial headers;
+        those headers override client defaults. ``None``/empty priority and
+        ``None``/zero bucket do not disable an inherited client default.
+        These settings do not allocate capacity. Without any throughput input,
+        creation requests no shared database throughput; an existing database's
+        allocation is never changed.
         """
-
-        session_token = kwargs.get('session_token')
-        if session_token is not None:
-            warnings.warn(
-                "The 'session_token' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-
-        id = args[0] if args else kwargs.pop("id")
-        # Keep positional arguments for populate_query_metrics and offer_throughput for backwards compatibility
-        populate_query_metrics = args[1] if len(args) > 1 else kwargs.pop("populate_query_metrics", None)
-        offer_throughput = args[2] if len(args) > 2 else kwargs.pop("offer_throughput", None)
-        if len(args) > 3:
-            raise TypeError(f"Unexpected positional arguments: {args[3:]}")
-
         return_properties = kwargs.pop("return_properties", False)
-        try:
-            database_proxy = self.get_database_client(id)
-            result = database_proxy.read(
-                populate_query_metrics=populate_query_metrics,
-                **kwargs
-            )
-            if not return_properties:
-                return database_proxy
-            return database_proxy, result
-        except CosmosResourceNotFoundError:
+        proxy = self.get_database_client(id)
+
+        def create(hook):
             return self.create_database(
                 id,
                 offer_throughput=offer_throughput,
                 return_properties=return_properties,
+                response_hook=hook,
                 **kwargs
             )
 
-    def get_database_client(self, database: Union[str, DatabaseProxy, Mapping[str, Any]]) -> DatabaseProxy:
-        """Retrieve an existing database with the ID (name) `id`.
+        return create_if_absent(proxy, create, kwargs, return_properties, offer_throughput)
 
-        :param database: The ID (name), dict representing the properties or
-            `DatabaseProxy` instance of the database to read.
-        :type database: str or dict(str, str) or ~azure.cosmos.DatabaseProxy
-        :returns: A `DatabaseProxy` instance representing the retrieved database.
+    def get_database_client(self, database: Union[str, DatabaseProxy, Mapping[str, Any]]) -> DatabaseProxy:
+        """Return a local proxy for a database without checking its existence.
+
+        This method makes no service request. It always creates a new proxy attached
+        to this client. An existing proxy supplies only its ID, not its connection
+        or cached properties. Properties mappings supply only ``id``, which is
+        converted to a string; other properties are not cached.
+
+        :param database: The ID (name), a mapping of properties containing ``id``,
+            or a :class:`~azure.cosmos.DatabaseProxy` instance.
+        :type database: Union[str, ~azure.cosmos.DatabaseProxy, Mapping[str, Any]]
+        :returns: A new `DatabaseProxy` instance attached to this client.
         :rtype: ~azure.cosmos.DatabaseProxy
+        :raises TypeError: If ``database`` is not a string, DatabaseProxy, or mapping.
+        :raises KeyError: If the properties mapping does not contain ``id``.
+        :raises ValueError: If the ID is empty, or is ``None`` in a properties mapping.
         """
         if isinstance(database, DatabaseProxy):
             id_value = database.id
         elif isinstance(database, str):
             id_value = database
         else:
-            id_value = database["id"]
+            id_value = str(id_from_properties(database, "database", "get_database_client"))
+        if id_value == "":
+            raise ValueError("get_database_client() needs a database ID; got an empty string.")
         return DatabaseProxy(self.client_connection, id_value)
 
     @distributed_trace
+    @check_conditions()
     def list_databases(  # pylint:disable=docstring-missing-param
         self,
-        max_item_count: Optional[int] = None,
-        populate_query_metrics: Optional[bool] = None,
         *,
+        max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
     ) -> ItemPaged[dict[str, Any]]:
         """List the databases in a Cosmos DB SQL database account.
 
-        :param int max_item_count: Max number of items to be returned in the enumeration operation.
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :keyword int max_item_count: Maximum number of databases requested per page, not a total result limit.
+            Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
+        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
+        :keyword float timeout: Time limit in seconds for each page fetch by default. With an
+            operation-wide timeout, all pages share one deadline. Use a finite number of at least
+            1 that stays below ``2**64`` when converted to ``float``. ``None`` leaves the override unset.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str]], None]
+        :keyword response_hook: A synchronous callable invoked once after each successfully fetched page,
+            with a snapshot of that page's response headers. It is not called until iteration fetches a page.
+        :paramtype response_hook: Callable[[Mapping[str, Any]], None]
         :keyword int throughput_bucket: The desired throughput bucket for the client.
         :returns: An Iterable of database properties (dicts).
-        :rtype: Iterable[dict[str, str]]
+        :rtype: ItemPaged[dict[str, Any]]
+
+        All settings are keyword-only. ``session_token``, ``populate_query_metrics`` and
+        ``no_response`` do not apply to database listing and raise ``TypeError`` when this
+        method is called, including explicit ``None`` or ``False`` and equivalent nested
+        options. Passing ``availability_strategy``, even as ``None`` or ``False``, raises ``TypeError``.
+        Removed options such as ``read_timeout`` also
+        raise ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this method is called.
+        Settings are copied when this method is called. Each pager keeps its own continuation token.
+        Each page fetch includes any client setup and empty service pages it needs.
+        Synchronous setup and callbacks cannot be interrupted and may outlast the timeout.
+        Hook failures never retry a page. After a failed fetch, use a new
+        pager from the last successfully processed page's continuation token.
+        Invalid timeouts/page sizes raise ``ValueError`` at listing construction.
+        Page-size headers follow the same range checks; a non-``None``
+        ``max_item_count`` takes precedence over the header.
+        A non-callable hook raises ``TypeError``. Hook iteration-stop exceptions
+        become ``RuntimeError`` rather than ending the listing silently.
         """
-        session_token = kwargs.get('session_token')
-        if session_token is not None:
-            warnings.warn(
-                "The 'session_token' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        if populate_query_metrics is not None:
-            warnings.warn(
-                "the populate_query_metrics flag does not apply to this method and will be removed in the future",
-                UserWarning,
-            )
         if throughput_bucket is not None:
             kwargs["throughput_bucket"] = throughput_bucket
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
-        feed_options = build_options(kwargs)
+        if read_consistency_strategy is not None:
+            kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-        result = self.client_connection.ReadDatabases(options=feed_options, **kwargs)
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers)
-        return result
+            kwargs["max_item_count"] = max_item_count
+        return resource_pager(self.client_connection, "list_databases", "",
+                              None, kwargs, response_hook)
 
     @distributed_trace
+    @check_conditions()
     def query_databases(  # pylint:disable=docstring-missing-param
         self,
-        query: Optional[str] = None,
-        parameters: Optional[list[dict[str, Any]]] = None,
-        enable_cross_partition_query: Optional[bool] = None,
-        max_item_count: Optional[int] = None,
-        populate_query_metrics: Optional[bool] = None,
+        query: Optional[Union[str, dict[str, Any]]],
         *,
+        parameters: Optional[list[dict[str, Any]]] = None,
+        max_item_count: Optional[int] = None,
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
         throughput_bucket: Optional[int] = None,
+        read_consistency_strategy: Optional[str] = None,
         **kwargs: Any
-    ) -> ItemPaged[dict[str, Any]]:
+    ) -> ItemPaged[Any]:
         """Query the databases in a Cosmos DB SQL database account.
 
-        :param str query: The Azure Cosmos DB SQL query to execute. If not specified, the method will get all databases.
-        :param list[dict[str, Any]] parameters: Optional array of parameters to the query.
-            Ignored if no query is provided.
-        :param bool enable_cross_partition_query: Allow scan on the queries which couldn't be
-            served as indexing was opted out on the requested paths.
-        :param int max_item_count: Max number of items to be returned in the enumeration operation.
-        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
-        :paramtype response_hook: Callable[[Mapping[str, str]], None]
-        :keyword int throughput_bucket: The desired throughput bucket for the client.
-        :returns: An Iterable of database properties (dicts).
-        :rtype: Iterable[dict[str, str]]
-        """
-        if populate_query_metrics is not None:
-            warnings.warn(
-                "the populate_query_metrics flag does not apply to this method and will be removed in the future",
-                UserWarning,
-            )
-        session_token = kwargs.get('session_token')
-        if session_token is not None:
-            warnings.warn(
-                "The 'session_token' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
+        Find databases by their metadata, not orders stored inside their containers.
+        Constructing the iterator sends no request; iteration fetches result pages.
 
+        :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
+        :param query: A nonempty SQL string or a dictionary with ``query`` and optional
+            ``parameters``. This argument is required. Explicit ``None`` enumerates all
+            databases for compatibility; prefer ``list_databases()`` for that purpose.
+        :type query: Union[str, dict[str, Any], None]
+        :keyword list[dict[str, Any]] parameters: Query parameters with ``name`` and ``value`` keys.
+            Names start with ``@``. Supply parameters here or in the query dictionary, not both.
+            Passing parameters (even ``[]``) with ``query=None`` raises ``ValueError``, so a
+            lost query never returns every database.
+        :keyword int max_item_count: Requested maximum results per page, not a total limit.
+            Use a positive integer up to ``2147483647``, ``-1`` for a service-selected size,
+            or ``None`` to leave this argument unset.
+        :keyword float timeout: Time limit in seconds for each page fetch by default, including
+            setup, retries, and empty service pages. An operation-wide timeout also counts
+            time spent processing results between pages.
+            Use ``None`` or a finite number of at least 1 that stays below ``2**64`` when
+            converted to ``float``. Booleans are not accepted.
+        :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
+        :keyword response_hook: A synchronous callable invoked once per successfully fetched page
+            with a separate snapshot of that page's response headers.
+        :paramtype response_hook: Callable[[Mapping[str, Any]], None]
+        :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :returns: An iterator of query results. ``SELECT *`` returns database-property dictionaries;
+            projections determine the returned row shape.
+        :rtype: ItemPaged[Any]
+
+        Only ``query`` may be positional; all optional settings are keyword-only.
+        Query inputs and settings are copied at construction. Invalid query specifications,
+        timeouts, and page sizes raise ``ValueError`` before iteration. Page-size headers
+        use the same range checks; a non-``None`` named count takes precedence.
+        A non-callable hook raises ``TypeError`` before any request.
+
+        ``enable_cross_partition_query`` has been removed for database queries.
+        Omit it rather than passing ``True``, ``False``, or ``None``; these raise
+        ``TypeError``, as does its ``enableCrossPartitionQuery`` settings entry.
+        This does not change the cross-partition option on ``ContainerProxy.query_items``.
+
+        ``session_token``, ``populate_query_metrics``, ``no_response``, and ``content_type``
+        are rejected with ``TypeError`` when this method is called, including explicit
+        ``None``/``False`` and nested equivalents. Passing ``availability_strategy``, even as ``None``
+        or ``False``, raises ``TypeError``. Removed options such as ``read_timeout`` also raise
+        ``TypeError`` at call time. Unrecognized keywords raise ``TypeError`` when this
+        method is called.
+
+        Each pager owns its continuation. Hook failures do not replay pages; hook
+        iteration-stop exceptions become ``RuntimeError``. After a failed
+        fetch, start a new pager from the last fully processed page's continuation token.
+        Synchronous setup and callbacks cannot be interrupted and may outlast the timeout.
+        """
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket
-        feed_options = build_options(kwargs)
-        if enable_cross_partition_query is not None:
-            feed_options["enableCrossPartitionQuery"] = enable_cross_partition_query
+        if read_consistency_strategy is not None:
+            kwargs['read_consistency_strategy'] = read_consistency_strategy
         if max_item_count is not None:
-            feed_options["maxItemCount"] = max_item_count
-
-        if query:
-            result = self.client_connection.QueryDatabases(
-                query=query if parameters is None else {'query': query, 'parameters': parameters},
-                options=feed_options,
-                **kwargs
-            )
-        else:
-            result = self.client_connection.ReadDatabases(options=feed_options, **kwargs)
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers)
-        return result
+            kwargs["max_item_count"] = max_item_count
+        return resource_pager(self.client_connection, "query_databases", "", query, kwargs, response_hook,
+                              parameters=parameters)
 
     @distributed_trace
+    @check_conditions(IF_MATCH)
     def delete_database(  # pylint:disable=docstring-missing-param
         self,
         database: Union[str, DatabaseProxy, Mapping[str, Any]],
-        populate_query_metrics: Optional[bool] = None,
         *,
         initial_headers: Optional[dict[str, str]] = None,
         response_hook: Optional[Callable[[Mapping[str, Any]], None]] = None,
@@ -747,44 +821,37 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             instance of the database to delete.
         :type database: Union[str, dict[str, str], ~azure.cosmos.DatabaseProxy]
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
-        :keyword response_hook: A callable invoked with the response metadata.
+        :keyword response_hook: A synchronous callable invoked once after a successful delete
+            with a separate snapshot of the response headers. Non-callable values other than
+            ``None`` and asynchronous hooks raise ``TypeError`` before deletion.
         :paramtype response_hook: Callable[[Mapping[str, str]], None]
         :keyword int throughput_bucket: The desired throughput bucket for the client.
+        :keyword str etag: ETag to use with a matching condition.
+        :keyword match_condition: Conditional request behavior. Use ``IfNotModified`` with
+            ``etag`` to delete only if the database still has that ETag.
+        :paramtype match_condition: ~azure.core.MatchConditions
+        :keyword float timeout: Operation timeout in seconds. The time limit also covers the
+            client's one-time preparation. A timeout does not undo a deletion already accepted
+            by the service.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: If the database couldn't be deleted.
         :rtype: None
+
+        Only ``database`` may be positional. ``session_token`` and
+        ``populate_query_metrics`` are rejected, including explicit ``None`` or
+        ``False``. Their ``sessionToken`` and ``populateQueryMetrics`` entries in
+        ``request_options`` or ``feed_options`` are also rejected, even when both
+        dictionaries are supplied. Conditional request arguments remain supported
+        and are checked before the request is sent. Unsupported options raise ``TypeError``.
         """
-        session_token = kwargs.get('session_token')
-        if session_token is not None:
-            warnings.warn(
-                "The 'session_token' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        etag = kwargs.get('etag')
-        if etag is not None:
-            warnings.warn(
-                "The 'etag' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        match_condition = kwargs.get('match_condition')
-        if match_condition is not None:
-            warnings.warn(
-                "The 'match_condition' flag does not apply to this method and is always ignored even if passed."
-                " It will now be removed in the future.",
-                UserWarning)
-        if populate_query_metrics is not None:
-            warnings.warn(
-                "the populate_query_metrics flag does not apply to this method and will be removed in the future",
-                UserWarning,
-            )
         if throughput_bucket is not None:
             kwargs['throughput_bucket'] = throughput_bucket
         if initial_headers is not None:
             kwargs["initial_headers"] = initial_headers
-        request_options = build_options(kwargs)
+        request_options = resource_options(kwargs)
+        kwargs["response_hook"] = response_hook
         database_link = _get_database_link(database)
-        self.client_connection.DeleteDatabase(database_link, options=request_options, **kwargs)
-        if response_hook:
-            response_hook(self.client_connection.last_response_headers)
+        resource_request(self.client_connection, "delete_database", database_link,
+                                  None, request_options, kwargs)
 
     @distributed_trace
     def get_database_account(

@@ -28,12 +28,38 @@ import platform
 import re
 import time
 import os
-from typing import Any, Optional, Tuple
+from typing import Any, Mapping, Optional, Tuple
 from ._constants import _Constants
 from ._version import VERSION
 
 # cspell:ignore ppcb
 # pylint: disable=protected-access
+
+
+def id_from_properties(value: Any, resource: str, operation: str = "") -> Any:
+    """Return the ``id`` of a caller-supplied resource properties mapping.
+
+    :param value: The properties mapping supplied in place of an ID or proxy.
+    :type value: Any
+    :param str resource: Resource name used in error messages, such as "database".
+    :param str operation: Public method name used in the error for a None ``id``, if known.
+    :returns: The ``id`` entry of the mapping.
+    :rtype: Any
+    :raises TypeError: The value is not a mapping.
+    :raises KeyError: The mapping does not contain ``id``, as in earlier SDK versions.
+    :raises ValueError: The mapping's ``id`` is None, which would otherwise become a resource named "None".
+    """
+    if not isinstance(value, Mapping):
+        raise TypeError(
+            f"{resource} must be an ID string, a proxy, or a properties mapping containing 'id'; "
+            f"got {type(value).__name__}."
+        )
+    # Read the ID once, so the value that is checked is the value that is used.
+    resource_id = value["id"]
+    if resource_id is None:
+        caller = f"{operation}() needs" if operation else "The call needs"
+        raise ValueError(f"{caller} a {resource} ID; the properties mapping has 'id': None.")
+    return resource_id
 
 
 def _validate_enable_compact_utf8_item_writes(value: Any) -> bool:

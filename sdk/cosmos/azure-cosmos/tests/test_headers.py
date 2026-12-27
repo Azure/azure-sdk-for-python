@@ -33,11 +33,11 @@ def client_priority_raw_response_hook(response):
             == client_priority)
 
 
-def partition_merge_support_response_hook(raw_response):
-    header = raw_response.http_request.headers
-    assert http_constants.HttpHeaders.SDKSupportedCapabilities in header
-    assert header[http_constants.HttpHeaders.SDKSupportedCapabilities] == \
-           http_constants.SDKSupportedCapabilities.PARTITION_MERGE
+def assert_partition_merge_support(headers):
+    assert headers
+    for header in headers:
+        capabilities = int(header[http_constants.HttpHeaders.SDKSupportedCapabilities])
+        assert capabilities & int(http_constants.SDKSupportedCapabilities.PARTITION_MERGE)
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.cosmosAADLong
@@ -275,9 +275,11 @@ class TestHeaders(unittest.TestCase):
     """
 
     def test_partition_merge_support_header(self):
-        # This test only runs read API to verify if the header was set correctly, because all APIs are using the same
-        # base method to set the header(GetHeaders).
-        self.data_container.read(raw_response_hook=partition_merge_support_response_hook)
+        headers = []
+        with failover_gateway(200, container_headers=headers) as (options, _, _):
+            with cosmos_client.CosmosClient(**options) as client:
+                client.get_database_client("db").get_container_client("coll").read()
+        assert_partition_merge_support(headers)
 
     def test_client_level_priority(self):
         # Test that priority level set at client level is used for all requests

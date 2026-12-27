@@ -96,3 +96,39 @@ pub(super) async fn with_deadline<T>(
         None => Ok(operation.await),
     }
 }
+
+/// Apply the time limit and raise Python `TimeoutError` when the time runs out.
+pub(super) fn with_operation_timeout<T>(
+    timeout: Option<Duration>,
+    operation: impl Future<Output = T>,
+) -> impl Future<Output = PyResult<T>> {
+    with_timeout_error(
+        timeout,
+        operation,
+        "Operation timed out during metadata resolution or execution",
+    )
+}
+
+/// Apply the time limit and raise Python `TimeoutError` with `message` when
+/// the time runs out.
+pub(super) fn with_timeout_error<T>(
+    timeout: Option<Duration>,
+    operation: impl Future<Output = T>,
+    message: &'static str,
+) -> impl Future<Output = PyResult<T>> {
+    let deadline = timeout.map(|duration| tokio::time::Instant::now() + duration);
+    let timed = with_deadline(deadline, operation);
+    async move {
+        timed.await.map_err(|error| {
+            pyo3::exceptions::PyTimeoutError::new_err(format!("{message}: {error}"))
+        })
+    }
+}
+
+/// Same as `with_operation_timeout`, with a message that names a feed page.
+pub(super) fn with_page_timeout<T>(
+    timeout: Option<Duration>,
+    operation: impl Future<Output = T>,
+) -> impl Future<Output = PyResult<T>> {
+    with_timeout_error(timeout, operation, "Page operation timed out")
+}
