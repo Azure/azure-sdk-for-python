@@ -23,11 +23,14 @@ ITEM = {"id": "order", "pk": "customer"}
 @pytest.mark.parametrize("topology", ["single-write", "multi-write"])
 @pytest.mark.parametrize("scenario", [
     "item-operations", "explicit-batch-token", "read-many-page-failure", "replica-lag", "replaced-container",
-    "excluded-read-region", "excluded-read-many-region",
+    "excluded-read-region", "excluded-read-many-region", "malformed-first-token", "malformed-after-valid-token",
 ])
 def test_automatic_session_token_on_wire(surface, topology, scenario):
-    """Check the session token sent on each request when the caller gives none, and that a
-    token given by the caller is used instead.
+    """Check the session token sent on each request when the customer app gives none, and that
+    a token given by the app is used instead.
+
+    If a write succeeds but returns a malformed token, the next read uses the last valid
+    token, or none if there isn't one.
     """
     result = subprocess.run(
         sdk_python_command(
@@ -79,6 +82,11 @@ async def _exercise(surface, topology, scenario):
             if request.method != "GET":
                 lsn += 1
             headers = {TOKEN: f"0:-1#{lsn}", "x-ms-documentdb-partitionkeyrangeid": "0"}
+            if request.method == "POST":
+                if scenario == "malformed-first-token":
+                    headers[TOKEN] = "0:broken"
+                elif scenario == "malformed-after-valid-token" and lsn == 2:
+                    headers[TOKEN] = "0:-1#bad"
             if "x-ms-cosmos-is-batch-request" in request.headers:
                 return 200, [{"statusCode": 200, "resourceBody": ITEM}], headers
             if request.method == "DELETE":
@@ -127,6 +135,17 @@ async def _exercise(surface, topology, scenario):
                           for r in server.requests[cursor:] if (r.method, r.path.rstrip("/")) == (method, path)]
                 assert tokens == [expected], (operation.__name__, expected, tokens)
                 return result
+
+            if scenario in ("malformed-first-token", "malformed-after-valid-token"):
+                expected = None
+                if scenario == "malformed-after-valid-token":
+                    await check("POST", DOCS, None, container.create_item, dict(ITEM))
+                    expected = "0:-1#1"
+                second = dict(ITEM, id="second")
+                created = await check("POST", DOCS, expected if multi else None, container.create_item, second)
+                assert created["id"] == "second"
+                await check("GET", DOCS + "/second", expected, container.read_item, "second", "customer")
+                return
 
             if scenario in ("excluded-read-region", "excluded-read-many-region"):
                 read_many = scenario == "excluded-read-many-region"
