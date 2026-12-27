@@ -19,6 +19,16 @@ from azure.cosmos.http_constants import HttpHeaders
 
 
 @pytest.mark.cosmosEmulator
+def test_container_read_fails_over_after_dropped_response():
+    reads = []
+    with failover_gateway(200, container_reads=reads, drop_container_reads_in="East US") as (options, _, _):
+        with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            assert container.read(timeout=15)["id"] == "coll"
+    assert reads[:2] == ["East US", "West US"]
+
+
+@pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("regions", [("East US",), ("East US", "West US", "West US 2")])
 def test_point_read_connection_refused(regions):
     listeners = {}
@@ -125,7 +135,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
                 mf = self.MockExecuteServiceRequestException()
                 with patch.object(_retry_utility, 'ExecuteFunction', mf):
                     with pytest.raises(ServiceRequestError):
-                        container.read()
+                        container.client_connection.ReadContainer(container.container_link)
                 assert mf.counter == len(regions)
 
     def test_service_response_retry_policy(self):
@@ -136,11 +146,11 @@ class TestServiceRetryPolicies(unittest.TestCase):
         original_location_cache = mock_client.client_connection._global_endpoint_manager.location_cache
         self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
 
-        # Container reads still go through the retry logic this test checks.
+        # Exercise the Python metadata path used by cache refreshes.
         mf = self.MockExecuteServiceResponseException(Exception)
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceResponseError):
-                container.read()
+                container.client_connection.ReadContainer(container.container_link)
             assert mf.counter == 3
 
         # Now we change the location cache to have only 1 preferred read region
@@ -149,7 +159,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
         mf = self.MockExecuteServiceResponseException(Exception)
         with patch.object(_retry_utility, 'ExecuteFunction', mf):
             with pytest.raises(ServiceResponseError):
-                container.read()
+                container.client_connection.ReadContainer(container.container_link)
             assert mf.counter == expected_counter
 
     def test_global_endpoint_manager_retry(self):
@@ -170,7 +180,7 @@ class TestServiceRetryPolicies(unittest.TestCase):
         with patch.object(_global_endpoint_manager._GlobalEndpointManager, '_GetDatabaseAccountStub',
                           self.MockGetDatabaseAccountStub):
             with pytest.raises(ServiceRequestError):
-                container.read()
+                container.client_connection.ReadContainer(container.container_link)
             assert connection_retry_policy.counter == 3
             # 4 total requests in each main region (preferred read region 1 -> preferred read region 2)
             assert len(connection_retry_policy.request_endpoints) == 8

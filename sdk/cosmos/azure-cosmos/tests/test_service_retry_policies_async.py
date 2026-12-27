@@ -20,6 +20,17 @@ from azure.cosmos.aio import CosmosClient, _retry_utility_async, _global_endpoin
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.asyncio
+async def test_container_read_fails_over_after_dropped_response_async():
+    reads = []
+    with failover_gateway(200, container_reads=reads, drop_container_reads_in="East US") as (options, _, _):
+        async with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            assert (await container.read(timeout=15))["id"] == "coll"
+    assert reads[:2] == ["East US", "West US"]
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.asyncio
 @pytest.mark.parametrize("regions", [("East US",), ("East US", "West US", "West US 2")])
 async def test_point_read_connection_refused_async(regions):
     listeners = {}
@@ -216,11 +227,11 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             self._setup_read_regions(original_location_cache, [self.REGION1, self.REGION2, self.REGION3])
             expected_counter = len(original_location_cache.read_regional_routing_contexts)
 
-            # Container reads still go through the retry logic this test checks.
+            # Exercise the Python metadata path used by cache refreshes.
             mf = self.MockExecuteServiceRequestException()
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceRequestError):
-                    await container.read()
+                    await container.client_connection.ReadContainer(container.container_link)
                 assert mf.counter == expected_counter
 
             # Now we change the location cache to have only 1 preferred read region
@@ -229,7 +240,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceRequestException()
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceRequestError):
-                    await container.read()
+                    await container.client_connection.ReadContainer(container.container_link)
                 assert mf.counter == expected_counter
 
     async def test_service_response_retry_policy_async(self):
@@ -239,7 +250,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             db = mock_client.get_database_client(self.TEST_DATABASE_ID)
             container = db.get_container_client(self.TEST_CONTAINER_ID)
 
-            await container.read()
+            await container.client_connection.ReadContainer(container.container_link)
 
             # Cancel background health check to prevent it from overwriting cache mutations
             await self._cancel_background_refresh_task(mock_client)
@@ -251,7 +262,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceResponseException(AttributeError, None)
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.read()
+                    await container.client_connection.ReadContainer(container.container_link)
                 assert mf.counter == 3
 
             # Now we change the location cache to have only 1 preferred read region
@@ -260,7 +271,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
             mf = self.MockExecuteServiceResponseException(AttributeError, None)
             with patch.object(_retry_utility_async, 'ExecuteFunctionAsync', mf):
                 with pytest.raises(ServiceResponseError):
-                    await container.read()
+                    await container.client_connection.ReadContainer(container.container_link)
                 assert mf.counter == expected_counter
 
     @pytest.mark.skip(reason="Item writes do not use the retry code that this test replaces, so it cannot "
@@ -370,7 +381,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                 container = db.get_container_client(self.TEST_CONTAINER_ID)
 
                 with pytest.raises(ServiceRequestError):
-                    await container.read()
+                    await container.client_connection.ReadContainer(container.container_link)
                 assert connection_retry_policy.counter == 3
                 # 4 total requests in each main region (preferred read region 1 -> preferred read region 2)
                 assert len(connection_retry_policy.request_endpoints) == 8

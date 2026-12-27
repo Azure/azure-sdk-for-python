@@ -32,17 +32,19 @@ class TestUserAgentAsync(unittest.IsolatedAsyncioTestCase):
                 "tests.")
 
     async def _check(self, user_agent_kw):
-        self.client = CosmosClient(self.host, self.masterKey, **user_agent_kw)
-        self.created_database = self.client.get_database_client(self.TEST_DATABASE_ID)
-        read_result = await self.created_database.read()
-        assert read_result['id'] == self.created_database.id
-        await self.client.close()
+        async with CosmosClient(self.host, self.masterKey, **user_agent_kw) as client:
+            database = client.get_database_client(self.TEST_DATABASE_ID)
+            assert (await database.read())['id'] == database.id
 
     async def test_user_agent_special_characters_async(self):
         user_agents = ["TestUserAgent", "TéstUserAgent's", "UnicodeChar鱀InUserAgent", "UserAgent with space$%_^()*&"] # cspell:disable-line
         for user_agent in user_agents:
             await self._check({'user_agent': user_agent})
-            await self._check({'user_agent_suffix': user_agent})
+            if user_agent == "TestUserAgent":
+                await self._check({'user_agent_suffix': user_agent})
+            else:
+                with pytest.raises(ValueError, match="user_agent_suffix"):
+                    await self._check({'user_agent_suffix': user_agent})
 
     async def test_user_agent_with_features_async(self):
         async def _run_case(use_suffix: bool):
@@ -91,9 +93,9 @@ class TestUserAgentAsync(unittest.IsolatedAsyncioTestCase):
         # user_agent + user_agent_overwrite=False at client level
         await self._check({'user_agent': 'MyApp/1.0', 'user_agent_overwrite': False})
         # user_agent_suffix + user_agent_overwrite=True at client level
-        await self._check({'user_agent_suffix': 'MyApp/1.0', 'user_agent_overwrite': True})
+        await self._check({'user_agent_suffix': 'MyApp-1', 'user_agent_overwrite': True})
         # user_agent_suffix + user_agent_overwrite=False at client level
-        await self._check({'user_agent_suffix': 'MyApp/1.0', 'user_agent_overwrite': False})
+        await self._check({'user_agent_suffix': 'MyApp-1', 'user_agent_overwrite': False})
         # user_agent_overwrite=True alone (no custom user_agent string)
         await self._check({'user_agent_overwrite': True})
         # user_agent_overwrite=False alone

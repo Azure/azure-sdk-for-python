@@ -111,8 +111,6 @@ class ContainerProxy:
                 kwargs[Constants.OperationStartTime] = options[Constants.OperationStartTime]
             if Constants.Kwargs.TIMEOUT in options:
                 kwargs[Constants.Kwargs.TIMEOUT] = options[Constants.Kwargs.TIMEOUT]
-            if Constants.Kwargs.READ_TIMEOUT in options:
-                kwargs[Constants.Kwargs.READ_TIMEOUT] = options[Constants.Kwargs.READ_TIMEOUT]
 
         return await self._get_properties(**kwargs)
 

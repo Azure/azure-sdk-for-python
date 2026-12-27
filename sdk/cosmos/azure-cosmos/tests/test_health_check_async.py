@@ -117,7 +117,7 @@ class TestHealthCheckAsync:
         try:
             setup[COLLECTION].client_connection._global_endpoint_manager.startup = False
             for i in range(5):
-                await setup[COLLECTION].read()
+                await setup[COLLECTION].client_connection.ReadContainer(setup[COLLECTION].container_link)
         finally:
             _global_endpoint_manager_async._GlobalEndpointManager._endpoints_health_check = self.original_health_check
         end_time = time.time()
@@ -132,7 +132,7 @@ class TestHealthCheckAsync:
         try:
             setup[COLLECTION].client_connection._global_endpoint_manager.startup = False
             for i in range(20):
-                await setup[COLLECTION].read()
+                await setup[COLLECTION].client_connection.ReadContainer(setup[COLLECTION].container_link)
         finally:
             _global_endpoint_manager_async._GlobalEndpointManager._endpoints_health_check = self.original_health_check
 
@@ -160,7 +160,7 @@ class TestHealthCheckAsync:
             setup[COLLECTION].client_connection._global_endpoint_manager.startup = False
             setup[COLLECTION].client_connection._global_endpoint_manager.refresh_needed = True
             for i in range(2):
-                await setup[COLLECTION].read()
+                await setup[COLLECTION].client_connection.ReadContainer(setup[COLLECTION].container_link)
         finally:
             _global_endpoint_manager_async._GlobalEndpointManager._GetDatabaseAccountStub = self.original_getDatabaseAccountStub
             _cosmos_client_connection_async.CosmosClientConnection.health_check = self.original_health_check
@@ -243,7 +243,7 @@ class TestHealthCheckAsync:
             setup[COLLECTION].client_connection._global_endpoint_manager.startup = False
             setup[COLLECTION].client_connection._global_endpoint_manager.refresh_needed = True
             # Trigger the background health check
-            await setup[COLLECTION].read()
+            await setup[COLLECTION].client_connection.ReadContainer(setup[COLLECTION].container_link)
 
             # Poll until the background task marks the endpoints as unavailable
             start_time = time.time()

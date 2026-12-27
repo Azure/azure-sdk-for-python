@@ -9,6 +9,7 @@ from typing import Callable, List, Mapping, Any
 
 from azure.core.rest import HttpRequest
 from azure.cosmos import CosmosClient
+from _failover_test_gateway import failover_gateway
 from _fault_injection_transport import FaultInjectionTransport, ERROR_WITH_COUNTER
 from azure.cosmos.container import ContainerProxy
 from test_excluded_locations import (L1, L2, read_item_test_data,
@@ -72,6 +73,16 @@ def get_location(
 @pytest.mark.unittest
 @pytest.mark.cosmosEmulator
 class TestExcludedLocationsEmulator:
+    @pytest.mark.parametrize("test_data", read_item_test_data())
+    def test_container_read_routes_around_excluded_locations(self, test_data):
+        regions, client_excluded, request_excluded, expected = test_data
+        reads = []
+        with failover_gateway(200, regions=regions, container_reads=reads) as (options, _, _):
+            with CosmosClient(**options, excluded_locations=client_excluded) as client:
+                container = client.get_database_client("db").get_container_client("coll")
+                container.read(excluded_locations=request_excluded)
+        assert set(reads) == set(expected)
+
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_delete_all_items_by_partition_key(self: "TestExcludedLocationsEmulator", test_data: List[List[str]]):
         # Init test variables
@@ -107,6 +118,7 @@ class TestExcludedLocationsEmulator:
                 multiple_write_locations=multiple_write_locations,
             )
             container: ContainerProxy = initialized_objects["col"]
+            container.client_connection._refresh_container_properties_cache(container.container_link)
 
             id_value: str = str(uuid.uuid4())
             document_definition = {'id': id_value, 'pk': id_value}
@@ -179,10 +191,9 @@ class TestExcludedLocationsEmulator:
             container: ContainerProxy = initialized_objects["col"]
 
             custom_transport.reset_counters()
-            if request_excluded_locations is None:
-                container.read()
-            else:
-                container.read(excluded_locations=request_excluded_locations)
+            # Inject the timeout into the Python metadata request, not the Rust driver.
+            options = {} if request_excluded_locations is None else {"excludedLocations": request_excluded_locations}
+            container.client_connection.ReadContainer(container.container_link, options=options)
 
             # Verify endpoint locations
             actual_location = get_location(initialized_objects)
