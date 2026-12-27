@@ -11,6 +11,7 @@
 
 mod containers;
 mod databases;
+mod feed_ranges;
 mod offers;
 
 use crate::wire::{
@@ -44,6 +45,10 @@ pub(crate) use databases::{
     create_database, create_database_async, delete_database, delete_database_async, list_databases,
     list_databases_async, query_databases, query_databases_async, read_database,
     read_database_async,
+};
+pub(crate) use feed_ranges::{
+    feed_range_from_partition_key, feed_range_from_partition_key_async, is_feed_range_subset,
+    read_feed_ranges, read_feed_ranges_async,
 };
 pub(crate) use offers::{
     get_throughput, get_throughput_async, replace_throughput, replace_throughput_async,

@@ -8,7 +8,8 @@ import pytest
 
 def needs_python_transport(*case):
     return pytest.param(*case, marks=pytest.mark.skip(
-        reason="Queries and read-all do not accept a custom transport, so this test cannot make one region fail."
+        reason="Queries, read-all and the change feed do not accept a custom transport, so this test cannot make "
+               "one region fail."
     ))
 
 

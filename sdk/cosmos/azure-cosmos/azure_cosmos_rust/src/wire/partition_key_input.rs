@@ -15,6 +15,7 @@ use pyo3::{
     types::{PyBool, PyFloat, PyInt, PyString, PyTuple},
 };
 
+use super::feed_range::{FeedRangePartitionKeyInput, FeedRangePartitionKeySource};
 use super::request::partition_key_from_components;
 
 /// The partition key of a request, or where to find it.
@@ -44,6 +45,32 @@ impl BindingPartitionKey {
             )),
             _ => Err(PyValueError::new_err("An item call needs a partition key value.")),
         }
+    }
+
+    /// Use this key to look up a feed range. Values, `NonePartitionKeyValue`
+    /// and `[]` are accepted; each is kept apart because they give different
+    /// feed ranges.
+    pub(super) fn into_feed_range_key(self) -> PyResult<FeedRangePartitionKeyInput> {
+        let (partition_key, source) = match self {
+            Self::Components(key) => (key, FeedRangePartitionKeySource::Standard),
+            Self::EmptySentinel => (
+                partition_key_from_components(Vec::new())?,
+                FeedRangePartitionKeySource::EmptySentinel,
+            ),
+            Self::EmptySequence => (
+                partition_key_from_components(Vec::new())?,
+                FeedRangePartitionKeySource::ExplicitEmptySequence,
+            ),
+            _ => {
+                return Err(PyValueError::new_err(
+                    "feed_range_from_partition_key needs a partition key value.",
+                ))
+            }
+        };
+        Ok(FeedRangePartitionKeyInput {
+            partition_key,
+            source,
+        })
     }
 }
 

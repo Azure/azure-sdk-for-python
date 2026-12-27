@@ -127,36 +127,26 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             self.fail("No Etag or etag found in last response headers")
 
         # Read change feed from beginning should return an empty list
-        query_iterable = self.created_container.query_items_change_feed(
+        pages = self.created_container.query_items_change_feed(
             is_start_from_beginning=True,
             partition_key=partition_key
-        )
-        iter_list = [item async for item in query_iterable]
+        ).by_page()
+        iter_list = [item async for page in pages async for item in page]
         assert len(iter_list) == 0
-        if 'Etag' in self.created_container.client_connection.last_response_headers:
-            continuation1 = self.created_container.client_connection.last_response_headers['Etag']
-        elif 'etag' in self.created_container.client_connection.last_response_headers:
-            continuation1 = self.created_container.client_connection.last_response_headers['etag']
-        else:
-            self.fail("No Etag or etag found in last response headers")
+        continuation1 = pages.continuation_token
         assert continuation1 != ''
 
         # Create a document. Read change feed should return be able to read that document
         document_definition = {'pk': 'pk', 'id': 'doc1'}
         await self.key_container.create_item(body=document_definition)
-        query_iterable = self.created_container.query_items_change_feed(
+        pages = self.created_container.query_items_change_feed(
             is_start_from_beginning=True,
             partition_key=partition_key
-        )
-        iter_list = [item async for item in query_iterable]
+        ).by_page()
+        iter_list = [item async for page in pages async for item in page]
         assert len(iter_list) == 1
         assert iter_list[0]['id'] == 'doc1'
-        if 'Etag' in self.created_container.client_connection.last_response_headers:
-            continuation2 = self.created_container.client_connection.last_response_headers['Etag']
-        elif 'etag' in self.created_container.client_connection.last_response_headers:
-            continuation2 = self.created_container.client_connection.last_response_headers['etag']
-        else:
-            self.fail("No Etag or etag found in last response headers")
+        continuation2 = pages.continuation_token
         assert continuation2 != ''
         assert continuation2 != continuation1
 
@@ -202,21 +192,14 @@ class TestQueryCrossPartitionAsync(unittest.IsolatedAsyncioTestCase):
             assert actual_ids == expected_ids
 
         # verify reading change feed from the beginning
-        query_iterable = self.created_container.query_items_change_feed(
+        pages = self.created_container.query_items_change_feed(
             is_start_from_beginning=True,
             partition_key=partition_key
-        )
+        ).by_page()
         expected_ids = ['doc1', 'doc2', 'doc3']
-        it = query_iterable.__aiter__()
-        for i in range(0, len(expected_ids)):
-            doc = await it.__anext__()
-            assert doc['id'] == expected_ids[i]
-        if 'Etag' in self.created_container.client_connection.last_response_headers:
-            continuation3 = self.created_container.client_connection.last_response_headers['Etag']
-        elif 'etag' in self.created_container.client_connection.last_response_headers:
-            continuation3 = self.created_container.client_connection.last_response_headers['etag']
-        else:
-            self.fail("No Etag or etag found in last response headers")
+        iter_list = [item async for page in pages async for item in page]
+        assert [doc['id'] for doc in iter_list] == expected_ids
+        continuation3 = pages.continuation_token
 
         # verify reading empty change feed
         query_iterable = self.created_container.query_items_change_feed(

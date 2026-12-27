@@ -9,6 +9,7 @@ pub(crate) mod deadline;
 mod diagnostics;
 mod driver_runner;
 mod errors;
+pub(crate) mod feed_range;
 pub(crate) mod item_feed;
 mod items;
 mod offers;

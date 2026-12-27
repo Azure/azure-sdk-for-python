@@ -4,6 +4,7 @@
 import unittest
 import uuid
 import os
+import asyncio
 from asyncio import sleep
 from datetime import datetime, timedelta, timezone
 
@@ -77,6 +78,7 @@ class TestChangeFeedAsync:
             PartitionKey(path="/pk"))
         created_collection = setup["data_db"].get_container_client(created_collection_ref.id)
 
+        await asyncio.to_thread(test_config.wait_for_change_feed_access, setup["data_db"].id, created_collection_ref.id)
         if change_feed_filter_param == "partitionKey":
             filter_param = {"partition_key": "pk"}
         elif change_feed_filter_param == "partitionKeyRangeId":
@@ -105,36 +107,26 @@ class TestChangeFeedAsync:
             fail("No Etag or etag found in last response headers")
 
         # Read change feed from beginning should return an empty list
-        query_iterable = created_collection.query_items_change_feed(
+        pages = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        )
-        iter_list = [item async for item in query_iterable]
+        ).by_page()
+        iter_list = [item async for page in pages async for item in page]
         assert len(iter_list) == 0
-        if 'Etag' in created_collection.client_connection.last_response_headers:
-            continuation1 = created_collection.client_connection.last_response_headers['Etag']
-        elif 'etag' in created_collection.client_connection.last_response_headers:
-            continuation1 = created_collection.client_connection.last_response_headers['etag']
-        else:
-            fail("No Etag or etag found in last response headers")
+        continuation1 = pages.continuation_token
         assert continuation1 != ''
 
         # Create a document. Read change feed should return be able to read that document
         document_definition = {'pk': 'pk', 'id': 'doc1'}
         await created_collection.create_item(body=document_definition)
-        query_iterable = created_collection.query_items_change_feed(
+        pages = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        )
-        iter_list = [item async for item in query_iterable]
+        ).by_page()
+        iter_list = [item async for page in pages async for item in page]
         assert len(iter_list) == 1
         assert iter_list[0]['id'] == 'doc1'
-        if 'Etag' in created_collection.client_connection.last_response_headers:
-            continuation2 = created_collection.client_connection.last_response_headers['Etag']
-        elif 'etag' in created_collection.client_connection.last_response_headers:
-            continuation2 = created_collection.client_connection.last_response_headers['etag']
-        else:
-            fail("No Etag or etag found in last response headers")
+        continuation2 = pages.continuation_token
         assert continuation2 != ''
         assert continuation2 != continuation1
 
@@ -184,24 +176,19 @@ class TestChangeFeedAsync:
             assert actual_ids == expected_ids
 
         # verify reading change feed from the beginning
-        query_iterable = created_collection.query_items_change_feed(
+        pages = created_collection.query_items_change_feed(
             is_start_from_beginning=True,
             **filter_param
-        )
-        it = query_iterable.__aiter__()
+        ).by_page()
         expected_ids = 'doc1.doc2.doc3.'
         if "partition_key" in filter_param:
             expected_ids = 'doc1.doc2.'
         actual_ids = ''
-        async for item in it:
-            actual_ids += item['id'] + '.'
+        async for page in pages:
+            async for item in page:
+                actual_ids += item['id'] + '.'
         assert actual_ids == expected_ids
-        if 'Etag' in created_collection.client_connection.last_response_headers:
-            continuation3 = created_collection.client_connection.last_response_headers['Etag']
-        elif 'etag' in created_collection.client_connection.last_response_headers:
-            continuation3 = created_collection.client_connection.last_response_headers['etag']
-        else:
-            fail("No Etag or etag found in last response headers")
+        continuation3 = pages.continuation_token
 
         # verify reading empty change feed
         query_iterable = created_collection.query_items_change_feed(
@@ -305,13 +292,14 @@ class TestChangeFeedAsync:
 
             # Regression note: under AAD, service-side RBAC propagation right after container create
             # can intermittently reject readChangeFeed with 403/5302, so this runs in non-AAD mode only.
-            query_iterable = created_collection.query_items_change_feed(start_time="Beginning")
-            it = query_iterable.__aiter__()
+            # A container with several partitions is read one feed range at a time.
             actual_ids = []
-            async for item in it:
-                actual_ids.append(item['id'])
+            async for feed_range in created_collection.read_feed_ranges():
+                query_iterable = created_collection.query_items_change_feed(
+                    feed_range=feed_range, start_time="Beginning")
+                actual_ids.extend([item['id'] async for item in query_iterable])
 
-            assert actual_ids == expected_ids
+            assert sorted(actual_ids) == expected_ids
         finally:
             await setup["key_db"].delete_container(created_collection_ref.id)
 

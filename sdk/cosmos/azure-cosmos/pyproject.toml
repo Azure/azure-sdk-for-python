@@ -75,9 +75,10 @@ python -I -c "\
         ('read_item', 'create_item', 'upsert_item', 'replace_item', 'patch_item', 'delete_item', 'execute_item_batch', 'read_items', 'fetch_page_with_cursor', \
          'create_database', 'read_database', 'delete_database', 'list_databases', 'query_databases', \
          'create_container', 'read_container', 'replace_container', 'delete_container', 'list_containers', 'query_containers', \
-         'get_throughput', 'replace_throughput') \
+         'get_throughput', 'replace_throughput', 'delete_all_items_by_partition_key', \
+         'read_feed_ranges', 'feed_range_from_partition_key') \
         for suffix in ('', '_async')); \
-    assert callable(_rust._ItemFeedCursor); \
+    assert callable(_rust.is_feed_range_subset); assert callable(_rust._ItemFeedCursor); \
     error = binding_settings_contract_error(_rust); assert error is None, error"\
 """
 
