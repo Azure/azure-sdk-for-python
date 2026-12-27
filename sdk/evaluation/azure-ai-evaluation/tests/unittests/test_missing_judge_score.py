@@ -38,9 +38,7 @@ def test_wrapped_judge_reply_without_top_level_score_is_unknown(mock_model_confi
             "parameters": {"type": "object", "properties": {"location": {"type": "string"}}},
         }
     ]
-    result = evaluator(
-        query="Which grid operator covers Texas?", response="ERCOT.", tool_definitions=tool_definitions
-    )
+    result = evaluator(query="Which grid operator covers Texas?", response="ERCOT.", tool_definitions=tool_definitions)
 
     assert math.isnan(result[result_key])
     assert result[f"{result_key}_result"] == "unknown"
