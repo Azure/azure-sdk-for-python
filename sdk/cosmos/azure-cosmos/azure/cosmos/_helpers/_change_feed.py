@@ -276,6 +276,7 @@ class ChangeFeedPageState(FeedPageState):
         self.prefix = None
         # A timestamp's first empty response can just establish the starting position.
         self.empty_ranges = None if self.token is None and self.feed["start"] not in ("Now", "Beginning") else []
+        self.no_changes = False
 
     def page_request(self):
         return self.prepared, self.token
@@ -285,6 +286,8 @@ class ChangeFeedPageState(FeedPageState):
             return True
         if self.empty_ranges is None:
             self.empty_ranges = []
+            return False
+        if not self.no_changes:
             return False
         scope, covered = self.cursor.change_feed_ranges()
         if covered is None:
@@ -339,7 +342,9 @@ class ChangeFeedPageState(FeedPageState):
         self.headers.update(self.page.headers)
         self.token = position
         self.delivered = headers["x-ms-continuation"]
-        if rows:
+        # Only 304 means no more changes. A 200 page can be empty while changes remain.
+        self.no_changes = response.status_code == 304
+        if not self.no_changes:
             self.empty_ranges = []
         self.done = not self.cursor.has_more
         if self.done:

@@ -11,7 +11,6 @@
 //! customer app can save it and later start a new cursor from that point.
 
 use std::{
-    collections::HashMap,
     future::Future,
     num::NonZeroU32,
     sync::{
@@ -29,6 +28,7 @@ use azure_data_cosmos_driver::{
     },
     options::{FullTextScoreScope, PlanOptions, QueryPlanMode},
 };
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use pyo3::{
     exceptions::{PyRuntimeError, PyTypeError, PyValueError},
     prelude::*,
@@ -67,58 +67,65 @@ struct FeedProgress {
     /// continuation token comes from the service backend's response header,
     /// not from the plan.
     service_continuation: bool,
-    change_ranges: Option<ChangeRanges>,
+    /// The requested change-feed range.
+    change_scope: Option<Bounds>,
+    /// The change-feed token from before the last page.
+    previous_continuation: Option<String>,
 }
 
 type Bounds = (String, String);
 
-struct ChangeRanges {
-    scope: Bounds,
-    physical: HashMap<String, Bounds>,
-    page: Option<Bounds>,
+/// Returns the range that the last change-feed page read.
+///
+/// Ranges are read in order, so the page covers everything from the position
+/// saved before it to the position saved after it. The partition ID can't be
+/// used here: after a merge, several ranges with their own saved positions can
+/// share one partition ID.
+///
+/// Returns `None` if either position can't be read. Guessing could end
+/// iteration before every range is read.
+fn polled_change_range(scope: &Bounds, before: &str, after: &str) -> Option<Bounds> {
+    if scope.0 == scope.1 {
+        return Some(scope.clone());
+    }
+    let first = without_padding(&scope.0);
+    let previous = next_poll_position(before)?;
+    let start = if previous == first {
+        scope.0.clone()
+    } else {
+        previous
+    };
+    // After the last range, reading goes back to the start of the scope.
+    let next = next_poll_position(after)?;
+    let end = if next == first { scope.1.clone() } else { next };
+    Some((start, end))
 }
 
-impl ChangeRanges {
-    async fn record(
-        &mut self,
-        driver: &CosmosDriver,
-        container: &ContainerReference,
-        response: &CosmosResponse,
-    ) -> Result<(), CosmosError> {
-        self.page = None;
-        if self.scope.0 == self.scope.1 {
-            self.page = Some(self.scope.clone());
-            return Ok(());
-        }
-        let id = response.headers().partition_key_range_id.as_ref();
-        // A split introduces new IDs. Resolve their bounds from the driver's
-        // routing map rather than assuming the number of ranges stayed fixed.
-        if self.physical.is_empty() || id.is_some_and(|id| !self.physical.contains_key(id)) {
-            if let Some(ranges) = driver
-                .resolve_all_partition_key_ranges(container, false)
-                .await?
-            {
-                self.physical = ranges
-                    .into_iter()
-                    .map(|range| {
-                        (
-                            range.id,
-                            (range.min_inclusive.to_hex(), range.max_exclusive.to_hex()),
-                        )
-                    })
-                    .collect();
-            }
-        }
-        self.page = match id {
-            Some(id) => self.physical.get(id).cloned(),
-            None => self
-                .physical
-                .values()
-                .find(|(low, high)| low <= &self.scope.0 && high >= &self.scope.1)
-                .cloned(),
-        };
-        Ok(())
+/// Reads the position of the next poll from a change-feed continuation token.
+fn next_poll_position(token: &str) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Checkpoint {
+        root: Poll,
     }
+    #[derive(Deserialize)]
+    struct Poll {
+        next_poll_min_epk: Option<String>,
+    }
+
+    let bytes = URL_SAFE_NO_PAD.decode(token.strip_prefix("c2.")?).ok()?;
+    let position = serde_json::from_slice::<Checkpoint>(&bytes)
+        .ok()?
+        .root
+        .next_poll_min_epk?;
+    Some(without_padding(&position).to_owned())
+}
+
+/// Removes trailing zero bytes. "80" and "8000" are the same position.
+fn without_padding(mut position: &str) -> &str {
+    while let Some(shorter) = position.strip_suffix("00") {
+        position = shorter;
+    }
+    position
 }
 
 /// The kind of paged read, with the inputs that define it.
@@ -394,12 +401,18 @@ impl ItemFeedCursor {
         let state = self.state.try_lock().map_err(|_| {
             PyRuntimeError::new_err("Cannot read change-feed ranges during a page fetch")
         })?;
-        let ranges = state
+        let (scope, before, after) = state
             .progress
             .as_ref()
-            .and_then(|p| p.change_ranges.as_ref())
+            .and_then(|p| {
+                Some((
+                    p.change_scope.as_ref()?,
+                    p.previous_continuation.as_deref()?,
+                    p.continuation.as_deref()?,
+                ))
+            })
             .ok_or_else(|| PyRuntimeError::new_err("No completed change-feed page"))?;
-        Ok((ranges.scope.clone(), ranges.page.clone()))
+        Ok((scope.clone(), polled_change_range(scope, before, after)))
     }
 
     fn query_continuation(&self) -> PyResult<Option<String>> {
@@ -581,14 +594,12 @@ async fn fetch_next_page(
                 None => plan_options,
             },
         };
-        let change_ranges = if matches!(request, FeedRequest::ChangeFeed(_)) {
-            operation.target().map(|scope| ChangeRanges {
-                scope: (
+        let change_scope = if matches!(request, FeedRequest::ChangeFeed(_)) {
+            operation.target().map(|scope| {
+                (
                     scope.min_inclusive().to_hex(),
                     scope.max_exclusive().to_hex(),
-                ),
-                physical: HashMap::new(),
-                page: None,
+                )
             })
         } else {
             None
@@ -600,7 +611,7 @@ async fn fetch_next_page(
         {
             Ok(plan) => plan,
             Err(error)
-                if change_ranges.is_some()
+                if change_scope.is_some()
                     && token.is_some()
                     && [
                         status_codes::CLIENT_CONTINUATION_TOKEN_SHAPE_MISMATCH,
@@ -615,15 +626,26 @@ async fn fetch_next_page(
             }
             Err(error) => return Ok((Err(error), None)),
         };
+        // Take the token from the plan, not from the customer app. The driver
+        // also accepts older tokens and converts them to its current format.
+        let starting_token = if change_scope.is_some() {
+            match plan.to_continuation_token() {
+                Ok(token) => Some(token.as_str().to_owned()),
+                Err(error) => return Ok((Err(error), None)),
+            }
+        } else {
+            None
+        };
         FeedProgress {
             plan,
             driver: Arc::downgrade(&driver),
             container,
             container_link,
-            continuation: None,
+            continuation: starting_token,
             request,
             service_continuation,
-            change_ranges,
+            change_scope,
+            previous_continuation: None,
         }
     };
     // Until a page starts running, a later fetch can repeat setup. Running a
@@ -641,11 +663,6 @@ async fn fetch_next_page(
         Ok(response) => response,
         Err(error) => return Ok((Err(error), None)),
     };
-    if let (Some(ranges), Some(page)) = (&mut progress.change_ranges, &response) {
-        if let Err(error) = ranges.record(&driver, &progress.container, page).await {
-            return Ok((Err(error), None));
-        }
-    }
     let token = match (&progress.request, &response) {
         (FeedRequest::ChangeFeed(_), Some(_)) => match progress.plan.to_continuation_token() {
             Ok(token) => Some(token.as_str().to_owned()),
@@ -656,7 +673,10 @@ async fn fetch_next_page(
         }
         _ => None,
     };
-    progress.continuation = token.clone();
+    let previous = std::mem::replace(&mut progress.continuation, token.clone());
+    if progress.change_scope.is_some() {
+        progress.previous_continuation = previous;
+    }
     // Ranked queries can have more buffered rows even without a service token.
     state.has_more = response.is_some();
     state.progress = if response.is_some() {
@@ -906,6 +926,25 @@ pub(super) mod tests {
         collections::{BTreeSet, HashMap},
         time::Duration,
     };
+
+    #[test]
+    fn polled_range_is_unknown_when_either_position_is_unreadable() {
+        let token = |position: &str| {
+            let state = format!(r#"{{"root":{{"next_poll_min_epk":"{position}"}}}}"#);
+            format!("c2.{}", URL_SAFE_NO_PAD.encode(state))
+        };
+        let missing = format!("c2.{}", URL_SAFE_NO_PAD.encode(r#"{"root":{}}"#));
+        let scope = (String::new(), "FF".to_owned());
+
+        assert_eq!(
+            polled_change_range(&scope, &token("80"), &token("")),
+            Some(("80".to_owned(), "FF".to_owned()))
+        );
+        for unreadable in [missing.as_str(), "c3.new-format"] {
+            assert_eq!(polled_change_range(&scope, unreadable, &token("80")), None);
+            assert_eq!(polled_change_range(&scope, &token("80"), unreadable), None);
+        }
+    }
 
     #[test]
     fn explicit_feed_bounds_preserve_valid_hex_and_reject_invalid_values() {

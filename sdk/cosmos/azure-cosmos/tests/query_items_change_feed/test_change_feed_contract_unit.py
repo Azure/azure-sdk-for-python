@@ -3,6 +3,7 @@
 """Offline tests for query_items_change_feed, with scripted pages and no account."""
 
 import asyncio
+import base64
 from copy import deepcopy
 import importlib.util
 from concurrent.futures import Future
@@ -16,7 +17,9 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import pytest
 from azure.core.exceptions import DecodeError, ServiceRequestError
 
-from azure.cosmos import exceptions
+from azure.cosmos import CosmosClient, exceptions
+from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
+from _failover_test_gateway import failover_gateway
 from azure.cosmos._backend.item_client import ItemOperationClient
 from azure.cosmos._backend import item_client as item_client_module
 from azure.cosmos._backend.partition_key_input import BindingPartitionKey as RequestPartitionKey
@@ -217,6 +220,171 @@ def test_direct_iteration_stops_after_a_complete_empty_round(feed):
     assert _collect(feed, pager) == []
     assert len(feed.calls) == 2
     assert pager.get_response_headers()["x-ms-continuation"].endswith(".c1.2")
+
+
+@pytest.mark.parametrize("start, pages", [
+    # The second range has a change, but its first page is empty.
+    (datetime(2024, 1, 2, tzinfo=timezone.utc),
+     [(304, []), (200, []), (304, []), (200, [CHANGE]), (304, []), (304, [])]),
+    # The first range has no changes at first, then an empty page, then a change.
+    ("Beginning",
+     [(304, []), (200, []), (200, []), (304, []), (200, [CHANGE]), (304, []), (304, [])]),
+], ids=["empty_page_first", "empty_page_after_no_changes"])
+def test_direct_iteration_continues_after_an_empty_page_with_status_200(feed, start, pages):
+    """Only status 304 means a range has no more changes. A 200 page can be empty while changes remain."""
+    feed.pages = pages + [(200, [{"current": {"id": "unexpected"}}])]
+    feed.scope, feed.ranges = ("", "FF"), [("", "80"), ("80", "FF")] * 4
+    assert _collect(feed, feed.proxy.query_items_change_feed(start_time=start)) == [CHANGE]
+    assert len(feed.calls) == len(pages)
+
+
+def test_direct_iteration_fails_when_the_range_it_read_is_unknown(feed):
+    """Iteration must raise an error, not end as if every range had been read."""
+    feed.pages = [(304, []), (200, [CHANGE])]
+    feed.scope, feed.ranges = ("", "FF"), [None, None]
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+
+    with pytest.raises(RuntimeError, match="Cannot determine which range"):
+        _collect(feed, pager)
+    assert len(feed.calls) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("pages_read, subranges, pending_etag", [
+    (2, [("", "80"), ("80", "FF")], '"2"'),
+    (3, [("80", "FF"), ("", "80")], '"1"'),
+], ids=["resume_at_first", "resume_at_second"])
+async def test_direct_iteration_resumes_both_subranges_after_merge(
+        asynchronous, pages_read, subranges, pending_etag):
+    """The subrange read first has no changes. Iteration must still find the change in the other one."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
+              {"id": "2", "minInclusive": "80", "maxExclusive": "FF"}]
+    polls = []
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+
+    def reply(operation, headers):
+        physical = headers[range_id]
+        response = {range_id: physical, "ETag": f'"{physical}"'}
+        if physical == "3":
+            polls.append((headers.get("x-ms-start-epk"), headers.get("x-ms-end-epk")))
+            if polls[-1] == subranges[1] and headers.get("If-None-Match") == pending_etag:
+                return 200, {"Documents": [{"id": "pending"}], "_count": 1}, response
+        return 304, b"", response
+
+    def changes(client, **kwargs):
+        return client.get_database_client("db").get_container_client("coll").query_items_change_feed(**kwargs)
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        with CosmosClient(**options) as client:
+            pages = changes(client, start_time="Beginning").by_page()
+            for _ in range(pages_read):
+                assert list(next(pages)) == []
+            token = pages.continuation_token
+
+        ranges[:] = [{"id": "3", "minInclusive": "", "maxExclusive": "FF", "parents": ["1", "2"]}]
+        if asynchronous:
+            async with AsyncCosmosClient(**options) as client:
+                rows = [row async for row in changes(client, continuation=token)]
+        else:
+            with CosmosClient(**options) as client:
+                rows = list(changes(client, continuation=token))
+
+    assert rows == [{"current": {"id": "pending"}}]
+    assert polls == subranges * 2
+
+
+def test_each_change_feed_page_reads_only_one_range():
+    """A page that combined ranges could hide an empty 200 page behind another range's 304."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
+              {"id": "2", "minInclusive": "80", "maxExclusive": "FF"}]
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+
+    def reply(operation, headers):
+        polls.append(headers[range_id])
+        response = {range_id: headers[range_id], "ETag": '"now"'}
+        if headers[range_id] == "1":
+            return 200, {"Documents": [], "_count": 0}, response
+        return 304, b"", response
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        with CosmosClient(**options) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            pages = container.query_items_change_feed(start_time="Beginning").by_page()
+            for expected in (["1"], ["1", "2"], ["1", "2", "1"]):
+                assert list(next(pages)) == []
+                assert polls == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_direct_iteration_resumes_older_token_from_its_saved_position(asynchronous):
+    """An older token keeps the next position in another field. Resuming must still read every range."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
+              {"id": "2", "minInclusive": "80", "maxExclusive": "FF"}]
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+
+    def reply(operation, headers):
+        polls.append(headers[range_id])
+        response = {range_id: headers[range_id], "ETag": '"now"'}
+        if polls == ["1", "2", "1"]:
+            return 200, {"Documents": [{"id": "pending"}], "_count": 1}, response
+        return 304, b"", response
+
+    def changes(client, **kwargs):
+        return client.get_database_client("db").get_container_client("coll").query_items_change_feed(**kwargs)
+
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (options, _, _):
+        with CosmosClient(**options) as client:
+            pages = changes(client, start_time="Beginning").by_page()
+            assert list(next(pages)) == []
+            prefix, saved = pages.continuation_token.split("c2.")
+        state = json.loads(base64.urlsafe_b64decode(saved + "=" * (-len(saved) % 4)))
+        state["cfn"] = state["root"].pop("next_poll_min_epk")
+        assert state["cfn"] == "80"
+        token = prefix + "c2." + base64.urlsafe_b64encode(json.dumps(state).encode()).decode().rstrip("=")
+
+        if asynchronous:
+            async with AsyncCosmosClient(**options) as client:
+                rows = [row async for row in changes(client, continuation=token)]
+        else:
+            with CosmosClient(**options) as client:
+                rows = list(changes(client, continuation=token))
+
+    assert rows == [{"current": {"id": "pending"}}]
+
+
+@pytest.mark.parametrize("boundary, scope, etag, expected", [
+    ("80", None, None, ["1", "2"]),
+    ("80", ("8000", "FF"), '"now"', ["2"]),
+    ("80", ("", "8000"), '"now"', ["1"]),
+    ("8000", ("80", "FF"), '"now"', ["2"]),
+], ids=["no_etag", "padded_start", "padded_end", "padded_partition"])
+def test_direct_iteration_polls_each_empty_range_once(boundary, scope, etag, expected):
+    """Iteration ends when the reply has no ETag or a range boundary has extra trailing zeros."""
+    ranges = [{"id": "1", "minInclusive": "", "maxExclusive": boundary},
+              {"id": "2", "minInclusive": boundary, "maxExclusive": "FF"}]
+    range_id = "x-ms-documentdb-partitionkeyrangeid"
+    polls = []
+
+    def reply(operation, headers):
+        polls.append(headers[range_id])
+        response = {range_id: headers[range_id], **({"ETag": etag} if etag else {})}
+        if len(polls) > len(expected):
+            return 200, {"Documents": [{"id": "unexpected"}], "_count": 1}, response
+        return 304, b"", response
+
+    options = {"start_time": "Beginning"}
+    if scope:
+        options["feed_range"] = {"Range": {"min": scope[0], "max": scope[1],
+                                           "isMinInclusive": True, "isMaxInclusive": False}}
+    with failover_gateway(200, regions=("East US",), partition_ranges=ranges, data_reply=reply) as (settings, _, _):
+        with CosmosClient(**settings) as client:
+            container = client.get_database_client("db").get_container_client("coll")
+            assert next(iter(container.query_items_change_feed(**options)), None) is None
+    assert polls == expected
 
 
 def test_direct_iteration_covers_split_ranges_since_last_change(feed):
