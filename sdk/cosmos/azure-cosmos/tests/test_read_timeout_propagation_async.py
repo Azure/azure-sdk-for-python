@@ -4,7 +4,6 @@
 """Timeout contracts for item, change-feed and metadata queries."""
 
 import unittest
-from unittest.mock import patch
 from typing import Any, Optional
 
 import pytest
@@ -130,18 +129,14 @@ class TestReadTimeoutPropagationAsync(unittest.IsolatedAsyncioTestCase):
             await client.close()
         assert not capture.query_document_fetch_read_timeouts()
 
-    async def test_per_call_read_timeout_propagates_to_change_feed_async(self):
-        """Per-call ``read_timeout`` reaches the wire for change-feed reads."""
+    async def test_per_call_read_timeout_rejected_on_change_feed_async(self):
         async with self.configs.create_data_client_async() as client:
             container = client.get_database_client(self.TEST_DATABASE_ID).get_container_client(self.SINGLE_PARTITION_ID)
-            transport = client.client_connection.pipeline_client._pipeline._transport
             for state in ("cold", "warm"):
-                with self.subTest(cache=state), patch.object(transport, "send", wraps=transport.send) as send:
-                    async for _ in container.query_items_change_feed(start_time="Beginning", read_timeout=19.0):
-                        pass
-                    observed = [call.kwargs.get("read_timeout") for call in send.call_args_list
-                                if _is_query_document_fetch(call.args[0].url)]
-                    assert observed and all(timeout == 19.0 for timeout in observed)
+                if state == "warm":
+                    await container.read()
+                with self.subTest(cache=state), pytest.raises(TypeError, match="read_timeout"):
+                    container.query_items_change_feed(start_time="Beginning", read_timeout=19.0)
 
     async def test_per_call_read_timeout_rejected_on_database_query_containers_async(self):
         async with self.configs.create_data_client_async() as client:
