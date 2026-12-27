@@ -218,11 +218,13 @@ class TestSharedCacheIntegration(unittest.TestCase):
             start_time="Beginning",
             partition_key="cf-pk"
         ))
-        self.assertTrue(len(results) > 0, "Change feed should return results")
+        self.assertIn(cf_id, [item["id"] for item in results])
 
-        # Cross-partition change feed
-        all_results = list(self.container.query_items_change_feed(start_time="Beginning"))
-        self.assertTrue(len(all_results) > 0, "Cross-partition change feed should return results")
+        all_ids = []
+        for feed_range in self.container.read_feed_ranges():
+            changes = self.container.query_items_change_feed(start_time="Beginning", feed_range=feed_range)
+            all_ids.extend(item["id"] for item in changes)
+        self.assertIn(cf_id, all_ids)
 
 
 @pytest.mark.cosmosEmulator

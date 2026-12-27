@@ -3,7 +3,6 @@
 
 import asyncio
 import unittest
-import uuid
 
 from azure.cosmos.aio import CosmosClient
 from _failover_test_gateway import failover_gateway
@@ -54,61 +53,14 @@ class TestExcludedLocationsEmulatorAsync:
         assert set(reads) == set(expected)
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
-    async def test_delete_all_items_by_partition_key(self: "TestExcludedLocationsEmulatorAsync", test_data: List[List[str]]):
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_location = test_data
-
-        # Inject topology transformation that would make Emulator look like a multiple write region account
-        # with two read regions
-        custom_transport = FaultInjectionTransportAsync()
-        is_get_account_predicate: Callable[[AioHttpTransport], bool] = lambda \
-            r: FaultInjectionTransportAsync.predicate_is_database_account_call(r)
-        emulator_as_multi_write_region_account_transformation = \
-            lambda r, inner: FaultInjectionTransportAsync.transform_topology_mwr(
-                first_region_name=L1,
-                first_region_url=L1_URL,
-                inner=inner,
-                second_region_name=L2,
-                second_region_url=L2_URL)
-        custom_transport.add_response_transformation(
-            is_get_account_predicate,
-            emulator_as_multi_write_region_account_transformation)
-
-        for multiple_write_locations in [True, False]:
-            # Create client
-            initialized_objects = await TestFaultInjectionTransportAsync.setup_method_with_custom_transport(
-                custom_transport,
-                default_endpoint=HOST,
-                key=KEY,
-                database_id=DATABASE_ID,
-                container_id=SINGLE_PARTITION_CONTAINER_ID,
-                preferred_locations=preferred_locations,
-                excluded_locations=client_excluded_locations,
-                multiple_write_locations=multiple_write_locations,
-            )
-            container: ContainerProxy = initialized_objects["col"]
-            await container.client_connection._refresh_container_properties_cache(container.container_link)
-
-            id_value: str = str(uuid.uuid4())
-            document_definition = {'id': id_value, 'pk': id_value}
-            # Item writes do not accept a custom transport, so create the item
-            # with a separate client. The delete below still uses the test transport.
-            async with CosmosClient(HOST, KEY) as setup_client:
-                await setup_client.get_database_client(DATABASE_ID).get_container_client(
-                    SINGLE_PARTITION_CONTAINER_ID).create_item(body=document_definition)
-
-            # API call: delete_all_items_by_partition_key
-            if request_excluded_locations is None:
-                await container.delete_all_items_by_partition_key(id_value)
-            else:
-                await container.delete_all_items_by_partition_key(id_value, excluded_locations=request_excluded_locations)
-
-            # Verify endpoint locations
-            actual_location = get_location(initialized_objects)
-            if multiple_write_locations:
-                assert actual_location == expected_location[0]
-            else:
-                assert actual_location == L1
+    async def test_delete_all_items_by_partition_key(self, test_data):
+        regions, client_excluded, request_excluded, expected = test_data
+        for multi_write in (True, False):
+            with failover_gateway(200, regions=regions, multi_write=multi_write) as (options, attempts, _):
+                async with CosmosClient(**options, excluded_locations=client_excluded) as client:
+                    container = client.get_database_client("db").get_container_client("coll")
+                    await container.delete_all_items_by_partition_key("target", excluded_locations=request_excluded)
+            assert attempts == [(expected[0] if multi_write else regions[0], 202)]
 
     @pytest.mark.parametrize('test_data', metadata_read_with_excluded_locations_test_data())
     async def test_metadata_read_with_excluded_locations(self: "TestExcludedLocationsEmulatorAsync", test_data: List[List[str]]):

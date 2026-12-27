@@ -156,17 +156,13 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
             await self.container.create_item(item, indexing_directive=None, enable_automatic_id_generation=False,
                                              session_token=None, initial_headers=None, priority=None, no_response=None,
                                              throughput_bucket=None)
-        await self.container.delete_all_items_by_partition_key(pk_value, pre_trigger_include=None,
-                                                               post_trigger_include=None, session_token=None,
-                                                               throughput_bucket=None)
-        # Just ensure query still works with None options
+        await self.container.delete_all_items_by_partition_key(pk_value, session_token=None, throughput_bucket=None)
         pager = self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
-                                           partition_key=None, continuation_token_limit=None, enable_scan_in_query=None,
+                                           partition_key=pk_value, continuation_token_limit=None, enable_scan_in_query=None,
                                            initial_headers=None, max_integrated_cache_staleness_in_ms=None, max_item_count=None,
                                            populate_index_metrics=None, populate_query_advice=None, populate_query_metrics=None, priority=None,
                                            response_hook=None, session_token=None, throughput_bucket=None)
-        _items = [doc async for doc in pager]
-        assert _items == _items
+        assert [doc async for doc in pager] == []
 
     async def test_execute_item_batch_none_options_async(self):
         pk_value = "batch-pk"
@@ -183,14 +179,15 @@ class TestNoneOptionsAsync(unittest.IsolatedAsyncioTestCase):
 
 
     async def test_query_items_change_feed_none_options_async(self):
-        for _ in range(15):
-            await self.container.create_item({"id": str(uuid.uuid4()), "pk": "cf-pk", "value": 100},
-                                             indexing_directive=None,
-                                             enable_automatic_id_generation=False, session_token=None, initial_headers=None,
-                                             priority=None, no_response=None, throughput_bucket=None)
+        item_id = str(uuid.uuid4())
+        await self.container.create_item({"id": item_id, "pk": None, "value": 100},
+                                         indexing_directive=None,
+                                         enable_automatic_id_generation=False, session_token=None, initial_headers=None,
+                                         priority=None, no_response=None, throughput_bucket=None)
         # Obtain the change feed pager with all optional parameters set to None (including partition_key)
         pager = self.container.query_items_change_feed(max_item_count=None, start_time="Beginning", partition_key=None,
                                                        priority=None, mode=None, response_hook=None)
 
         changes = [doc async for doc in pager]
-        assert len(changes) >= 1
+        assert item_id in [item["id"] for item in changes]
+        assert all(item["pk"] is None for item in changes)

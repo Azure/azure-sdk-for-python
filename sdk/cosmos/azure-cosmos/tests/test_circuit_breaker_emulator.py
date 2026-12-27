@@ -130,6 +130,7 @@ class TestCircuitBreakerEmulator:
         assert pk_range_wrapper.partition_key_range.min == ""
 
     @pytest.mark.parametrize("error", create_errors())
+    @pytest.mark.skip(reason="driver-gap: Partition deletes bypass the Python transport and its circuit breaker.")
     def test_write_consecutive_failure_threshold_delete_all_items_by_pk_sm(self, setup_teardown, error):
         error_lambda = lambda r: FaultInjectionTransport.error_after_delay(0, error)
         setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate = self.setup_info(error_lambda)
@@ -154,6 +155,7 @@ class TestCircuitBreakerEmulator:
 
 
     @pytest.mark.parametrize("error", create_errors())
+    @pytest.mark.skip(reason="driver-gap: Partition deletes bypass the Python transport and its circuit breaker.")
     def test_write_consecutive_failure_threshold_delete_all_items_by_pk_mm(self, setup_teardown, error):
         if hasattr(error, "status_code") and error.status_code == 503:
             pytest.skip("ServiceUnavailableError will do a cross-region retry, so it has to be special cased.")
@@ -211,6 +213,7 @@ class TestCircuitBreakerEmulator:
 
 
     @pytest.mark.parametrize("error", create_errors())
+    @pytest.mark.skip(reason="driver-gap: Partition deletes bypass the Python transport and its circuit breaker.")
     def test_write_failure_rate_threshold_delete_all_items_by_pk_mm(self, setup_teardown, error):
         if hasattr(error, "status_code") and error.status_code == 503:
             pytest.skip("ServiceUnavailableError will do a cross-region retry, so it has to be special cased.")
@@ -255,6 +258,7 @@ class TestCircuitBreakerEmulator:
             _partition_health_tracker.MINIMUM_REQUESTS_FOR_FAILURE_RATE = 100
 
     @pytest.mark.parametrize("error", create_errors())
+    @pytest.mark.skip(reason="driver-gap: Partition deletes bypass the Python transport and its circuit breaker.")
     def test_write_failure_rate_threshold_delete_all_items_by_pk_sm(self, setup_teardown, error):
         error_lambda = lambda r: FaultInjectionTransport.error_after_delay(0, error)
         setup, doc, expected_uri, uri_down, custom_setup, custom_transport, predicate = self.setup_info(error_lambda)

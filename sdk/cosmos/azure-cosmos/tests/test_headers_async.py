@@ -196,19 +196,11 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
         # add items for partition key 2
         pk2_item = await data_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2))
 
-        buckets = []
-
-        def capture_delete(response):
-            request = response.http_request
-            if request.method == "POST" and request.url.rstrip("/").endswith("/operations/partitionkeydelete"):
-                buckets.append(request.headers.get(http_constants.HttpHeaders.ThroughputBucket))
-
         try:
-            await data_collection.delete_all_items_by_partition_key(
-                partition_key1,
-                throughput_bucket=request_throughput_bucket_number,
-                raw_response_hook=capture_delete)
-            self.assertEqual(buckets, [str(request_throughput_bucket_number)])
+            with expect_write_settings("delete_all_items_by_partition_key_async",
+                                       throughput_bucket=request_throughput_bucket_number):
+                await data_collection.delete_all_items_by_partition_key(
+                    partition_key1, throughput_bucket=request_throughput_bucket_number)
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))
