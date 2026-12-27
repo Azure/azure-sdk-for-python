@@ -4,10 +4,16 @@
 """Internal class for multi execution context aggregator implementation in the Azure Cosmos database service.
 """
 import base64
+from collections import deque
 from typing import Union
 from azure.cosmos._execution_context.base_execution_context import _QueryExecutionContextBase
 from azure.cosmos._execution_context import document_producer
+from azure.cosmos._execution_context.multi_execution_aggregator import _MultiExecutionContextAggregator
 from azure.cosmos._routing import routing_range
+from azure.cosmos._routing._routing_map_provider_common import (
+    _deterministic_backoff_for_attempt,
+    _jittered_backoff,
+)
 from azure.cosmos import exceptions
 from .._constants import _Constants as Constants
 
@@ -107,14 +113,25 @@ def _coalesce_duplicate_rids(query_results):
 
 def _drain_and_coalesce_results(document_producers_to_drain):
     all_results = []
-    is_singleton = True
+    producer_count = 0
     for dp in document_producers_to_drain:
-        all_results.append(dp.peek())
-        all_results.extend(dp._ex_context._buffer)
-    if len(document_producers_to_drain) > 1:
+        if _drain_producer(dp, all_results):
+            producer_count += 1
+    if producer_count > 1:
         all_results = _coalesce_duplicate_rids(all_results)
-        is_singleton = False
-    return all_results, is_singleton
+    return all_results, producer_count <= 1
+
+
+def _drain_producer(dp, all_results):
+    has_results = False
+    while True:
+        try:
+            result = dp.peek()
+            all_results.append(result)
+            has_results = True
+            next(dp)
+        except StopIteration:
+            return has_results
 
 
 def _rewrite_query_infos(hybrid_search_query_info, global_statistics, parameters=None):
@@ -248,43 +265,10 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
             # When "Global" (default), use all ranges.
             full_text_score_scope = self._options.get(_FULL_TEXT_SCORE_SCOPE_KEY, _FULL_TEXT_SCORE_SCOPE_DEFAULT)
             use_all_ranges = full_text_score_scope != _FULL_TEXT_SCORE_SCOPE_LOCAL
-            target_partition_key_ranges = self._get_target_partition_key_range(target_all_ranges=use_all_ranges)
-            global_statistics_doc_producers = []
             global_statistics_query = self._attach_parameters(self._hybrid_search_query_info['globalStatisticsQuery'])
-            partitioned_query_execution_context_list = []
-            for partition_key_target_range in target_partition_key_ranges:
-                # create a document producer for each partition key range
-                partitioned_query_execution_context_list.append(
-                    document_producer._DocumentProducer(
-                        partition_key_target_range,
-                        self._client,
-                        self._resource_link,
-                        global_statistics_query,
-                        self._document_producer_comparator,
-                        self._options,
-                        self._response_hook,
-                        self._raw_response_hook
-                    )
-                )
-
-            # verify all document producers have items/ no splits
-            for target_query_ex_context in partitioned_query_execution_context_list:
-                try:
-                    target_query_ex_context.peek()
-                    global_statistics_doc_producers.append(target_query_ex_context)
-                except exceptions.CosmosHttpResponseError as e:
-                    if exceptions._partition_range_is_gone(e):
-                        # repairing document producer context on partition split
-                        global_statistics_doc_producers = self._repair_document_producer(
-                            global_statistics_query,
-                            target_all_ranges=use_all_ranges
-                        )
-                    else:
-                        raise
-                except StopIteration:
-                    continue
-
-            # Aggregate all partitioned global statistics
+            global_statistics_doc_producers = self._collect_global_statistics(
+                global_statistics_query, use_all_ranges
+            )
             self._aggregate_global_statistics(global_statistics_doc_producers)
 
         # re-write the component queries if needed
@@ -294,46 +278,7 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
         else:
             rewritten_query_infos = self._hybrid_search_query_info['componentQueryInfos']
 
-        component_query_execution_list = []
-        # for each of the query infos, run the component queries for the target partitions
-        target_partition_key_ranges = self._get_target_partition_key_range(target_all_ranges=False)
-        for rewritten_query in rewritten_query_infos:
-            for pk_range in target_partition_key_ranges:
-                # If query was given parameters we must add them back in
-                if self._parameters:
-                    rewritten_query['rewrittenQuery'] = self._attach_parameters(rewritten_query['rewrittenQuery'])
-                component_query_execution_list.append(
-                    document_producer._DocumentProducer(
-                        pk_range,
-                        self._client,
-                        self._resource_link,
-                        rewritten_query['rewrittenQuery'],
-                        self._document_producer_comparator,
-                        self._options,
-                        self._response_hook,
-                        self._raw_response_hook
-                    )
-                )
-        # verify all document producers have items/ no splits
-        component_query_results = []
-        for target_query_ex_context in component_query_execution_list:
-            try:
-                target_query_ex_context.peek()
-                component_query_results.append(target_query_ex_context)
-            except exceptions.CosmosHttpResponseError as e:
-                if exceptions._partition_range_is_gone(e):
-                    component_query_results = []
-                    # repairing document producer context on partition split
-                    for rewritten_query in rewritten_query_infos:
-                        component_query_results.extend(self._repair_document_producer(
-                            rewritten_query['rewrittenQuery']))
-                else:
-                    raise
-            except StopIteration:
-                continue
-
-        # Drain all the results and coalesce on rid
-        drained_results, is_singleton = _drain_and_coalesce_results(component_query_results)
+        drained_results, is_singleton = self._collect_component_results(rewritten_query_infos)
         # If we only have one component query, we format the response and return with no further work
         if is_singleton:
             self._format_final_results(drained_results)
@@ -360,6 +305,194 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
                 return new_query
             return query
         return {"query": query, "parameters": self._parameters}
+
+    def _collect_global_statistics(self, query, target_all_ranges):
+        pending = deque()
+        for target_range, scope in self._get_scoped_target_partition_key_ranges(target_all_ranges):
+            pending.append((
+                self._create_document_producer(target_range, query, scope),
+                scope,
+                0,
+                0,
+            ))
+
+        completed_producers = []
+        while pending:
+            producer, scope, split_retry_count, stale_count = pending.popleft()
+            try:
+                producer.peek()
+                completed_producers.append(producer)
+            except StopIteration:
+                continue
+            except exceptions.CosmosHttpResponseError as error:
+                if not exceptions._partition_range_is_gone(error):
+                    raise
+
+                replacements = self._get_replacement_producers(
+                    producer, query, scope, split_retry_count, stale_count
+                )
+                if replacements is None:
+                    raise
+                pending.extendleft(reversed(replacements))
+
+        return completed_producers
+
+    def _collect_component_results(self, rewritten_query_infos):
+        pending = deque()
+        target_scopes = self._get_scoped_target_partition_key_ranges(False)
+        for component_index, query_info in enumerate(rewritten_query_infos):
+            query = query_info['rewrittenQuery']
+            if self._parameters:
+                query = self._attach_parameters(query)
+            for target_range, scope in target_scopes:
+                pending.append((
+                    self._create_document_producer(target_range, query, scope),
+                    query,
+                    component_index,
+                    scope,
+                    0,
+                    0,
+                ))
+
+        results = []
+        producer_count = 0
+        while pending:
+            producer, query, component_index, scope, split_retry_count, stale_count = pending.popleft()
+            result_count_before_drain = len(results)
+            try:
+                if _drain_producer(producer, results):
+                    producer_count += 1
+            except exceptions.CosmosHttpResponseError as error:
+                if not exceptions._partition_range_is_gone(error):
+                    raise
+                if len(results) > result_count_before_drain:
+                    producer_count += 1
+
+                replacements = self._get_replacement_producers(
+                    producer, query, scope, split_retry_count, stale_count
+                )
+                if replacements is None:
+                    raise
+                pending.extendleft(
+                    (replacement, query, component_index, replacement_scope, split_count, stale_count)
+                    for replacement, replacement_scope, split_count, stale_count in reversed(replacements)
+                )
+
+        if producer_count > 1:
+            results = _coalesce_duplicate_rids(results)
+        return results, len(rewritten_query_infos) == 1
+
+    def _create_document_producer(self, target_range, query, scope, continuation=None):
+        query_range = scope
+        if scope is not None:
+            physical_range = routing_range.Range.PartitionKeyRangeToRange(target_range)
+            if scope == {"minInclusive": physical_range.min, "maxExclusive": physical_range.max}:
+                query_range = None
+        return document_producer._DocumentProducer(
+            target_range,
+            self._client,
+            self._resource_link,
+            query,
+            self._document_producer_comparator,
+            self._options,
+            self._response_hook,
+            self._raw_response_hook,
+            query_range=query_range,
+            continuation=continuation,
+        )
+
+    def _get_scoped_target_partition_key_ranges(self, target_all_ranges):
+        target_ranges = self._get_target_partition_key_range(target_all_ranges)
+        if not target_ranges:
+            return []
+
+        if target_all_ranges or self._partitioned_query_ex_info is None:
+            return [
+                (target_range, self._get_physical_range_scope(target_range))
+                for target_range in target_ranges
+            ]
+
+        query_ranges = []
+        for range_as_dict in self._partitioned_query_ex_info.get_query_ranges():
+            query_range = routing_range.Range.ParseFromDict(range_as_dict)
+            if not query_range.isEmpty():
+                query_ranges.append(query_range.to_normalized_range())
+
+        scoped_ranges = []
+        for target_range in target_ranges:
+            physical_range = routing_range.Range.PartitionKeyRangeToRange(target_range)
+            for query_range in query_ranges:
+                lower = max(physical_range.min, query_range.min)
+                upper = min(physical_range.max, query_range.max)
+                if lower < upper:
+                    scoped_ranges.append((
+                        target_range,
+                        {"minInclusive": lower, "maxExclusive": upper},
+                    ))
+        return scoped_ranges
+
+    @staticmethod
+    def _get_physical_range_scope(target_range):
+        if "minInclusive" not in target_range or "maxExclusive" not in target_range:
+            return None
+        physical_range = routing_range.Range.PartitionKeyRangeToRange(target_range)
+        return {"minInclusive": physical_range.min, "maxExclusive": physical_range.max}
+
+    def _get_replacement_producers(self, producer, query, scope, split_retry_count, stale_count):
+        if scope is None:
+            return None
+
+        self._routing_provider = self._client._routing_map_provider
+        failed_range = routing_range.Range(
+            scope["minInclusive"], scope["maxExclusive"], True, False
+        )
+        repaired_ranges = self._routing_provider.get_overlapping_ranges(
+            self._resource_link, [failed_range], self._options
+        )
+        replacements = []
+        for target_range in repaired_ranges:
+            physical_range = routing_range.Range.PartitionKeyRangeToRange(target_range)
+            lower = max(failed_range.min, physical_range.min)
+            upper = min(failed_range.max, physical_range.max)
+            if lower < upper:
+                replacements.append((
+                    target_range,
+                    {"minInclusive": lower, "maxExclusive": upper},
+                ))
+
+        if not replacements:
+            return None
+
+        unchanged = (
+            len(replacements) == 1
+            and replacements[0][0]["id"] == producer.get_target_range()["id"]
+            and replacements[0][1] == scope
+        )
+        if unchanged:
+            if stale_count >= _MultiExecutionContextAggregator._MAX_STALE_ROUTING_RETRIES:
+                return None
+            stale_count += 1
+            self._client.pipeline_client._pipeline._transport.sleep(
+                _jittered_backoff(_deterministic_backoff_for_attempt(stale_count))
+            )
+        else:
+            if split_retry_count >= _MultiExecutionContextAggregator._MAX_REBUILD_SPLIT_RETRIES:
+                return None
+            split_retry_count += 1
+            stale_count = 0
+
+        continuation = producer.get_continuation()
+        return [
+            (
+                self._create_document_producer(
+                    target_range, query, replacement_scope, continuation
+                ),
+                replacement_scope,
+                split_retry_count,
+                stale_count,
+            )
+            for target_range, replacement_scope in replacements
+        ]
 
     def _format_final_results(self, results):
         skip = self._hybrid_search_query_info['skip'] or 0
@@ -422,37 +555,6 @@ class _HybridSearchContextAggregator(_QueryExecutionContextBase):  # pylint: dis
 
     def fetch_next_block(self):
         raise NotImplementedError("You should use pipeline's fetch_next_block.")
-
-    def _repair_document_producer(self, query, target_all_ranges=False):
-        # refresh the routing provider to get the newly initialized one post-refresh
-        self._routing_provider = self._client._routing_map_provider
-        # will be a list of (partition_min, partition_max) tuples
-        target_partition_ranges = self._get_target_partition_key_range(target_all_ranges)
-
-        partitioned_query_execution_context_list = []
-        for partition_key_target_range in target_partition_ranges:
-            # create and add the child execution context for the target range
-            partitioned_query_execution_context_list.append(
-                document_producer._DocumentProducer(
-                    partition_key_target_range,
-                    self._client,
-                    self._resource_link,
-                    query,
-                    self._document_producer_comparator,
-                    self._options,
-                    self._response_hook,
-                    self._raw_response_hook
-                )
-            )
-
-        doc_producers = []
-        for target_query_ex_context in partitioned_query_execution_context_list:
-            try:
-                target_query_ex_context.peek()
-                doc_producers.append(target_query_ex_context)
-            except StopIteration:
-                continue
-        return doc_producers
 
     def _get_target_partition_key_range(self, target_all_ranges):
         if target_all_ranges:
