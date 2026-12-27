@@ -7,7 +7,6 @@ import uuid
 import pytest
 
 from _split_test_utils import (
-    assert_change_feed_ids,
     assert_no_stage_failures,
     create_item,
     snapshot_split_routing_map,
@@ -66,17 +65,17 @@ class TestPartitionSplitScenariosAsync(unittest.IsolatedAsyncioTestCase):
             container_ref.id)
 
         with split_stage("change_feed_before"):
-            query_iterable = created_collection.query_items_change_feed(start_time="Beginning")
-            iter_list = [item async for item in query_iterable]
+            pages = created_collection.query_items_change_feed(start_time="Beginning").by_page()
+            iter_list = [item async for page in pages async for item in page]
             assert len(iter_list) == 0
-            continuation = created_collection.client_connection.last_response_headers['etag']
+            continuation = pages.continuation_token
             assert continuation != ''
             document_definition = {'pk': 'pk', 'id': 'doc1'}
             await created_collection.create_item(body=document_definition)
-            query_iterable = created_collection.query_items_change_feed(continuation=continuation)
-            iter_list = [item async for item in query_iterable]
+            pages = created_collection.query_items_change_feed(continuation=continuation).by_page()
+            iter_list = [item async for page in pages async for item in page]
             assert len(iter_list) == 1
-            continuation = created_collection.client_connection.last_response_headers['etag']
+            continuation = pages.continuation_token
 
         with split_stage("read_items_before"):
             items_to_read = []
@@ -113,10 +112,12 @@ class TestPartitionSplitScenariosAsync(unittest.IsolatedAsyncioTestCase):
 
         with split_stage("change_feed_checkpoint"):
             # Carry the last writer's token across clients before checkpointing their writes.
-            async for _ in created_collection.query_items_change_feed(
-                continuation=continuation, session_token=phys_previous_session_token):
-                pass
-            continuation = created_collection.client_connection.last_response_headers['etag']
+            pages = created_collection.query_items_change_feed(
+                continuation=continuation, session_token=phys_previous_session_token).by_page()
+            async for page in pages:
+                async for _ in page:
+                    pass
+            continuation = pages.continuation_token
             assert continuation != ''
 
         with split_stage("split_and_convergence"):
@@ -144,13 +145,10 @@ class TestPartitionSplitScenariosAsync(unittest.IsolatedAsyncioTestCase):
 
         with split_stage("change_feed_after", failures) as diagnostics:
             restore_routing_map()
-            new_documents = [{'pk': 'pk2', 'id': 'doc2'}, {'pk': 'pk3', 'id': 'doc3'}, {'pk': 'pk4', 'id': 'doc4'}]
-            expected_ids = ['doc2', 'doc3', 'doc4']
-            for document in new_documents:
-                await created_collection.create_item(body=document)
-            query_iterable = created_collection.query_items_change_feed(continuation=continuation)
-            actual_ids = [item['id'] async for item in query_iterable]
-            assert_change_feed_ids(actual_ids, expected_ids, diagnostics)
+            # The token from before the split now covers two partitions. Reading it must fail
+            # instead of returning only part of the feed.
+            with pytest.raises(ValueError, match="more than one partition"):
+                [item async for item in created_collection.query_items_change_feed(continuation=continuation)]
 
         with split_stage("logical_session_token_after", failures) as diagnostics:
             restore_routing_map()

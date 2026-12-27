@@ -1776,11 +1776,11 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
             )
 
         # add items for partition key 2
-        pk2_item = await created_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2))
+        pk2_item = await created_collection.upsert_item(dict(id="item1", pk=partition_key2))
 
         try:
             # delete all items for partition key 1
-            await created_collection.delete_all_items_by_partition_key(partition_key1)
+            assert await created_collection.delete_all_items_by_partition_key(partition_key1) is None
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))
@@ -1791,11 +1791,12 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
                 pytest.skip("delete_all_items_by_partition_key is not enabled for this account")
             raise
 
-        # check that only items from partition key 1 have been deleted
-        items = [item async for item in created_collection.read_all_items()]
-
-        # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        deadline = time.monotonic() + 30
+        while [item async for item in created_collection.query_items("SELECT VALUE c.id FROM c",
+                                                                      partition_key=partition_key1)]:
+            self.assertLess(time.monotonic(), deadline, "The selected partition was not emptied")
+            await asyncio.sleep(0.25)
+        self.assertDictEqual(pk2_item, await created_collection.read_item("item1", partition_key=partition_key2))
 
         # attempting to delete a non-existent partition key or passing none should not delete
         # anything and leave things unchanged
@@ -1805,7 +1806,7 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         items = [item async for item in created_collection.read_all_items()]
 
         # items should only have 1 item, and it should equal pk2_item
-        self.assertDictEqual(pk2_item, items[0])
+        self.assertEqual([pk2_item], items)
 
         await self._delete_container_for_test(created_collection)
 

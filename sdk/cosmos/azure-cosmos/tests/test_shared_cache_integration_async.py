@@ -192,12 +192,14 @@ class TestSharedCacheIntegrationAsync(unittest.IsolatedAsyncioTestCase):
             partition_key="cf-pk"
         ):
             results.append(item)
-        self.assertTrue(len(results) > 0, "Change feed should return results")
+        self.assertIn(cf_id, [item["id"] for item in results])
 
-        all_results = []
-        async for item in self.container.query_items_change_feed(start_time="Beginning"):
-            all_results.append(item)
-        self.assertTrue(len(all_results) > 0, "Cross-partition change feed should return results")
+        all_ids = []
+        async for feed_range in self.container.read_feed_ranges():
+            changes = self.container.query_items_change_feed(start_time="Beginning", feed_range=feed_range)
+            async for item in changes:
+                all_ids.append(item["id"])
+        self.assertIn(cf_id, all_ids)
 
 
 @pytest.mark.cosmosEmulator

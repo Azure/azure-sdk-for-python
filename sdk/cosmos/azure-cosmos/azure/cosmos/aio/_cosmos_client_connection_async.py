@@ -51,8 +51,6 @@ from .. import _base as base
 from .._availability_strategy_config import CrossRegionHedgingStrategy, validate_client_hedging_strategy
 from .._base import _build_properties_cache
 from .. import documents
-from .._change_feed.aio.change_feed_iterable import ChangeFeedIterable
-from .._change_feed.change_feed_state import ChangeFeedState
 from ..documents import ConnectionPolicy, DatabaseAccount
 from .._constants import _Constants as Constants
 from .._backend.item_client import ItemOperationClient
@@ -1690,101 +1688,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
 
 
 
-    def QueryItemsChangeFeed(
-        self,
-        collection_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
-        **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Queries documents change feed in a collection.
-
-        :param str collection_link: The link to the document collection.
-        :param dict options: The request options for the request.
-        :param response_hook: A callable invoked with the response metadata.
-        :type response_hook: Callable[[dict[str, str], dict[str, Any]]
-        :return:
-            Query Iterable of Documents.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-
-        partition_key_range_id = None
-        if options is not None and "partitionKeyRangeId" in options:
-            partition_key_range_id = options["partitionKeyRangeId"]
-
-        return self._QueryChangeFeed(
-            collection_link, "Documents", options, partition_key_range_id, response_hook=response_hook, **kwargs
-        )
-
-    def _QueryChangeFeed(
-            self,
-            collection_link: str,
-            resource_type: str,
-            options: Optional[Mapping[str, Any]] = None,
-            partition_key_range_id: Optional[str] = None,
-            response_hook: Optional[Callable[[Mapping[str, Any], Mapping[str, Any]], None]] = None,
-            **kwargs: Any
-    ) -> AsyncItemPaged[dict[str, Any]]:
-        """Queries change feed of a resource in a collection.
-
-        :param str collection_link: The link to the document collection.
-        :param str resource_type: The type of the resource.
-        :param dict options: The request options for the request.
-        :param str partition_key_range_id: Specifies partition key range id.
-        :param response_hook: A callable invoked with the response metadata
-        :type response_hook: Callable[[dict[str, str], dict[str, Any]]
-        :return:
-            Query Iterable of Documents.
-        :rtype:
-            query_iterable.QueryIterable
-
-        """
-        if options is None:
-            options = {}
-        else:
-            options = dict(options)
-
-        resource_key_map = {"Documents": http_constants.ResourceType.Document}
-
-        # For now, change feed only supports Documents and Partition Key Range resource type
-        if resource_type not in resource_key_map:
-            raise NotImplementedError(resource_type + " change feed query is not supported.")
-
-        resource_key = resource_key_map[resource_type]
-        path = base.GetPathFromLink(collection_link, resource_key)
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-
-        async def fetch_fn(options: Mapping[str, Any]) -> Tuple[list[dict[str, Any]], CaseInsensitiveDict]:
-            if collection_link in self.__container_properties_cache:
-                new_options = dict(options)
-                new_options[Constants.ContainerRID] = self.__container_properties_cache[collection_link]["_rid"]
-                options = new_options
-            return (
-                await self.__QueryFeed(
-                    path,
-                    resource_key,
-                    collection_id,
-                    lambda r: r[resource_type],
-                    lambda _, b: b,
-                    None,
-                    options,
-                    partition_key_range_id,
-                    response_hook=response_hook,
-                    **kwargs
-                ),
-                self.last_response_headers,
-            )
-
-        return AsyncItemPaged(
-            self,
-            options,
-            fetch_function=fetch_fn,
-            collection_link=collection_link,
-            page_iterator_class=ChangeFeedIterable
-        )
-
     def ReadUsers(
         self,
         database_link: str,
@@ -2262,15 +2165,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
                                       request_params.operation_type, options, partition_key_range_id)
             await base.set_session_token_header_async(self, headers, path, request_params, options,
                                                       partition_key_range_id)
-            change_feed_state: Optional[ChangeFeedState] = options.get("changeFeedState")
-            if change_feed_state is not None:
-                feed_options = {}
-                if 'excludedLocations' in options:
-                    feed_options['excludedLocations'] = options['excludedLocations']
-                await change_feed_state.populate_request_headers_async(self._routing_map_provider, headers,
-                                                                       feed_options)
-                request_params.headers = headers
-
             result, last_response_headers = await self.__Get(path, request_params, headers, **kwargs)
             self.last_response_headers = last_response_headers
             if internal_headers_capture is not None:
@@ -2522,49 +2416,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         container = await self.ReadContainer(container_link, options=None)
         # Only cache Container Properties that will not change in the lifetime of the container
         self._set_container_properties_cache(container_link, _build_properties_cache(container, container_link))
-
-    async def DeleteAllItemsByPartitionKey(
-        self,
-        collection_link: str,
-        options: Optional[Mapping[str, Any]] = None,
-        **kwargs: Any
-    ) -> None:
-        """Exposes an API to delete all items with a single partition key without the user having
-         to explicitly call delete on each record in the partition key.
-
-        :param str collection_link:
-            The link to the document collection.
-        :param dict options:
-            The request options for the request.
-
-        :rtype:
-            None
-
-        """
-        response_hook = kwargs.pop("response_hook", None)
-        if options is None:
-            options = {}
-
-        path = base.GetPathFromLink(collection_link)
-        # Specified url to perform background operation to delete all items by partition key
-        path = '{}{}/{}'.format(path, "operations", "partitionkeydelete")
-        collection_id = base.GetResourceIdOrFullNameFromLink(collection_link)
-        initial_headers = dict(self.default_headers)
-        headers = base.GetHeaders(self, initial_headers, "post", path, collection_id, "partitionkey",
-                                  documents._OperationType.Delete, options)
-        request_params = _request_object.RequestObject("partitionkey",
-                                                       documents._OperationType.Delete,
-                                                       headers,
-                                                       options.get("partitionKey", None))
-        request_params.set_excluded_location_from_options(options)
-        request_params.set_availability_strategy(options, self.availability_strategy)
-        request_params.availability_strategy_max_concurrency = self.availability_strategy_max_concurrency
-        _, last_response_headers = await self.__Post(path=path, request_params=request_params,
-                                                         req_headers=headers, body=None, **kwargs)
-        self._UpdateSessionIfRequired(headers, None, last_response_headers)
-        self.last_response_headers = last_response_headers
-        if response_hook:
-            response_hook(last_response_headers, None)
 
     async def _get_partition_key_definition(
             self,

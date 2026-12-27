@@ -15,7 +15,7 @@ async def _fetch(state, deadline, **_tracing_options):
 
 
 _FETCH = {op: distributed_trace_async(name_of_span=f"ContainerProxy.{op}.fetch")(_fetch)
-          for op in ("query_items", "read_all_items")}
+          for op in ("query_items", "read_all_items", "query_items_change_feed")}
 
 
 class AsyncFeedPageIterator:

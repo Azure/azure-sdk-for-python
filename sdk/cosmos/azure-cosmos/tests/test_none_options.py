@@ -152,15 +152,13 @@ class TestNoneOptions(unittest.TestCase):
             self.container.create_item(item, indexing_directive=None,
                                        enable_automatic_id_generation=False, session_token=None, initial_headers=None,
                                        priority=None, no_response=None, throughput_bucket=None)
-        self.container.delete_all_items_by_partition_key(pk_value, pre_trigger_include=None, post_trigger_include=None,
-                                                         session_token=None, throughput_bucket=None)
+        self.container.delete_all_items_by_partition_key(pk_value, session_token=None, throughput_bucket=None)
         pager = self.container.query_items("SELECT * FROM c WHERE c.pk = @pk", parameters=[{"name": "@pk", "value": pk_value}],
-                                           partition_key=None, continuation_token_limit=None, enable_scan_in_query=None,
+                                           partition_key=pk_value, continuation_token_limit=None, enable_scan_in_query=None,
                                            initial_headers=None, max_integrated_cache_staleness_in_ms=None, max_item_count=None,
                                            populate_index_metrics=None, populate_query_advice=None, populate_query_metrics=None, priority=None,
                                            response_hook=None, session_token=None, throughput_bucket=None)
-        _items = list(pager)
-        assert _items == _items
+        assert list(pager) == []
 
     def test_execute_item_batch_none_options(self):
         pk_value = "batch-pk"
@@ -176,12 +174,13 @@ class TestNoneOptions(unittest.TestCase):
         assert [response["resourceBody"]["id"] for response in batch_result] == [id1, id2]
 
     def test_query_items_change_feed_none_options(self):
-        #Create an item, then acquire the change feed pager to verify the item appears in the feed.
-        self.container.create_item({"id": str(uuid.uuid4()), "pk": "cf-pk", "value": 100},
+        item_id = str(uuid.uuid4())
+        self.container.create_item({"id": item_id, "pk": None, "value": 100},
                                    indexing_directive=None,
                                    enable_automatic_id_generation=False, session_token=None, initial_headers=None,
                                    priority=None, no_response=None, throughput_bucket=None)
         pager = self.container.query_items_change_feed(max_item_count=None, start_time="Beginning", partition_key=None,
                                                        priority=None, mode=None, response_hook=None)
         changes = list(pager)
-        assert len(changes) >= 1
+        assert item_id in [item["id"] for item in changes]
+        assert all(item["pk"] is None for item in changes)

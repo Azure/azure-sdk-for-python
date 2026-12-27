@@ -310,20 +310,16 @@ class TestExcludedLocations:
 
     @pytest.mark.parametrize('test_data', read_item_test_data())
     def test_query_items_change_feed(self, test_data):
-        # Init test variables
-        preferred_locations, client_excluded_locations, request_excluded_locations, expected_locations = test_data
-
-        # Client setup and create an item
-        client, db, container = init_container(preferred_locations, client_excluded_locations)
-
-        # API call: query_items_change_feed
-        if request_excluded_locations is None:
-            items = list(container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY))
-        else:
-            items = list(container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY, excluded_locations=request_excluded_locations))
+        preferred, client_excluded, request_excluded, expected_locations = test_data
+        regions = ItemRegions()
+        client, _, container = init_container(preferred, client_excluded, **regions.client_options())
+        options = {} if request_excluded is None else {"excluded_locations": request_excluded}
+        with client:
+            items = container.query_items_change_feed(start_time="Beginning", partition_key=PREFIX_PARTITION_KEY, **options)
+            assert ITEM_ID in {item["id"] for item in items}
 
         # Verify endpoint locations
-        verify_endpoint(MOCK_HANDLER.messages, client, expected_locations)
+        regions.check(expected_locations)
 
     @_NOT_IN_HTTP_LOG
     @pytest.mark.parametrize('test_data', read_and_write_item_test_data())

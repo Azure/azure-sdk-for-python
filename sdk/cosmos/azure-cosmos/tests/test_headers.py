@@ -242,10 +242,10 @@ class TestHeaders(unittest.TestCase):
 
         try:
             # delete all items for partition key 1
-            data_collection.delete_all_items_by_partition_key(
-                partition_key1,
-                throughput_bucket=request_throughput_bucket_number,
-                raw_response_hook=request_raw_response_hook)
+            with expect_write_settings("delete_all_items_by_partition_key",
+                                       throughput_bucket=request_throughput_bucket_number):
+                data_collection.delete_all_items_by_partition_key(
+                    partition_key1, throughput_bucket=request_throughput_bucket_number)
         except exceptions.CosmosHttpResponseError as e:
             error_text = " ".join(
                 message for message in (getattr(e, "http_error_message", None), str(e))

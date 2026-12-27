@@ -33,7 +33,8 @@ def _reply_to_query(handler, data_reply, item, attempts):
 @contextmanager
 def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_headers=None,
                      container_reads=None, disable_hedging=True, regions=("East US", "West US"), listeners=None,
-                     partition_ranges=None, data_reply=None, container_headers=None, drop_container_reads_in=None):
+                     partition_ranges=None, data_reply=None, container_headers=None, drop_container_reads_in=None,
+                     multi_write=False):
     """Serve local regions and inject faults into selected requests.
 
     A None fault closes the connection after receiving the request, without a reply.
@@ -91,8 +92,8 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                 body = {
                     "id": "account", "_rid": "account", "_self": "", "_dbs": "//dbs/",
                     "media": "//media/", "addresses": "//addresses/",
-                    "readableLocations": locations, "writableLocations": locations[:1],
-                    "enableMultipleWriteLocations": False,
+                    "readableLocations": locations, "writableLocations": locations if multi_write else locations[:1],
+                    "enableMultipleWriteLocations": multi_write,
                     "userConsistencyPolicy": {"defaultConsistencyLevel": "Session"},
                     "queryEngineConfiguration": "{}",
                 }
@@ -138,6 +139,10 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
 
         def do_POST(self):
             sent = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+            if self.path.rstrip("/").endswith("/operations/partitionkeydelete"):
+                attempts.append((self.server.region, 202))
+                self._reply(202, {})
+                return
             if self.path.rstrip("/").endswith("/colls/coll/docs"):
                 if _reply_to_query(self, data_reply, item, attempts):
                     return
