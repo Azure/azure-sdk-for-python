@@ -191,9 +191,12 @@ def check_client_name(package_path: Path, typespec_project: str) -> str:
         f"[CLIENT-NAME] Validation failed for {package_path.name} 1.0.0b1: {reason}\n"
         f"Choose <Service> to match '{package_path.name.removeprefix('azure-mgmt-')}' in the SDK name. "
         "Use PascalCase with meaningful word boundaries and acronym casing; do not just capitalize the lowercase name.\n"
-        f"Create or update client.tsp beside main.tsp in '{typespec_project}' with the code below. "
-        "Replace YourServiceNamespace with the service namespace in main.tsp and <Service> with your chosen name:\n"
-        'import "./main.tsp"; import "@azure-tools/typespec-client-generator-core"; using Azure.ClientGenerator.Core; '
+        f"Create or update '{typespec_project}/client.tsp'.\n"
+        "In the code below, replace YourServiceNamespace with the service namespace declared in main.tsp "
+        "and <Service> with your chosen service name:\n"
+        'import "./main.tsp";\n'
+        'import "@azure-tools/typespec-client-generator-core";\n'
+        "using Azure.ClientGenerator.Core;\n"
         '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");\n'
         'Ensure main.tsp contains: import "./client.tsp"; Commit the customization to the spec PR.'
     )

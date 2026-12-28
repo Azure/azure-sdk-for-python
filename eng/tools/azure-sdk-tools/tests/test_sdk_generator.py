@@ -127,15 +127,20 @@ def test_check_client_name_explains_failure_and_customization(tmp_path, client_n
         assert f"Client name '{client_name}'" in message
     else:
         assert "Cannot extract the client name" in message
-    assert "beside main.tsp in 'Microsoft.Compute/Compute.Management'" in message
+    assert message.splitlines()[2:8] == [
+        "Create or update 'Microsoft.Compute/Compute.Management/client.tsp'.",
+        "In the code below, replace YourServiceNamespace with the service namespace declared in main.tsp "
+        "and <Service> with your chosen service name:",
+        'import "./main.tsp";',
+        'import "@azure-tools/typespec-client-generator-core";',
+        "using Azure.ClientGenerator.Core;",
+        '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");',
+    ]
     assert "Choose <Service> to match 'compute' in the SDK name." in message
-    assert '@@clientName(YourServiceNamespace, "<Service>MgmtClient", "python");' in message
-    assert "Replace YourServiceNamespace with the service namespace in main.tsp" in message
-    assert "<Service> with your chosen name:" in message
     assert 'Ensure main.tsp contains: import "./client.tsp";' in message
     assert "Contoso" not in message
     assert "Commit the customization to the spec PR." in message
-    assert len(message.splitlines()) <= 5
+    assert len(message.splitlines()) + 1 <= 10
     assert "regenerate" not in message
     assert "generated Python files" not in message
 
@@ -395,13 +400,10 @@ def test_client_name_failure_only_logs_and_preserves_generation_flow(tmp_path, i
         assert "installInstructions" in package
     assert caplog.text.count("[CLIENT-NAME] Validation failed") == 2
     error_records = [record for record in caplog.records if record.levelname == "ERROR"]
-    expected_lines = [
-        line
-        for name in (names[0], names[2])
-        for line in check_client_name(tmp_path / name, "Test.Management").splitlines()
-    ]
+    expected_messages = [check_client_name(tmp_path / name, "Test.Management") for name in (names[0], names[2])]
+    expected_lines = [line for message in expected_messages for line in message.splitlines()]
     assert [record.getMessage() for record in error_records] == expected_lines
-    assert len(error_records) <= 10
+    assert all(len(message.splitlines()) + 1 <= 10 for message in expected_messages)
     config = json.loads((Path(__file__).resolve().parents[4] / "swagger_to_sdk_config.json").read_text())
     comment_filter = config["generateOptions"]["generateScript"]["stdout"]["showInComment"]
     formatter = logging.Formatter("[%(levelname)s] %(message)s")
