@@ -129,7 +129,7 @@ try:
     json_response = response.json()
     # Play with your response!
     print(json_response["language"])
-except HttpResponseError:
+except HttpResponseError as e:
     print(str(e))
 ```
 
@@ -148,17 +148,16 @@ request = HttpRequest(
     params={"language": "en"}
 )
 
-with DefaultAzureCredential() as credential:
-    with ExampleClient(endpoint="https://example.org", credential=credential) as client:
-        response = await client.send_request(request)
+async with DefaultAzureCredential() as credential:
+    async with ExampleClient(endpoint="https://example.org", credential=credential) as client:
+        response = await client.send_request(request)  # returns an azure.core.rest.AsyncHttpResponse
 
         try:
             response.raise_for_status()
-            await response.load_body()
-            json_response = response.json()  # returns an azure.core.rest.AsyncHttpResponse
+            json_response = response.json()
             # Play with your response!
             print(json_response["language"])
-        except HttpResponseError:
+        except HttpResponseError as e:
             print(str(e))
 ```
 

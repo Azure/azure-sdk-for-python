@@ -85,7 +85,7 @@ This is the overall status of your library and indicates whether you can release
 
 ### Tests - Live:
 
-[Tests - Live](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/eng_sys_checks.md#nightly-live-checks) checks the status of the most recent (python - {service-directory} - tests) scheduled build of your library's live tests. To learn more about setting up live tests in our repo, see our [Testing Guide](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/tests.md). Possible statuses include:
+[Tests - Live](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/tests.md#configure-live-or-playback-testing-mode) checks the status of the most recent (python - {service-directory} - tests) scheduled build of your library's live tests. To learn more about setting up live tests in our repo, see our [Testing Guide](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/tests.md). Possible statuses include:
 
 - $${\color{red}FAIL}$$ - The library is failing live tests. Errors should be investigated and fixed promptly to ensure there are no issues with releasing the current state of your library.
 - $${\color{yellow}DISABLED}$$ - The library has its CI disabled due to non-compliance with required checks. Please take action to re-enable and fix all checks highlighted in yellow. Once all checks are fixed, you can remove the `ci_enabled=false` from your library's pyproject.toml file.
@@ -94,7 +94,7 @@ This is the overall status of your library and indicates whether you can release
 
 ### Tests - Samples:
 
-[Tests - Samples](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/sample_guide.md#test-run-samples-in-ci-live-tests) checks the status of the most recent (python - {service-directory} - tests) scheduled build of your library's live run against the samples directory. To learn more about setting up sample tests in our repo, see our [Guide](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/eng_sys_checks.md#running-samples). Possible statuses include:
+[Tests - Samples](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/sample_guide.md#test-run-samples-in-ci-live-tests) checks the status of the most recent (python - {service-directory} - tests) scheduled build of your library's live run against the samples directory. To learn more about setting up sample tests in our repo, see our [Guide](https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/sample_guide.md#test-run-samples-in-ci-live-tests). Possible statuses include:
 
 - $${\color{red}FAIL}$$ - The library is failing sample tests. Errors should be investigated and fixed promptly to ensure there are no issues with releasing the current state of your library.
 - $${\color{yellow}DISABLED}$$ - The library has its CI disabled due to non-compliance with required checks. Please take action to re-enable and fix all checks highlighted in yellow. Once all checks are fixed, you can remove the `ci_enabled=false` from your library's pyproject.toml file.
