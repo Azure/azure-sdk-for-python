@@ -129,7 +129,7 @@ try:
     json_response = response.json()
     # Play with your response!
     print(json_response["language"])
-except HttpResponseError:
+except HttpResponseError as e:
     print(str(e))
 ```
 
@@ -158,7 +158,7 @@ with DefaultAzureCredential() as credential:
             json_response = response.json()  # returns an azure.core.rest.AsyncHttpResponse
             # Play with your response!
             print(json_response["language"])
-        except HttpResponseError:
+        except HttpResponseError as e:
             print(str(e))
 ```
 
