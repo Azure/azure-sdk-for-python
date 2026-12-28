@@ -200,6 +200,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
     activity_id: Optional[str] = None
     correlated_activity_id: Optional[str] = None
     session_token: Optional[str] = None
+    session_capturing_disabled: Optional[bool] = None
     no_response: Optional[bool] = None
     excluded_locations: Optional[tuple[str, ...]] = None
     hedging: Optional[HedgingSettings] = None
@@ -221,6 +222,7 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
         self._check_type("activity_id", self.activity_id, str)
         self._check_type("correlated_activity_id", self.correlated_activity_id, str)
         self._check_type("session_token", self.session_token, str)
+        self._check_type("session_capturing_disabled", self.session_capturing_disabled, bool)
         self._check_type("no_response", self.no_response, bool)
         self._check_strings("excluded_locations", self.excluded_locations)
         if self.hedging is not None and not isinstance(self.hedging, HedgingSettings):

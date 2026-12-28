@@ -24,6 +24,7 @@ ITEM = {"id": "order", "pk": "customer"}
 @pytest.mark.parametrize("scenario", [
     "item-operations", "explicit-batch-token", "read-many-page-failure", "replica-lag", "replaced-container",
     "excluded-read-region", "excluded-read-many-region", "malformed-first-token", "malformed-after-valid-token",
+    "disable-on-request", "disable-on-client",
 ])
 def test_automatic_session_token_on_wire(surface, topology, scenario):
     """Check the session token sent on each request when the customer app gives none, and that
@@ -31,6 +32,9 @@ def test_automatic_session_token_on_wire(surface, topology, scenario):
 
     If a write succeeds but returns a malformed token, the next read uses the last valid
     token, or none if there isn't one.
+
+    When automatic session handling is turned off, no saved token is sent and the response's
+    token is not saved.
     """
     result = subprocess.run(
         sdk_python_command(
@@ -113,6 +117,8 @@ async def _exercise(surface, topology, scenario):
     with local_cosmos_server(respond, account_locations=account) as primary, \
             local_cosmos_server(respond, account_locations=account) as secondary:
         options = dict(timeout=5, read_consistency_strategy="Session", preferred_locations=["East US"])
+        if scenario == "disable-on-client":
+            options["session_capturing_disabled"] = True
         async with AsyncExitStack() as stack:
             async def open_client():
                 # Each runtime keeps its own session tokens.
@@ -135,6 +141,21 @@ async def _exercise(surface, topology, scenario):
                           for r in server.requests[cursor:] if (r.method, r.path.rstrip("/")) == (method, path)]
                 assert tokens == [expected], (operation.__name__, expected, tokens)
                 return result
+
+            if scenario in ("disable-on-request", "disable-on-client"):
+                enabled = {"session_capturing_disabled": False} if scenario == "disable-on-client" else {}
+                disabled = {"session_capturing_disabled": True} if scenario == "disable-on-request" else {}
+                await check("POST", DOCS, None, container.create_item, dict(ITEM), **enabled)
+                updated = await check("POST", DOCS, None, container.upsert_item, ITEM, **disabled)
+                explicit = updated.get_response_headers()[TOKEN]
+                assert explicit == "0:-1#2"
+                await check("GET", DOCS + "/order", None, container.read_item, "order", "customer", **disabled)
+                await check("GET", DOCS + "/order", explicit, container.read_item, "order", "customer",
+                            session_token=explicit, **disabled)
+                # Neither the disabled write nor the two disabled reads advance the saved token.
+                await check("GET", DOCS + "/order", "0:-1#1", container.read_item, "order", "customer", **enabled)
+                await check("GET", DOCS + "/order", "0:-1#2", container.read_item, "order", "customer", **enabled)
+                return
 
             if scenario in ("malformed-first-token", "malformed-after-valid-token"):
                 expected = None

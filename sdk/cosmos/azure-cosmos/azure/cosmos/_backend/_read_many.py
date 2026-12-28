@@ -21,11 +21,13 @@ from .read_consistency import validate_read_consistency_strategy
 from .request_settings import RequestSettings, reject_unsupported_header, reject_trigger_option
 
 _REQUEST_OPTIONS = {
+    "session_capturing_disabled",
     "timeout", "read_consistency_strategy", "sessionToken", "initialHeaders", "excludedLocations",
     "priorityLevel", "throughputBucket", "availabilityStrategy", "maxItemCount",
     "maxIntegratedCacheStaleness", "utf8DecodingMode",
 }
 _KEYWORDS = {
+    "session_capturing_disabled",
     "timeout", "read_consistency_strategy", "session_token", "initial_headers", "excluded_locations",
     "priority", "throughput_bucket", "availability_strategy", "max_item_count", "max_fan_out",
     "max_integrated_cache_staleness_in_ms", "utf8_decoding_mode", "_item_operation_deadline",

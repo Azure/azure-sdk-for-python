@@ -250,6 +250,37 @@ KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY, read_consistency_strategy='Session')
 ```
 
+### Manage session tokens in your app
+
+A session token marks the changes that a later read must include. With Session
+consistency, the client saves the token from each response and sends it on later
+reads of the same partition. This lets your app read its own writes.
+
+When several users share one client, one user's read can be delayed until
+another user's change is available, if their items are in the same partition.
+To avoid this, set `session_capturing_disabled=True`. The client then stops
+saving tokens and stops sending saved ones. Your app keeps the token from each
+write and passes it on the reads that need that write:
+```python
+client = CosmosClient(
+    URL,
+    credential=KEY,
+    read_consistency_strategy='Session',
+    session_capturing_disabled=True,
+)
+orders = client.get_database_client('sales').get_container_client('orders')
+
+result = orders.upsert_item({'id': 'order-42', 'customerId': 'customer-17', 'status': 'paid'})
+token = result.get_response_headers()['x-ms-session-token']
+
+order = orders.read_item('order-42', partition_key='customer-17', session_token=token)
+```
+
+If you leave out `session_token`, the read may not show the update.
+
+You can also set the option on one item call. That value overrides the client
+setting for that call only. Leave the option out to keep automatic session tokens.
+
 ## Limitations
 
 Currently, the features below are **not supported**. For alternatives options, check the **Workarounds** section below.

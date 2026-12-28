@@ -30,6 +30,7 @@ _CHANGE_FIELDS = frozenset({"current", "previous", "metadata"})
 _SETTINGS = ("mode", "start_time", "partition_key", "feed_range", "partition_key_range_id", "is_start_from_beginning")
 _OPTIONS = {
     "sessionToken", "initialHeaders", "priorityLevel", "throughputBucket", "excludedLocations", "timeout",
+    "session_capturing_disabled",
     "read_consistency_strategy", "utf8DecodingMode",
 }
 _NOT_A_QUERY = "The change feed does not use a SQL query."

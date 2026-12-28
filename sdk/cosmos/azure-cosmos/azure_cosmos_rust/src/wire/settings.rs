@@ -151,6 +151,7 @@ const CORE_FIELDS: &[&str] = &[
     "activity_id",
     "correlated_activity_id",
     "session_token",
+    "session_capturing_disabled",
     "no_response",
     "excluded_locations",
     "hedging",
@@ -289,6 +290,10 @@ pub(crate) fn extract_settings(prepared: &Bound<'_, PyAny>) -> PyResult<RequestH
         activity_id,
         session_token,
         content_response_on_write: no_response.map(|skip| ContentResponseOnWrite::from(!skip)),
+        session_capturing_disabled: optional_setting::<bool>(
+            &settings,
+            "session_capturing_disabled",
+        )?,
         excluded_regions: excluded.map(|regions| regions.into_iter().collect()),
         configured_timeout_policy,
         remaining_timeout: None,

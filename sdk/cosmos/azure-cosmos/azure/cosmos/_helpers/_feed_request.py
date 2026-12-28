@@ -113,6 +113,7 @@ _FLAGS = {
     "enable_scan_in_query": ("enableScanInQuery", "enable_scan"),
 }
 _COMMON = {
+    "session_capturing_disabled",
     "maxItemCount", "sessionToken", "initialHeaders", "priorityLevel", "throughputBucket",
     "excludedLocations", "timeout", "continuation", "read_consistency_strategy", "utf8DecodingMode",
     "maxIntegratedCacheStaleness",
@@ -122,6 +123,7 @@ _PUBLIC_NAMES = {
     "contentType": "content_type", **{internal: name for name, (internal, _) in _FLAGS.items()},
 }
 _COMMON_KEYWORDS = {
+    "session_capturing_disabled",
     "read_consistency_strategy", "utf8_decoding_mode", "session_token", "initial_headers", "priority",
     "throughput_bucket", "excluded_locations", "timeout", "tracing_options", "tracing_attributes",
 }

@@ -137,7 +137,11 @@ def _reject_partitionless_container(properties):
 
 
 class _RequestEntityTooLargeFormat(ODataV4Format):
-    """Some 413 responses carry a list of messages but omit the service error code."""
+    """Some 413 responses carry a list of messages but omit the service error code.
+
+    :param value: The error body returned by the service.
+    :type value: Any
+    """
 
     def __init__(self, value):
         if isinstance(value, Mapping) and "error" not in value and not value.get("code"):
@@ -227,7 +231,10 @@ def _timeout_error(exc, attributes):
 
 
 class OperationContext:
-    """Name the operation that a response belongs to."""
+    """Name the operation that a response belongs to.
+
+    :param str operation: The operation's name, such as ``read_item``.
+    """
 
     def __init__(self, operation="read_item"):
         self.operation = operation
@@ -335,6 +342,7 @@ class ItemOperationClient:
         # The client keeps its runtime alive until it is closed.
         self._runtime = runtime
         self._config = {
+            "session_capturing_disabled": options.pop("session_capturing_disabled", None),
             "user_agent_suffix": options.get("user_agent_suffix"),
             "utf8_decoding_mode": options.pop("utf8_decoding_mode", None),
             "headers": CaseInsensitiveDict(options.get("headers") or {}),

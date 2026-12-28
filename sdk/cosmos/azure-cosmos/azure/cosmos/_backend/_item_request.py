@@ -110,6 +110,7 @@ def normalized_key(value):
 
 _OPTIONS = {
     "access_condition": "accessCondition", "session_token": "sessionToken", "initial_headers": "initialHeaders",
+    "session_capturing_disabled": "session_capturing_disabled",
     "priority": "priorityLevel", "throughput_bucket": "throughputBucket", "excluded_locations": "excludedLocations",
     "timeout": "timeout", "content_type": "contentType", "utf8_decoding_mode": "utf8DecodingMode",
     "read_consistency_strategy": "read_consistency_strategy", "availability_strategy": "availabilityStrategy",
@@ -399,6 +400,7 @@ def _build_item_settings(options, headers, default_headers, operation, is_read, 
         activity_id=headers.pop("x-ms-activity-id", None),
         correlated_activity_id=named("correlatedActivityId", "x-ms-cosmos-correlated-activityid"),
         session_token=named("sessionToken", "x-ms-session-token") or headers.pop("x-ms-session-token", None),
+        session_capturing_disabled=options.get("session_capturing_disabled"),
         excluded_locations=tuple(regions) if regions is not None else None,
         hedging=HedgingSettings.from_strategy(options.get("availabilityStrategy")),
         timeout_seconds=timeout,

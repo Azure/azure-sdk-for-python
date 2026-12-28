@@ -800,6 +800,13 @@ def test_empty_partition_key_values_keep_their_meaning(point_read, key, expected
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("value", [0, 1, "false"])
+def test_invalid_session_capturing_disabled_fails_before_sending(point_read, value):
+    with pytest.raises(TypeError, match="session_capturing_disabled"):
+        point_read.call("item", "pk", session_capturing_disabled=value)
+    point_read.assert_nothing_sent()
+
+
 @pytest.mark.parametrize("strategy", [None, "Default", "Eventual", "Session", "LatestCommitted", "GlobalStrong"])
 def test_read_consistency_strategy_reaches_settings(point_read, strategy):
     """``read_consistency_strategy`` reaches the request settings and is not sent as a raw header."""

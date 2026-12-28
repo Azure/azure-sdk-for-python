@@ -110,6 +110,7 @@ struct ClientSettings {
     hedging_threshold_ms: Option<u64>,
     user_agent_suffix: Option<String>,
     read_consistency_strategy: Option<String>,
+    session_capturing_disabled: Option<bool>,
     utf8_decoding_mode: Option<String>,
     aad_scope_override: Option<String>,
     operation_timeout_seconds: Option<f64>,
@@ -184,6 +185,7 @@ impl ClientSettings {
             user_agent_suffix: get_config_opt::<String>(config, "user_agent_suffix")?
                 .filter(|value| !value.is_empty()),
             read_consistency_strategy: get_config_opt(config, "read_consistency_strategy")?,
+            session_capturing_disabled: get_config_opt(config, "session_capturing_disabled")?,
             utf8_decoding_mode: get_config_opt(config, "utf8_decoding_mode")?,
             aad_scope_override: get_config_opt::<String>(config, "aad_scope_override")?
                 .filter(|value| !value.is_empty()),
@@ -695,6 +697,9 @@ fn operation_options_from_settings(settings: &ClientSettings) -> PyResult<Operat
 
     if let Some(strategy) = &settings.read_consistency_strategy {
         builder = builder.with_read_consistency_strategy(read_consistency_from_str(strategy)?);
+    }
+    if let Some(disabled) = settings.session_capturing_disabled {
+        builder = builder.with_session_capturing_disabled(disabled);
     }
 
     Ok(builder.build())

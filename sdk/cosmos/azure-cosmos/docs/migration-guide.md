@@ -320,6 +320,13 @@ compare global progress numbers instead.
 Pass feed ranges returned by the client unchanged. vNext rejects malformed
 hexadecimal bounds that v4 could accept.
 
+### Manage session tokens yourself (optional)
+
+vNext adds `session_capturing_disabled`, which v4 didn't have. Leave it out to
+keep automatic session tokens. Set it to `True` only if your app will save
+session tokens and pass them itself. See
+[Manage session tokens in your app](../README.md#manage-session-tokens-in-your-app).
+
 ## 3. Update item reads and writes
 
 Pass a mapping such as a `dict` to `create_item`, `upsert_item` and `replace_item`,

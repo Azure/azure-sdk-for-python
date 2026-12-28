@@ -45,6 +45,9 @@ pub(crate) struct RequestHeadersAndOptions {
     pub(crate) activity_id: Option<String>,
     /// Session token to send with the request.
     pub(crate) session_token: Option<String>,
+    /// `true` stops saving session tokens from responses and sending saved ones.
+    /// `None` uses the client setting.
+    pub(crate) session_capturing_disabled: Option<bool>,
     /// `no_response=True` gives Disabled and `False` gives Enabled. `None`
     /// leaves the driver's default: create, upsert and replace skip the item,
     /// and patch returns it. Used only for writes; it does not affect reads.
@@ -195,6 +198,7 @@ impl RequestHeadersAndOptions {
             availability_strategy: self.availability_strategy,
             utf8_decoding_mode: self.utf8_decoding_mode,
             read_consistency_strategy: Some(ReadConsistencyStrategy::Default),
+            session_capturing_disabled: self.session_capturing_disabled,
             ..Self::default()
         }
         .into_operation_options(None)
@@ -222,6 +226,9 @@ impl RequestHeadersAndOptions {
             .with_binary_encoding(BinaryEncodingOptions::new().with_enabled(false));
         if let Some(strategy) = self.read_consistency_strategy {
             builder = builder.with_read_consistency_strategy(strategy);
+        }
+        if let Some(disabled) = self.session_capturing_disabled {
+            builder = builder.with_session_capturing_disabled(disabled);
         }
         if let Some(mode) = self.utf8_decoding_mode {
             builder = builder.with_utf8_decoding_mode(mode);

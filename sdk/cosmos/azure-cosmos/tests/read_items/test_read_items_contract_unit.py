@@ -394,6 +394,7 @@ def test_options_reach_all_pages_and_do_not_mutate_input(read, regions):
     send.side_effect = [page([], cursor=object()), page([])]
     options = {"x-test": "yes"}
     call([("a", "p")], initial_headers=options, session_token="new", excluded_locations=regions,
+         session_capturing_disabled=False,
          read_consistency_strategy="Eventual", priority="High", throughput_bucket=2, max_item_count=1,
          availability_strategy=False, max_integrated_cache_staleness_in_ms=500, timeout=5)
     assert options == {"x-test": "yes"}
@@ -404,6 +405,7 @@ def test_options_reach_all_pages_and_do_not_mutate_input(read, regions):
         settings = prepared.settings
         assert settings.query.max_item_count == 1 and settings.item.max_staleness_ms == 500
         assert settings.read_consistency_strategy == "Eventual" and settings.session_token == "new"
+        assert settings.session_capturing_disabled is False
         assert settings.excluded_locations == ("West US",) and not settings.hedging.enabled
         assert settings.priority == "High" and settings.throughput_bucket == 2
 

@@ -20,7 +20,7 @@ _SCALARS = frozenset({
     "connection_timeout", "data_http_request_timeout", "metadata_http_request_timeout",
     "idle_connection_timeout", "max_idle_connections_per_endpoint", "proxy_allowed",
     "timeout", "throughput_bucket", "retry_throttle_total", "throttle_retry_wait_threshold_seconds",
-    "no_response_on_write", "enable_compact_utf8_item_writes",
+    "no_response_on_write", "enable_compact_utf8_item_writes", "session_capturing_disabled",
     "analytical_storage_ttl", "default_ttl", "disable_ru_per_minute_usage",
     "enable_scan_in_query", "force_refresh", "indexing_directive",
     "is_start_from_beginning", "max_integrated_cache_staleness_in_ms", "max_item_count", "no_response",

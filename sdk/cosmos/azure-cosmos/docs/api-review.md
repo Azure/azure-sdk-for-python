@@ -172,7 +172,7 @@ returning a pager.
 **Options only some calls accept.** "Yes" means the call accepts the option.
 Every other cell raises `TypeError`, on both clients.
 
-| API | `availability_strategy` | `no_response` | `populate_query_metrics` | `session_token` | `max_item_count` |
+| API | `availability_strategy` | `no_response` | `populate_query_metrics` | `session_token`, `session_capturing_disabled` | `max_item_count` |
 |---|---|---|---|---|---|
 | `list_databases`, `query_databases`, `list_containers`, `query_containers` | | | | | Yes |
 | `ContainerProxy.read` | Yes | | | | |
@@ -191,6 +191,7 @@ Every other cell raises `TypeError`, on both clients.
 | `no_response` | Controls whether an item write or transactional batch requests write bodies. The call setting overrides the client setting. |
 | `populate_query_metrics` | Only `query_items` returns [query metrics](#query-metrics). |
 | `session_token` | Only item calls use a session token. |
+| `session_capturing_disabled` | New in vNext. `True` stops the client from saving session tokens and sending saved ones. The call setting overrides the client setting. |
 | `max_item_count` | Sets the requested page size, not the total number of results. [`read_items()`](#containerproxyread_items) fetches all pages and returns one list. |
 
 In v4, create, upsert, and replace returned the saved item by default. In vNext
@@ -497,7 +498,7 @@ full list of settings. The rules below apply to both.
 | `diagnostics_handler` receives diagnostics for each completed operation or page fetch | The handler runs independently of [logging](#logging). |
 | v4 accepted `tracing_attributes` on the client. vNext raises `TypeError`. | Pass `tracing_attributes` on each call. |
 | Both clients raise `TypeError` for an unknown keyword before contacting the account. v4 sync raised `TypeError` while contacting the account. v4 async raised it on entering `async with` and otherwise ignored the keyword | Correct misspellings such as `preferred_location` instead of `preferred_locations` |
-| New settings: `read_consistency_strategy`, `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share) and `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it). v4 sync raised `TypeError` for them | Set these only if your app needs them. |
+| New settings: `read_consistency_strategy`, [`session_capturing_disabled`](#session-capturing-disabled), `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share) and `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it). v4 sync raised `TypeError` for them | Set these only if your app needs them. |
 
 <a id="read-consistency-strategy"></a>
 
@@ -515,6 +516,23 @@ On any other account, every read, including `list_databases`, fails with 400
 before the read is sent. There is no `BoundedStaleness`, and `LatestCommitted`
 is not a substitute: reading the latest data committed in one region doesn't
 limit how far that region lags another.
+
+<a id="session-capturing-disabled"></a>
+
+**Turning off automatic session tokens.** By default, the client saves session
+tokens from responses and sends them on later reads that use Session. With
+`session_capturing_disabled=True`, it does neither.
+
+| Setting | What the app sees |
+|---|---|
+| Left out, `None` or `False` on the client | Automatic session tokens |
+| `True` | A read may not show the app's own earlier write unless the app passes that write's `session_token`. |
+| Set on an item call | Overrides the client setting for that call. `None` uses the client setting. |
+| Any other value | `TypeError` before a request is sent |
+
+A `session_token` the app passes works the same either way. See
+[Manage session tokens in your app](../README.md#manage-session-tokens-in-your-app)
+for setup.
 
 <a id="throttle-threshold"></a>
 
@@ -643,6 +661,7 @@ def from_connection_string(
     conn_str: str,
     *,
     read_consistency_strategy: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     runtime: Optional[CosmosRuntime] = None,
     availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
     connection_policy: Optional[ConnectionPolicy] = None,
@@ -1393,6 +1412,7 @@ async def create_item(
     *,
     indexing_directive: Optional[int] = None,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     initial_headers: Optional[dict[str, str]] = None,
     priority: Optional[Literal['High', 'Low']] = None,
     no_response: Optional[bool] = None,
@@ -1464,6 +1484,7 @@ async def read_item(
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     initial_headers: Optional[dict[str, str]] = None,
     max_integrated_cache_staleness_in_ms: Optional[int] = None,
     priority: Optional[Literal['High', 'Low']] = None,
@@ -1531,6 +1552,7 @@ async def read_items(
     max_fan_out: Optional[int] = None,
     read_consistency_strategy: Optional[str] = None,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     initial_headers: Optional[dict[str, str]] = None,
     excluded_locations: Optional[Sequence[str]] = None,
     priority: Optional[Literal['High', 'Low']] = None,
@@ -1666,6 +1688,7 @@ def query_items(
     populate_query_advice: Optional[bool] = None,
     priority: Optional[Literal['High', 'Low']] = None,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     throughput_bucket: Optional[int] = None,
     availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
     feed_range: Optional[dict[str, Any]] = None,
@@ -1747,6 +1770,7 @@ def query_items_change_feed(
     partition_key_range_id: Optional[str] = None,
     is_start_from_beginning: Optional[bool] = None,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
     throughput_bucket: Optional[int] = None,
     initial_headers: Optional[dict[str, str]] = None,
@@ -1784,6 +1808,7 @@ async def upsert_item(
     body: Mapping[str, Any],
     *,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     initial_headers: Optional[dict[str, str]] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
@@ -1827,6 +1852,7 @@ async def replace_item(
     body: Mapping[str, Any],
     *,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     initial_headers: Optional[dict[str, str]] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
@@ -1871,6 +1897,7 @@ async def delete_item(
     partition_key: PartitionKeyType,
     *,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     initial_headers: Optional[dict[str, str]] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
@@ -1917,6 +1944,7 @@ def delete_all_items_by_partition_key(
     partition_key: PartitionKeyType,
     *,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     throughput_bucket: Optional[int] = None,
     priority: Optional[Literal['High', 'Low']] = None,
     initial_headers: Optional[dict[str, str]] = None,
@@ -2013,6 +2041,7 @@ def patch_item(
     patch_strategy: Optional[Literal["Auto", "ServerSide", "ClientSide"]] = None,
     patch_tracking_id: Optional[Union[str, UUID]] = None,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     etag: Optional[str] = None,
     match_condition: Optional[MatchConditions] = None,
     priority: Optional[Literal['High', 'Low']] = None,
@@ -2095,6 +2124,7 @@ async def execute_item_batch(
     *,
     no_response: Optional[bool] = None,
     session_token: Optional[str] = None,
+    session_capturing_disabled: Optional[bool] = None,
     priority: Optional[Literal['High', 'Low']] = None,
     throughput_bucket: Optional[int] = None,
     content_type: Optional[str] = None,

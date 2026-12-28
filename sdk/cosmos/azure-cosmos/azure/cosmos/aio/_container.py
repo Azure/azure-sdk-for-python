@@ -79,6 +79,12 @@ class ContainerProxy:
     A container in an Azure Cosmos DB SQL API database is a collection of
     documents, each of which is represented as an Item.
 
+    :param client_connection: The connection of the client that owns this container.
+    :type client_connection: CosmosClientConnection
+    :param str database_link: The URL path of the database that holds the container.
+    :param str id: ID (name) of the container.
+    :param properties: The container's properties, if already known.
+    :type properties: dict[str, Any] or None
     :ivar str id: ID (name) of the container
     :ivar str session_token: The session token for the container.
     """
@@ -229,6 +235,7 @@ class ContainerProxy:
         *,
         indexing_directive: Optional[int] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         no_response: Optional[bool] = None,
@@ -260,6 +267,8 @@ class ContainerProxy:
             be omitted from indexing. Possible values include: 0 for Default, 1 for Exclude, or 2 for Include.
         :paramtype indexing_directive: Union[int, ~azure.cosmos.documents.IndexingDirective]
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
@@ -285,6 +294,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             content_type=content_type, utf8_decoding_mode=utf8_decoding_mode,
             excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -308,6 +318,7 @@ class ContainerProxy:
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         max_integrated_cache_staleness_in_ms: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
@@ -347,6 +358,8 @@ class ContainerProxy:
         :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int max_integrated_cache_staleness_in_ms: The max cache staleness for the integrated cache in
             milliseconds. For accounts configured to use the integrated cache, using Session or Eventual consistency,
@@ -389,6 +402,7 @@ class ContainerProxy:
                 :name: update_item
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_none_match=if_none_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -409,6 +423,7 @@ class ContainerProxy:
             max_fan_out: Optional[int] = None,
             read_consistency_strategy: Optional[str] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             initial_headers: Optional[dict[str, str]] = None,
             excluded_locations: Optional[Sequence[str]] = None,
             priority: Optional[Literal["High", "Low"]] = None,
@@ -439,6 +454,8 @@ class ContainerProxy:
             touches more partitions than the limit fails before any item is read.
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
@@ -473,6 +490,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosList
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             max_item_count=max_item_count, utf8_decoding_mode=utf8_decoding_mode, timeout=timeout,
         )
         client = getattr(self.client_connection, "item_client", None)
@@ -507,6 +525,7 @@ class ContainerProxy:
             populate_query_advice: Optional[bool] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
@@ -573,6 +592,8 @@ class ContainerProxy:
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
@@ -623,6 +644,7 @@ class ContainerProxy:
             populate_query_advice: Optional[bool] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
@@ -685,6 +707,8 @@ class ContainerProxy:
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
@@ -734,6 +758,7 @@ class ContainerProxy:
             populate_query_advice: Optional[bool] = None,
             priority: Optional[Literal["High", "Low"]] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             throughput_bucket: Optional[int] = None,
             availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
             read_consistency_strategy: Optional[str] = None,
@@ -796,6 +821,8 @@ class ContainerProxy:
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
@@ -847,6 +874,7 @@ class ContainerProxy:
         populate_query_advice: Optional[bool] = None,
         priority: Optional[Literal['High', 'Low']] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         feed_range: Optional[dict[str, Any]] = None,
@@ -927,6 +955,8 @@ class ContainerProxy:
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Union[bool, dict[str, Any]] availability_strategy: Enables an availability strategy by using cross-region request hedging.
             Only queries with a complete ``partition_key`` are hedged. Queries across partitions, with
@@ -961,6 +991,7 @@ class ContainerProxy:
                 :caption: Parameterized query to get all products that have been discontinued:
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             max_fan_out=max_fan_out, max_buffered_query_window=max_buffered_query_window,
             query_plan_mode=query_plan_mode, query=query,
             continuation_token_limit=continuation_token_limit, enable_scan_in_query=enable_scan_in_query,
@@ -990,6 +1021,7 @@ class ContainerProxy:
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             continuation: Optional[str] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
@@ -1015,6 +1047,9 @@ class ContainerProxy:
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -1045,6 +1080,7 @@ class ContainerProxy:
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             continuation: Optional[str] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
@@ -1069,6 +1105,9 @@ class ContainerProxy:
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -1097,6 +1136,7 @@ class ContainerProxy:
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -1115,6 +1155,9 @@ class ContainerProxy:
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -1140,6 +1183,7 @@ class ContainerProxy:
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             continuation: Optional[str] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
@@ -1162,6 +1206,9 @@ class ContainerProxy:
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -1198,6 +1245,7 @@ class ContainerProxy:
             partition_key_range_id: Optional[str] = None,
             is_start_from_beginning: Optional[bool] = None,
             session_token: Optional[str] = None,
+            session_capturing_disabled: Optional[bool] = None,
             utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
             throughput_bucket: Optional[int] = None,
             initial_headers: Optional[dict[str, str]] = None,
@@ -1230,6 +1278,9 @@ class ContainerProxy:
             "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
+        :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
+            responses, for every page. A ``session_token`` you pass works the same either way.
+            None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -1252,6 +1303,7 @@ class ContainerProxy:
         :rtype: CosmosAsyncItemPaged
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             read_consistency_strategy=read_consistency_strategy, max_item_count=max_item_count, max_fan_out=max_fan_out,
             start_time=start_time, priority=priority, mode=mode, feed_range=feed_range, continuation=continuation,
             partition_key_range_id=partition_key_range_id, is_start_from_beginning=is_start_from_beginning,
@@ -1271,6 +1323,7 @@ class ContainerProxy:
         body: Mapping[str, Any],
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1294,6 +1347,8 @@ class ContainerProxy:
 
         :param Mapping[str, Any] body: A dict-like object representing the item to update or insert.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1323,6 +1378,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_match=if_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1343,6 +1399,7 @@ class ContainerProxy:
         body: Mapping[str, Any],
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1371,6 +1428,8 @@ class ContainerProxy:
         :param body: A mapping representing the replacement item.
         :type body: Mapping[str, Any]
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1400,6 +1459,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_match=if_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1424,6 +1484,7 @@ class ContainerProxy:
         patch_strategy: Optional[Literal["Auto", "ServerSide", "ClientSide"]] = None,
         patch_tracking_id: Optional[Union[str, UUID]] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
         priority: Optional[Literal["High", "Low"]] = None,
@@ -1498,6 +1559,8 @@ class ContainerProxy:
             use the ID you saved before the call.
         :paramtype patch_tracking_id: str or ~uuid.UUID
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
         :keyword ~azure.core.MatchConditions match_condition: The match condition to use upon the etag.
@@ -1529,6 +1592,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_match=if_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
             excluded_locations=excluded_locations, timeout=timeout,
@@ -1550,6 +1614,7 @@ class ContainerProxy:
         partition_key: PartitionKeyType,
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         initial_headers: Optional[dict[str, str]] = None,
         etag: Optional[str] = None,
         match_condition: Optional[MatchConditions] = None,
@@ -1575,6 +1640,8 @@ class ContainerProxy:
         :param partition_key: Partition key of the item to delete. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str etag: An ETag value, or the wildcard character (*). Used to check if the resource
             has changed, and act according to the condition specified by the `match_condition` parameter.
@@ -1602,6 +1669,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             if_match=if_match, access_condition=access_condition, content_type=content_type,
             utf8_decoding_mode=utf8_decoding_mode, excluded_locations=excluded_locations, timeout=timeout,
         )
@@ -1708,6 +1776,7 @@ class ContainerProxy:
         partition_key: PartitionKeyType,
         *,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         throughput_bucket: Optional[int] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
@@ -1726,6 +1795,8 @@ class ContainerProxy:
             key. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword Sequence[str] excluded_locations: Regions to skip for this request, such as 'West US'. This list
             replaces the client's excluded regions for this request.
@@ -1745,6 +1816,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosDict[str, Any]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             priority=priority, initial_headers=initial_headers, excluded_locations=excluded_locations,
             timeout=timeout,
         )
@@ -1762,6 +1834,7 @@ class ContainerProxy:
         *,
         no_response: Optional[bool] = None,
         session_token: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         priority: Optional[Literal["High", "Low"]] = None,
         throughput_bucket: Optional[int] = None,
         content_type: Optional[str] = None,
@@ -1786,6 +1859,8 @@ class ContainerProxy:
             ``no_response=False`` is set, a successful read may return no item. Pass ``no_response=False``
             when you need the item from a read; this also returns write bodies.
         :keyword str session_token: Token for use with Session consistency.
+        :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
+            response. A ``session_token`` you pass works the same either way. None inherits the client setting.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
@@ -1811,6 +1886,7 @@ class ContainerProxy:
         :rtype: ~azure.cosmos.CosmosList[dict[str, Any]]
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             content_type=content_type, utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
             excluded_locations=excluded_locations, timeout=timeout,
         )

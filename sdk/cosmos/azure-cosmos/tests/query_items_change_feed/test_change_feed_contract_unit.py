@@ -145,9 +145,10 @@ def _body(prepared):
 
 
 def test_pages_are_read_only_when_iterated(feed):
-    pager = feed.proxy.query_items_change_feed(start_time="Beginning")
+    pager = feed.proxy.query_items_change_feed(start_time="Beginning", session_capturing_disabled=True)
     assert feed.calls == []
     assert feed.read_pages(pager) == [[CHANGE], []]
+    assert all(page.settings.session_capturing_disabled is True for page, _ in feed.calls)
     prepared, _ = feed.calls[0]
     assert prepared.op == "query_items_change_feed"
     assert prepared.settings.query.continuation is None

@@ -129,6 +129,9 @@ def reject_unsupported_client_arguments(kwargs: Mapping[str, Any], *, strategy: 
 
     reject_threshold_steps(strategy)
     HedgingSettings.from_strategy(strategy)
+    disabled = kwargs.get("session_capturing_disabled")
+    if disabled is not None and not isinstance(disabled, bool):
+        raise TypeError("session_capturing_disabled must be a bool or None.")
     for options in _option_mappings(kwargs):
         if "network_span_namer" in options:
             raise TypeError(

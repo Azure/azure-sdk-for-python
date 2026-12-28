@@ -352,6 +352,8 @@ def test_connection_string_keeps_policy_settings(construct_client):
     ("connection_mode", "Direct", ValueError),
     ("connection_mode", False, ValueError),
     ("connection_mode", 1, ValueError),
+    ("session_capturing_disabled", 1, TypeError),
+    ("session_capturing_disabled", "false", TypeError),
     ("retry_throttle_total", True, TypeError),
     ("retry_throttle_total", 1.5, TypeError),
     ("retry_throttle_total", -1, ValueError),

@@ -109,6 +109,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :type credential: Union[str, dict[str, str], ~azure.core.credentials.TokenCredential]
     :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
         LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
+    :keyword bool session_capturing_disabled: If True, do not save session tokens from responses or send saved
+        ones. A read may then not show your own earlier write unless you pass that write's ``session_token``.
+        Tokens you pass work the same either way. Defaults to False. Individual requests can override this.
     :keyword float timeout: Default time limit for each operation, in seconds, including retries.
         Use a finite, non-negative number below ``2**64`` when converted to ``float``.
         Values below one second round up to one second. Individual calls can override the default.
@@ -228,12 +231,13 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     """
 
     @validate_client_keywords(is_async=False, credential_error=_CONNECTION_STRING_CREDENTIAL_ERROR)
-    def __init__(  # pylint: disable=missing-client-constructor-parameter-kwargs
+    def __init__(  # pylint: disable=missing-client-constructor-parameter-kwargs, too-many-locals
         self,
         url: str,
         credential: Union[TokenCredential, str, dict[str, Any]],
         *,
         read_consistency_strategy: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         runtime: Optional[CosmosRuntime] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         connection_policy: Optional[ConnectionPolicy] = None,
@@ -256,6 +260,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         """Instantiate a new CosmosClient.
         """
         kwargs = call_options(
+            session_capturing_disabled=session_capturing_disabled,
             connection_policy=connection_policy, connection_mode=connection_mode, headers=headers,
             priority=priority, throughput_bucket=throughput_bucket, timeout=timeout,
             retry_throttle_total=retry_throttle_total,
@@ -316,6 +321,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         conn_str: str,
         *,
         read_consistency_strategy: Optional[str] = None,
+        session_capturing_disabled: Optional[bool] = None,
         runtime: Optional[CosmosRuntime] = None,
         availability_strategy: Optional[Union[bool, dict[str, Any]]] = None,
         connection_policy: Optional[ConnectionPolicy] = None,
@@ -344,6 +350,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
 
         :param str conn_str: The connection string containing the account endpoint and key.
         :keyword str read_consistency_strategy: Default strategy for point reads.
+        :keyword bool session_capturing_disabled: If True, do not save session tokens from responses or send saved
+            ones. A read may then not show your own earlier write unless you pass that write's ``session_token``.
+            Tokens you pass work the same either way. Defaults to False. Individual requests can override this.
         :keyword logging.Logger logger: Logger for operation and page summaries. Defaults to
             ``azure.cosmos.diagnostics``.
         :keyword diagnostics_handler: Synchronous function that receives diagnostics for each
@@ -359,6 +368,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             url=settings['AccountEndpoint'],
             credential=settings['AccountKey'],
             read_consistency_strategy=read_consistency_strategy,
+            session_capturing_disabled=session_capturing_disabled,
             runtime=runtime,
             availability_strategy=availability_strategy,
             connection_policy=connection_policy,

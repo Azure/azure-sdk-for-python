@@ -80,7 +80,7 @@ def batch(request):
 
 def test_batch_result_and_request_settings(batch):
     """A successful batch returns its results and sends the caller's settings."""
-    result = batch.call(session_token="0:1", excluded_locations=["westus"])
+    result = batch.call(session_token="0:1", session_capturing_disabled=True, excluded_locations=["westus"])
     assert isinstance(result, CosmosList)
     assert result == [{"statusCode": 201, "resourceBody": ITEM}]
     assert result.get_response_headers() == batch.connection.last_response_headers == HEADERS
@@ -88,6 +88,7 @@ def test_batch_result_and_request_settings(batch):
     assert batch.prepared.container_link == "dbs/db/colls/orders"
     assert batch.prepared.partition_key.values == ("private-bank",)
     assert batch.prepared.settings.session_token == "0:1"
+    assert batch.prepared.settings.session_capturing_disabled is True
     assert batch.prepared.settings.excluded_locations == ("westus",)
     assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 15
 

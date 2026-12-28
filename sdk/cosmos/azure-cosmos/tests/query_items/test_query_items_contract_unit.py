@@ -80,13 +80,16 @@ def test_query_retains_cache_staleness(query, value, expected):
 
 
 def test_query_strategy_is_scoped_to_its_own_pager(query):
-    pager = query.proxy.query_items("SELECT * FROM c", read_consistency_strategy="LatestCommitted")
+    pager = query.proxy.query_items("SELECT * FROM c", read_consistency_strategy="LatestCommitted",
+                                    session_capturing_disabled=True)
     query.collect(pager)
     assert len(query.calls) > 1
     assert all(p.settings.read_consistency_strategy == "LatestCommitted" for p, _, _ in query.calls)
+    assert all(p.settings.session_capturing_disabled is True for p, _, _ in query.calls)
     query.calls.clear()
     query.collect(query.proxy.query_items("SELECT * FROM c"))
     assert all(p.settings.read_consistency_strategy is None for p, _, _ in query.calls)
+    assert all(p.settings.session_capturing_disabled is None for p, _, _ in query.calls)
 
 
 @pytest.mark.parametrize("name", [Constants.HS_MAX_ITEMS_CONFIG, Constants.MAX_ITEM_BUFFER_VS_CONFIG])
