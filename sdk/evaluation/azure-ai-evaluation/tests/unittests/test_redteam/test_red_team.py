@@ -74,6 +74,46 @@ def mock_credential():
     return MagicMock(spec=TokenCredential)
 
 
+@pytest.mark.unittest
+def test_scan_enters_http_client_scope(red_team):
+    import httpx
+    from azure.core.pipeline.transport import AsyncHttpTransport
+    from azure.ai.evaluation._common._http_client_scope import _create_http_client, _create_transport
+
+    client = httpx.AsyncClient()
+    transport = MagicMock(spec=AsyncHttpTransport)
+    red_team._http_client_factory = MagicMock(return_value=client)
+    red_team._transport_factory = MagicMock(return_value=transport)
+    observed = []
+
+    def stop(*_args, **_kwargs):
+        observed.append((_create_http_client(is_async=True), _create_transport(is_async=True)))
+        raise RuntimeError("stop")
+
+    with patch.object(red_team, "_initialize_scan", side_effect=stop), pytest.raises(RuntimeError, match="stop"):
+        asyncio.run(red_team.scan(target=lambda query: "ok"))
+
+    assert observed == [(client, transport)]
+    assert _create_http_client(is_async=True) is None
+
+
+@pytest.mark.unittest
+def test_red_team_stores_http_factories(mock_azure_ai_project, mock_credential):
+    http_client_factory, transport_factory = MagicMock(), MagicMock()
+    with patch("azure.ai.evaluation.red_team._red_team.GeneratedRAIClient"), patch(
+        "azure.ai.evaluation.red_team._red_team.setup_logger"
+    ), patch("azure.ai.evaluation.red_team._red_team._AttackObjectiveGenerator"):
+        agent = RedTeam(
+            azure_ai_project=mock_azure_ai_project,
+            credential=mock_credential,
+            http_client_factory=http_client_factory,
+            transport_factory=transport_factory,
+        )
+
+    assert agent._http_client_factory is http_client_factory
+    assert agent._transport_factory is transport_factory
+
+
 @pytest.fixture
 def red_team(mock_azure_ai_project, mock_credential):
     with patch("azure.ai.evaluation.simulator._model_tools._rai_client.RAIClient"), patch(

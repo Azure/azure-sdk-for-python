@@ -357,8 +357,11 @@ class AsyncPrompty:
             )
         finally:
             # A streamed response is consumed lazily by the caller, so it still needs the client.
-            if owned_http_client is not None and not isinstance(response, AsyncStream):
-                await owned_http_client.aclose()
+            if not isinstance(response, AsyncStream):
+                if owned_http_client is not None:
+                    await owned_http_client.aclose()
+                if isinstance(api_client, AsyncByoProjectResponsesClient):
+                    await api_client.aclose()
 
     def render(  # pylint: disable=docstring-keyword-should-match-keyword-only
         self, **kwargs: Any

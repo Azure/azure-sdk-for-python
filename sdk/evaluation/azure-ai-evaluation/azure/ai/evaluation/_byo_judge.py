@@ -13,6 +13,7 @@ Prompty-based judge evaluators (coherence, relevance, fluency, groundedness, etc
 **shim** that routes those calls to the project Responses API for a BYO model, so evaluator
 code can use admin-connected connections **without any change to its calling code**.
 """
+
 import inspect
 import time
 from typing import Any, Dict, List, Optional
@@ -195,6 +196,7 @@ class AsyncByoProjectResponsesClient:
         # Headers forwarded on every Responses call; used when ACA runs continuous evaluations.
         self._extra_headers: Optional[Dict[str, str]] = dict(extra_headers) if extra_headers else None
         self._client: Any = None
+        self._owned_http_client: Any = None
         self._timeout: Optional[float] = None
         self.chat = _AsyncChat(self)
 
@@ -217,16 +219,34 @@ class AsyncByoProjectResponsesClient:
                     "(BYO) judge models."
                 ) from ex
 
+            from azure.ai.evaluation._common._http_client_scope import _create_http_client
+
             # AsyncPrompty runs its own retry loop, so use max_retries=0 to avoid compounding retries.
             # get_openai_client forwards kwargs to the underlying AsyncOpenAI client.
-            client = AIProjectClient(endpoint=self._project_endpoint, credential=self._credential).get_openai_client(
-                max_retries=0
-            )
-            # get_openai_client() is sync in some azure-ai-projects versions, async in others; await if needed.
-            if inspect.isawaitable(client):
-                client = await client
+            openai_kwargs: Dict[str, Any] = {"max_retries": 0}
+            http_client = _create_http_client(is_async=True)
+            if http_client is not None:
+                openai_kwargs["http_client"] = http_client
+            try:
+                client = AIProjectClient(
+                    endpoint=self._project_endpoint, credential=self._credential
+                ).get_openai_client(**openai_kwargs)
+                # get_openai_client() is sync in some azure-ai-projects versions, async in others; await if needed.
+                if inspect.isawaitable(client):
+                    client = await client
+            except BaseException:
+                if http_client is not None:
+                    await http_client.aclose()
+                raise
+            self._owned_http_client = http_client
             self._client = client
         return self._client
+
+    async def aclose(self) -> None:
+        """Close the httpx client created by the caller's ``http_client_factory``, if any."""
+        http_client, self._owned_http_client = self._owned_http_client, None
+        if http_client is not None:
+            await http_client.aclose()
 
     async def _responses_create(self, messages: Optional[List[Dict[str, Any]]] = None, **kwargs: Any) -> Any:
         client = await self._ensure_client()

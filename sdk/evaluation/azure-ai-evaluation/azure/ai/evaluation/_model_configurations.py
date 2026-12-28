@@ -2,12 +2,55 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
 
-from typing import Any, Dict, List, Literal, TypedDict, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Protocol, TypedDict, Union
 
 from typing_extensions import NotRequired
 from azure.core.credentials import TokenCredential
 from ._evaluator_definition import EvaluatorDefinition
 from typing import Dict, List, Optional, Any
+
+if TYPE_CHECKING:
+    import httpx
+    from azure.core.pipeline.transport import AsyncHttpTransport, HttpTransport
+
+
+class HttpClientFactory(Protocol):
+    """Experimental. Creates the httpx client through which an OpenAI client built by the SDK sends its requests.
+
+    The SDK calls the factory once for each OpenAI client it builds, passing ``is_async=True`` when an
+    ``httpx.AsyncClient`` is required and ``is_async=False`` when an ``httpx.Client`` is required. Each call must
+    return a new client, which the SDK owns and closes, or None to use the SDK default.
+    """
+
+    def __call__(self, *, is_async: bool) -> Optional[Union["httpx.Client", "httpx.AsyncClient"]]:
+        """Create an httpx client.
+
+        :keyword is_async: Whether an ``httpx.AsyncClient`` (True) or an ``httpx.Client`` (False) is required.
+        :paramtype is_async: bool
+        :return: A new httpx client of the requested kind, or None to use the SDK default.
+        :rtype: Optional[Union[httpx.Client, httpx.AsyncClient]]
+        """
+        ...
+
+
+class TransportFactory(Protocol):
+    """Experimental. Creates the azure-core transport for an azure-core pipeline built by the SDK.
+
+    The SDK calls the factory once for each pipeline it builds to a caller-configured endpoint, passing
+    ``is_async=True`` when an ``AsyncHttpTransport`` is required and ``is_async=False`` when an ``HttpTransport`` is
+    required. Each call must return a new transport, which the SDK owns and closes, or None to use the SDK default.
+    """
+
+    def __call__(self, *, is_async: bool) -> Optional[Union["HttpTransport", "AsyncHttpTransport"]]:
+        """Create an azure-core transport.
+
+        :keyword is_async: Whether an ``AsyncHttpTransport`` (True) or an ``HttpTransport`` (False) is required.
+        :paramtype is_async: bool
+        :return: A new transport of the requested kind, or None to use the SDK default.
+        :rtype: Optional[Union[~azure.core.pipeline.transport.HttpTransport,
+            ~azure.core.pipeline.transport.AsyncHttpTransport]]
+        """
+        ...
 
 
 class AzureOpenAIModelConfiguration(TypedDict):

@@ -1,20 +1,24 @@
 # ---------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # ---------------------------------------------------------
-"""Private, unsupported seam that lets a first-party host supply the HTTP clients the SDK uses for model egress.
+"""Applies the caller's ``http_client_factory`` and ``transport_factory`` to HTTP clients the SDK creates.
 
-Nothing here is part of the public API. It may change or be removed in any release.
+``evaluate()`` and ``RedTeam.scan()`` enter :func:`_http_client_scope` for the duration of the call. Call sites that
+send requests to caller-configured endpoints (model endpoints, red team targets, the decision model and the App
+Insights exporter) then ask :func:`_create_http_client` or :func:`_create_transport` for a client, falling back to
+the SDK default when no factory is active. The scope is stored in context variables, so it follows the call into
+evaluator threads and asyncio tasks and never leaks across concurrent calls.
 """
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Callable, Iterator, Optional
+from typing import Any, Callable, Iterator, List, Optional, Tuple
 
 _HTTP_CLIENT_FACTORY: ContextVar[Optional[Callable[..., Any]]] = ContextVar(
     "azure_ai_evaluation_http_client_factory", default=None
 )
-_APP_INSIGHTS_TRANSPORT: ContextVar[Optional[Any]] = ContextVar(
-    "azure_ai_evaluation_app_insights_transport", default=None
+_TRANSPORT_FACTORY: ContextVar[Optional[Callable[..., Any]]] = ContextVar(
+    "azure_ai_evaluation_transport_factory", default=None
 )
 
 
@@ -22,44 +26,61 @@ _APP_INSIGHTS_TRANSPORT: ContextVar[Optional[Any]] = ContextVar(
 def _http_client_scope(
     *,
     http_client_factory: Optional[Callable[..., Any]] = None,
-    app_insights_transport: Optional[Any] = None,
+    transport_factory: Optional[Callable[..., Any]] = None,
 ) -> Iterator[None]:
-    """Use the given factory and transport for SDK model and App Insights egress within the current context.
+    """Use the given factories for HTTP clients the SDK creates within the current context.
 
-    ``http_client_factory(is_async=...)`` must return a new ``httpx.AsyncClient`` or ``httpx.Client``, which the
-    SDK then owns for the lifetime of the OpenAI client that uses it. ``app_insights_transport`` is an azure-core
-    ``HttpTransport`` passed to the Azure Monitor exporter.
+    A factory left as None keeps the one from any enclosing scope.
 
     :keyword http_client_factory: Creates the httpx clients used by OpenAI clients the SDK builds.
-    :paramtype http_client_factory: Optional[Callable[..., Union[httpx.Client, httpx.AsyncClient]]]
-    :keyword app_insights_transport: Transport for the Azure Monitor log exporter.
-    :paramtype app_insights_transport: Optional[~azure.core.pipeline.transport.HttpTransport]
+    :paramtype http_client_factory: Optional[~azure.ai.evaluation.HttpClientFactory]
+    :keyword transport_factory: Creates the azure-core transports used by the SDK's azure-core pipelines.
+    :paramtype transport_factory: Optional[~azure.ai.evaluation.TransportFactory]
     """
-    factory_token = _HTTP_CLIENT_FACTORY.set(http_client_factory)
-    transport_token = _APP_INSIGHTS_TRANSPORT.set(app_insights_transport)
+    tokens: List[Tuple[ContextVar, Any]] = []
+    for name, variable, factory in (
+        ("http_client_factory", _HTTP_CLIENT_FACTORY, http_client_factory),
+        ("transport_factory", _TRANSPORT_FACTORY, transport_factory),
+    ):
+        if factory is None:
+            continue
+        if not callable(factory):
+            raise TypeError(f"'{name}' must be callable.")
+        tokens.append((variable, variable.set(factory)))
     try:
         yield
     finally:
-        _APP_INSIGHTS_TRANSPORT.reset(transport_token)
-        _HTTP_CLIENT_FACTORY.reset(factory_token)
+        for variable, token in reversed(tokens):
+            variable.reset(token)
+
+
+def _has_http_client_overrides() -> bool:
+    """Return whether a factory is active in the current context.
+
+    :return: True when either factory is active.
+    :rtype: bool
+    """
+    return _HTTP_CLIENT_FACTORY.get() is not None or _TRANSPORT_FACTORY.get() is not None
 
 
 def _create_http_client(*, is_async: bool) -> Any:
-    """Create an httpx client from the active scope's factory.
+    """Create an httpx client from the active ``http_client_factory``.
 
     :keyword is_async: Whether an ``httpx.AsyncClient`` is required instead of an ``httpx.Client``.
     :paramtype is_async: bool
-    :return: The new client, or None when no factory is active.
+    :return: The new client, or None when no factory is active or the factory returns None.
     :rtype: Optional[Union[httpx.Client, httpx.AsyncClient]]
     """
     factory = _HTTP_CLIENT_FACTORY.get()
     if factory is None:
         return None
+    client = factory(is_async=is_async)
+    if client is None:
+        return None
 
     import httpx
 
     expected_type = httpx.AsyncClient if is_async else httpx.Client
-    client = factory(is_async=is_async)
     if not isinstance(client, expected_type):
         raise TypeError(
             f"The HTTP client factory must return 'httpx.{expected_type.__name__}' for is_async={is_async}."
@@ -67,10 +88,25 @@ def _create_http_client(*, is_async: bool) -> Any:
     return client
 
 
-def _get_app_insights_transport() -> Optional[Any]:
-    """Return the active scope's App Insights exporter transport.
+def _create_transport(*, is_async: bool) -> Any:
+    """Create an azure-core transport from the active ``transport_factory``.
 
-    :return: The transport, or None when none is active.
-    :rtype: Optional[~azure.core.pipeline.transport.HttpTransport]
+    :keyword is_async: Whether an ``AsyncHttpTransport`` is required instead of an ``HttpTransport``.
+    :paramtype is_async: bool
+    :return: The new transport, or None when no factory is active or the factory returns None.
+    :rtype: Optional[Union[~azure.core.pipeline.transport.HttpTransport,
+        ~azure.core.pipeline.transport.AsyncHttpTransport]]
     """
-    return _APP_INSIGHTS_TRANSPORT.get()
+    factory = _TRANSPORT_FACTORY.get()
+    if factory is None:
+        return None
+    transport = factory(is_async=is_async)
+    if transport is None:
+        return None
+
+    from azure.core.pipeline.transport import AsyncHttpTransport, HttpTransport
+
+    expected_type = AsyncHttpTransport if is_async else HttpTransport
+    if not isinstance(transport, expected_type):
+        raise TypeError(f"The transport factory must return '{expected_type.__name__}' for is_async={is_async}.")
+    return transport

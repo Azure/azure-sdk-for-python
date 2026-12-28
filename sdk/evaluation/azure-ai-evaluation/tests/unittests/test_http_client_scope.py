@@ -4,15 +4,22 @@
 import asyncio
 import json
 from typing import List
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 
-from azure.ai.evaluation import AzureOpenAIModelConfiguration
+from azure.ai.evaluation import AzureOpenAIModelConfiguration, evaluate
 from azure.ai.evaluation._aoai.aoai_grader import AzureOpenAIGrader
-from azure.ai.evaluation._common._http_client_scope import _create_http_client, _http_client_scope
+from azure.ai.evaluation._byo_judge import AsyncByoProjectResponsesClient
+from azure.ai.evaluation._common._http_client_scope import (
+    _create_http_client,
+    _create_transport,
+    _http_client_scope,
+)
 from azure.ai.evaluation._evaluate._evaluate import _get_app_insights_exporter_options
+from azure.ai.evaluation._exceptions import EvaluationException
+from azure.core.pipeline.transport import AsyncHttpTransport, HttpTransport
 from azure.ai.evaluation._legacy._adapters.tracing import ThreadPoolExecutorWithContext
 from azure.ai.evaluation._legacy.prompty._prompty import AsyncPrompty
 
@@ -71,10 +78,54 @@ class TestHttpClientScope:
 
         assert _create_http_client(is_async=True) is None
         with _http_client_scope(http_client_factory=factory):
-            with _http_client_scope():
-                assert _create_http_client(is_async=True) is None
             assert isinstance(_create_http_client(is_async=True), httpx.AsyncClient)
         assert _create_http_client(is_async=True) is None
+
+    def test_nested_scope_inherits_unset_factories_and_overrides_set_ones(self):
+        outer, inner = _RecordingFactory(), _RecordingFactory()
+        transport = MagicMock(spec=HttpTransport)
+
+        with _http_client_scope(http_client_factory=outer, transport_factory=lambda *, is_async: transport):
+            with _http_client_scope():
+                _create_http_client(is_async=True)
+                assert _create_transport(is_async=False) is transport
+            with _http_client_scope(http_client_factory=inner):
+                _create_http_client(is_async=True)
+                assert _create_transport(is_async=False) is transport
+        assert len(outer.clients) == 1 and len(inner.clients) == 1
+
+    def test_factory_returning_none_uses_default(self):
+        with _http_client_scope(
+            http_client_factory=lambda *, is_async: None, transport_factory=lambda *, is_async: None
+        ):
+            assert _create_http_client(is_async=True) is None
+            assert _create_transport(is_async=True) is None
+
+    def test_rejects_non_callable_factory(self):
+        with pytest.raises(TypeError, match="transport_factory"), _http_client_scope(transport_factory="nope"):
+            pass
+
+    @pytest.mark.parametrize("is_async", [True, False])
+    def test_rejects_wrong_transport_type(self, is_async):
+        def factory(*, is_async: bool):
+            return MagicMock(spec=HttpTransport if is_async else AsyncHttpTransport)
+
+        with _http_client_scope(transport_factory=factory), pytest.raises(TypeError, match="must return"):
+            _create_transport(is_async=is_async)
+
+    def test_concurrent_tasks_keep_their_own_factory(self):
+        first, second = _RecordingFactory(), _RecordingFactory()
+
+        async def use(factory):
+            with _http_client_scope(http_client_factory=factory):
+                await asyncio.sleep(0)
+                return _create_http_client(is_async=True)
+
+        async def main():
+            return await asyncio.gather(use(first), use(second))
+
+        clients = asyncio.run(main())
+        assert first.clients == [clients[0]] and second.clients == [clients[1]]
 
     @pytest.mark.parametrize("is_async", [True, False])
     def test_rejects_wrong_client_type(self, is_async):
@@ -167,11 +218,82 @@ class TestHttpClientScope:
         [{}, {"credential_type": "ApiKey"}, {"credential_type": "ProjectManagedIdentity", "credential": MagicMock()}],
     )
     def test_app_insights_exporter_options_include_scoped_transport(self, credential_config):
-        transport = MagicMock()
+        transport = MagicMock(spec=HttpTransport)
+        requested = []
+
+        def factory(*, is_async: bool):
+            requested.append(is_async)
+            return transport
+
         config = {"connection_string": "InstrumentationKey=fake-key", **credential_config}
 
-        with _http_client_scope(app_insights_transport=transport):
+        with _http_client_scope(transport_factory=factory):
             options = _get_app_insights_exporter_options(config)
 
+        assert requested == [False]
         assert options["transport"] is transport
-        assert "transport" not in _get_app_insights_exporter_options(config)
+        assert options["disable_offline_storage"] is True
+        default_options = _get_app_insights_exporter_options(config)
+        assert "transport" not in default_options and "disable_offline_storage" not in default_options
+
+    def test_byo_judge_uses_scoped_client_and_closes_it(self):
+        pytest.importorskip("azure.ai.projects.aio")
+        factory = _RecordingFactory()
+        project_client = MagicMock()
+
+        async def run():
+            judge = AsyncByoProjectResponsesClient("byo-model", "https://project.test", MagicMock())
+            with _http_client_scope(http_client_factory=factory):
+                await judge._ensure_client()
+            await judge.aclose()
+
+        with patch("azure.ai.projects.aio.AIProjectClient", return_value=project_client):
+            asyncio.run(run())
+
+        kwargs = project_client.get_openai_client.call_args.kwargs
+        assert kwargs["max_retries"] == 0 and kwargs["http_client"] is factory.clients[0]
+        assert factory.clients[0].is_closed
+
+    def test_byo_judge_without_scope_keeps_default_client(self):
+        pytest.importorskip("azure.ai.projects.aio")
+        project_client = MagicMock()
+
+        with patch("azure.ai.projects.aio.AIProjectClient", return_value=project_client):
+            judge = AsyncByoProjectResponsesClient("byo-model", "https://project.test", MagicMock())
+            asyncio.run(judge._ensure_client())
+
+        assert project_client.get_openai_client.call_args.kwargs == {"max_retries": 0}
+
+    def test_evaluate_keywords_set_scope_for_the_run(self, tmp_path):
+        data = tmp_path / "data.jsonl"
+        data.write_text('{"query": "hi"}\n', encoding="utf-8")
+        factory = _RecordingFactory()
+        transport = MagicMock(spec=HttpTransport)
+        observed = []
+
+        def evaluator(query):
+            client = _create_http_client(is_async=False)
+            observed.append((client, _create_transport(is_async=False)))
+            return {"score": 1}
+
+        evaluate(
+            data=str(data),
+            evaluators={"probe": evaluator},
+            http_client_factory=factory,
+            transport_factory=lambda *, is_async: transport,
+        )
+
+        assert observed == [(factory.clients[0], transport)]
+        assert _create_http_client(is_async=False) is None and _create_transport(is_async=False) is None
+
+    def test_evaluate_rejects_factories_with_promptflow_client(self, tmp_path):
+        data = tmp_path / "data.jsonl"
+        data.write_text('{"query": "hi"}\n', encoding="utf-8")
+
+        with pytest.raises(EvaluationException, match="promptflow batch client"):
+            evaluate(
+                data=str(data),
+                evaluators={"probe": lambda query: {"score": 1}},
+                http_client_factory=_RecordingFactory(),
+                _use_pf_client=True,
+            )
