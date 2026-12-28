@@ -885,7 +885,8 @@ A transactional batch supports `create`, `upsert`, `read`, `replace`, and `delet
 in vNext. A separate `patch_item` call is not part of the transaction.
 
 To change an item only if it still has the version you read, pass its ETag on the `upsert`, `replace`,
-or `delete` entry. Omit `if_match_etag` for an unconditional write; do not pass `None`. The example
+or `delete` entry. An `upsert` entry still recreates a deleted item, even with an ETag. Use `replace`
+if a deleted item must stay deleted. Omit `if_match_etag` for an unconditional write; do not pass `None`. The example
 requests response bodies because it uses the document returned by the `read` entry.
 
 ```python

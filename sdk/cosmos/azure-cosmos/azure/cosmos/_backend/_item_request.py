@@ -13,6 +13,7 @@ from azure.core import MatchConditions
 from .._base import _get_match_headers, validate_cache_staleness_value
 from .._diagnostic_logging import record_excluded_locations, record_timeout
 from .._helpers._arguments import validate_locations, validate_seconds
+from .._helpers._resource_conditions import if_match_advice
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from .partition_key_input import BindingPartitionKey, UNDEFINED_PARTITION_KEY
 from .request_settings import (
@@ -217,7 +218,10 @@ def check_conditions(operation, conditions):
                 "MatchConditions.IfNotModified on the write itself."
             )
         if operation in ("create_item", "execute_item_batch", "delete_all_items_by_partition_key") or name != allowed:
-            raise TypeError(f"{operation}() does not support {name.title()} conditions.")
+            message = f"{operation}() does not support {name.title()} conditions."
+            if operation in ("upsert_item", "replace_item", "patch_item", "delete_item"):
+                message = f"{message} {if_match_advice(operation)}"
+            raise TypeError(message)
         if not isinstance(value, str):
             raise TypeError(f"An {name.title()} value must be a string.")
         if not (value if is_read else value.strip()):

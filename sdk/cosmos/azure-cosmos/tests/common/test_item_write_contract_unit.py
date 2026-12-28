@@ -517,14 +517,30 @@ def test_every_if_match_spelling_is_sent(writes, operation, kwargs, expected):
     ({"match_condition": MatchConditions.IfModified}, ValueError, "'match_condition' specified without 'etag'."),
     ({"match_condition": "invalid"}, TypeError, "Invalid match condition: invalid"),
     ({"etag": 1, "match_condition": MatchConditions.IfNotModified}, TypeError, "etag must be a string."),
-    ({"match_condition": MatchConditions.IfMissing}, TypeError, "does not support If-None-Match conditions."),
-    ({"etag": '"v1"', "match_condition": MatchConditions.IfModified}, TypeError,
-     "does not support If-None-Match conditions."),
 ])
 def test_incomplete_or_unsupported_match_conditions_are_rejected(writes, operation, kwargs, error, message):
     with pytest.raises(error) as raised:
         writes.call(operation, *_args(operation), **kwargs)
     assert str(raised.value).endswith(message)
+    assert writes.nothing_sent
+
+
+@pytest.mark.parametrize("operation,advice", [
+    ("upsert_item", "To update only the version you read, use replace_item() and pass etag with "
+                    "MatchConditions.IfNotModified. To create the item only if it does not exist, use create_item()."),
+    ("replace_item", "To replace only if the item ETag still matches, pass etag with MatchConditions.IfNotModified."),
+    ("patch_item", "To patch only if the item ETag still matches, pass etag with MatchConditions.IfNotModified."),
+    ("delete_item", "To delete only if the item ETag still matches, pass etag with MatchConditions.IfNotModified."),
+])
+@pytest.mark.parametrize("kwargs", [
+    {"match_condition": MatchConditions.IfMissing},
+    {"etag": '"v1"', "match_condition": MatchConditions.IfModified},
+    {"initial_headers": {"If-None-Match": '"v1"'}},
+], ids=["IfMissing", "IfModified", "header"])
+def test_if_none_match_error_explains_how_to_protect_the_write(writes, operation, advice, kwargs):
+    with pytest.raises(TypeError) as raised:
+        writes.call(operation, *_args(operation), **kwargs)
+    assert str(raised.value) == f"{operation}() does not support If-None-Match conditions. {advice}"
     assert writes.nothing_sent
 
 

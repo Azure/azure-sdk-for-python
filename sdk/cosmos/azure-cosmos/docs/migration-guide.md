@@ -551,9 +551,21 @@ write itself.
 
 ### Check conditional writes
 
-vNext rejects `If-None-Match` on `upsert_item` and `replace_item`, including
-`MatchConditions.IfMissing` and `MatchConditions.IfModified`. Use `create_item`
-to avoid overwriting an existing item, or `If-Match` to protect the version you read.
+vNext rejects `If-None-Match` on `upsert_item`, `replace_item`, `patch_item` and
+`delete_item`, including `MatchConditions.IfMissing` and `MatchConditions.IfModified`.
+Use `create_item` to avoid overwriting an existing item. To protect the version
+you read, pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`.
+
+**An ETag doesn't stop `upsert_item` from recreating a deleted item.** Suppose
+your app reads `order-42`, and then another app changes or deletes it. With
+`IfNotModified` and the ETag you read:
+
+| What happened to `order-42` | `upsert_item` | `replace_item`, `patch_item`, `delete_item` |
+|---|---|---|
+| It was changed | Fails with 412. The other app's change is kept. | Fails with 412. The other app's change is kept. |
+| It was deleted | **Succeeds and recreates the order.** | Fails with 404. The order stays deleted. |
+
+Use `replace_item` if a deleted order must stay deleted.
 
 **Check cleanup jobs that call `delete_database()` or `delete_container()`.**
 In v4, passing `MatchConditions.IfModified` could delete the database or
@@ -562,6 +574,10 @@ before sending the request. To delete the resource only if its properties
 haven’t changed, pass `etag=saved_etag` and
 `match_condition=MatchConditions.IfNotModified`. Omit the condition only if
 you intend to delete the resource unconditionally.
+
+A database ETag doesn't change when someone adds a container or an order. A
+container ETag doesn't change when someone adds an order. A matching ETag
+therefore doesn't mean the contents are unchanged.
 
 Review `initial_headers` before upgrading. vNext sends headers that
 v4 ignored. For example, v4 deleted the database even when
@@ -796,6 +812,10 @@ To change an order only if it hasn't changed since you read it, pass
 Use `replace` if the order must already exist. A batch `upsert` can create a
 missing order even with `if_match_etag`.
 
+To write without checking the version, omit `if_match_etag`. Don't pass `None`
+or an empty string. v4 accepted both and wrote without a check; vNext raises
+`TypeError` for `None` and `ValueError` for an empty string.
+
 `create` and `read` don't accept either condition. No batch entry accepts
 `if_none_match_etag`. An unsupported condition raises `TypeError` before any
 operation runs.
@@ -815,6 +835,12 @@ See how to run a transactional batch:
 For `delete_all_items_by_partition_key`, pass the full partition key through
 `partition_key`. Remove `no_response`, `content_type`, `utf8_decoding_mode`,
 and headers that specify a partition key or partition-key range.
+
+An item's ETag can't protect a partition-wide delete. v4 accepted `etag` with
+`MatchConditions.IfNotModified`, but deleted the orders even when the ETag was
+stale. vNext raises `TypeError` and keeps the orders. To delete only the version
+of an order you read, use `delete_item` with `etag=order["_etag"]` and
+`match_condition=MatchConditions.IfNotModified`.
 
 The [order sample](../samples/order_write_retries.py) deletes only its test item
 by default. On a test account with the feature enabled, pass `--delete-partition`

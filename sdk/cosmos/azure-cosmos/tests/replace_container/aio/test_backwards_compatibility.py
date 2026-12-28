@@ -32,7 +32,10 @@ class TestBackwardsCompatibilityAsync(AsyncReplacementCase):
         database = self.client.get_database_client(self.database_id)
         container = await database.create_container(str(uuid.uuid4()), PartitionKey(path="/pk"))
         before = await container.read()
-        with pytest.raises(TypeError, match=r"replace_container\(\) does not support If-None-Match conditions"):
+        with pytest.raises(TypeError, match=(
+            r"replace_container\(\) does not support If-None-Match conditions\. "
+            r"To replace only if the container ETag still matches, pass etag with MatchConditions\.IfNotModified\."
+        )):
             await database.replace_container(container, PartitionKey(path="/pk"), default_ttl=30,
                                        etag=str(uuid.uuid4()), match_condition=MatchConditions.IfModified)
         after = await container.read()

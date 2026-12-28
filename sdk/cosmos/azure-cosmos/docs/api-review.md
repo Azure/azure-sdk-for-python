@@ -768,8 +768,10 @@ client.create_database(
 )
 ```
 
-Use `database, properties = client.create_database("sales", return_properties=True)`
-to read the response headers and diagnostics from `properties`.
+By default, the call returns only a `DatabaseProxy`. With
+`return_properties=True`, it returns two values: the `DatabaseProxy` and the
+database's properties. The response headers and diagnostics are on the
+properties.
 
 **Signature**
 
@@ -818,7 +820,7 @@ On the async client, loop with `async for`; don't `await` the call.
 
 | Arguments: what changed | Why |
 |---|---|
-| `list_databases` and `list_containers` reject `content_type`, even when set to `None`. | List requests have no body. Omit this option. |
+| `list_databases` and `list_containers` no longer accept `content_type`. Passing it, even as `None`, raises `TypeError`. Remove it from the call. | `content_type` describes the format of data the app sends. These calls only ask for a list and send no data, so it had no purpose. |
 | `max_item_count` must be `-1` (the service chooses) or 1 to 2,147,483,647. `0`, values below `-1`, and values above 2,147,483,647 raise `ValueError` when the method is called; `True` raises `TypeError` | v4 treated `0` as "not set" and sent `True` and larger numbers to the service as is. The service rejects page sizes above 2,147,483,647 with a 400, which v4 apps saw only at the first page |
 
 **Timeout.** As in v4, `timeout` applies [per page](#database-list-page-timeout).
@@ -850,10 +852,16 @@ def list_databases(
 
 ### `CosmosClient.query_databases`
 
-Each item is whatever the query selects: `SELECT * FROM d` gives one
-dictionary per database, and `SELECT VALUE d.id FROM d` gives names such
-as `"sales"`. As with `list_databases`, the call itself sends no request;
-the client fetches pages as the app loops ([example](#async-paging)).
+Returns the databases in the account that match a SQL query. Use it to find
+particular databases, such as the one named `sales`. To get all of them, use
+`list_databases`.
+
+The query decides what each result contains. `SELECT * FROM db` returns a
+dictionary of properties for each database. `SELECT VALUE db.id FROM db`
+returns only the names, such as `"sales"`.
+
+As with `list_databases`, the call itself sends no request. The client fetches
+the results in pages as the app loops over them ([example](#async-paging)).
 
 ```python
 databases = client.query_databases(
@@ -885,7 +893,7 @@ databases = client.query_databases(
 | Settings: what changed | v4 behavior |
 |---|---|
 | `enable_cross_partition_query` raises `TypeError`, including `None`, and also as `enableCrossPartitionQuery` in `request_options` | It changed nothing for database queries. v4 sync accepted and ignored it; v4 async failed at the first page with an HTTP-library error |
-| `content_type` raises `TypeError` | v4 sent it as the request's `Content-Type`, and the service rejected the query (400) at the first page |
+| `content_type` raises `TypeError`, including `None`. Remove it from the call | The client already sets the correct value, `application/query+json`. In v4, passing an unsuitable value such as `application/json` made the query fail with a 400 at the first page |
 
 See the shared rules for
 [`max_item_count`](#database-list-arguments) and [timeouts](#database-list-page-timeout).
@@ -928,7 +936,7 @@ await client.delete_database("sales")
 |---|---|---|
 | `If-Match` via `if_match` or `etag` with `match_condition=MatchConditions.IfNotModified` | A stale ETag stopped the delete (412), even though v4 warned that `etag` and `match_condition` were ignored. | Same protection, without the misleading warning. |
 | `If-Match` in `initial_headers` | v4 did not send the header. A stale ETag did **not** stop the delete. | The service rejects the delete attempt if the ETag is stale. vNext raises `CosmosAccessConditionFailedError` (412). See [lost write responses](#lost-write-response). |
-| `If-None-Match`, including `MatchConditions.IfModified` | v4 deleted the database even when the ETag matched. | The call raises `TypeError` before sending a request. The database is kept. |
+| `If-None-Match`, including `MatchConditions.IfModified` | v4 deleted the database even when the ETag matched. | `delete_database()` doesn't support `If-None-Match`. vNext raises `TypeError` before sending the delete request. To delete only if the database ETag still matches the one you read, use `MatchConditions.IfNotModified` with that ETag. The ETag doesn't change when containers or orders are added, so this doesn't protect them. |
 
 ```python
 async def delete_database(
@@ -971,9 +979,13 @@ both. In vNext, both clients raise `TypeError`. Remove the argument and call
 `database.read()` instead.
 
 Both clients now accept [`read_consistency_strategy`](#read-consistency-strategy)
-on this call. They reject the [`session_token` keyword](#options-only-some-calls-accept)
-and [`If-Match`](#conditional-requests), which v4 allowed. To limit
-how long the call takes, see [Timeouts](#timeout-settings-are-explicit-about-their-scope).
+on this call. To limit how long the call takes, see
+[Timeouts](#timeout-settings-are-explicit-about-their-scope).
+
+| Option | v4 | vNext | What to do |
+|---|---|---|---|
+| [`session_token`](#options-only-some-calls-accept) | Accepted but never sent. | Raises `TypeError`, even for `None`. | Remove it. Session tokens apply to items, not to the database's properties. |
+| [`If-Match`](#conditional-requests), including `MatchConditions.IfNotModified` | Sent, but a stale ETag didn't stop the read. | Raises `TypeError`. | To read only if the properties have changed, pass the saved ETag with `MatchConditions.IfModified`. |
 
 `availability_strategy` now raises `TypeError`. v4 accepted it but never sent a
 database read to a second region, so removing it doesn't change how your app
@@ -1359,12 +1371,12 @@ depends on what it passes:
 |---|---|
 | `"order-42"` or `{"id": "order-42"}` | The **new** order is replaced or deleted. |
 | The full dictionary from the earlier read, including `_self` | The call raises `CosmosResourceNotFoundError` (404). The new order is unchanged. |
-| Any of these, plus the ETag from the earlier read | The new order is unchanged. |
+| Any of these, plus `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified` | The new order is unchanged. |
 
 Don't rely on `_self`, because your app might not keep it. To change only the
-version you read, pass
-`etag=order["_etag"], match_condition=MatchConditions.IfNotModified`. This also
-protects an order that was updated rather than recreated.
+version you read, pass both `etag` and `match_condition`, as in the last row.
+Passing `etag` alone raises `ValueError`. The condition also protects an order
+that was updated rather than recreated.
 
 <a id="item-write-rules"></a>
 
@@ -1376,8 +1388,8 @@ protects an order that was updated rather than recreated.
 | **`NaN` and infinity raise `ValueError` before the write.** v4 sent the item and the service returned HTTP 400. | `create_item`, `upsert_item`, `replace_item` | Check numbers before writing. Neither value is valid JSON. |
 | **A missing or empty `id` raises `ValueError` before the write.** By default, v4 sent the item and the service returned HTTP 400. | `create_item`, `upsert_item` | Supply a nonempty string `id`. |
 | **Options must be passed by name.** In v4 sync, an extra positional argument could set [`populate_query_metrics`](#populate-query-metrics-on-writes). | `create_item`, `upsert_item`, `replace_item`, `delete_item` | Remove the extra argument. |
-| **`If-Match` in `initial_headers` is checked.** v4 ignored it and made the change. A stale ETag now raises `CosmosAccessConditionFailedError` (412). | `upsert_item`, `replace_item`, `patch_item`, `delete_item` | To protect the item in both versions, pass `etag=order["_etag"], match_condition=MatchConditions.IfNotModified`. See [lost write responses](#lost-write-response). |
-| **`If-None-Match` raises `TypeError`.** v4 ignored it and made the change. | `upsert_item`, `replace_item`, `patch_item`, `delete_item` | Remove it. |
+| **`If-Match` in `initial_headers` is checked.** v4 ignored it and made the change. In vNext, if the item has changed since you read it, the call raises `CosmosAccessConditionFailedError` (412). If the item was deleted, `replace_item`, `patch_item` and `delete_item` raise `CosmosResourceNotFoundError` (404), but `upsert_item` recreates it. | `upsert_item`, `replace_item`, `patch_item`, `delete_item` | To protect the item in both versions, pass `etag=order["_etag"], match_condition=MatchConditions.IfNotModified`. Use `replace_item` instead of `upsert_item` if a deleted item must stay deleted. See [lost write responses](#lost-write-response). |
+| **`If-None-Match` raises `TypeError`.** v4 ignored it and made the change. | `upsert_item`, `replace_item`, `patch_item`, `delete_item` | To update or delete only the version you read, use `replace_item`, `patch_item`, or `delete_item` with the item's ETag and `MatchConditions.IfNotModified`. Use `create_item` to create only if the item doesn't exist. With the same ETag, `upsert_item` won't overwrite a changed item, but it recreates a deleted one. |
 
 <a id="containerproxycreate_item"></a>
 
@@ -1930,7 +1942,7 @@ values fail with HTTP 400.
 
 | What changed from v4 | What to do |
 |---|---|
-| **An ETag cannot protect a partition-wide delete.** v4 accepted `etag` with `MatchConditions.IfNotModified` and deleted the selected items even when the ETag did not match. vNext raises `TypeError` and leaves the items in place. | Use this call only when the intent is to delete the whole key's contents regardless of item version. To delete only the version of an item you read, use [`delete_item`](#containerproxydelete_item) with its ETag. |
+| **An ETag cannot protect a partition-wide delete.** v4 accepted `etag` with `MatchConditions.IfNotModified` and deleted the selected items even when the ETag did not match. vNext raises `TypeError` and leaves the items in place. | Use this call only when the intent is to delete the whole key's contents regardless of item version. To delete only the version of an item you read, use [`delete_item`](#containerproxydelete_item). Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`. |
 | **Success returns an empty `CosmosDict` instead of `None`.** | Use `result.get_response_headers()` to read the headers. Success means the service accepted the request, not that background deletion has finished. |
 | **Too many key values now raise HTTP 400 without a substatus.** v4 received HTTP 400 (substatus `1001`) from the service. vNext checks the key before sending the delete. | Pass one value per partition-key path. Don't rely on substatus `1001` to detect this error. |
 | **Options that don't apply are rejected.** vNext raises `TypeError` for `no_response`, `content_type` and `utf8_decoding_mode`, and for headers that set a partition key or partition key range, such as `x-ms-documentdb-partitionkey`. | Remove these options and headers. The `partition_key` argument alone selects what is deleted. |
