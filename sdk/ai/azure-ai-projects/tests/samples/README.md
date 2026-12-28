@@ -157,6 +157,7 @@ servicePreparer = functools.partial(
 )
 ```
 
+- In this package, `servicePreparer` is built from `envVars` (sanitized values keyed by `EnvVar`) in `tests/test_base.py`. To load only a subset of variables, use `@queryServicePreparer(EnvVar.foundry_project_endpoint, ...)` (no trailing `()`).
 - `@pytest.mark.parametrize`: Drives one test per sample file. Use `samples_to_test` or `samples_to_skip` with `get_sample_paths` / `get_async_sample_paths`.
 - `@SamplePathPasser`: Forwards the sample path to the recorder decorators.
 - `recorded_by_proxy` / `recorded_by_proxy_async`: Wrap tests for recording/playback. Include `RecordedTransport.HTTPX2` when samples use httpx2 in addition to the default `RecordedTransport.AZURE_CORE`.

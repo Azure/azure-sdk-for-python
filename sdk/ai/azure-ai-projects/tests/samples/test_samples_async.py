@@ -7,7 +7,7 @@ import pytest, os
 from unittest.mock import AsyncMock, patch
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import AzureRecordedTestCase, RecordedTransport, is_live
-from test_base import servicePreparer, modelsServicePreparer
+from test_base import EnvVar, queryServicePreparer, servicePreparer
 from sample_executor import (
     AdditionalSampleTestDetail,
     AsyncSampleExecutor,
@@ -192,7 +192,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @modelsServicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_models_samples(self, sample_path: str, **kwargs) -> None:

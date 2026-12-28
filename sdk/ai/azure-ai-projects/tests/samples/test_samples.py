@@ -13,8 +13,9 @@ from devtools_testutils import (
 )
 from devtools_testutils.helpers import get_recording_id
 from test_base import (
+    EnvVar,
     fineTuningServicePreparer,
-    modelsServicePreparer,
+    queryServicePreparer,
     servicePreparer,
 )
 from sample_executor import (
@@ -201,7 +202,7 @@ class TestSamples(AzureRecordedTestCase):
             ],
         ),
     )
-    @modelsServicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_models_samples(self, sample_path: str, **kwargs) -> None:
