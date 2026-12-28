@@ -146,6 +146,10 @@ def test_rust_credentials_and_target_setup_are_opt_in():
     assert public_install["workingDirectory"] == "$(RustWorkingDirectory)"
     assert "rustup') target add $env:RUSTADDITIONALTARGETS" in public_install["pwsh"]
     assert "MSRUSTUP_" not in public_install["pwsh"]
+    assert "Join-Path $env:AGENT_TEMPDIRECTORY 'rust'" in public_install["pwsh"]
+    # Windows fixes run before either toolchain installs so both modes get them.
+    assert "git config --global core.longpaths true" in setup[0]["pwsh"]
+    assert "variable=CARGO_NET_GIT_FETCH_WITH_CLI]true" in setup[0]["pwsh"]
     installer = load_template("steps/install-msrust-toolchain.yml")
     assert all(step["condition"] == "${{ parameters.Condition }}" for step in installer["steps"])
     assert (

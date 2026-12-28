@@ -61,6 +61,9 @@ def verify_sdist(archive: Path, directory: Path) -> None:
             f'[registries.azure-sdk-for-rust-public]\nindex = "{index}"\n\n'
             '[source.crates-io]\nreplace-with = "azure-sdk-for-rust-public"\n'
         )
+    # Windows jobs fetch git dependencies with the git CLI, which honors core.longpaths.
+    if fetch_with_cli := os.environ.get("CARGO_NET_GIT_FETCH_WITH_CLI"):
+        environment["CARGO_NET_GIT_FETCH_WITH_CLI"] = fetch_with_cli
     if ca_bundle := environment.get("SSL_CERT_FILE"):
         environment.update(CARGO_HTTP_SSL_CAINFO=ca_bundle, PIP_CERT=ca_bundle)
     staged = directory / archive.name
