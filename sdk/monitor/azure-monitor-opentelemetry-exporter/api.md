@@ -50,7 +50,11 @@ namespace azure.monitor.opentelemetry.exporter
 
         def force_flush(self, timeout_millis: float = 10000) -> bool: ...
 
-        def shutdown(self) -> None: ...
+        def shutdown(
+                self, 
+                timeout_millis: float = 30000, 
+                **kwargs: Any
+            ) -> None: ...
 
 
     class azure.monitor.opentelemetry.exporter.AzureMonitorMetricExporter(BaseExporter, MetricExporter):
@@ -127,7 +131,7 @@ namespace azure.monitor.opentelemetry.exporter.statsbeat
     def azure.monitor.opentelemetry.exporter.statsbeat.collect_statsbeat_metrics(exporter: BaseExporter) -> None: ...
 
 
-    def azure.monitor.opentelemetry.exporter.statsbeat.shutdown_statsbeat_metrics() -> bool: ...
+    def azure.monitor.opentelemetry.exporter.statsbeat.shutdown_statsbeat_metrics(permanent: bool = False) -> bool: ...
 
 
     class azure.monitor.opentelemetry.exporter.statsbeat.StatsbeatConfig:
@@ -139,7 +143,7 @@ namespace azure.monitor.opentelemetry.exporter.statsbeat
         def __init__(
                 self, 
                 endpoint: str, 
-                region: str, 
+                region: Optional[str], 
                 instrumentation_key: str, 
                 disable_offline_storage: bool = False, 
                 credential: Optional[Any] = None, 
