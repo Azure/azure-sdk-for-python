@@ -93,14 +93,33 @@ New-Item -ItemType File -Path (Join-Path $PackageRoot "recording-conflict-check-
 '@ | Set-Content -LiteralPath (Join-Path $Root "synthetic-recording-conflict-check.ps1") -Encoding UTF8
 
     @'
+from enum import Enum, auto
+
+
 def loader(**kwargs):
     return kwargs
 
 
-servicePreparer = loader(
-    direct_required="sanitized-direct",
-    llm_validation_project_endpoint="sanitized-validation-endpoint",
-)
+class EnvVar(str, Enum):
+    @staticmethod
+    def _generate_next_value_(name, start, count, last_values):
+        return name
+
+    direct_required = auto()
+    llm_validation_project_endpoint = auto()
+
+
+envVars = {
+    EnvVar.direct_required: "sanitized-direct",
+    EnvVar.llm_validation_project_endpoint: "sanitized-validation-endpoint",
+}
+
+
+def _preparer_kwargs(keys):
+    return {EnvVar(key).value: envVars[EnvVar(key)] for key in keys}
+
+
+servicePreparer = loader(**_preparer_kwargs(EnvVar))
 '@ | Set-Content -LiteralPath (Join-Path $Root "tests\test_base.py") -Encoding UTF8
 
     @'

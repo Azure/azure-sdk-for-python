@@ -12,7 +12,7 @@ All tests use the same 3-tool combination but different inputs and workflows.
 """
 
 from io import BytesIO
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -26,7 +26,7 @@ from azure.ai.projects.models import (
 class TestAgentFileSearchCodeInterpreterFunction(TestBase):
     """Tests for agents using File Search + Code Interpreter + Function Tool."""
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_complete_analysis_workflow(self, **kwargs):
         """

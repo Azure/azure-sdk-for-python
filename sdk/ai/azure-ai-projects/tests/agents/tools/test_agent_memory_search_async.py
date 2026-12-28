@@ -8,7 +8,7 @@
 import asyncio
 from typing import Final
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport, is_live, is_live_and_not_recording
 from azure.core.exceptions import ResourceNotFoundError
@@ -25,7 +25,12 @@ class TestAgentMemorySearchAsync(TestBase):
     @pytest.mark.skip(
         reason="Skipped until re-enabled and recorded on Foundry endpoint that supports the new versioning schema"
     )
-    @servicePreparer()
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.memory_store_chat_model_deployment_name,
+        EnvVar.memory_store_embedding_model_deployment_name,
+    )
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_agent_memory_search_async(self, **kwargs):  # pylint: disable=too-many-statements
 

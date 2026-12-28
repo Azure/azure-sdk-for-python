@@ -5,7 +5,7 @@
 # ------------------------------------
 # cSpell:disable
 import os
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import recorded_by_proxy
 from azure.ai.projects.models import VersionRefIndicator
 
@@ -34,7 +34,7 @@ class TestAgentSessionFilesCrud(TestBase):
 
     # To run this test:
     # pytest tests\sessions\test_agent_session_files_crud.py::TestAgentSessionFilesCrud::test_agent_session_files_crud -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_hosted_agent_name)
     @recorded_by_proxy()
     def test_agent_session_files_crud(self, **kwargs):
         """

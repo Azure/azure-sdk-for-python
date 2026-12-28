@@ -9,7 +9,7 @@ import functools
 import json
 import os
 import tempfile
-from enum import Enum
+from enum import Enum, auto
 from typing import Optional, Any, Dict, Final, IO, Union, overload, Literal, TextIO, BinaryIO
 from openai.types.responses import Response
 from openai.types.conversations import ConversationItem
@@ -39,46 +39,51 @@ _BUILTIN_OPEN = open
 class EnvVar(str, Enum):
     """Keys of the environment variables tests can load; each value is the lower-case variable name."""
 
-    foundry_project_endpoint = "foundry_project_endpoint"
-    foundry_project_api_key = "foundry_project_api_key"
-    foundry_agent_name = "foundry_agent_name"
-    foundry_model_name = "foundry_model_name"
-    foundry_voice_model_name = "foundry_voice_model_name"
-    image_generation_model_deployment_name = "image_generation_model_deployment_name"
-    bing_project_connection_id = "bing_project_connection_id"
-    ai_search_project_connection_id = "ai_search_project_connection_id"
-    bing_custom_search_project_connection_id = "bing_custom_search_project_connection_id"
-    fabric_project_connection_id = "fabric_project_connection_id"
-    openapi_project_connection_id = "openapi_project_connection_id"
-    a2a_project_connection_id = "a2a_project_connection_id"
-    ai_search_index_name = "ai_search_index_name"
-    mcp_project_connection_id = "mcp_project_connection_id"
-    browser_automation_project_connection_id = "browser_automation_project_connection_id"
-    sharepoint_project_connection_id = "sharepoint_project_connection_id"
-    fabric_iq_project_connection_id = "fabric_iq_project_connection_id"
-    work_iq_project_connection_id = "work_iq_project_connection_id"
-    web_iq_project_connection_id = "web_iq_project_connection_id"
-    bing_custom_search_instance_name = "bing_custom_search_instance_name"
-    completed_oai_model_sft_fine_tuning_job_id = "completed_oai_model_sft_fine_tuning_job_id"
-    completed_oai_model_rft_fine_tuning_job_id = "completed_oai_model_rft_fine_tuning_job_id"
-    completed_oai_model_dpo_fine_tuning_job_id = "completed_oai_model_dpo_fine_tuning_job_id"
-    completed_oss_model_sft_fine_tuning_job_id = "completed_oss_model_sft_fine_tuning_job_id"
-    running_fine_tuning_job_id = "running_fine_tuning_job_id"
-    paused_fine_tuning_job_id = "paused_fine_tuning_job_id"
-    azure_subscription_id = "azure_subscription_id"
-    azure_resource_group = "azure_resource_group"
-    ai_search_user_input = "ai_search_user_input"
-    sharepoint_user_input = "sharepoint_user_input"
-    fabric_user_input = "fabric_user_input"
-    a2a_user_input = "a2a_user_input"
-    bing_custom_user_input = "bing_custom_user_input"
-    fabric_iq_user_input = "fabric_iq_user_input"
-    work_iq_user_input = "work_iq_user_input"
-    web_iq_user_input = "web_iq_user_input"
-    memory_store_chat_model_deployment_name = "memory_store_chat_model_deployment_name"
-    memory_store_embedding_model_deployment_name = "memory_store_embedding_model_deployment_name"
-    foundry_agent_container_image = "foundry_agent_container_image"
-    foundry_hosted_agent_name = "foundry_hosted_agent_name"
+    # auto() assigns each member its own name as the value (StrEnum-style; StrEnum needs Python 3.11+).
+    @staticmethod
+    def _generate_next_value_(name, start, count, last_values):  # pylint: disable=unused-argument
+        return name
+
+    foundry_project_endpoint = auto()
+    foundry_project_api_key = auto()
+    foundry_agent_name = auto()
+    foundry_model_name = auto()
+    foundry_voice_model_name = auto()
+    image_generation_model_deployment_name = auto()
+    bing_project_connection_id = auto()
+    ai_search_project_connection_id = auto()
+    bing_custom_search_project_connection_id = auto()
+    fabric_project_connection_id = auto()
+    openapi_project_connection_id = auto()
+    a2a_project_connection_id = auto()
+    ai_search_index_name = auto()
+    mcp_project_connection_id = auto()
+    browser_automation_project_connection_id = auto()
+    sharepoint_project_connection_id = auto()
+    fabric_iq_project_connection_id = auto()
+    work_iq_project_connection_id = auto()
+    web_iq_project_connection_id = auto()
+    bing_custom_search_instance_name = auto()
+    completed_oai_model_sft_fine_tuning_job_id = auto()
+    completed_oai_model_rft_fine_tuning_job_id = auto()
+    completed_oai_model_dpo_fine_tuning_job_id = auto()
+    completed_oss_model_sft_fine_tuning_job_id = auto()
+    running_fine_tuning_job_id = auto()
+    paused_fine_tuning_job_id = auto()
+    azure_subscription_id = auto()
+    azure_resource_group = auto()
+    ai_search_user_input = auto()
+    sharepoint_user_input = auto()
+    fabric_user_input = auto()
+    a2a_user_input = auto()
+    bing_custom_user_input = auto()
+    fabric_iq_user_input = auto()
+    work_iq_user_input = auto()
+    web_iq_user_input = auto()
+    memory_store_chat_model_deployment_name = auto()
+    memory_store_embedding_model_deployment_name = auto()
+    foundry_agent_container_image = auto()
+    foundry_hosted_agent_name = auto()
 
 
 # Sanitized value of each environment variable, used in recordings and playback.

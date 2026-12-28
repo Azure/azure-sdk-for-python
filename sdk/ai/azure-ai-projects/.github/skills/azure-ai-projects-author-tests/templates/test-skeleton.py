@@ -5,12 +5,12 @@
 
 from devtools_testutils import recorded_by_proxy
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 
 
 class TestFeature(TestBase):
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy
     def test_feature(self, **kwargs) -> None:
         created_resource = None

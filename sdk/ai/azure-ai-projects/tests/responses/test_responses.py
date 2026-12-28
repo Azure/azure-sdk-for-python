@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 import pytest
 import httpx2
 from devtools_testutils import recorded_by_proxy, RecordedTransport
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from openai import OpenAI
 from azure.core.credentials import TokenCredential
 from azure.ai.projects import AIProjectClient
@@ -45,7 +45,7 @@ class TestResponses(TestBase):
 
     # To run this test:
     # pytest tests\responses\test_responses.py::TestResponses::test_responses -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.HTTPX2)
     def test_responses(self, **kwargs):
         """

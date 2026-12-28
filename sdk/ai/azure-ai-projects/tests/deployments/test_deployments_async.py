@@ -3,7 +3,7 @@
 # Licensed under the MIT License.
 # ------------------------------------
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 
 
@@ -11,7 +11,7 @@ class TestDeploymentsAsync(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\test_deployments_async.py::TestDeploymentsAsync::test_deployments_async -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_deployments_async(self, **kwargs):
 

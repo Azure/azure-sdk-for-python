@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import os
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 from azure.ai.projects.models import PromptAgentDefinition, FileSearchTool
@@ -14,7 +14,7 @@ from azure.ai.projects.models import PromptAgentDefinition, FileSearchTool
 
 class TestAgentFileSearchStreamAsync(TestBase):
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_agent_file_search_stream_async(self, **kwargs):
 

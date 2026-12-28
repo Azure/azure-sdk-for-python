@@ -5,12 +5,12 @@
 
 from devtools_testutils.aio import recorded_by_proxy_async
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 
 
 class TestFeatureAsync(TestBase):
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_feature_async(self, **kwargs) -> None:
         created_resource = None

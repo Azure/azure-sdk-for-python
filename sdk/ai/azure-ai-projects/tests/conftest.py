@@ -27,9 +27,11 @@ from devtools_testutils import (
     add_body_string_sanitizer,
     add_body_key_sanitizer,
     add_remove_header_sanitizer,
+    add_general_string_sanitizer,
+    is_live,
 )
 from devtools_testutils.proxy_startup import test_proxy
-from test_base import servicePreparer
+from test_base import envVars, servicePreparer
 
 _SERVICE_PREPARER_DEFAULTS = servicePreparer.keywords or {}
 
@@ -587,3 +589,15 @@ def add_sanitizers(test_proxy, sanitized_values):
     add_general_regex_sanitizer(regex=r"[?&]h=[^&\"]+", value="&h=sanitized-hash")
     add_general_regex_sanitizer(regex=r"operationResults/[a-f0-9\-]+", value="operationResults/sanitized-operation-id")
     add_general_regex_sanitizer(regex=r"https://management\.azure\.com/", value="https://sanitized.azure.com/")
+
+    # Tests load only the env vars they declare via queryServicePreparer, and EnvironmentVariableLoader
+    # registers real->fake sanitizers only for those keys. Register them for every known key so recordings
+    # never depend on which tests ran earlier in the session.
+    if is_live():
+        real_to_fake = {
+            os.environ[key.value.upper()]: fake
+            for key, fake in envVars.items()
+            if os.environ.get(key.value.upper()) and os.environ[key.value.upper()] != fake
+        }
+        for real, fake in sorted(real_to_fake.items(), key=lambda item: len(item[0]), reverse=True):
+            add_general_string_sanitizer(target=real, value=fake)

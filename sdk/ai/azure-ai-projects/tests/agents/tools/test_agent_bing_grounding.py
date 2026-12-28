@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import is_live_and_not_recording
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -18,7 +18,11 @@ from azure.ai.projects.models import (
 
 class TestAgentBingGrounding(TestBase):
 
-    @servicePreparer()
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.bing_project_connection_id,
+        EnvVar.foundry_model_name,
+    )
     @pytest.mark.skipif(
         condition=(not is_live_and_not_recording()),
         reason="Skipped because we cannot record network calls with OpenAI client",
@@ -132,7 +136,11 @@ class TestAgentBingGrounding(TestBase):
             project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
             print("Agent deleted")
 
-    @servicePreparer()
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.bing_project_connection_id,
+        EnvVar.foundry_model_name,
+    )
     @pytest.mark.skipif(
         condition=(not is_live_and_not_recording()),
         reason="Skipped because we cannot record network calls with OpenAI client",

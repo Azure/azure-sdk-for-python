@@ -5,7 +5,7 @@
 # ------------------------------------
 # cSpell:disable
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 from openai.types.responses.response_input_param import McpApprovalResponse, ResponseInputParam
@@ -16,7 +16,7 @@ class TestAgentMCPAsync(TestBase):
 
     # To run only this test:
     # pytest tests/agents/tools/test_agent_mcp_async.py::TestAgentMCPAsync::test_agent_mcp_basic_async -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_agent_mcp_basic_async(self, **kwargs):
 

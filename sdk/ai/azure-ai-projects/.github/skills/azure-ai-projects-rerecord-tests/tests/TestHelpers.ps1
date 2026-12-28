@@ -95,6 +95,7 @@ def pytest_configure(config):
 import functools
 import json
 import os
+from enum import Enum, auto
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
@@ -116,13 +117,34 @@ def EnvironmentVariableLoader(directory, **defaults):
     return decorator
 
 
-servicePreparer = functools.partial(
-    EnvironmentVariableLoader,
-    "",
-    foundry_project_endpoint="https://sanitized.example.test",
-    foundry_model_name="sanitized-model",
-    unused_connection_id="sanitized-unused",
-)
+class EnvVar(str, Enum):
+    @staticmethod
+    def _generate_next_value_(name, start, count, last_values):
+        return name
+
+    foundry_project_endpoint = auto()
+    foundry_model_name = auto()
+    unused_connection_id = auto()
+
+
+envVars = {
+    EnvVar.foundry_project_endpoint: "https://sanitized.example.test",
+    EnvVar.foundry_model_name: "sanitized-model",
+    EnvVar.unused_connection_id: "sanitized-unused",
+}
+
+
+def _preparer_kwargs(keys):
+    return {EnvVar(key).value: envVars[EnvVar(key)] for key in keys}
+
+
+servicePreparer = functools.partial(EnvironmentVariableLoader, "", **_preparer_kwargs(EnvVar))
+
+
+def queryServicePreparer(*keys):
+    return EnvironmentVariableLoader("", **_preparer_kwargs(keys))
+
+
 customPreparer = functools.partial(
     EnvironmentVariableLoader,
     "",

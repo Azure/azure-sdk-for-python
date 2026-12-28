@@ -5,7 +5,7 @@
 # ------------------------------------
 # cSpell:disable
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 
 # from azure.ai.projects.models import ResponsesUserMessageItemParam, ItemContentInputText
@@ -18,7 +18,7 @@ class TestConversationCrud(TestBase):
 
     # To run only this test:
     # pytest tests/agents/test_conversation_crud.py::TestConversationCrud::test_conversation_crud -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy(RecordedTransport.HTTPX2)
     def test_conversation_crud(self, **kwargs):
         """

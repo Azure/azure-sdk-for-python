@@ -152,7 +152,28 @@ for call in (node for node in ast.walk(tree) if isinstance(node, ast.Call)):
 option_map: dict[str, str] = {}
 test_base_path = root / "tests" / "test_base.py"
 if test_base_path.is_file():
-    for node in parse(test_base_path).body:
+    test_base = parse(test_base_path)
+    string_enums = {
+        # A member is either a string constant or `auto()`, which the enum maps to the member name.
+        node.name: [
+            statement.value.value if isinstance(statement.value, ast.Constant) else statement.targets[0].id
+            for statement in node.body
+            if isinstance(statement, ast.Assign)
+            and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+            and (
+                (isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str))
+                or (
+                    isinstance(statement.value, ast.Call)
+                    and isinstance(statement.value.func, ast.Name)
+                    and statement.value.func.id == "auto"
+                )
+            )
+        ]
+        for node in test_base.body
+        if isinstance(node, ast.ClassDef)
+    }
+    for node in test_base.body:
         if not isinstance(node, ast.Assign):
             continue
         if not any(isinstance(target, ast.Name) and target.id == "servicePreparer" for target in node.targets):
@@ -161,6 +182,12 @@ if test_base_path.is_file():
             for keyword in node.value.keywords:
                 if keyword.arg:
                     option_map[keyword.arg.upper()] = keyword.arg
+                    continue
+                # `**helper(EnvVar)` expands every member of the referenced string enum.
+                for child in ast.walk(keyword.value):
+                    if isinstance(child, ast.Name):
+                        for value in string_enums.get(child.id, []):
+                            option_map[value.upper()] = value
 
 print(
     json.dumps(

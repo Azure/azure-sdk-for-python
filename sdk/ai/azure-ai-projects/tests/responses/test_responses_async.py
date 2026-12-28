@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 import pytest
 import httpx2
 from openai import AsyncOpenAI
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 from azure.core.credentials import AccessToken
@@ -41,7 +41,7 @@ class TestResponsesAsync(TestBase):
 
     # To run this test:
     # pytest tests\responses\test_responses_async.py::TestResponsesAsync::test_responses_async -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_responses_async(self, **kwargs):
 

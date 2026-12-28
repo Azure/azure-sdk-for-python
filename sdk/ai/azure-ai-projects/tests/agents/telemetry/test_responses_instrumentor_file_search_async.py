@@ -13,7 +13,7 @@ import pytest
 from gen_ai_trace_verifier import GenAiTraceVerifier  # pylint: disable=import-error
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
-from test_base import servicePreparer
+from test_base import EnvVar, queryServicePreparer
 from test_ai_instrumentor_base import (  # pylint: disable=import-error
     TestAiAgentsInstrumentorBase,
     CONTENT_TRACING_ENV_VARIABLE,
@@ -38,7 +38,7 @@ class TestResponsesInstrumentorFileSearchAsync(TestAiAgentsInstrumentorBase):
     # pylint: disable=too-many-nested-blocks
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_file_search_non_streaming_with_content_recording(
         self, **kwargs
@@ -249,7 +249,7 @@ Return Policy: 30-day return policy with no questions asked
                 await project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_file_search_non_streaming_without_content_recording(
         self, **kwargs
@@ -458,7 +458,7 @@ Return Policy: 30-day return policy with no questions asked
     # ========================================
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_file_search_streaming_with_content_recording(
         self, **kwargs
@@ -665,7 +665,7 @@ Return Policy: 30-day return policy with no questions asked
                 await project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_file_search_streaming_without_content_recording(
         self, **kwargs

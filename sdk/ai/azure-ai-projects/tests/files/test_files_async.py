@@ -4,7 +4,7 @@
 # ------------------------------------
 
 from pathlib import Path
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 
@@ -13,7 +13,7 @@ class TestFilesAsync(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\test_files_async.py::TestFilesAsync::test_files_async -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_files_async(self, **kwargs):
 

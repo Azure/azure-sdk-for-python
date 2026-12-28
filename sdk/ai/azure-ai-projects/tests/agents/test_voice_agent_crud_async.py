@@ -11,7 +11,7 @@ from uuid import uuid4
 import pytest
 from azure.core.exceptions import ResourceNotFoundError
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport, add_general_regex_sanitizer
 from azure.ai.projects.models import (
@@ -43,7 +43,7 @@ class TestVoiceAgentCrudAsync(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_crud_async.py::TestVoiceAgentCrudAsync::test_voice_agent_crud_async -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy_async()
     async def test_voice_agent_crud_async(self, **kwargs):
         """
@@ -130,7 +130,7 @@ class TestVoiceAgentCrudAsync(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_crud_async.py::TestVoiceAgentCrudAsync::test_voice_agent_disable_enable_async -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_voice_agent_disable_enable_async(self, **kwargs):
         """
@@ -190,7 +190,7 @@ class TestVoiceAgentCrudAsync(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_crud_async.py::TestVoiceAgentCrudAsync::test_generate_agent_async -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async()
     async def test_generate_agent_async(self, **kwargs):
         """

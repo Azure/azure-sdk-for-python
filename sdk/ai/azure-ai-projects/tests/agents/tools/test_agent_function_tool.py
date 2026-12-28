@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import json
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from openai.types.responses.response_input_param import FunctionCallOutput, ResponseInputParam
 from azure.ai.projects.models import PromptAgentDefinition, FunctionTool
@@ -14,7 +14,7 @@ from azure.ai.projects.models import PromptAgentDefinition, FunctionTool
 
 class TestAgentFunctionTool(TestBase):
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_function_tool(self, **kwargs):
         """
@@ -159,7 +159,7 @@ class TestAgentFunctionTool(TestBase):
             project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
         print("Agent deleted")
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_function_tool_multi_turn_with_multiple_calls(self, **kwargs):  # pylint: disable=too-many-statements
         """
@@ -370,7 +370,7 @@ class TestAgentFunctionTool(TestBase):
             project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
             print("Agent deleted")
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_function_tool_context_dependent_followup(self, **kwargs):
         """

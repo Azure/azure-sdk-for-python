@@ -27,7 +27,7 @@ from devtools_testutils import (
 )
 from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 
 # Construct the path to the data folder used in this test
 script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -41,7 +41,7 @@ data_folder = os.environ.get("DATA_FOLDER", os.path.join(script_dir, "../test_da
 class TestModels(TestBase):
 
     # cls & pytest tests\models\test_models.py::TestModels::test_create -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy
     def test_create(self, **kwargs):
         """End-to-end: pending_upload -> azcopy -> pending_create_version -> get/list/delete."""
@@ -113,7 +113,7 @@ class TestModels(TestBase):
                 project_client.beta.models.get(name=model_name, version=model_version)
 
     # cls & pytest tests\models\test_models.py::TestModels::test_models_pending_upload -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy
     def test_models_pending_upload(self, **kwargs):
         """Lower-level: ``pending_upload`` returns a usable SAS URI."""

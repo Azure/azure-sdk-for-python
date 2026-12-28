@@ -5,7 +5,7 @@
 # ------------------------------------
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import recorded_by_proxy
 from azure.ai.projects.models import AzureAISearchIndex, IndexType
 
@@ -15,7 +15,11 @@ class TestIndexes(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\test_indexes.py::TestIndexes::test_indexes -s
-    @servicePreparer()
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.ai_search_index_name,
+        EnvVar.ai_search_project_connection_id,
+    )
     @recorded_by_proxy
     def test_indexes(self, **kwargs):
 

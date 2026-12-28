@@ -8,7 +8,7 @@ import re
 from unittest.mock import MagicMock
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import recorded_by_proxy, is_live, is_live_and_not_recording, add_general_regex_sanitizer
 from azure.ai.projects import AIProjectClient
 from azure.ai.projects.models import DatasetGenerationLROPoller, DatasetVersion, DatasetType
@@ -52,7 +52,7 @@ class TestDatasets(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\datasets\test_datasets.py::TestDatasets::test_datasets_upload_file -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy
     def test_datasets_upload_file(self, **kwargs):
 
@@ -162,7 +162,7 @@ class TestDatasets(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\datasets\test_datasets.py::TestDatasets::test_datasets_upload_folder -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy
     def test_datasets_upload_folder(self, **kwargs):
 

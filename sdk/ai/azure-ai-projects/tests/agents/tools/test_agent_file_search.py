@@ -8,7 +8,7 @@
 import os
 from io import BytesIO
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, queryServicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.ai.projects.models import PromptAgentDefinition, FileSearchTool
 
@@ -17,7 +17,7 @@ class TestAgentFileSearch(TestBase):
 
     # To only run this test:
     # pytest tests/agents/tools/test_agent_file_search.py::TestAgentFileSearch::test_agent_file_search -s
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_file_search(self, **kwargs):
         """
@@ -121,7 +121,7 @@ class TestAgentFileSearch(TestBase):
             openai_client.vector_stores.delete(vector_store.id)
             print("Vector store deleted")
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy(RecordedTransport.HTTPX2)
     def test_agent_file_search_unsupported_file_type(self, **kwargs):
         """
@@ -193,7 +193,7 @@ Widget B,Q2,25000"""
             openai_client.vector_stores.delete(vector_store.id)
             print("\nVector store deleted")
 
-    @servicePreparer()
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_file_search_multi_turn_conversation(self, **kwargs):
         """
