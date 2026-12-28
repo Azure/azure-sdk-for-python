@@ -2,6 +2,9 @@ parameters:
   - name: ServiceDirectory
     type: string
     default: ''
+  - name: UseServicePrDiff
+    type: boolean
+    default: false
   - name: Artifacts
     type: object
     default: []
@@ -104,6 +107,7 @@ jobs:
     - template: /eng/pipelines/templates/steps/build-package-artifacts.yml
       parameters:
         ServiceDirectory: ${{ parameters.ServiceDirectory }}
+        UseServicePrDiff: ${{ parameters.UseServicePrDiff }}
         BeforePublishSteps: ${{ parameters.BeforePublishSteps }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
@@ -131,6 +135,7 @@ jobs:
     - template: /eng/pipelines/templates/steps/build-package-artifacts.yml
       parameters:
         ServiceDirectory: ${{ parameters.ServiceDirectory }}
+        UseServicePrDiff: ${{ parameters.UseServicePrDiff }}
         BeforePublishSteps: ${{ parameters.BeforePublishSteps }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
@@ -165,6 +170,7 @@ jobs:
     - template: /eng/pipelines/templates/steps/build-package-artifacts.yml
       parameters:
         ServiceDirectory: ${{ parameters.ServiceDirectory }}
+        UseServicePrDiff: ${{ parameters.UseServicePrDiff }}
         BeforePublishSteps: ${{ parameters.BeforePublishSteps }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
@@ -368,7 +374,20 @@ jobs:
       MatrixConfigs: ${{ parameters.MatrixConfigs }}
       MatrixFilters: ${{ parameters.MatrixFilters }}
       MatrixReplace: ${{ parameters.MatrixReplace }}
-      ${{ if eq(parameters.ServiceDirectory, 'auto') }}:
+      ${{ if parameters.UseServicePrDiff }}:
+        EnablePRGeneration: true
+        PRMatrixSetting: TargetingString
+        # Reuse the package list the Linux build selected for this PR.
+        PreGenerationSteps:
+          - task: DownloadPipelineArtifact@2
+            inputs:
+              artifactName: packages_linux
+              patterns: PackageInfo/*.json
+              targetPath: $(Build.ArtifactStagingDirectory)
+          # Artifacts drop empty folders; matrix generation needs the folder to exist.
+          - pwsh: New-Item -ItemType Directory -Force -Path "$(Build.ArtifactStagingDirectory)/PackageInfo" | Out-Null
+            displayName: Ensure PackageInfo folder exists
+      ${{ elseif eq(parameters.ServiceDirectory, 'auto') }}:
         SparseCheckoutPaths:
           - "**/setup.py"
           - "**/pyproject.toml"
@@ -462,3 +481,5 @@ jobs:
           BuildTargetingString: ${{ parameters.BuildTargetingString }}
           ServiceDirectory: ${{ parameters.ServiceDirectory }}
           TestTimeoutInMinutes: 90
+          ${{ if parameters.UseServicePrDiff }}:
+            PackagePropertiesFolder: $(Build.ArtifactStagingDirectory)/PackageInfo

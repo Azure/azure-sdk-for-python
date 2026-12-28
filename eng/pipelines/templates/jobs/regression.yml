@@ -25,6 +25,9 @@ parameters:
   - name: BuildTargetingString
     type: string
     default: 'azure-*'
+  - name: PackagePropertiesFolder
+    type: string
+    default: ''
   - name: OSName
     type: string
 
@@ -77,10 +80,6 @@ jobs:
         parameters:
           DevFeedName: ${{ parameters.DevFeedName }}
 
-      - template: /eng/pipelines/templates/steps/resolve-package-targeting.yml
-        parameters:
-          BuildTargetingString: ${{ parameters.BuildTargetingString }}
-
       - task: UsePythonVersion@0
         displayName: 'Use Python 3.11'
         inputs:
@@ -89,6 +88,11 @@ jobs:
       - template: /eng/pipelines/templates/steps/use-venv.yml
 
       - template: /eng/pipelines/templates/steps/download-package-artifacts.yml
+
+      - template: /eng/pipelines/templates/steps/resolve-package-targeting.yml
+        parameters:
+          BuildTargetingString: ${{ parameters.BuildTargetingString }}
+          PackagePropertiesFolder: ${{ parameters.PackagePropertiesFolder }}
 
       - pwsh: |
           mkdir -p $(TEST_PROXY_FOLDER)

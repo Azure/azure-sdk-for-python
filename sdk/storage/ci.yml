@@ -37,6 +37,8 @@ extends:
     ${{ if eq(parameters.ReleaseToDevOpsOnly, 'true') }}:
       PublicFeed: 'public/storage-staging'
     ServiceDirectory: storage
+    # Honor the PR diff and package triggers on PR builds; build all Storage packages on other runs.
+    SelectPackagesFromPrDiff: true
     TestProxy: true
     TestTimeoutInMinutes: 120
     # Allow two serial SBOM scans plus build time while investigating slow detection.
