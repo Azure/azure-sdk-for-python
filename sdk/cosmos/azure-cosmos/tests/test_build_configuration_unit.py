@@ -51,7 +51,8 @@ def test_wheel_targets_and_build_settings():
     assert wheels["skip"] == ["*-musllinux*"]
     assert wheels["windows"]["archs"] == ["AMD64", "ARM64"]
     assert wheels["linux"]["archs"] == ["x86_64", "aarch64"]
-    assert {"AZURE_COSMOS_BUILD_PYTHON_COMMIT", "BUILD_SOURCEVERSION"} <= set(wheels["linux"]["environment-pass"])
+    assert wheels["linux"]["before-all"] == 'sh "{package}/scripts/install-rust-toolchain.sh"'
+    assert "environment-pass" not in wheels["linux"]
     assert wheels["macos"]["archs"] == ["arm64"]
     assert wheels["linux"]["manylinux-x86_64-image"] == "manylinux_2_28"
     assert wheels["linux"]["manylinux-aarch64-image"] == "manylinux_2_28"
@@ -98,26 +99,14 @@ def test_driver_library_is_pinned_with_expected_features():
 
 
 def test_minimum_compiler_version_matches_toolchain():
-    """Contributors and official builds use the same Rust version.
-
-    The minimum compiler version in Cargo.toml (``rust-version``) sets the version.
-    ms-rust-toolchain.toml always selects the Microsoft build of that version.
-    rust-toolchain.toml is valid in one of two states:
-
-    - In a checkout, it selects public Rust of that version, which anyone can install
-      with rustup, with the same profile as the Microsoft file.
-    - In an official build, it is an exact copy of ms-rust-toolchain.toml, because
-      the pipeline copies that file over it before installing Rust.
-    """
+    """Official builds select Microsoft Rust without changing the public pin."""
     version = _read_toml(PACKAGE_ROOT / "Cargo.toml")["workspace"]["package"]["rust-version"]
     microsoft_path = PACKAGE_ROOT / "ms-rust-toolchain.toml"
     active_path = PACKAGE_ROOT / "rust-toolchain.toml"
     microsoft = _read_toml(microsoft_path)["toolchain"]
     assert microsoft["channel"] == "ms-prod-" + version
-    if active_path.read_bytes() == microsoft_path.read_bytes():
-        return
     active = _read_toml(active_path)["toolchain"]
-    assert active == dict(microsoft, channel=version)
+    assert active == dict(microsoft, channel=version + ".0")
 
 
 def test_windows_arm64_build_settings():
@@ -140,15 +129,12 @@ def test_windows_arm64_build_settings():
 def test_source_archive_lists_build_files():
     """The source archive settings include the package builder, type stub,
     license, Rust version file, docs, samples and test files, and leave out the
-    scratch output that test workloads write. The two scripts the Linux wheel
+    scratch output that test workloads write and the Microsoft pin. The scripts the Linux wheel
     build runs exist in the checkout; they are not in the archive. No archive is
     built.
     """
     maturin = _read_toml(PACKAGE_ROOT / "pyproject.toml")["tool"]["maturin"]
-    source_inputs = {
-        entry["path"] for entry in maturin["include"]
-        if entry["format"] == "sdist"
-    }
+    source_inputs = {entry["path"] for entry in maturin["include"] if entry["format"] == "sdist"}
     assert {
         "azure_cosmos_package_builder.py",
         "azure/cosmos/_rust.pyi",
@@ -162,7 +148,8 @@ def test_source_archive_lists_build_files():
         "tests/BaselineTest.PathParser.json",
     } <= source_inputs
     assert "tests/workloads/**/artifacts/**" in maturin["exclude"]
-    for name in ("install-msrustup.sh", "configure-cargo-feed.sh"):
+    assert "ms-rust-toolchain.toml" in maturin["exclude"]
+    for name in ("install-rust-toolchain.sh", "install-msrustup.sh", "configure-cargo-feed.sh"):
         assert (PACKAGE_ROOT / "scripts" / name).is_file()
 
 

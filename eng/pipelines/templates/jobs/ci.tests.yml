@@ -48,6 +48,10 @@ parameters:
   - name: EnvVars
     type: object
     default: {}
+  - name: RustToolchain
+    type: string
+    default: none
+    values: [none, ms, public]
 
 jobs:
   - job:
@@ -137,8 +141,21 @@ jobs:
         TestProxy: ${{ parameters.TestProxy }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
+        # build-test.yml runs these with the matrix Python and CI tooling dependencies installed.
         BeforeTestSteps:
+          - ${{ if ne(parameters.RustToolchain, 'none') }}:
+            - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
+              parameters:
+                RustToolchain: ${{ parameters.RustToolchain }}
+                ServiceDirectory: ${{ parameters.ServiceDirectory }}
           - ${{ each step in parameters.BeforeTestSteps }}:
             -  ${{ step }}
         AfterTestSteps: ${{ parameters.AfterTestSteps }}
-        EnvVars: ${{ parameters.EnvVars }}
+        EnvVars:
+          ${{ insert }}: ${{ parameters.EnvVars }}
+          ${{ if eq(parameters.RustToolchain, 'ms') }}:
+            MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+            MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+          ${{ if ne(parameters.RustToolchain, 'none') }}:
+            CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+            CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)

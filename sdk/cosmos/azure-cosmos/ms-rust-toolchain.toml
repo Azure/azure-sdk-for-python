@@ -1,6 +1,4 @@
-# Microsoft Rust for official builds. The pipeline copies this file over
-# rust-toolchain.toml before it installs Rust. Keep the version the same as
-# rust-toolchain.toml and rust-version in Cargo.toml.
+# Microsoft Rust for official builds, selected via MSRUSTUP_TOOLCHAIN.
 [toolchain]
 channel = "ms-prod-1.97"
 profile = "minimal"

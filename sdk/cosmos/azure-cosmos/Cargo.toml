@@ -22,7 +22,7 @@ authors      = ["Microsoft <azpysdkhelp@microsoft.com>"]
 edition      = "2021"
 license      = "MIT"
 repository   = "https://github.com/Azure/azure-sdk-for-python"
-# Same version as the rust-toolchain.toml channel: the only compiler CI tests.
+# Minimum supported Rust series; CI selects the corresponding public or Microsoft pin.
 rust-version = "1.97"
 
 [workspace.lints.rust]
