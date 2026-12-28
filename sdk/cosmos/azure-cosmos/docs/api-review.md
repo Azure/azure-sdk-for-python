@@ -378,6 +378,17 @@ named argument. In a batch, set the condition on each entry that needs it.
 
 <a id="lost-write-response"></a>
 
+**A retry can overwrite another app's change.** Suppose `replace_item` saves
+`order-42` as Paid, but the response is lost. Another app then changes the order to
+Shipped. vNext can retry the replace, change the order back to Paid and report
+success. `upsert_item` and an unfiltered `patch_item` that sets `/status` to Paid can
+overwrite another app's change in the same way. A retried `delete_item` can delete an
+order that another app has just recreated. In v4, the async client could also retry,
+while the sync client could raise an error instead.
+
+To prevent this, pass the saved ETag with `MatchConditions.IfNotModified`. The retry
+then raises 412 if the order has changed.
+
 **A 412 doesn't always mean your change failed.** Suppose `replace_item` saves
 `order-42`, but the response is lost. vNext may retry with the old ETag, and the
 service then returns 412. In the same way, a retried `delete_item` can return
@@ -1359,12 +1370,12 @@ field and `"region": null` produce different partition keys. That's why
 |---|---|
 | **Only `body` can be passed by position.** v4 sync accepted `create_item(order, None, None, None, directive)`. v4 async already required `indexing_directive` by name. | Use `create_item(order, indexing_directive=directive)` on either vNext client. |
 | **`enable_automatic_id_generation` is removed.** vNext requires the customer app to choose the item ID. If the same checkout event arrives twice, generating a new ID each time can create two orders. Passing the option raises `TypeError`, even as `False`. | Choose an `id` once for each item, before calling `create_item`. If the reply is lost, repeat the call with the same ID and partition key. If the first create succeeded and the item still exists, the retry returns 409. Otherwise, the retry can create the item. A 409 alone doesn't prove which request created it. |
-| **`partition_key` is now accepted.** v4 raised `TypeError`. If the supplied partition key doesn't match the item body, the service returns HTTP 400. | Omit it to use the key from the body, or pass a matching key. |
+| **`partition_key` is now accepted.** v4 raised `TypeError`. If the supplied partition key doesn't match the item body, the call fails with HTTP 400. | Omit it to use the key from the body, or pass a matching key. |
 
-**Method signature for sync and async clients**
+**Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
-async def create_item(
+def create_item(
     self,
     body: Mapping[str, Any],
     *,
@@ -1433,10 +1444,10 @@ either condition raises `CosmosResourceNotFoundError` (404).
 without a partition key. This is different from an item missing a field that
 the container uses as a partition key.
 
-**Method signature for sync and async clients**
+**Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
-async def read_item(
+def read_item(
     self,
     item: Union[str, Mapping[str, Any]],
     partition_key: PartitionKeyType,
@@ -1504,10 +1515,10 @@ One call can read from up to 100 physical partitions by default. See
 For per-call consistency, use [`read_consistency_strategy`](#read-consistency-strategy),
 not `consistency_level`.
 
-**Method signature for sync and async clients**
+**Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
-async def read_items(
+def read_items(
     self,
     items: Sequence[Tuple[str, PartitionKeyType]],
     *,
@@ -1719,23 +1730,28 @@ def query_items_change_feed(
 
 ### `ContainerProxy.upsert_item`
 
-In both v4 and vNext, `upsert_item(order)` creates the order if its ID and
-partition key do not already exist together. Otherwise it replaces the **whole
-order**: properties omitted from `order` are removed.
+In both v4 and vNext, `upsert_item(order)` creates the order if no item has the
+same ID and partition key. Otherwise, it replaces the **whole order**: properties
+omitted from `order` are removed.
 
-See [lost write responses](#lost-write-response) before repeating a call whose
-result is unknown.
+An ETag condition protects an existing order from being overwritten with a stale
+version. It doesn't stop `upsert_item` from recreating a deleted order. If the
+order must still exist, use `replace_item` with the saved ETag and
+`MatchConditions.IfNotModified`.
+
+vNext can retry this call after a lost response. Without an ETag, the retry can
+affect another app's change. See [lost write responses](#lost-write-response).
 
 | What changed from v4 | What to do |
 |---|---|
-| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it and saved the order anyway, so the customer app could overwrite a newer version. If the order has changed since it was read, vNext raises `CosmosAccessConditionFailedError` (412) and leaves it unchanged. If the order was deleted, `upsert_item` creates it again. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. If a deleted order must stay deleted, use `replace_item`. |
-| **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and saved the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To create an order only if it doesn't exist, use `create_item`. To update only the version that was read, use `MatchConditions.IfNotModified` with the order's ETag. |
-| **`partition_key` is now accepted.** v4 raised `TypeError`. If it doesn't match the key in the body, the call fails with HTTP 400 (substatus `1001`). | Omit it to use the key from the body, or pass a matching key. |
+| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it and saved the order anyway. If the order has changed since it was read, vNext raises `CosmosAccessConditionFailedError` (412). | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. |
+| **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and saved the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To create an order only if it doesn't exist, use `create_item`. To update only the version the customer app read, use `replace_item` with the saved ETag and `MatchConditions.IfNotModified`. |
+| **`partition_key` is now accepted.** v4 raised `TypeError`. If the supplied partition key doesn't match the item body, the call fails with HTTP 400. | Omit it to use the key from the body, or pass a matching key. |
 
-**Method signature for sync and async clients**
+**Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
-async def upsert_item(
+def upsert_item(
     self,
     body: Mapping[str, Any],
     *,
@@ -1768,15 +1784,15 @@ In both v4 and vNext, `replace_item(item, body)` replaces the **whole item**.
 Omitted properties are removed. If the target does not exist, the call raises
 `CosmosResourceNotFoundError` (404); it never creates an item.
 
-See [lost write responses](#lost-write-response) before repeating a call whose
-result is unknown.
+vNext can retry this call after a lost response. Without an ETag, the retry can
+affect another app's change. See [lost write responses](#lost-write-response).
 
 | What changed from v4 | What to do |
 |---|---|
-| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it and replaced the order anyway, so the customer app could overwrite a newer version. If the order has changed since it was read, vNext raises `CosmosAccessConditionFailedError` (412) and leaves it unchanged. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. |
-| **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and replaced the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To replace only the version that was read, use `MatchConditions.IfNotModified` with the order's ETag. |
-| **`partition_key` is now accepted.** v4 raised `TypeError`. Suppose the body says `customer-17` but the call passes `partition_key="customer-18"`. If `customer-18` has no order with that ID, the call returns 404. If `customer-18` has one, the call fails with HTTP 400 (substatus `1001`). Neither order changes. | Omit it to use the key from the body, or pass a matching key. |
-| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary also has `_self`, both versions use `_self` to choose the item. | To avoid changing a [recreated order](#recreated-order), also pass its ETag. |
+| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it. vNext raises `CosmosAccessConditionFailedError` (412) if the ETag is stale. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. |
+| **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and replaced the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To replace only the version the customer app read, use `MatchConditions.IfNotModified` with the order's ETag. |
+| **`partition_key` is now accepted.** v4 raised `TypeError`. Without an ETag condition, suppose the body says `customer-17` but the call passes `partition_key="customer-18"`. The call fails with 404 if `customer-18` has no order with that ID, or 400 if it does. Neither order changes. | Omit it to use the key from the body, or pass a matching key. |
+| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary also has `_self`, both versions use `_self` to choose the item. | To replace only the version the customer app read, pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`. See [recreated orders](#recreated-order). |
 
 <a id="recreated-order"></a>
 
@@ -1784,24 +1800,23 @@ result is unknown.
 
 Suppose the customer app reads `order-42`. Another app then deletes it and creates a
 new order with the same ID and partition key. What the customer app changes next
-depends on what it passes:
+depends on what it passes to `replace_item`, `patch_item` or `delete_item`:
 
-| What you pass to `replace_item`, `patch_item` or `delete_item` | What happens |
+| In vNext, what the customer app passes | What happens |
 |---|---|
 | `"order-42"` or `{"id": "order-42"}` | The **new** order is changed or deleted. |
-| The full dictionary from the earlier read, including `_self` | The call raises `CosmosResourceNotFoundError` (404). The new order is unchanged. |
-| `"order-42"` or `{"id": "order-42"}`, plus `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified` | The call raises `CosmosAccessConditionFailedError` (412). The new order is unchanged. |
-| The full dictionary, plus the same `etag` and `match_condition` | The call raises `CosmosResourceNotFoundError` (404), because `_self` still points to the deleted order. The new order is unchanged. |
+| Either of those, plus `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified` | The call raises 412. The new order is unchanged. |
+| The full dictionary from the earlier read, including `_self`, with or without the ETag condition | The call raises 404, because `_self` still points to the deleted order. The new order is unchanged. |
 
 Don't rely on `_self`, because the customer app might not keep it. To change only the
-version you read, pass both `etag` and `match_condition`, as in the last two rows.
-Passing `etag` alone raises `ValueError`. The condition also protects an order
-that was updated rather than recreated.
+version it read, pass both `etag` and `match_condition`. Passing `etag` alone raises
+`ValueError`. The condition also protects an order that was updated rather than
+recreated.
 
-**Method signature for sync and async clients**
+**Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
-async def replace_item(
+def replace_item(
     self,
     item: Union[str, Mapping[str, Any]],
     body: Mapping[str, Any],
@@ -1831,24 +1846,28 @@ async def replace_item(
 
 ### `ContainerProxy.delete_item`
 
-`delete_item(item, partition_key)` deletes one item and returns an empty
-`CosmosDict`. If the item is missing from that partition, the call raises
-`CosmosResourceNotFoundError` (404).
+`delete_item(item, partition_key)` deletes one item. In v4, it returned `None` on
+success. In vNext, it returns an empty `CosmosDict`. If the item doesn't exist in
+that partition, the call raises `CosmosResourceNotFoundError` (404).
 
-If an order was deleted and created again with the same ID, see
-[changing a recreated order](#recreated-order) to avoid deleting the new one.
-See [lost write responses](#lost-write-response) for why a delete can return 404.
+If the delete succeeds but its response is lost, vNext can retry it. If the order is
+still missing, the retry raises 404 even though the first attempt succeeded. If
+another app recreates the order with the same ID and partition key, a retry by ID
+without an ETag condition can delete the new order too. See
+[lost write responses](#lost-write-response) and
+[changing a recreated order](#recreated-order).
 
 | What changed from v4 | What to do |
 |---|---|
-| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it and deleted the order anyway, so the customer app could delete a newer version. If the order has changed since it was read, vNext raises `CosmosAccessConditionFailedError` (412) and leaves it unchanged. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. |
-| **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and deleted the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To delete only the version that was read, use `MatchConditions.IfNotModified` with the order's ETag. |
-| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary also has `_self`, both versions use `_self` to choose the item. | Check `partition_key` carefully, because the client doesn't take it from the dictionary. If the dictionary says `customer-17` but the call passes `partition_key="customer-18"`, `delete_item` deletes `customer-18`'s order with that ID. |
+| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it. vNext rejects the delete attempt with `CosmosAccessConditionFailedError` (412) if the ETag is stale. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. |
+| **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and deleted the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To delete only the version the customer app read, use `MatchConditions.IfNotModified` with the order's ETag. |
+| **`no_response` is no longer accepted.** v4 accepted it. vNext raises `TypeError` even for `False` or `None`. | Remove the argument from `delete_item` calls. |
+| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary also has `_self`, both versions use `_self` to choose the item. | If the dictionary has no `_self`, vNext uses its `id` and the `partition_key` passed separately. Without an ETag condition, passing the wrong key can delete another customer's order with the same ID. To delete only the version the customer app read, also pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`. |
 
-**Method signature for sync and async clients**
+**Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
-async def delete_item(
+def delete_item(
     self,
     item: Union[str, Mapping[str, Any]],
     partition_key: PartitionKeyType,
@@ -1876,20 +1895,28 @@ async def delete_item(
 
 ### `ContainerProxy.delete_all_items_by_partition_key`
 
-In both v4 and vNext, `orders.delete_all_items_by_partition_key("customer-17")`
-requests deletion of every order with that partition key. Orders under other
-keys are unaffected. The account must have partition-key deletion enabled;
-otherwise the call fails with HTTP 400.
+`orders.delete_all_items_by_partition_key("customer-17")` asks Cosmos DB to delete
+all orders with that partition key. Other customers' orders are unchanged. The
+account must have partition-key deletion enabled; otherwise, the call fails with
+HTTP 400.
 
-`partition_key=None` selects the JSON `null` key; it does not mean all
-partitions. For a hierarchical key, supply every level.
+Success means the service accepted the request. Once deletion starts, the affected
+items normally stop appearing in reads and queries right away. Cosmos DB removes them
+in the background. Until removal finishes, some aggregate queries that use the index,
+such as `COUNT`, can still include them. The original request doesn't delete items
+created afterward.
+
+`partition_key=None` deletes only items whose key is JSON `null`, not every partition.
+For a container partitioned by `/customerId` and `/region`, pass the full key, such as
+`["customer-17", "East"]`. Passing only `["customer-17"]` fails with HTTP 400. An empty
+list raises `ValueError` in vNext.
 
 | What changed from v4 | What to do |
 |---|---|
-| **An ETag cannot protect a partition-wide delete.** v4 accepted `etag` with `MatchConditions.IfNotModified` and deleted the selected items even when the ETag did not match, so the check protected nothing. vNext raises `TypeError` and leaves the items in place. | Use this call only when the intent is to delete the whole key's contents regardless of item version. To delete only the version of an item you read, use [`delete_item`](#containerproxydelete_item). Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`. |
-| **Success returns an empty `CosmosDict` instead of `None`.** | Use `result.get_response_headers()` to read the headers. Success means the service accepted the request, not that background deletion has finished. |
-| **The wrong number of key values no longer returns substatus `1001`.** Too few or too many values still fail with HTTP 400, but vNext checks the key before sending the delete. | Pass one value per partition key path. Check for HTTP 400 rather than substatus `1001`. |
-| **Options that don't apply are rejected.** vNext raises `TypeError` for `no_response`, `content_type` and `utf8_decoding_mode`, and for headers that set a partition key or partition key range, such as `x-ms-documentdb-partitionkey`. | Remove these options and headers. The `partition_key` argument alone selects what is deleted. |
+| **An ETag condition raises `TypeError`.** An ETag identifies one version of one item, so it can't protect a delete that covers every item under a partition key. v4 accepted `etag` with `MatchConditions.IfNotModified` but deleted the items even when the ETag was stale. vNext raises the error before deleting anything. | To delete only the version of an item the customer app read, use [`delete_item`](#containerproxydelete_item) with `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`. |
+| **A lost response can raise an error on the async client.** If the response is lost, v4 async could repeat the delete. Both vNext clients can raise `ServiceResponseError` instead, as v4 sync did. | The first delete may already have succeeded. Repeating the call can delete orders created since the first request, so check whether any must be kept. |
+| **Success returns an empty `CosmosDict` instead of `None`.** | Use `result.get_response_headers()` to read the headers. |
+| **Options that don't apply are rejected.** v4 accepted `no_response`, `content_type`, and headers that set a partition key or partition key range, such as `x-ms-documentdb-partitionkey`. vNext raises `TypeError`. | Remove these options and headers. The `partition_key` argument alone selects what is deleted. |
 
 **Sync signature** (on the async client, await the call with the same arguments)
 
@@ -1922,15 +1949,22 @@ item and returns the updated item by default. A missing item raises
 order doesn't match the filter, the call raises
 `CosmosAccessConditionFailedError` (412) and changes nothing.
 
+If the response is lost, the patch may already have succeeded. vNext can resend an
+unfiltered `set` or `replace`. Without an ETag condition, that retry can change an
+order from Shipped back to Paid. When the outcome is unknown, vNext doesn't resend a
+server-side patch that has a filter or includes an operation such as `incr`. The call
+can raise an error even though the patch succeeded. Repeating an increment can then
+add twice. See [lost write responses](#lost-write-response).
+
 | What changed from v4 | What to do |
 |---|---|
-| **Concurrent increments can return HTTP 412, even without an ETag.** In v4, Cosmos DB applied the increment directly. If the change was saved but the reply was lost, repeating the call could add twice. By default, for an unfiltered increment, vNext now reads the item and saves the change with a tracking ID, so its own retries don't add twice. It saves only if no one else changed the item since that read. The tradeoff is an extra read and possible conflicts: if other writes keep getting in first, vNext stops and returns 412. | If the customer app may repeat the call, [use a tracking ID](#patch-tracking-id). Without one, a repeated call can still add twice. After a 412, read the item and retry only if the change is still valid. If many writers update one item, consider `patch_strategy="ServerSide"`, but don't repeat a call with an unknown result. |
-| **A client-side patch can cost more request units and add `_azsdkPatchTracking` to the stored item.** The client reads the item before saving it. If repeating the patch could change the result, or if you supply `patch_tracking_id`, it also stores the ID in this field to recognize a retry. v4 did neither. | Preserve the field when replacing the item with `replace_item` or `upsert_item`. |
-| **Client-side increments reject three cases that worked in v4.** Adding `1` to `5.5`, to a missing field, or to `9223372036854775807` fails with HTTP 400. | Use `patch_strategy="ServerSide"`. The results are `6.5`, a new field set to `1`, and a Python `float` (`9.223372036854776e+18`), respectively. |
+| **An increment can fail with HTTP 412 even if the customer app didn't supply an ETag.** In v4, Cosmos DB applied the increment directly. By default, for an unfiltered increment, vNext reads the order, changes the quantity and replaces the order only if it hasn't changed since the read. If other writes keep getting in first, vNext stops retrying and raises 412. | After a 412, read the order and retry only if the change is still needed. If many apps update the same order, consider `patch_strategy="ServerSide"`. It doesn't use tracking IDs, so don't repeat the increment if its result is unknown. |
+| **A client-side patch can cost more request units and add `_azsdkPatchTracking` to the stored item.** The client reads the item before saving it. If repeating the patch could change the result, or if you supply `patch_tracking_id`, it also stores the ID in this field to recognize a retry. v4 did neither. | Keep this field unchanged when replacing the item with `replace_item` or `upsert_item`. |
+| **Some increments that v4 accepted fail with HTTP 400 on the client.** Examples are adding `1` to `5.5`, to a missing field, or to `9223372036854775807`. | Use `patch_strategy="ServerSide"` for v4 behavior. These examples give `6.5`, a new field set to `1`, and `9.223372036854776e+18`. Very large numbers can lose precision. |
 | **`patch_operations` must be a nonempty list of dictionaries.** v4 treated an empty list as a successful call that changed nothing, and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a tuple. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
-| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it and patched the order anyway, so the customer app could change a newer version. If the order has changed since it was read, vNext raises `CosmosAccessConditionFailedError` (412) and leaves it unchanged. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. See [lost write responses](#lost-write-response) before repeating a call whose result is unknown. |
+| **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it. vNext raises `CosmosAccessConditionFailedError` (412) if the ETag is stale. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. |
 | **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and patched the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To patch only the version that was read, use `MatchConditions.IfNotModified` with the order's ETag. |
-| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary also has `_self`, both versions use `_self` to choose the item. | Pass the correct `partition_key` separately. The client doesn't take it from the dictionary. To avoid changing a [recreated order](#recreated-order), also pass its ETag. |
+| **A dictionary with only an `id` is now accepted as `item`.** v4 raised `KeyError`. If the dictionary has no `_self`, vNext uses its `id` and the separate `partition_key`. A wrong key can change another customer's order with the same ID. | Pass the correct `partition_key`. To patch only the version the customer app read, pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`. |
 
 **Choosing where the patch runs**
 
@@ -1950,20 +1984,21 @@ with explicit `"Auto"`. An empty filter, `filter_predicate=""`, counts as no fil
 Don't remove a filter just to use more than 10 operations: that also removes the
 condition protecting the update.
 
-`set` is usually safe to repeat, because setting the same value twice gives the same
-result. vNext treats `add`, `remove`, `move` and `incr` as unsafe to repeat. The
-same applies to a `set` whose path ends in `/-` (an array append), and to a patch
-that changes both a parent path and a child path, such as `/address` and
+vNext treats `set` and `replace` as safe to repeat, because applying the same value
+twice gives the same result if nothing else changes in between. That doesn't protect
+another app's update. vNext treats `add`, `remove`, `move` and `incr` as unsafe to
+repeat. The same applies to a `set` whose path ends in `/-` (an array append), and to
+a patch that changes both a parent and a child path, such as `/address` and
 `/address/city`.
 
 <a id="patch-tracking-id"></a>
 
 **Using a tracking ID**
 
-Create and save a `patch_tracking_id` before the first call, then reuse it only if
-you repeat the same change. An error or a cancelled call may not include an ID that
-the client generated. The ID works only for a client-side patch, and only while the
-item still has the tracking entry. See
+If the customer app may repeat a client-side patch, create and save a UUID before the
+first call. Pass it as `patch_tracking_id`, and reuse it only for the same change. It
+works only while the item still has the tracking entry. Supplying an ID doesn't force
+a client-side patch, and server-side patches ignore it. See
 [retry a write without applying the same change twice](migration-guide.md#retry-a-write-without-applying-the-same-change-twice).
 
 If you exclude the write region, even the first attempt with your own ID can
@@ -2018,31 +2053,39 @@ to create a receipt that already exists, `error_index` is `1`,
 doesn't create the order. A request rejected as a whole, such as an empty batch, raises
 `CosmosHttpResponseError` instead.
 
-**A failed retry doesn't undo an earlier successful batch.** Suppose a batch
-creates a receipt and confirms `order-42`. The service saves both changes,
-but the response is lost. If the client or the customer app sends the same batch
-again, creating the receipt fails with 409 because it already exists. The
-order update reports 424 because the batch failed. The retry saved nothing,
-but both changes from the first attempt are still saved.
+**A batch is all or nothing each time it runs, but it can run more than once.** If
+Cosmos DB saves the batch but the response is lost, vNext can send the whole batch
+again.
 
-If a batch times out, raises `DecodeError`, or fails with 409 or 412 on an entry
-you expected to succeed, check whether the changes were saved before submitting
-it again. See [lost write responses](#lost-write-response).
+Suppose the first entry creates a receipt and the second marks `order-42` as Paid. On
+the retry, the receipt already exists, so the first entry returns 409 and the second
+returns 424. The retry saves nothing, but the receipt and the Paid status from the
+first attempt are still there.
+
+A retry can also succeed. Now consider a batch that only upserts `order-42` as Paid,
+without an ETag. If another app marks the order Shipped before the retry, the retry
+can change it back to Paid and report success. With the order's original ETag in
+`if_match_etag`, the retry fails with 412 and the order stays Shipped.
+
+If the call times out, raises `ServiceResponseError` or `DecodeError`, or returns an
+unexpected 404, 409 or 412, check what was saved before repeating the batch. See
+[lost write responses](#lost-write-response).
 
 | What changed from v4 | What to do |
 |---|---|
 | **Batches don't support `patch` in this preview.** vNext raises `ValueError` before running any entry. | Move the patch to `patch_item` only if it can succeed or fail separately. Outside the batch, one change can be saved while the other fails. |
-| **Item bodies are not returned by default, even for a `read`.** v4 returned them. vNext leaves out write bodies to reduce network traffic and CPU work; it doesn't lower the request charge. The setting applies to the whole batch, so a `read` can also return status 200 without `resourceBody`. `create_item`, `upsert_item` and `replace_item` have the same default. | Pass `no_response=False` to get item bodies for both reads and writes. If you omit it, the client setting applies. |
-| **Reusing an options dictionary now checks every entry.** In v4, if two entries shared `{"if_match_etag": etag}`, the first removed the ETag from the dictionary and the second ran without a check. vNext checks both. A batch that succeeded in v4 can now raise `CosmosBatchOperationError` (412) and save nothing. | Give each entry the ETag of the item it is meant to protect. After a failure, `error_index` identifies the entry that failed. In `operation_responses`, that entry has status 412 and the others have 424. |
+| **A batch `read` can return status 200 without `resourceBody`, even when it's the only entry.** v4 returned item bodies by default. vNext doesn't. | Pass `no_response=False` to return bodies for the reads and writes in the batch. To do this for every item write and batch, set `no_response_on_write=False` on the client. |
+| **An ETag condition on the whole batch raises `TypeError`.** v4 accepted `etag` with `MatchConditions.IfNotModified`, but still saved the change when the ETag was stale. It also ignored `If-Match` and `If-None-Match` in `initial_headers`. vNext rejects all of these. | Put `{"if_match_etag": order["_etag"]}` on the `upsert`, `replace` or `delete` entry that changes the order. Use `replace` if the order must still exist. |
+| **Reusing an options dictionary now checks every entry.** If two entries shared `{"if_match_etag": etag}`, v4 checked only the first. vNext checks both, so a batch that succeeded in v4 can now raise `CosmosBatchOperationError` (412) and save nothing. | Give each entry the ETag of the item it's meant to protect. After a failure, `error_index` identifies the entry that failed. |
 | **Unsupported conditions now raise `TypeError` before the batch is sent.** Only `upsert`, `replace` and `delete` accept `if_match_etag`. No entry accepts `if_none_match_etag`. In v4, an `upsert` with `if_none_match_etag="*"` could overwrite an existing item. | Use `create` if the item must not already exist. To protect a write, put `if_match_etag` on that `upsert`, `replace` or `delete` entry. If the item was deleted, an `upsert` creates it again; use `replace` if it must stay deleted. A condition on a read never stopped the other writes in the batch. |
 | **An `if_match_etag` value must be a nonblank string.** `None` or a number now raises `TypeError`; an empty or whitespace-only string raises `ValueError`. In v4, `None` and `""` allowed the write without a check. | Pass the item's ETag. Omit the option only if the write is intentionally unconditional. |
-| **An unknown operation name raises `ValueError` before any write.** In v4, a typo such as `"updsert"` after a valid `"upsert"` could repeat the first operation instead. | Correct the entry at the index given in the error. |
-| **Unsupported entry options now raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the predicate was false. vNext rejects the batch and keeps the item. | For a version-checked delete, use `if_match_etag`. |
+| **An unknown operation name, the wrong number of arguments, or more than three fields raises `ValueError` before the batch is sent.** In v4, a mistyped operation after a valid one could repeat the previous operation and report success. | Correct the entry at the index shown in the error. |
+| **Unsupported entry options raise `TypeError`.** For example, v4 ignored `filter_predicate` on a `delete` entry and deleted the item even when the filter didn't match. | `if_match_etag` checks the item's version, not a SQL condition. To delete only a cancelled order, read it, check that its status is Cancelled, then put its ETag on the `delete` entry. |
 
-**Method signature for sync and async clients**
+**Sync signature** (on the async client, await the call with the same arguments)
 
 ```python
-async def execute_item_batch(
+def execute_item_batch(
     self,
     batch_operations: Sequence[Union[Tuple[str, Tuple[Any, ...]], Tuple[str, Tuple[Any, ...], dict[str, Any]]]],
     partition_key: PartitionKeyType,

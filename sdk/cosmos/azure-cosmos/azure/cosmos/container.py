@@ -1744,8 +1744,10 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
     ) -> CosmosDict:
         """Start deleting all items that have the given partition key.
 
-        The service deletes the items in the background, so they may still be readable for a while after this
-        call returns. Items with other partition keys are not affected. The account must have the
+        Once deletion starts, the affected items normally stop appearing in reads and queries right away.
+        The service removes them in the background. Until removal finishes, some aggregate queries that use the
+        index, such as COUNT, can still include them. The original request doesn't delete items created
+        afterward. Items with other partition keys are not affected. The account must have the
         delete-by-partition-key feature turned on.
 
         :param partition_key: The full partition key of the items to delete, with every level of a hierarchical

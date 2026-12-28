@@ -709,9 +709,15 @@ match, `SELECT VALUE MAX(c.total) FROM c WHERE c.status = @status` returns
 `[]` in vNext. Across partitions, v4 returned `[None]`. With `partition_key`,
 both versions return `[]`.
 
+`COUNTIF` across partitions isn't supported in this preview. A query such as
+`SELECT VALUE COUNTIF(c.total > 5) FROM c` fails with HTTP 400, because the client
+can't combine the counts from separate partitions. Use
+`SELECT VALUE COUNT(1) FROM c WHERE c.total > 5` instead. `COUNTIF` still works
+with one full partition key, but not with only the first part of a hierarchical key.
+
 If `c.total` contains both numbers and strings, `SELECT VALUE AVG(c.total) FROM c`
 and `SELECT VALUE SUM(c.total) FROM c` return `[]` in vNext. Across partitions,
-v4 could return `[None]` for `AVG` and either `[None]` or `[0]` for `SUM`.
+v4 could return `[None]`, `[0]`, or a number that left out some of the data.
 With `partition_key`, both versions return `[]` for these mixed values.
 
 Check for a row before reading the first result. Don't treat a missing row as
@@ -830,6 +836,11 @@ To change an order only if it hasn't changed since you read it, pass
 Use `replace` if the order must already exist. A batch `upsert` can create a
 missing order even with `if_match_etag`.
 
+In v4, an ETag condition on `execute_item_batch` didn't protect the whole batch.
+vNext raises `TypeError` if you pass `etag` and `match_condition` on the call or set
+`If-Match` or `If-None-Match` in `initial_headers`. Put `if_match_etag` on each
+`upsert`, `replace` or `delete` entry you need to protect.
+
 To write without checking the version, omit `if_match_etag`. Don't pass `None`
 or an empty string. v4 accepted both and wrote without a check; vNext raises
 `TypeError` for `None` and `ValueError` for an empty string.
@@ -838,10 +849,17 @@ or an empty string. v4 accepted both and wrote without a check; vNext raises
 `if_none_match_etag`. An unsupported condition raises `TypeError` before any
 operation runs.
 
-If the service saved the batch but the response was lost, a failed retry
-doesn't undo the first attempt. If a batch times out, or fails with 409 or
-412 on an entry you expected to succeed, check whether the original changes
-were saved before submitting the batch again.
+If Cosmos DB saves a batch but the response is lost, vNext can send it again. A
+failed retry doesn't undo the first attempt. For example, a retried `delete` can fail
+with 404 because the first attempt already deleted the order.
+
+A retry can also succeed and overwrite another app's change. If a batch upserts an
+order as Paid and another app then marks it Shipped, the retry can change it back to
+Paid. With the original ETag in `if_match_etag`, the retry fails with 412 and the
+order stays Shipped.
+
+After a timeout, `ServiceResponseError`, `DecodeError`, or an unexpected 404, 409 or
+412, check what was saved before repeating the batch.
 
 vNext rejects `patch` entries in a batch. Use `patch_item` separately
 only if the patch doesn't need to commit or roll back with the other operations.
