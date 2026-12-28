@@ -109,7 +109,7 @@ class EnvVar(str, Enum):
     llm_validation_project_endpoint = auto()
 
 
-envVars = {
+envVars: dict = {
     EnvVar.direct_required: "sanitized-direct",
     EnvVar.llm_validation_project_endpoint: "sanitized-validation-endpoint",
 }
@@ -117,9 +117,6 @@ envVars = {
 
 def _preparer_kwargs(keys):
     return {EnvVar(key).value: envVars[EnvVar(key)] for key in keys}
-
-
-servicePreparer = loader(**_preparer_kwargs(EnvVar))
 '@ | Set-Content -LiteralPath (Join-Path $Root "tests\test_base.py") -Encoding UTF8
 
     @'

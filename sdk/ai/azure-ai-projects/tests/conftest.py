@@ -31,9 +31,9 @@ from devtools_testutils import (
     is_live,
 )
 from devtools_testutils.proxy_startup import test_proxy
-from test_base import envVars, servicePreparer
+from test_base import envVars
 
-_SERVICE_PREPARER_DEFAULTS = servicePreparer.keywords or {}
+_SERVICE_PREPARER_DEFAULTS = {key.value: value for key, value in envVars.items()}
 
 
 def _get_ci_environment_options():
@@ -117,7 +117,7 @@ def pytest_configure(config):
                 "Foundry live tests require PYTEST_ADDOPTS with --sample-attachments-dir and "
                 "-o junit_logging=system-out to publish sample log attachments."
             )
-        # Live EnvironmentVariableLoader requires every servicePreparer key, including ones the selected sample never uses.
+        # Live EnvironmentVariableLoader requires every key a test declares, including ones the selected sample never uses.
         for option_name, default in _SERVICE_PREPARER_DEFAULTS.items():
             os.environ.setdefault(option_name.upper(), default)
 

@@ -54,7 +54,7 @@ Don't run unless both answers are `Yes`. `playback-only` needs neither.
 
 Rerun the previewed command with `-Run`, and for `record-and-playback`, `-ConfirmSelection -ConfirmRecording`.
 
-The script rechecks recording conflicts, stops running Test Proxy processes, and records. During recording, `servicePreparer` values from `.env` are passed as pytest options; values for other preparers and the test harness are passed as process environment variables. It then plays back with no `.env` values, so the recordings must work with the sanitized defaults alone, as they do in CI. It reports, for each test, the record and playback outcome and whether its recording changed. It also reports recordings that changed outside the selection, and secret scan findings as `file:line rule` without values.
+The script rechecks recording conflicts, stops running Test Proxy processes, and records. During recording, `.env` values for keys of the `envVars` dict in `tests\test_base.py` are passed as pytest options; values for other preparers and the test harness are passed as process environment variables. It then plays back with no `.env` values, so the recordings must work with the sanitized defaults alone, as they do in CI. It reports, for each test, the record and playback outcome and whether its recording changed. It also reports recordings that changed outside the selection, and secret scan findings as `file:line rule` without values.
 
 ## 4. Fix only the relevant failures
 

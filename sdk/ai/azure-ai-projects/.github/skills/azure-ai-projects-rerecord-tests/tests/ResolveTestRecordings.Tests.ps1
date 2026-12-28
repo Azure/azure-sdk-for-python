@@ -62,8 +62,8 @@ class TestQuery(TestBase):
         $byNode["tests/other/test_other.py::TestOther::test_other"].OptionalNames -contains "DIRECT_OPTIONAL" | Should Be $true
     }
 
-    It "returns the servicePreparer keys that the package conftest accepts as options" {
-        ($resolution.ServicePreparerKeys -join ",") | Should Be "foundry_model_name,foundry_project_endpoint,unused_connection_id"
+    It "returns the envVars keys that the package conftest accepts as options" {
+        ($resolution.EnvVarKeys -join ",") | Should Be "foundry_model_name,foundry_project_endpoint,unused_connection_id"
     }
 
     It "applies a keyword filter" {

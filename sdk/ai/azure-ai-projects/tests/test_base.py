@@ -5,7 +5,7 @@
 # ------------------------------------
 import random
 import re
-import functools
+
 import json
 import os
 import tempfile
@@ -84,6 +84,9 @@ class EnvVar(str, Enum):
     memory_store_embedding_model_deployment_name = auto()
     foundry_agent_container_image = auto()
     foundry_hosted_agent_name = auto()
+    azure_ai_projects_azure_subscription_id = auto()
+    azure_ai_projects_azure_resource_group = auto()
+    azure_ai_projects_azure_aoai_account = auto()
 
 
 # Sanitized value of each environment variable, used in recordings and playback.
@@ -128,6 +131,9 @@ envVars: Dict[EnvVar, str] = {
     EnvVar.memory_store_embedding_model_deployment_name: "text-embedding-ada-002",
     EnvVar.foundry_agent_container_image: "sanitizedregistry.azurecr.io/sanitized/sessions-agent:latest",
     EnvVar.foundry_hosted_agent_name: "sanitized-hosted-agent-name",
+    EnvVar.azure_ai_projects_azure_subscription_id: "00000000-0000-0000-0000-000000000000",
+    EnvVar.azure_ai_projects_azure_resource_group: "sanitized-resource-group",
+    EnvVar.azure_ai_projects_azure_aoai_account: "sanitized-aoai-account",
 }
 
 
@@ -135,26 +141,12 @@ def _preparer_kwargs(keys) -> Dict[str, str]:
     return {EnvVar(key).value: envVars[EnvVar(key)] for key in keys}
 
 
-# Load secrets from environment variables
-servicePreparer = functools.partial(EnvironmentVariableLoader, "", **_preparer_kwargs(EnvVar))
-
-
 def queryServicePreparer(*keys: EnvVar) -> EnvironmentVariableLoader:
-    """Return a preparer that loads only the given environment variables."""
+    """Return a preparer that loads only the given environment variables; pass `*EnvVar` to load all of them."""
     if not keys:
         raise ValueError("queryServicePreparer requires at least one EnvVar key.")
     return EnvironmentVariableLoader("", **_preparer_kwargs(keys))
 
-
-fineTuningServicePreparer = functools.partial(
-    EnvironmentVariableLoader,
-    "",
-    foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-    foundry_model_name="sanitized-model-deployment-name",
-    azure_ai_projects_azure_subscription_id="00000000-0000-0000-0000-000000000000",
-    azure_ai_projects_azure_resource_group="sanitized-resource-group",
-    azure_ai_projects_azure_aoai_account="sanitized-aoai-account",
-)
 
 # Fine-tuning job type constants
 SFT_JOB_TYPE: Final[str] = "sft"

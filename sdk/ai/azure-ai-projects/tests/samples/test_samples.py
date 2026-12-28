@@ -14,9 +14,7 @@ from devtools_testutils import (
 from devtools_testutils.helpers import get_recording_id
 from test_base import (
     EnvVar,
-    fineTuningServicePreparer,
     queryServicePreparer,
-    servicePreparer,
 )
 from sample_executor import (
     AdditionalSampleTestDetail,
@@ -35,7 +33,7 @@ class TestSamples(AzureRecordedTestCase):
 
     # To run this test with a specific sample, use:
     # pytest tests/samples/test_samples.py::TestSamples::test_agent_tools_samples[sample_agent_memory_search]
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @additionalSampleTests(
         [
             AdditionalSampleTestDetail(
@@ -79,7 +77,7 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     # To run this test: pytest tests/samples/test_samples.py::TestSamples::test_memory_samples -s
@@ -99,7 +97,7 @@ class TestSamples(AzureRecordedTestCase):
             ],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agents_samples(self, sample_path: str, **kwargs) -> None:
@@ -146,7 +144,7 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_connections_samples(self, sample_path: str, **kwargs) -> None:
@@ -164,7 +162,7 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_files_samples(self, sample_path: str, **kwargs) -> None:
@@ -180,7 +178,7 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_deployments_samples(self, sample_path: str, **kwargs) -> None:
@@ -223,7 +221,7 @@ class TestSamples(AzureRecordedTestCase):
         # is still validated end-to-end by `executor.execute()` (any exception
         # fails the test).
 
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     # @additionalSampleTests(
     #     [
     #         AdditionalSampleTestDetail(
@@ -272,7 +270,7 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_chat_completions_samples(self, sample_path: str, **kwargs) -> None:
@@ -281,7 +279,7 @@ class TestSamples(AzureRecordedTestCase):
         executor.execute()
         executor.validate_print_calls_by_llm()
 
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @additionalSampleTests(
         [
             AdditionalSampleTestDetail(
@@ -380,7 +378,7 @@ class TestSamples(AzureRecordedTestCase):
             ],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_skills_samples(self, sample_path: str, **kwargs) -> None:
@@ -396,7 +394,7 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @queryServicePreparer(*EnvVar)
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_toolboxes_samples(self, sample_path: str, **kwargs) -> None:
@@ -415,7 +413,13 @@ class TestSamples(AzureRecordedTestCase):
             ],
         ),
     )
-    @fineTuningServicePreparer()
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.azure_ai_projects_azure_subscription_id,
+        EnvVar.azure_ai_projects_azure_resource_group,
+        EnvVar.azure_ai_projects_azure_aoai_account,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_finetuning_samples(self, sample_path: str, **kwargs) -> None:

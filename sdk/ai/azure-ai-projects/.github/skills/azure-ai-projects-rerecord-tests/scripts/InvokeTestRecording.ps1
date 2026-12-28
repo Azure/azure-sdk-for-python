@@ -180,7 +180,7 @@ if (($recording -or $Push) -and (Test-Path -LiteralPath $EnvFile -PathType Leaf)
     }
 }
 $optionMap = @{}
-foreach ($key in @($resolution.ServicePreparerKeys)) {
+foreach ($key in @($resolution.EnvVarKeys)) {
     $optionMap[$key.ToUpperInvariant()] = $key
 }
 $missingNames = @($requiredNames | Where-Object { -not $envByName.ContainsKey($_) })

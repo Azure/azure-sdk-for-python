@@ -143,6 +143,26 @@ def _query_preparer_keys(decorator, enums: dict) -> list:
             keys.add(argument.value)
         elif isinstance(argument, ast.Attribute) and _name(argument.value) in enums:
             keys.add(enums[_name(argument.value)].get(argument.attr, argument.attr))
+        elif isinstance(argument, ast.Starred) and _name(argument.value) in enums:
+            # `*EnvVar` passes every member of the enum.
+            keys |= set(enums[_name(argument.value)].values())
+    return sorted(keys)
+
+
+def _env_var_keys(test_base_path: Path, cache: dict, enums: dict) -> list:
+    """Return the variable names keyed in the `envVars` dict, which the package conftest accepts as options."""
+    if not test_base_path.is_file():
+        return []
+    keys = set()
+    for node in _parse(test_base_path, cache).body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if not any(_name(target) == "envVars" for target in targets) or not isinstance(node.value, ast.Dict):
+            continue
+        for key in node.value.keys:
+            if isinstance(key, ast.Attribute) and _name(key.value) in enums:
+                keys.add(enums[_name(key.value)].get(key.attr, key.attr))
+            elif isinstance(key, ast.Constant) and isinstance(key.value, str):
+                keys.add(key.value)
     return sorted(keys)
 
 
@@ -308,8 +328,9 @@ def pytest_collection_finish(session):
     cache: dict = {}
     preparers, query_preparers, enums = _preparer_definitions(package_root / "tests", cache)
     method_usage = _method_usage(package_root / "tests", cache)
-    # The package conftest fills every servicePreparer variable that is not passed, with its sanitized default.
-    defaulted_keys = set(preparers.get("servicePreparer", []))
+    env_var_keys = _env_var_keys(package_root / "tests" / "test_base.py", cache, enums)
+    # The package conftest fills every `envVars` key that is not passed, with its sanitized default.
+    defaulted_keys = set(env_var_keys)
     assets_prefixes: dict = {}
     nodes = []
     for item in session.items:
@@ -376,7 +397,7 @@ def pytest_collection_finish(session):
         json.dumps(
             {
                 "RepositoryRoot": str(repository_root),
-                "ServicePreparerKeys": preparers.get("servicePreparer", []),
+                "EnvVarKeys": env_var_keys,
                 "Nodes": nodes,
             }
         ),
