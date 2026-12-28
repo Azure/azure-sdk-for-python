@@ -391,7 +391,7 @@ def test_container_forwarding_is_shared_by_wheel_builds_and_live_tests(mode):
         if mode == "ms":
             assert "MSRUSTUP_TOOLCHAIN" in names and "MSRUSTUP_ACCESS_TOKEN" in names
             assert "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN" in names
-            assert "AZSDK_RUST_TOOLCHAIN" in names
+            assert "AZSDK_RUST_TOOLCHAIN" in names and "BUILD_SOURCEVERSION" in names
         else:
             cargo = [
                 "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX",
@@ -399,7 +399,9 @@ def test_container_forwarding_is_shared_by_wheel_builds_and_live_tests(mode):
                 "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
             ]
             assert names == (
-                ["PIP_INDEX_URL", "AZSDK_RUST_TOOLCHAIN", *cargo] if mode == "public" else ["PIP_INDEX_URL"]
+                ["PIP_INDEX_URL", "AZSDK_RUST_TOOLCHAIN", "BUILD_SOURCEVERSION", *cargo]
+                if mode == "public"
+                else ["PIP_INDEX_URL"]
             )
         if step is configure:
             assert "variable=CIBW_ARCHS]native" in result.stdout
@@ -435,6 +437,43 @@ def test_documentation_forwards_host_rust_configuration():
         "MSRUSTUP_FEED_URL": "$(MSRUSTUP_FEED_URL)",
     }
     assert docs["env"][RUST_GATE] == CARGO_FEED_ENV
+
+
+def test_ci_test_matrix_installs_rust_before_tests():
+    jobs = load_template("jobs/ci.yml")
+    matrix = next(
+        job
+        for job in jobs["jobs"]
+        if job.get("parameters", {}).get("JobTemplatePath") == "/eng/pipelines/templates/jobs/ci.tests.yml"
+    )
+    assert matrix["parameters"]["AdditionalParameters"]["RustToolchain"] == FORWARD_RUST_MODE
+
+    tests = load_template("jobs/ci.tests.yml")
+    defaults = {parameter["name"]: parameter.get("default") for parameter in tests["parameters"]}
+    assert defaults["RustToolchain"] == "none"
+    build_test = template_step(tests["jobs"][0], "build-test.yml")["parameters"]
+    # build-test.yml runs BeforeTestSteps after the matrix Python is selected.
+    rust_steps, custom_steps = build_test["BeforeTestSteps"]
+    assert rust_steps == {
+        RUST_GATE: [
+            {
+                "template": "/eng/pipelines/templates/steps/install-rust-toolchain.yml",
+                "parameters": {
+                    "RustToolchain": FORWARD_RUST_MODE,
+                    "ServiceDirectory": "${{ parameters.ServiceDirectory }}",
+                },
+            }
+        ]
+    }
+    assert "${{ each step in parameters.BeforeTestSteps }}" in custom_steps
+    assert build_test["EnvVars"] == {
+        "${{ insert }}": "${{ parameters.EnvVars }}",
+        MS_GATE: {"MSRUSTUP_ACCESS_TOKEN": "$(System.AccessToken)", "MSRUSTUP_FEED_URL": "$(MSRUSTUP_FEED_URL)"},
+        RUST_GATE: CARGO_FEED_ENV,
+    }
+    steps = load_template("steps/build-test.yml")["steps"]
+    python = next(i for i, step in enumerate(steps) if step.get("template", "").endswith("use-python-version.yml"))
+    assert python < steps.index("${{ parameters.BeforeTestSteps }}")
 
 
 @pytest.mark.parametrize("mode", ["none", "public", "ms"])

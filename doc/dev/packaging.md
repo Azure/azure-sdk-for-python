@@ -176,8 +176,8 @@ extends:
 
 Shared engineering templates configure the Rust toolchain and Cargo feeds and
 add the Windows ARM64 target. Put both toolchain pins in the package directory; see [Microsoft
-Rust selection](#microsoft-rust-selection). Documentation (when docs are built) and
-analysis jobs install Rust regardless of which packages are targeted; wheel jobs
+Rust selection](#microsoft-rust-selection). Documentation (when docs are built),
+analysis, CI test, and live test jobs install Rust regardless of which packages are targeted; wheel jobs
 install it whenever a targeted package has `signBinaries: true`. They run in the
 service's single `sdk/<ServiceDirectory>/*/rust-toolchain.toml`
 package directory and fail if there are none or several.
