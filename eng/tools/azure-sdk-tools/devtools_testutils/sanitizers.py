@@ -10,6 +10,8 @@ from typing import Dict, List, Optional, Union
 from .config import PROXY_URL
 from .helpers import get_http_client, get_recording_id, is_live, is_live_and_not_recording
 
+COMMON_MATCHER_EXCLUDED_HEADERS = "Authorization, x-ms-client-request-id, x-ms-request-id, Accept-Encoding"
+
 
 class Sanitizer(str, Enum):
     """Sanitizers that can be applied to recordings."""
@@ -110,6 +112,20 @@ def set_custom_default_matcher(**kwargs) -> None:
     x_recording_id = get_recording_id()
     request_args = _get_request_args(**kwargs)
     _send_matcher_request("CustomDefaultMatcher", {"x-recording-id": x_recording_id}, request_args)
+
+
+def ignore_api_version() -> None:
+    """Ignore API-version query values during playback, retaining common header exclusions.
+
+    Call from a fixture depending on test_proxy or during an active recorded test. Before a recording starts, this
+    configures the shared proxy matcher; during a test, it configures only that recording. This replaces any custom
+    matcher settings. Recording and live mode are unchanged.
+    """
+
+    set_custom_default_matcher(
+        excluded_headers=COMMON_MATCHER_EXCLUDED_HEADERS,
+        ignored_query_parameters="api-version",
+    )
 
 
 def set_headerless_matcher() -> None:
