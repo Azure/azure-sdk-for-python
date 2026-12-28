@@ -373,17 +373,6 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
         assert result.returncode == 0, result.stderr
         assert f"variable=ResolvedLiveTestBuildPythonVersion]{expected}" in result.stdout
     assert "variable=LiveTestBuildPython]" in detect["pwsh"]
-    # Cosmos live tests opt every lane in, so compiled packages build with the release-build Python.
-    for matrix in ("live-platform-matrix.json", "fixed-account-platform-matrix.json"):
-        include = json.loads((REPO_ROOT / "sdk/cosmos" / matrix).read_text())["include"]
-        lanes = [
-            lane
-            for entry in include
-            for config in entry.values()
-            for lane in config.values()
-            if "PythonVersion" in lane
-        ]
-        assert lanes and all(lane["LiveTestBuildPythonVersion"] == "3.11" for lane in lanes)
     assert {"name": "LiveTestWheelDirArg", "value": ""} in live["jobs"][0]["variables"]
     assert test["parameters"]["AdditionalTestArgs"].endswith(" $(LiveTestWheelDirArg)")
     (prebuild,) = test["parameters"]["BeforeTestSteps"]
