@@ -767,6 +767,66 @@ def test_new_enum_added():
     assert args == ['azure.contoso.widgetmanager', 'WidgetEnum']
 
 
+@pytest.mark.parametrize(
+    "current_members, added_members, removed_members",
+    [
+        pytest.param(
+            ["GENERATION_1", "GENERATION_2"],
+            ["GENERATION_1", "GENERATION_2"],
+            ["GENERATION1", "GENERATION2"],
+            id="all-members-renamed",
+        ),
+        pytest.param(
+            ["GENERATION1", "GENERATION_2"],
+            ["GENERATION_2"],
+            ["GENERATION2"],
+            id="one-member-renamed",
+        ),
+        pytest.param(
+            ["GENERATION1", "GENERATION2", "GENERATION3"],
+            ["GENERATION3"],
+            [],
+            id="member-added",
+        ),
+        pytest.param(["GENERATION1"], [], ["GENERATION2"], id="member-removed"),
+        pytest.param([], [], ["GENERATION1", "GENERATION2"], id="all-members-removed"),
+        pytest.param(["GENERATION1", "GENERATION2"], [], [], id="unchanged"),
+    ],
+)
+def test_enum_member_changelog(current_members, added_members, removed_members):
+    def report(members):
+        return {
+            "azure.mgmt.network.models": {
+                "class_nodes": {
+                    "ApplicationGatewaySkuFamily": {
+                        "type": "Enum",
+                        "methods": {},
+                        "properties": {member: member for member in members},
+                    }
+                }
+            }
+        }
+
+    checker = compare_report_dicts(
+        report(["GENERATION1", "GENERATION2"]),
+        report(current_members),
+        "azure-mgmt-network",
+        changelog=True,
+    )
+    changelog = checker.report_changes()
+
+    expected = {
+        f"  - Enum `ApplicationGatewaySkuFamily` added member `{member}`"
+        for member in added_members
+    } | {
+        f"  - Deleted or renamed enum value `ApplicationGatewaySkuFamily.{member}`"
+        for member in removed_members
+    }
+    assert {line for line in changelog.splitlines() if line.startswith("  - ")} == expected
+    assert ("### Features Added" in changelog) == bool(added_members)
+    assert ("### Breaking Changes" in changelog) == bool(removed_members)
+
+
 def test_added_overload():
     current = {
         "azure.contoso": {
