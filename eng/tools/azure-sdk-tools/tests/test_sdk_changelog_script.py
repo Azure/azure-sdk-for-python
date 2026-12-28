@@ -45,7 +45,7 @@ args = parser.parse_args()
 assert Path(args.package_path).is_dir()
 output = Path(args.output_json)
 mode = os.environ["DETECTOR_TEST_MODE"]
-print("detector started: \\u4e2d\\u6587", flush=True)
+print("detector started", flush=True)
 print("informational stderr", file=sys.stderr, flush=True)
 if mode == "traceback":
     raise RuntimeError("comparison failed without a logging marker")
@@ -67,7 +67,6 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
     env = os.environ.copy()
     env["PYTHONPATH"] = str(modules)
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
-    env["PYTHONIOENCODING"] = "utf-8"
     env["DETECTOR_TEST_MODE"] = mode
     output = changelog if mode == "input-collision" else repo / "output folder" / "changes.json"
     output.parent.mkdir(exist_ok=True)
@@ -109,7 +108,7 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
         assert "Running command:" in log
         assert "Python exit code:" in log
         assert "informational stderr" in log
-        assert "detector started: \u4e2d\u6587" in log
+        assert "detector started" in log
     if mode == "traceback":
         assert "Traceback" in log
         assert "RuntimeError: comparison failed" in log

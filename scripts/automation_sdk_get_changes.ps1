@@ -30,101 +30,97 @@ param(
     $SdkRepoPath
 )
 
-$initialLocation = Get-Location
-$savedConsoleEncoding = [Console]::OutputEncoding
-$savedPythonEncoding = $env:PYTHONIOENCODING
-$savedErrorActionPreference = $ErrorActionPreference
-$logFile = $null
-$absoluteOutputJsonFile = $null
-$canRemoveOutput = $false
-$exitCode = 1
+$scriptPath = $MyInvocation.MyCommand.Path
+$scriptParent = Split-Path $scriptPath -Parent
+$repoRoot = (Get-Location).Path
 
-try {
-    if ($SdkRepoPath) {
-        Set-Location -LiteralPath $SdkRepoPath -ErrorAction Stop
+# Change to SDK repo path if provided
+if ($SdkRepoPath) {
+    if (-not (Test-Path $SdkRepoPath)) {
+        Write-Error "SdkRepoPath: $SdkRepoPath does not exist"
+        exit 1
     }
+    Write-Host "Changing directory to: $SdkRepoPath"
+    Set-Location -Path $SdkRepoPath
+}
 
-    $absoluteOutputJsonFile = if ([System.IO.Path]::IsPathRooted($OutputJsonFile)) {
-        [System.IO.Path]::GetFullPath($OutputJsonFile)
-    }
-    else {
-        [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $OutputJsonFile))
-    }
-    $logFile = "$absoluteOutputJsonFile.log"
-    [System.IO.Directory]::CreateDirectory((Split-Path -Parent $logFile)) | Out-Null
-    @(
-        "Working directory: $((Get-Location).Path)"
-        "PackagePath: $PackagePath"
-        "OutputJsonFile: $absoluteOutputJsonFile"
-    ) | Out-File -LiteralPath $logFile -Encoding UTF8 -ErrorAction Stop
-    $absolutePackagePath = (Resolve-Path -LiteralPath $PackagePath -ErrorAction Stop).Path
-    $protectedPaths = @("CHANGELOG.md", "stable.json", "current.json") | ForEach-Object {
-        Join-Path $absolutePackagePath $_
-    }
-    if ($absoluteOutputJsonFile -in $protectedPaths) {
-        throw "The output path must not overwrite package changelog inputs."
-    }
-    if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Container) {
-        throw "OutputJsonFile must be a file path: $absoluteOutputJsonFile"
-    }
-    $canRemoveOutput = $true
-    if (Test-Path -LiteralPath $absoluteOutputJsonFile) {
+if (-not (Test-Path $PackagePath)) {
+    Write-Error "PackagePath: $PackagePath does not exist"
+    exit 1
+}
+
+$absolutePackagePath = Resolve-Path -Path $PackagePath
+Write-Host "absolutePackagePath: $absolutePackagePath"
+
+# Resolve the output JSON path to an absolute path (the file may not exist yet)
+if ([System.IO.Path]::IsPathRooted($OutputJsonFile)) {
+    $absoluteOutputJsonFile = [System.IO.Path]::GetFullPath($OutputJsonFile)
+}
+else {
+    $absoluteOutputJsonFile = [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $OutputJsonFile))
+}
+Write-Host "absoluteOutputJsonFile: $absoluteOutputJsonFile"
+
+# Determine the correct Python path based on OS
+if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) {
+    $pythonPath = ".venv\Scripts\python.exe"
+}
+else {
+    $pythonPath = ".venv/bin/python"
+}
+
+# Validate virtual environment Python, fall back to global python if not found
+if (-not (Test-Path $pythonPath)) {
+    Write-Host "Virtual environment Python not found at '$pythonPath'. Falling back to 'python' on PATH."
+    $pythonPath = "python"
+}
+$command = "$pythonPath -m packaging_tools.sdk_changelog --package-path $absolutePackagePath --output-json $absoluteOutputJsonFile"
+Write-Host "running command: $command"
+
+$logFile = "$absoluteOutputJsonFile.log"
+[System.IO.Directory]::CreateDirectory((Split-Path -Parent $logFile)) | Out-Null
+@(
+    "PackagePath: $absolutePackagePath"
+    "OutputJsonFile: $absoluteOutputJsonFile"
+    "Running command: $command"
+) | Out-File -LiteralPath $logFile -Encoding UTF8 -ErrorAction Stop
+$protectedPaths = @("CHANGELOG.md", "stable.json", "current.json") | ForEach-Object {
+    Join-Path $absolutePackagePath $_
+}
+if ($absoluteOutputJsonFile -in $protectedPaths) {
+    $message = "[ERROR] OutputJsonFile must not overwrite package changelog inputs."
+    Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
+    Write-Error $message
+    exit 1
+}
+if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf) {
+    Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
+}
+
+# Capture output first
+$LASTEXITCODE = $null
+$output = & $pythonPath -m packaging_tools.sdk_changelog --package-path $absolutePackagePath --output-json $absoluteOutputJsonFile 2>&1
+$pythonExitCode = $LASTEXITCODE
+
+# Display the output
+$output | ForEach-Object { Write-Host $_ }
+
+# Convert to string and check for [ERROR]
+$outputString = ($output | ForEach-Object { $_.ToString() }) -join "`n"
+"$outputString`nPython exit code: $pythonExitCode" |
+    Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Stop
+
+if ($outputString -match "(?m)^\[ERROR\]\s" -or $pythonExitCode -ne 0 -or
+    -not (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
+    $message = "[ERROR] SDK change detection failed. See $logFile."
+    Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
+    Write-Error $message
+    if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf) {
         Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
     }
-    $pythonPath = if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) {
-        Join-Path (Get-Location).Path ".venv\Scripts\python.exe"
-    }
-    else {
-        Join-Path (Get-Location).Path ".venv/bin/python"
-    }
-    if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
-        Write-Host "Virtual environment Python not found at '$pythonPath'. Falling back to 'python' on PATH."
-        $pythonPath = (Get-Command python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-    }
-    $pythonArgs = @(
-        "-u", "-m", "packaging_tools.sdk_changelog",
-        "--package-path", $absolutePackagePath, "--output-json", $absoluteOutputJsonFile
-    )
-    $commandLog = "Running command: `"$pythonPath`" $($pythonArgs | ConvertTo-Json -Compress)"
-    Write-Host $commandLog
-    $commandLog | Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Stop
-
-    # Native stderr alone is not a failure in Windows PowerShell.
-    $ErrorActionPreference = "Continue"
-    $PSNativeCommandUseErrorActionPreference = $false
-    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $env:PYTHONIOENCODING = "utf-8"
-    $LASTEXITCODE = $null
-    $output = & $pythonPath @pythonArgs 2>&1
-    $pythonExitCode = $LASTEXITCODE
-    $output | ForEach-Object { Write-Host $_.ToString() }
-    $outputString = ($output | ForEach-Object { $_.ToString() }) -join "`n"
-    "$outputString`nPython exit code: $pythonExitCode" |
-        Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Stop
-    if ($pythonExitCode -ne 0 -or $outputString -match "(?m)^\[ERROR\]\s") {
-        $exitCode = if ($pythonExitCode) { $pythonExitCode } else { 1 }
-        throw "The Python SDK change detector failed. See $logFile."
-    }
-    if (-not (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
-        throw "The Python SDK change detector did not produce its output JSON file."
-    }
-    Write-Host "SDK change detection succeeded."
-    $exitCode = 0
+    $exitCode = if ($pythonExitCode) { $pythonExitCode } else { 1 }
+    exit $exitCode
 }
-catch {
-    $details = "[ERROR] $($_.Exception.ToString())`n$($_ | Out-String)`n$($_.ScriptStackTrace)"
-    Write-Host $details
-    if ($logFile) {
-        $details | Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Continue
-    }
-    if ($canRemoveOutput -and (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
-        Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Continue
-    }
+else {
+    exit 0
 }
-finally {
-    $ErrorActionPreference = $savedErrorActionPreference
-    [Console]::OutputEncoding = $savedConsoleEncoding
-    $env:PYTHONIOENCODING = $savedPythonEncoding
-    Set-Location -LiteralPath $initialLocation.Path -ErrorAction Stop
-}
-exit $exitCode
