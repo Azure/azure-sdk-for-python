@@ -334,11 +334,11 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
 
     steps = live["jobs"][0]["steps"]
     (install,) = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
-    # TOML is read with Python (tomllib) before build-test.yml selects Python.
+    # TOML parsing uses a tooling Python independent of the test matrix.
     python = steps.index(
         {
             "template": "/eng/pipelines/templates/steps/use-python-version.yml",
-            "parameters": {"versionSpec": "$(PythonVersion)"},
+            "parameters": {"versionSpec": "3.12"},
         }
     )
     detect = next(
