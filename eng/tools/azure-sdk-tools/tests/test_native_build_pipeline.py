@@ -336,11 +336,11 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
 
     steps = live["jobs"][0]["steps"]
     (install,) = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
-    # TOML parsing uses a tooling Python independent of the test matrix.
+    # TOML parsing uses the release-build Python, independent of the test matrix.
     python = steps.index(
         {
             "template": "/eng/pipelines/templates/steps/use-python-version.yml",
-            "parameters": {"versionSpec": "3.12"},
+            "parameters": {"versionSpec": "$(LiveTestBuildPythonVersion)"},
         }
     )
     detect = next(
@@ -364,6 +364,20 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     assert credentials == generate["env"][MS_GATE]
     assert "${{ insert }}" in test["parameters"]["EnvVars"]
     assert steps.index(next(step for step in steps if isinstance(step, dict) and RUST_GATE in step)) < steps.index(test)
+
+    # Compiled packages are built with the release-build Python and installed as prebuilt wheels.
+    globals_variables = yaml.safe_load((TEMPLATES / "variables/globals.yml").read_text())["variables"]
+    assert globals_variables["PythonVersion"] == "$(LiveTestBuildPythonVersion)"
+    assert "variable=LiveTestBuildPython]" in detect["pwsh"]
+    assert {"name": "LiveTestWheelDirArg", "value": ""} in live["jobs"][0]["variables"]
+    assert test["parameters"]["AdditionalTestArgs"].endswith(" $(LiveTestWheelDirArg)")
+    (prebuild,) = test["parameters"]["BeforeTestSteps"]
+    assert prebuild["condition"] == "and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))"
+    assert '& "$(LiveTestBuildPython)" -m venv' in prebuild["pwsh"]
+    assert 'sdk_build -d $wheels "$(TargetingString)" --inactive --service="$($dir.Trim())"' in prebuild["pwsh"]
+    assert "variable=LiveTestWheelDirArg]--wheel_dir=" in prebuild["pwsh"]
+    assert prebuild["env"][MS_GATE] == credentials
+    assert prebuild["env"][RUST_GATE] == test["parameters"]["EnvVars"][RUST_GATE]
 
     run_tests = load_template("steps/build-test.yml")["steps"]
     federated = next(step for step in run_tests if "${{ if eq('true', parameters.UseFederatedAuth) }}" in step)

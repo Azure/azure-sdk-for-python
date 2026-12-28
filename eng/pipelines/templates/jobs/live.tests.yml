@@ -91,6 +91,9 @@ jobs:
 
       - name: skipComponentGovernanceDetection
         value: true
+      # Set to --wheel_dir=<dir> when 'Build compiled packages for live tests' prebuilds this job's packages.
+      - name: LiveTestWheelDirArg
+        value: ''
       - name: ArmTemplateParameters
         value: '@{}'
       - name: AZURE_SKIP_LIVE_RECORDING
@@ -157,10 +160,10 @@ jobs:
                 Pool: $(Pool)
                 ${{ insert }}: ${{ parameters.EnvVars }}
 
-      # Read build metadata before installing test dependencies. build-test.yml selects the matrix Python.
+      # Read build metadata with the release-build Python. build-test.yml selects the matrix Python later.
       - template: /eng/pipelines/templates/steps/use-python-version.yml
         parameters:
-          versionSpec: '3.12'
+          versionSpec: $(LiveTestBuildPythonVersion)
 
       # This is a heuristic to detect compiled requirements in the service 
       # directory. If compiled requirements are found, install dependencies for
@@ -183,6 +186,8 @@ jobs:
           if ($found) {
             $found | ForEach-Object { Write-Host "Found compiled package: $($_.Directory.Name)" }
             Write-Host "##vso[task.setvariable variable=CIBUILDWHEEL_DEV_REQ]true"
+            # Keep this interpreter for building packages after build-test.yml selects the matrix Python.
+            Write-Host "##vso[task.setvariable variable=LiveTestBuildPython]$((Get-Command python).Source)"
           }
           else {
             Write-Host "No [tool.cibuildwheel] packages under sdk/${{ parameters.ServiceDirectory }}; nothing to configure."
@@ -249,7 +254,37 @@ jobs:
           PythonVersion: $(PythonVersion)
           OSVmImage: $(OSVmImage)
           CheckEnv: ${{ parameters.CheckEnv }}
-          AdditionalTestArgs: ${{ parameters.AdditionalTestArgs }}
+          AdditionalTestArgs: ${{ parameters.AdditionalTestArgs }} $(LiveTestWheelDirArg)
+          # Runs after build-test.yml applies dev/test-pipeline versions, so the wheels match the sources.
+          # Matrix lanes may use a Python whose cibuildwheel cannot build these packages; build them as
+          # release does (build-package-artifacts.yml) and install the wheels on the lane's Python.
+          BeforeTestSteps:
+            - pwsh: |
+                $ErrorActionPreference = 'Stop'
+                $PSNativeCommandUseErrorActionPreference = $true
+                $venv = Join-Path "$(Agent.TempDirectory)" 'live-build-venv'
+                & "$(LiveTestBuildPython)" -m venv $venv
+                $env:VIRTUAL_ENV = $venv
+                $env:PATH = (Join-Path $venv ($IsWindows ? 'Scripts' : 'bin')) + [IO.Path]::PathSeparator + $env:PATH
+                python -m pip install -r eng/ci_tools.txt
+
+                $wheels = Join-Path "$(Agent.TempDirectory)" 'live-test-wheels'
+                foreach ($dir in "${{ parameters.ServiceDirectory }}".Split('|') | Where-Object { $_ }) {
+                  python eng/scripts/run_with_1es_proxy_trust.py sdk_build -d $wheels "$(TargetingString)" --inactive --service="$($dir.Trim())"
+                }
+                Write-Host "##vso[task.setvariable variable=LiveTestWheelDirArg]--wheel_dir=`"$wheels`""
+              displayName: 'Build compiled packages for live tests'
+              condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+              env:
+                CIBW_BUILD_VERBOSITY: 3
+                TMPDIR: $(Agent.TempDirectory)
+                ${{ if eq(parameters.RustToolchain, 'ms') }}:
+                  MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+                  MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+                  MSRUSTUP_TOOLCHAIN: $(MSRUSTUP_TOOLCHAIN)
+                ${{ if ne(parameters.RustToolchain, 'none') }}:
+                  CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+                  CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
           TestMarkArgument: ${{ parameters.TestMarkArgument }}
           InjectedPackages: ${{ parameters.InjectedPackages }}
           BuildDocs: ${{ parameters.BuildDocs }}
