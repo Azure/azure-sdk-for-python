@@ -8,6 +8,8 @@ mod driver_runtime;
 mod feed_range_subset;
 mod ffi;
 mod runtime;
+#[cfg(test)]
+mod test_support;
 mod wire;
 
 #[pymodule]

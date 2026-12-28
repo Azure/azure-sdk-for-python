@@ -85,9 +85,11 @@ class TestProxy(unittest.TestCase):
     def test_failure_with_wrong_proxy(self):
         connection_policy.ProxyConfiguration.Port = self.serverPort + 1
         try:
-            # client does a getDatabaseAccount on initialization, which fails
-            cosmos_client.CosmosClient(self.host, {'masterKey': self.masterKey}, connection_policy=connection_policy)
-            self.fail("Client instantiation is not expected")
+            client = cosmos_client.CosmosClient(self.host, {'masterKey': self.masterKey},
+                                                connection_policy=connection_policy)
+            # Creating a client sends no request, so the first request is the one that fails
+            client.get_database_account()
+            self.fail("Reading the account through a wrong proxy is not expected to succeed")
         except Exception as e:
             self.assertTrue(type(e) is ServiceRequestError, msg="Error is not a ServiceRequestError")
 

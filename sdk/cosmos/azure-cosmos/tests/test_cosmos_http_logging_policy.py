@@ -121,7 +121,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         )
 
     def test_default_http_logging_policy(self):
-        # Test if we can log into from creating a database
+        self.client_default.get_database_account()
         database_id = test_config.unique_database_id("logging")
         self.client_default.create_database(id=database_id)
         assert all(m.levelname == 'INFO' for m in self.mock_handler_default.messages)
@@ -139,7 +139,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
         self.client_default.delete_database(database_id)
 
     def test_cosmos_http_logging_policy(self):
-        # Test if we can log info from reading a database
+        self.client_diagnostic.get_database_account()
         database_id = test_config.unique_database_id("logging")
         self.client_diagnostic.create_database(id=database_id)
         assert all(m.levelname == 'INFO' for m in self.mock_handler_diagnostic.messages)
@@ -250,6 +250,7 @@ class TestCosmosHttpLogger(unittest.TestCase):
             multiple_write_locations=multiple_write_locations,
             custom_logger=logger
         )
+        initialized_objects["client"].client_connection._global_endpoint_manager.force_refresh_on_startup(None)
         mock_handler.reset()
 
         # Account operations still use the HTTP policy that records client settings.

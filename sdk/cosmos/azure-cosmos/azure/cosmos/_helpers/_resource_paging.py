@@ -43,11 +43,11 @@ class MetadataPages:
         query = replace(prepared.settings.query, continuation=self.continuation_token)
         prepared = replace(prepared, settings=replace(prepared.settings, query=query))
         diagnostics_log = ResourceDiagnosticsLog(cfg.connection, cfg.tracing, prepared.op)
-        return cfg.connection, prepared, deadline, None, diagnostics_log, prepared.container_link
+        return cfg.connection, prepared, deadline, diagnostics_log
 
     def consume(self, raw, args):
         cfg = self.config
-        _, prepared, deadline, _, diagnostics_log, _ = args
+        _, prepared, deadline, diagnostics_log = args
         body = finish(raw, prepared, deadline, diagnostics_log, None)
         rows = body.get(cfg.key)
         if not isinstance(rows, list) or (

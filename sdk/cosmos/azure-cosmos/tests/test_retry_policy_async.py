@@ -507,9 +507,8 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
 
         try:
             with self.assertRaises(exceptions.CosmosHttpResponseError) as context:
-                async with CosmosClient( self.host,
-                        self.masterKey):
-                   pass
+                async with CosmosClient(self.host, self.masterKey) as client:
+                    await client.client_connection._global_endpoint_manager._GetDatabaseAccount()
 
             self.assertEqual(context.exception.status_code, 503)
             # The total number of calls will be the initial call + the number of retries
@@ -528,8 +527,8 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
 
         try:
             with self.assertRaises(ServiceRequestError):
-                async with CosmosClient(self.host, self.masterKey):
-                   pass
+                async with CosmosClient(self.host, self.masterKey) as client:
+                    await client.client_connection._global_endpoint_manager._GetDatabaseAccount()
 
             # Should use default retry attempts from _constants.py
             self.assertEqual(
@@ -553,8 +552,8 @@ class TestRetryPolicyAsync(unittest.IsolatedAsyncioTestCase):
 
         try:
             with self.assertRaises(ServiceRequestError):
-                async with CosmosClient(self.host, self.masterKey):
-                   pass # Triggers database account read
+                async with CosmosClient(self.host, self.masterKey) as client:
+                    await client.client_connection._global_endpoint_manager._GetDatabaseAccount()
 
             # Should use default retry attempts from _constants.py
             self.assertEqual(

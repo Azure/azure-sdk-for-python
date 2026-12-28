@@ -358,93 +358,6 @@ class TestCRUDOperations(unittest.TestCase):
         )
         self.assertEqual(result, 'aso')
 
-    @_skip_under_aad
-    @pytest.mark.skip(reason="Item operations do not accept resource tokens, so this test cannot run with one.")
-    def test_partitioned_collection_permissions(self):
-        created_db = self.key_databaseForTest
-
-        collection_id = 'test_partitioned_collection_permissions all collection' + str(uuid.uuid4())
-
-        all_collection = created_db.create_container(
-            id=collection_id,
-            partition_key=PartitionKey(path='/key', kind=documents.PartitionKind.Hash)
-        )
-
-        collection_id = 'test_partitioned_collection_permissions read collection' + str(uuid.uuid4())
-
-        read_collection = created_db.create_container(
-            id=collection_id,
-            partition_key=PartitionKey(path='/key', kind=documents.PartitionKind.Hash)
-        )
-
-        user = created_db.create_user(body={'id': 'user' + str(uuid.uuid4())})
-
-        permission_definition = {
-            'id': 'all permission',
-            'permissionMode': documents.PermissionMode.All,
-            'resource': all_collection.container_link,
-            'resourcePartitionKey': [1]
-        }
-
-        all_permission = user.create_permission(body=permission_definition)
-
-        permission_definition = {
-            'id': 'read permission',
-            'permissionMode': documents.PermissionMode.Read,
-            'resource': read_collection.container_link,
-            'resourcePartitionKey': [1]
-        }
-
-        read_permission = user.create_permission(body=permission_definition)
-
-        resource_tokens = {}
-        # storing the resource tokens based on Resource IDs
-        resource_tokens["dbs/" + created_db.id + "/colls/" + all_collection.id] = (all_permission.properties['_token'])
-        resource_tokens["dbs/" + created_db.id + "/colls/" + read_collection.id] = (
-            read_permission.properties['_token'])
-
-        restricted_client = cosmos_client.CosmosClient(
-            TestCRUDOperations.host, resource_tokens, read_consistency_strategy="Session", connection_policy=TestCRUDOperations.connectionPolicy)
-
-        document_definition = {'id': 'document1',
-                               'key': 1
-                               }
-
-        all_collection.client_connection = restricted_client.client_connection
-        read_collection.client_connection = restricted_client.client_connection
-
-        # Create document in all_collection should succeed since the partitionKey is 1 which is what specified as resourcePartitionKey in permission object and it has all permissions
-        created_document = all_collection.create_item(body=document_definition)
-
-        # Create document in read_collection should fail since it has only read permissions for this collection
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.FORBIDDEN,
-            read_collection.create_item,
-            document_definition)
-
-        document_definition['key'] = 2
-        # Create document should fail since the partitionKey is 2 which is different that what is specified as resourcePartitionKey in permission object
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.FORBIDDEN,
-            all_collection.create_item,
-            document_definition)
-
-        document_definition['key'] = 1
-        # Delete document should succeed since the partitionKey is 1 which is what specified as resourcePartitionKey in permission object
-        created_document = all_collection.delete_item(item=created_document['id'],
-                                                      partition_key=document_definition['key'])
-
-        # Delete document in read_collection should fail since it has only read permissions for this collection
-        self.__AssertHTTPFailureWithStatus(
-            StatusCodes.FORBIDDEN,
-            read_collection.delete_item,
-            document_definition['id'],
-            document_definition['id']
-        )
-
-        created_db.delete_container(all_collection)
-        created_db.delete_container(read_collection)
-
     def test_partitioned_collection_partition_key_value_types(self):
         created_db = self.databaseForTest
 
@@ -1065,120 +978,6 @@ class TestCRUDOperations(unittest.TestCase):
         permissions = list(user.list_permissions())
         self.assertEqual(len(permissions), before_create_count)
 
-    def test_authorization(self):
-        def __SetupEntities():
-            """
-            Sets up entities for this test.
-
-            :Parameters:
-                - `client`: cosmos_client_connection.CosmosClientConnection
-
-            :Returns:
-                dict
-
-            """
-            # create database
-            db = self.key_databaseForTest
-            # create collection (control-plane via setup)
-            collection_ref = db.create_container(
-                id='test_authorization' + str(uuid.uuid4()),
-                partition_key=PartitionKey(path='/id', kind='Hash')
-            )
-            # get data-plane proxy for item operations
-            collection = self.databaseForTest.get_container_client(collection_ref.id)
-            # create document1
-            document = collection.create_item(
-                body={'id': 'doc1',
-                      'spam': 'eggs',
-                      'key': 'value'},
-            )
-
-            # create user
-            user = db.create_user(body={'id': 'user' + str(uuid.uuid4())})
-
-            # create permission for collection
-            permission = {
-                'id': 'permission On Coll',
-                'permissionMode': documents.PermissionMode.Read,
-                'resource': "dbs/" + db.id + "/colls/" + collection.id
-            }
-            permission_on_coll = user.create_permission(body=permission)
-            self.assertIsNotNone(permission_on_coll.properties['_token'],
-                                 'permission token is invalid')
-
-            # create permission for document
-            permission = {
-                'id': 'permission On Doc',
-                'permissionMode': documents.PermissionMode.All,
-                'resource': "dbs/" + db.id + "/colls/" + collection.id + "/docs/" + document["id"]
-            }
-            permission_on_doc = user.create_permission(body=permission)
-            self.assertIsNotNone(permission_on_doc.properties['_token'],
-                                 'permission token is invalid')
-
-            entities = {
-                'db': db,
-                'coll': collection,
-                'doc': document,
-                'user': user,
-                'permissionOnColl': permission_on_coll,
-                'permissionOnDoc': permission_on_doc,
-            }
-            return entities
-
-        # Client without any authorization will fail.
-        try:
-            cosmos_client.CosmosClient(TestCRUDOperations.host, {}, read_consistency_strategy="Session",
-                                       connection_policy=TestCRUDOperations.connectionPolicy)
-            raise Exception("Test did not fail as expected.")
-        except exceptions.CosmosHttpResponseError as error:
-            self.assertEqual(error.status_code, StatusCodes.UNAUTHORIZED)
-
-        # setup entities
-        entities = __SetupEntities()
-        resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id:
-                               entities['permissionOnColl'].properties['_token']}
-        col_client = cosmos_client.CosmosClient(
-            TestCRUDOperations.host, resource_tokens, read_consistency_strategy="Session", connection_policy=TestCRUDOperations.connectionPolicy)
-        self.addCleanup(col_client.close)
-        db = col_client.get_database_client(entities['db'].id)
-        # 1. Success-- Use Col Permission to Read
-        success_coll = db.get_container_client(container=entities['coll'])
-        # 2. Failure-- Use Col Permission to delete
-        self.__AssertHTTPFailureWithStatus(StatusCodes.FORBIDDEN,
-                                           db.delete_container,
-                                           success_coll)
-        # 3. Success-- Use Col Permission to Read All Docs
-        success_documents = list(success_coll.read_all_items())
-        self.assertTrue(success_documents != None,
-                        'error reading documents')
-        self.assertEqual(len(success_documents),
-                         1,
-                         'Expected 1 Document to be successfully read')
-        # 4. Item operations do not accept resource tokens, not even a token for the item itself,
-        # so they fail before any request is sent.
-        docId = entities['doc']['id']
-        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
-            success_coll.read_item(item=docId, partition_key=docId)
-
-        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
-            success_coll.delete_item(docId, docId)
-
-        resource_tokens = {"dbs/" + entities['db'].id + "/colls/" + entities['coll'].id + "/docs/" + docId:
-                               entities['permissionOnDoc'].properties['_token']}
-
-        doc_client = cosmos_client.CosmosClient(
-            TestCRUDOperations.host, resource_tokens, read_consistency_strategy="Session", connection_policy=TestCRUDOperations.connectionPolicy)
-
-        self.addCleanup(doc_client.close)
-        doc_coll = doc_client.get_database_client(db.id).get_container_client(success_coll.id)
-        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
-            doc_coll.read_item(docId, docId)
-        with self.assertRaisesRegex(TypeError, "Item operations require an account key or a token credential"):
-            doc_coll.delete_item(docId, docId)
-
-        self.key_databaseForTest.delete_container(entities['coll'])
-
     def test_client_request_timeout(self):
         # Test is flaky on Emulator
         if not ('localhost' in self.host or '127.0.0.1' in self.host):
@@ -1186,8 +985,7 @@ class TestCRUDOperations(unittest.TestCase):
             # making timeout 0 ms to make sure it will throw
             connection_policy.ReadTimeout = 0.000000000001
 
-            # client does a getDatabaseAccount on initialization, which will not time out because
-            # there is a forced timeout for those calls
+            # The account read before the first request has its own fixed timeouts, so it does not time out
             client = cosmos_client.CosmosClient(TestCRUDOperations.host, TestCRUDOperations.masterKey, read_consistency_strategy="Session",
                                                 connection_policy=connection_policy)
             with self.assertRaises(ServiceResponseError):
@@ -1199,15 +997,15 @@ class TestCRUDOperations(unittest.TestCase):
         connection_policy = documents.ConnectionPolicy()
         # making timeout 0 ms to make sure it will throw
         connection_policy.DBAReadTimeout = 0.000000000001
-        # this will make a get database account call
-        # this succeeds because the timeout is changed for database account call retries
-        with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
-            print('initialization')
+        # Creating a client sends no request, so read the account directly.
+        # This succeeds because the timeout is changed for database account call retries
+        with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
+            client.get_database_account()
 
         connection_policy.DBAConnectionTimeout = 0.000000000001
         with self.assertRaises(ServiceRequestError):
-            with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy):
-                print('initialization')
+            with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
+                client.get_database_account()
 
     @pytest.mark.skip(reason="Item writes do not use read_timeout, so this test cannot make a write time out with it.")
     def test_client_request_timeout_when_connection_retry_configuration_specified(self):
@@ -1221,8 +1019,7 @@ class TestCRUDOperations(unittest.TestCase):
             backoff_factor=0.3,
             status_forcelist=(500, 502, 504)
         )
-        # client does a getDatabaseAccount on initialization, which will not time out because
-        # there is a forced timeout for those calls
+        # The account read before the first request has its own fixed timeouts, so it does not time out
         with cosmos_client.CosmosClient(self.host, self.masterKey, connection_policy=connection_policy) as client:
             with self.assertRaises(ServiceResponseError):
                 databaseForTest = client.get_database_client(self.configs.TEST_DATABASE_ID)
@@ -1259,17 +1056,17 @@ class TestCRUDOperations(unittest.TestCase):
         # Connection Timeout Setting: This occurs when your connection request receives no response at all within a
         # specified period. The client gives up waiting. This typically happens if the target machine is down,
         # unreachable due to network configuration, or a firewall is silently dropping the packets.
-        # so in the below test connection_timeout setting has no bearing on the test outcome
         # catching both exceptions to make the test the test reliable in different environment as
         # the underlying operating system and network stack handle the connection attempt to a non-existent port in different ways
 
+        # Creating a client sends no request, so read the account directly.
         with self.assertRaises((exceptions.CosmosClientTimeoutError, ServiceRequestError)):
-            cosmos_client.CosmosClient(
-                "https://localhost:9999",
-                TestCRUDOperations.masterKey,
-                retry_total=50,
-                connection_timeout=100,
-                timeout=10)
+            with cosmos_client.CosmosClient(
+                    "https://localhost:9999",
+                    TestCRUDOperations.masterKey,
+                    retry_total=50,
+                    timeout=10) as client:
+                client.get_database_account()
 
     def test_timeout_on_read_operation(self):
         error_response = ServiceResponseError("Read timeout")

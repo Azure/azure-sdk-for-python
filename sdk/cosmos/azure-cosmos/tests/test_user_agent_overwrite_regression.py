@@ -57,7 +57,11 @@ class TestUserAgentOverwriteRegression(unittest.TestCase):
                 "'masterKey' and 'host' to run the tests.")
 
     def _smoke_data_plane_call(self, client: CosmosClient) -> None:
-        """Read the account so the custom transport sees the outgoing request."""
+        """Reads the account so the test fails if the client cannot actually be used.
+
+        Item, database, and container operations don't go through a custom transport, so
+        the test reads the account, which does.
+        """
         assert client.get_database_account().DatabasesLink
 
     def _assert_user_agent_headers(self, capture: _UserAgentCaptureTransport, scenario: str) -> None:
@@ -97,7 +101,6 @@ class TestUserAgentOverwriteRegression(unittest.TestCase):
             user_agent="MyApp/1.0",
             user_agent_overwrite=True,
             read_consistency_strategy="Session",
-            connection_timeout=10,
             read_timeout=10,
             transport=capture,
         )

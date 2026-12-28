@@ -93,7 +93,7 @@ def point_read_fixture(request, monkeypatch):
     client = ItemOperationClient({})
     client._acquire = Mock(side_effect=acquire)
     connection = SimpleNamespace(
-        default_headers={}, session=None, _item_session=None, _container_properties_cache={},
+        default_headers={}, _container_properties_cache={},
         item_client=client, ReadItem=MagicMock(),
     )
     proxy = SimpleNamespace(container_link=_CONTAINER_LINK, client_connection=connection)

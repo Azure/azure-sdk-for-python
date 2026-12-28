@@ -140,6 +140,7 @@ class TestExcludedLocationsEmulator:
                 multiple_write_locations=True,
             )
             container: ContainerProxy = initialized_objects["col"]
+            container.client_connection._global_endpoint_manager.force_refresh_on_startup(None)
 
             custom_transport.reset_counters()
             # Inject the timeout into the Python metadata request, not the Rust driver.

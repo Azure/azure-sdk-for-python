@@ -94,8 +94,8 @@ class TestPreferredLocationsAsync:
             client = test_config.TestConfig.create_data_client_async_for_endpoint(
                 default_endpoint, preferred_locations=preferred_location
             )
-            # this will setup the location cache
             await client.__aenter__()
+            await client.client_connection._global_endpoint_manager.force_refresh_on_startup(None)
         finally:
             _global_endpoint_manager_async._GlobalEndpointManager._GetDatabaseAccountStub = self.original_getDatabaseAccountStub
             _cosmos_client_connection_async.CosmosClientConnection.health_check = self.original_getDatabaseAccountCheck

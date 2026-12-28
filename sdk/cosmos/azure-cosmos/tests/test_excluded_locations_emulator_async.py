@@ -106,6 +106,7 @@ class TestExcludedLocationsEmulatorAsync:
                                     preferred_locations=preferred_locations,
                                     excluded_locations=client_excluded_locations,
                                     multiple_write_locations=True) as client:
+                await client.client_connection._global_endpoint_manager.force_refresh_on_startup(None)
                 db, container = await init_container(client, DATABASE_ID, SINGLE_PARTITION_PREFIX_PK_CONTAINER_ID)
 
                 await custom_transport.reset_counters()

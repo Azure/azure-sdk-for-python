@@ -125,6 +125,17 @@ HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADER
 }
 
 
+def check_timeout(timeout, name="timeout"):
+    """Raise if timeout is not None or a number of seconds from 1 up to, but not including, 2**64."""
+    if timeout is None:
+        return
+    if isinstance(timeout, bool) or not isinstance(timeout, (float, int)):
+        raise TypeError(f"{name} must be a number of seconds.")
+    # A large integer below the limit can round up to it when sent as seconds.
+    if not 1 <= timeout < 2**64 or float(timeout) >= 2**64:
+        raise ValueError(f"{name} must be finite, at least one second and less than 2**64.")
+
+
 def _add_headers(headers, conditions, raw, operation, unsupported_headers):
     if not isinstance(raw, Mapping):
         raise TypeError("initial_headers must be a mapping.")

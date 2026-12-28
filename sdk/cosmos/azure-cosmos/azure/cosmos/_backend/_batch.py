@@ -32,11 +32,10 @@ def prepare_batch(container, operations, partition_key, kwargs, hook, default_ti
     compact = connection._enable_compact_utf8_item_writes and any(  # pylint: disable=protected-access
         "resourceBody" in entry for entry in body
     )
-    pk = normalized_key(partition_key)
     return PreparedWrite(
-        op, container.container_link, None, None, binding_partition_key(pk),
+        op, container.container_link, None, None, binding_partition_key(normalized_key(partition_key)),
         serialize_body_to_bytes(body, ensure_ascii=not compact, allow_nan=False), settings, headers,
-    ), deadline, pk
+    ), deadline
 
 
 def check_batch_results(results, headers):

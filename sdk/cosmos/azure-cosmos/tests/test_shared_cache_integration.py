@@ -64,7 +64,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
         execution paths, which are an implementation detail of the SDK.
         """
         provider = self._get_routing_provider(client)
-        provider.get_routing_map(container.container_link, feed_options=None)
+        return provider.get_routing_map(container.container_link, feed_options=None)
 
     def test_multi_client_shared_cache_reads(self):
         """Two clients to the same endpoint share the routing map after the first read."""
@@ -107,21 +107,21 @@ class TestSharedCacheIntegration(unittest.TestCase):
             self.assertTrue(len(results) > 0)
 
     def test_clear_cache_triggers_repopulation(self):
-        """After clear_cache(), the next operation transparently re-populates."""
-        # Populate cache
-        self.container.read_item("shared-cache-item-0", partition_key="pk-0")
+        """The next routing map lookup repopulates the cleared cache."""
+        original = self._populate_cache(self.client1, self.container)
         cache = self._get_cache_dict(self.client1)
-        self.assertTrue(len(cache) > 0)
+        self.assertIn(original, cache.values())
 
         # Clear cache
         provider = self._get_routing_provider(self.client1)
         provider.clear_cache()
 
-        # Next read transparently re-populates — verify the read succeeds
+        self.assertFalse(cache)
         result = self.container.read_item("shared-cache-item-0", partition_key="pk-0")
         self.assertEqual(result["id"], "shared-cache-item-0")
-        cache = self._get_cache_dict(self.client1)
-        self.assertTrue(len(cache) > 0, "Cache should be re-populated after read")
+        refreshed = self._populate_cache(self.client1, self.container)
+        self.assertIsNot(refreshed, original)
+        self.assertIn(refreshed, cache.values())
 
     def test_clear_cache_propagates_to_shared_clients(self):
         """clear_cache() clears the shared dict in place, preserving identity across clients."""
@@ -129,8 +129,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
             container2 = client2.get_database_client(self.TEST_DATABASE_ID).get_container_client(
                 self.TEST_CONTAINER_ID)
 
-            # Both populate via client1
-            self.container.read_item("shared-cache-item-0", partition_key="pk-0")
+            self._populate_cache(self.client1, self.container)
             old_cache = self._get_cache_dict(self.client1)
             self.assertTrue(len(old_cache) > 0)
 
@@ -144,9 +143,11 @@ class TestSharedCacheIntegration(unittest.TestCase):
             self.assertIs(cache1, cache2, "Both clients should reference the same dict after clear_cache")
             self.assertEqual(len(cache1), 0)
 
-            # Client2 read re-populates
             result = container2.read_item("shared-cache-item-2", partition_key="pk-2")
             self.assertEqual(result["id"], "shared-cache-item-2")
+            refreshed = self._populate_cache(client2, container2)
+            self.assertIn(refreshed, cache1.values())
+            self.assertIs(self._populate_cache(self.client1, self.container), refreshed)
 
     def test_different_endpoints_isolated_with_emulator(self):
         """Emulator client cache is isolated from a different endpoint."""
@@ -170,6 +171,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
         """All CRUD operations work correctly with PKRange-based routing maps."""
         crud_id = f"crud-{uuid.uuid4()}"
         self.addCleanup(_delete_item_if_present, self.container, crud_id, "crud-pk")
+        original = self._populate_cache(self.client1, self.container)
 
         # Create
         item = self.container.create_item({"id": crud_id, "pk": "crud-pk", "data": "test"})
@@ -204,7 +206,7 @@ class TestSharedCacheIntegration(unittest.TestCase):
 
         # Verify cache still has PKRange-based routing map
         cache = self._get_cache_dict(self.client1)
-        self.assertTrue(len(cache) > 0)
+        self.assertIn(original, cache.values())
 
     def test_pkrange_in_change_feed(self):
         """Change feed operations work with PKRange-based routing maps."""
