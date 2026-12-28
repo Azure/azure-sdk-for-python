@@ -33,7 +33,32 @@ class TestSamples(AzureRecordedTestCase):
 
     # To run this test with a specific sample, use:
     # pytest tests/samples/test_samples.py::TestSamples::test_agent_tools_samples[sample_agent_memory_search]
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_agent_name,
+        EnvVar.foundry_model_name,
+        EnvVar.image_generation_model_deployment_name,
+        EnvVar.bing_project_connection_id,
+        EnvVar.ai_search_project_connection_id,
+        EnvVar.bing_custom_search_project_connection_id,
+        EnvVar.fabric_project_connection_id,
+        EnvVar.openapi_project_connection_id,
+        EnvVar.ai_search_index_name,
+        EnvVar.mcp_project_connection_id,
+        EnvVar.browser_automation_project_connection_id,
+        EnvVar.sharepoint_project_connection_id,
+        EnvVar.fabric_iq_project_connection_id,
+        EnvVar.work_iq_project_connection_id,
+        EnvVar.web_iq_project_connection_id,
+        EnvVar.bing_custom_search_instance_name,
+        EnvVar.ai_search_user_input,
+        EnvVar.sharepoint_user_input,
+        EnvVar.fabric_user_input,
+        EnvVar.bing_custom_user_input,
+        EnvVar.fabric_iq_user_input,
+        EnvVar.work_iq_user_input,
+        EnvVar.web_iq_user_input,
+    )
     @additionalSampleTests(
         [
             AdditionalSampleTestDetail(
@@ -77,7 +102,12 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.memory_store_chat_model_deployment_name,
+        EnvVar.memory_store_embedding_model_deployment_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     # To run this test: pytest tests/samples/test_samples.py::TestSamples::test_memory_samples -s
@@ -97,7 +127,11 @@ class TestSamples(AzureRecordedTestCase):
             ],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_agent_name,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agents_samples(self, sample_path: str, **kwargs) -> None:
@@ -144,7 +178,10 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_connections_samples(self, sample_path: str, **kwargs) -> None:
@@ -162,7 +199,10 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_files_samples(self, sample_path: str, **kwargs) -> None:
@@ -178,7 +218,10 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_deployments_samples(self, sample_path: str, **kwargs) -> None:
@@ -221,7 +264,10 @@ class TestSamples(AzureRecordedTestCase):
         # is still validated end-to-end by `executor.execute()` (any exception
         # fails the test).
 
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     # @additionalSampleTests(
     #     [
     #         AdditionalSampleTestDetail(
@@ -270,7 +316,10 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_chat_completions_samples(self, sample_path: str, **kwargs) -> None:
@@ -279,7 +328,12 @@ class TestSamples(AzureRecordedTestCase):
         executor.execute()
         executor.validate_print_calls_by_llm()
 
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.foundry_agent_container_image,
+        EnvVar.foundry_hosted_agent_name,
+    )
     @additionalSampleTests(
         [
             AdditionalSampleTestDetail(
@@ -378,7 +432,10 @@ class TestSamples(AzureRecordedTestCase):
             ],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_skills_samples(self, sample_path: str, **kwargs) -> None:
@@ -394,7 +451,10 @@ class TestSamples(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_toolboxes_samples(self, sample_path: str, **kwargs) -> None:

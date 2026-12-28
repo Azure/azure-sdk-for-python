@@ -60,7 +60,7 @@ from sample_executor import SyncSampleExecutor, get_sample_paths, SamplePathPass
 from test_samples_helpers import get_sample_env_vars
 
 class TestSamples(AzureRecordedTestCase):
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name, EnvVar.foundry_agent_name)
     @pytest.mark.parametrize(
         "sample_path",
         get_sample_paths(
@@ -102,7 +102,7 @@ from test_samples_helpers import get_sample_env_vars
 
 class TestSamplesAsync(AzureRecordedTestCase):
 
-    @queryServicePreparer(*EnvVar)
+    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name, EnvVar.foundry_agent_name)
     @pytest.mark.parametrize(
         "sample_path",
         get_async_sample_paths(
@@ -129,7 +129,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
 ## Key pieces
 
 - `@queryServicePreparer(...)`: Defined in `tests/test_base.py`. It wraps `EnvironmentVariableLoader` and loads only the `EnvVar` keys you pass. In live mode it reads each upper-cased variable (for example `FOUNDRY_PROJECT_ENDPOINT`) and sanitizes its value; in playback it supplies the sanitized value from `envVars`. Each value arrives in `kwargs` under the lower-case key. Use it without a trailing `()`.
-- Sample tests pass `*EnvVar` because samples read their environment dynamically; other tests pass only the keys they use, for example `@queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)`.
+- List every `EnvVar` key that the test's samples read with `os.environ` or `os.getenv`, plus `foundry_project_endpoint` and `foundry_model_name` when the test calls `validate_print_calls_by_llm`; LLM validation uses that project and model. In playback, the executor sets only the declared variables, so a missing key makes the sample read the real `.env` value or fail.
 - To add a variable, add an `EnvVar` member (its value is the member name) and its sanitized value to `envVars`:
 
 ```python
@@ -170,7 +170,7 @@ If a sample supports optional environment variables (for optional features/paths
 ```python
 from sample_executor import AdditionalSampleTestDetail, additionalSampleTests
 
-@queryServicePreparer(*EnvVar)
+@queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
 @additionalSampleTests(
     [
         AdditionalSampleTestDetail(
