@@ -4,12 +4,15 @@
 # license information.
 # --------------------------------------------------------------------------
 
+import io
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
+import tarfile
 import zipfile
 
 import pytest
@@ -17,13 +20,14 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 TEMPLATES = REPO_ROOT / "eng" / "pipelines" / "templates"
-RUST_GATE = "${{ if parameters.InstallMsRustToolchain }}"
-RUST_PARAMETERS = (
-    "InstallMsRustToolchain",
-    "MsRustWorkingDirectory",
-    "MsRustToolchainFeed",
-    "MsRustAdditionalTargets",
+RUST_GATE = "${{ if ne(parameters.RustToolchain, 'none') }}"
+MS_GATE = "${{ if eq(parameters.RustToolchain, 'ms') }}"
+PUBLIC_GATE = "${{ if eq(parameters.RustToolchain, 'public') }}"
+PUBLIC_ELSEIF = "${{ elseif eq(parameters.RustToolchain, 'public') }}"
+RUST_MODE = (
+    "${{ iif(parameters.UseRust, " "iif(eq(variables['System.TeamProject'], 'internal'), 'ms', 'public')," " 'none') }}"
 )
+FORWARD_RUST_MODE = "${{ parameters.RustToolchain }}"
 
 
 def load_template(relative_path):
@@ -44,6 +48,26 @@ def run_powershell(script, **environment):
     )
 
 
+def template_step(job, name):
+    # Match by template rather than position; jobs may add steps around the build.
+    return next(
+        step for step in job["steps"] if isinstance(step, dict) and step.get("template", "").endswith("/" + name)
+    )
+
+
+CARGO_FEED_ENV = {
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN": "$(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)",
+    "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER": (
+        "$(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)"
+    ),
+}
+
+
+def install_step(name, template="steps/install-msrust-toolchain.yml"):
+    steps = load_template(template)["steps"]
+    return next(step for step in steps if step.get("displayName") == name)["pwsh"]
+
+
 def test_analysis_checkout_has_history_for_api_comparison():
     jobs = load_template("jobs/ci.yml")
     analyze = next(job for job in jobs["jobs"] if job.get("job") == "Analyze")
@@ -57,29 +81,28 @@ def test_rust_support_is_disabled_by_default_and_forwarded():
     archetype = load_template("stages/archetype-sdk-client.yml")
     jobs = load_template("jobs/ci.yml")
     build = load_template("steps/build-package-artifacts.yml")
-    for template in (archetype, jobs, build):
-        defaults = {
-            parameter["name"]: parameter["default"]
-            for parameter in template["parameters"]
-            if parameter["name"] in RUST_PARAMETERS
-        }
-        assert defaults["InstallMsRustToolchain"] is False
-        assert all(defaults[name] == "" for name in RUST_PARAMETERS[1:])
+    for template in (jobs, build):
+        defaults = {parameter["name"]: parameter.get("default") for parameter in template["parameters"]}
+        assert defaults["RustToolchain"] == "none"
 
     build_stage = next(stage for stage in archetype["extends"]["parameters"]["stages"] if stage.get("stage") == "Build")
     forwarded = build_stage["jobs"][0]["parameters"]
-    assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in RUST_PARAMETERS)
+    assert forwarded["RustToolchain"] == RUST_MODE
+    config = yaml.safe_load((REPO_ROOT / "sdk/storage/ci.yml").read_text())["extends"]["parameters"]
+    assert config["UseRust"] is True
+    assert next(p for p in archetype["parameters"] if p["name"] == "UseRust")["default"] is False
 
     job_defaults = {parameter["name"]: parameter.get("default") for parameter in jobs["parameters"]}
     assert job_defaults["BuildTimeoutInMinutes"] == 90
-    timeout_gate = "${{ if and(parameters.InstallMsRustToolchain, lt(parameters.BuildTimeoutInMinutes, 240)) }}"
+    assert config["BuildTimeoutInMinutes"] == 240
     for job in jobs["jobs"]:
         if job.get("job") not in ("Build_Linux", "Build_Windows", "Build_MacOS"):
             continue
-        assert job[timeout_gate]["timeoutInMinutes"] == 240
-        assert job["${{ else }}"]["timeoutInMinutes"] == "${{ parameters.BuildTimeoutInMinutes }}"
-        forwarded = job["steps"][0]["parameters"]
-        assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in RUST_PARAMETERS)
+        # Services set their own budget; shared templates must not override it for Rust.
+        assert job["timeoutInMinutes"] == "${{ parameters.BuildTimeoutInMinutes }}"
+        assert not any("RustToolchain" in key for key in job)
+        forwarded = template_step(job, "build-package-artifacts.yml")["parameters"]
+        assert forwarded["RustToolchain"] == FORWARD_RUST_MODE
 
 
 def test_sbom_timeout_is_preserved_with_rust_documentation_configuration():
@@ -94,7 +117,7 @@ def test_sbom_timeout_is_preserved_with_rust_documentation_configuration():
     for job in jobs["jobs"]:
         if job.get("job") not in ("Build_Extended", "Build_Documentation"):
             continue
-        assert job["steps"][-1]["parameters"]["SbomGenerationTimeoutInMinutes"] == (
+        assert template_step(job, "build-extended-artifacts.yml")["parameters"]["SbomGenerationTimeoutInMinutes"] == (
             "${{ parameters.SbomGenerationTimeoutInMinutes }}"
         )
 
@@ -102,48 +125,95 @@ def test_sbom_timeout_is_preserved_with_rust_documentation_configuration():
 def test_rust_credentials_and_target_setup_are_opt_in():
     build = load_template("steps/build-package-artifacts.yml")
     install = next(step[RUST_GATE][0] for step in build["steps"] if RUST_GATE in step)
-    assert install["template"].endswith("install-msrust-toolchain.yml")
+    assert install["template"].endswith("install-rust-toolchain.yml")
+    assert install["parameters"]["RustToolchain"] == FORWARD_RUST_MODE
     assert install["parameters"]["Condition"] == "and(succeeded(), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))"
-    assert install["parameters"]["ToolchainFeed"] == "${{ parameters.MsRustToolchainFeed }}"
-    assert install["parameters"]["${{ if eq(parameters.ArtifactSuffix, 'windows') }}"] == {
-        "AdditionalTargets": "${{ parameters.MsRustAdditionalTargets }}"
-    }
 
     generate = next(step for step in build["steps"] if step.get("displayName") == "Generate Packages")
-    assert generate[RUST_GATE]["timeoutInMinutes"] == 210
-    assert generate["${{ else }}"]["timeoutInMinutes"] == 80
+    assert "timeoutInMinutes" not in generate and RUST_GATE not in generate
     assert generate["env"]["LOGLEVEL"] == "$(SDK_BUILD_LOGLEVEL)"
     assert generate["env"]["TMPDIR"] == "$(Agent.TempDirectory)"
     assert generate["env"]["AZURESDK_CIBW_STATE_DIR"] == "$(Agent.WorkFolder)/.azure-sdk-python-cibw"
     assert generate["env"]["AZURESDK_REMOVE_CIBW_IMAGES"] is True
-    assert generate["env"][RUST_GATE]["MSRUSTUP_ACCESS_TOKEN"] == "$(System.AccessToken)"
+    assert generate["env"][MS_GATE]["MSRUSTUP_ACCESS_TOKEN"] == "$(System.AccessToken)"
     assert "MSRUSTUP_ACCESS_TOKEN" not in generate["env"]
+    # Both toolchains fetch crates through the authenticated mirror.
+    assert generate["env"][RUST_GATE] == CARGO_FEED_ENV
 
+    setup = load_template("steps/install-rust-toolchain.yml")["steps"]
+    assert setup[1][MS_GATE][0]["template"] == "install-msrust-toolchain.yml"
+    public_install = setup[2][PUBLIC_GATE][0]
+    assert public_install["workingDirectory"] == "$(RustWorkingDirectory)"
+    assert "rustup') target add $env:RUSTADDITIONALTARGETS" in public_install["pwsh"]
+    assert "MSRUSTUP_" not in public_install["pwsh"]
     installer = load_template("steps/install-msrust-toolchain.yml")
     assert all(step["condition"] == "${{ parameters.Condition }}" for step in installer["steps"])
-    cargo_auth = next(step for step in installer["steps"] if step.get("task") == "CargoAuthenticate@0")
+    assert (
+        next(step for step in installer["steps"] if step.get("task") == "RustInstaller@1")["inputs"][
+            "additionalTargets"
+        ]
+        == "$(RustAdditionalTargets)"
+    )
+    assert not any(step.get("task") == "CargoAuthenticate@0" for step in installer["steps"])
+    feeds = setup[3]
+    assert feeds["template"] == "configure-cargo-feed.yml"
+    assert feeds["parameters"]["Condition"] == (
+        "and(succeeded(), in(variables['AZSDK_RUST_TOOLCHAIN'], 'ms', 'public'))"
+    )
+    feed_steps = load_template("steps/configure-cargo-feed.yml")["steps"]
+    assert all(step["condition"] == "${{ parameters.Condition }}" for step in feed_steps)
+    cargo_auth = next(step for step in feed_steps if step.get("task") == "CargoAuthenticate@0")
     assert cargo_auth["env"] == {"SYSTEM_ACCESSTOKEN": "$(VSS_NUGET_ACCESSTOKEN)"}
 
     provision = next(
         step for step in build["steps"] if step.get("displayName") == "Pre-provision CPython for cibuildwheel"
     )
-    assert provision["env"]["INSTALL_MS_RUST_TOOLCHAIN"] == "${{ format('{0}', parameters.InstallMsRustToolchain) }}"
     assert "variable=AZURESDK_PYTHON_NUGET_FEED]" in provision["pwsh"]
     assert "variable=AZURESDK_PYTHON_ARM64_LIBS]true" in provision["pwsh"]
     assert "variable=PYTHON_ARM64_LIB_DIR]" not in provision["pwsh"]
+
+
+def test_rust_package_is_the_services_single_toolchain_pin(tmp_path):
+    locate = load_template("steps/install-rust-toolchain.yml")["steps"][0]["pwsh"]
+    environment = {"BUILD_SOURCESDIRECTORY": str(tmp_path), "SERVICE_DIRECTORY": "storage", "RUST_BUILD_MODE": "ms"}
+    result = run_powershell(locate, **environment)
+    assert result.returncode != 0
+    assert "found 0" in result.stderr
+
+    package = tmp_path / "sdk/storage/azure-storage-extensionstransfer"
+    package.mkdir(parents=True)
+    (package / "rust-toolchain.toml").write_text('channel = "1.97.0"\n')
+    result = run_powershell(locate, **environment)
+    assert result.returncode == 0, result.stderr
+    assert f"variable=RustWorkingDirectory]{package}" in result.stdout
+    assert "variable=AZSDK_RUST_TOOLCHAIN]ms" in result.stdout
+
+    other = tmp_path / "sdk/storage/other"
+    other.mkdir()
+    (other / "rust-toolchain.toml").write_text('channel = "1.97.0"\n')
+    result = run_powershell(locate, **environment)
+    assert result.returncode != 0
+    assert "found 2" in result.stderr
+    assert "variable=AZSDK_RUST_TOOLCHAIN" not in result.stdout
 
 
 def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
     from cibuildwheel.oci_container import OCIContainerEngineConfig
 
     build = load_template("steps/build-package-artifacts.yml")
-    cache_gate = "${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}"
-    gated = [step[cache_gate] for step in build["steps"] if cache_gate in step]
-    assert len(gated) == 2
-    (mount, cache), (prepare,) = gated
+    public_steps = {
+        step["displayName"]: step
+        for group in build["steps"]
+        if isinstance(group, dict)
+        for step in group.get(PUBLIC_GATE, [])
+    }
+    mount = public_steps["Mount Cargo target cache into build containers"]
+    cache = public_steps["Cache Cargo target directories"]
+    prepare = public_steps["Prepare Cargo target cache"]
     for step in (mount, cache, prepare):
         assert "eq(variables['Agent.OS'], 'Linux')" in step["condition"]
-        assert "eq(variables['ENABLE_EXTENSION_BUILD'], 'true')" in step["condition"]
+    for step in (mount, cache):
+        assert "eq(variables['AZSDK_RUST_TOOLCHAIN'], 'public')" in step["condition"]
     assert prepare["condition"].startswith("and(always()")
 
     result = run_powershell(mount["pwsh"].replace("$(Pipeline.Workspace)", str(tmp_path)))
@@ -161,7 +231,7 @@ def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
 
     assert cache["task"] == "Cache@2"
     assert cache["inputs"]["path"] == "$(CARGO_TARGET_CACHE)"
-    assert "Cargo.lock" in cache["inputs"]["key"] and "rust-toolchain.toml" in cache["inputs"]["key"]
+    assert "| public |" in cache["inputs"]["key"] and "rust-toolchain.toml" in cache["inputs"]["key"]
     assert prepare["env"] == {"CACHE": "$(CARGO_TARGET_CACHE)"}
     assert "set -eu" in prepare["script"]
     assert (
@@ -177,12 +247,11 @@ def test_linux_rust_builds_cache_cargo_target_directories(tmp_path):
 )
 def test_cargo_cache_cleanup_fails_when_ownership_change_fails(tmp_path):
     build = load_template("steps/build-package-artifacts.yml")
-    cache_gate = "${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}"
     prepare = next(
         nested_step
         for step in build["steps"]
-        if cache_gate in step
-        for nested_step in step[cache_gate]
+        if isinstance(step, dict)
+        for nested_step in step.get(PUBLIC_GATE, [])
         if nested_step.get("displayName") == "Prepare Cargo target cache"
     )
     cache_path = tmp_path / "cargo-target-cache"
@@ -201,7 +270,7 @@ def test_cargo_cache_cleanup_fails_when_ownership_change_fails(tmp_path):
     assert result.returncode != 0
 
 
-@pytest.mark.parametrize("rust", ["true", "false"])
+@pytest.mark.parametrize("rust", ["ms", "public", "none"])
 def test_windows_provisioning_configuration(tmp_path, rust):
     build = load_template("steps/build-package-artifacts.yml")
     provision = next(
@@ -211,14 +280,14 @@ def test_windows_provisioning_configuration(tmp_path, rust):
         "and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))"
     )
     script = provision["pwsh"].replace("$(Agent.TempDirectory)", str(tmp_path))
-    result = run_powershell(script, INSTALL_MS_RUST_TOOLCHAIN=rust)
+    result = run_powershell(script, AZSDK_RUST_TOOLCHAIN="" if rust == "none" else rust)
     assert result.returncode == 0, result.stderr
     assert "variable=CIBW_CACHE_PATH]" in result.stdout
     assert (
         "variable=AZURESDK_PYTHON_NUGET_FEED]"
         "https://pkgs.dev.azure.com/azure-sdk/public/_packaging/azure-sdk-for-net/nuget/v3/index.json"
     ) in result.stdout
-    assert ("variable=AZURESDK_PYTHON_ARM64_LIBS]true" in result.stdout) is (rust == "true")
+    assert ("variable=AZURESDK_PYTHON_ARM64_LIBS]true" in result.stdout) is (rust != "none")
     assert "variable=PYTHON_ARM64_LIB_DIR]" not in result.stdout
 
 
@@ -244,11 +313,9 @@ def test_dev_requirements_share_selected_target_provisioning(tmp_path):
 def test_live_test_rust_support_is_opt_in_and_forwarded():
     archetype = load_template("stages/archetype-sdk-tests.yml")
     live = load_template("jobs/live.tests.yml")
-    parameters = RUST_PARAMETERS[:3]
-    for template in (archetype, live):
-        defaults = {parameter["name"]: parameter.get("default") for parameter in template["parameters"]}
-        assert defaults["InstallMsRustToolchain"] is False
-        assert all(defaults[name] == "" for name in parameters[1:])
+    assert next(p for p in archetype["parameters"] if p["name"] == "UseRust")["default"] is False
+    defaults = {parameter["name"]: parameter.get("default") for parameter in live["parameters"]}
+    assert defaults["RustToolchain"] == "none"
 
     stages = archetype["extends"]["parameters"]["stages"][0]
     clouds = next(iter(stages.values()))[0]
@@ -259,23 +326,36 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     matrix_gate = next(iter(matrix_types.values()))[0]
     matrix = next(iter(matrix_gate.values()))[0]
     forwarded = matrix["parameters"]["AdditionalParameters"]
-    assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in parameters)
+    assert forwarded["RustToolchain"] == RUST_MODE
 
     steps = live["jobs"][0]["steps"]
-    install = next(step[RUST_GATE][0] for step in steps if isinstance(step, dict) and RUST_GATE in step)
-    assert install["template"].endswith("install-msrust-toolchain.yml")
+    (install,) = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
+    # TOML is read with Python (tomllib) before build-test.yml selects Python.
+    python = steps.index(
+        {
+            "template": "/eng/pipelines/templates/steps/use-python-version.yml",
+            "parameters": {"versionSpec": "$(PythonVersion)"},
+        }
+    )
+    detect = next(
+        step
+        for step in steps
+        if isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
+    )
+    assert python < steps.index(detect)
+    assert install["template"].endswith("install-rust-toolchain.yml")
     assert install["parameters"] == {
-        "ToolchainFeed": "${{ parameters.MsRustToolchainFeed }}",
-        "WorkingDirectory": "${{ parameters.MsRustWorkingDirectory }}",
+        "RustToolchain": "${{ parameters.RustToolchain }}",
+        "ServiceDirectory": "${{ parameters.ServiceDirectory }}",
         "Condition": "and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))",
     }
     test = next(
         step for step in steps if isinstance(step, dict) and step.get("template", "").endswith("build-test.yml")
     )
-    credentials = test["parameters"]["EnvVars"][RUST_GATE]
+    credentials = test["parameters"]["EnvVars"][MS_GATE]
     build = load_template("steps/build-package-artifacts.yml")
     generate = next(step for step in build["steps"] if step.get("displayName") == "Generate Packages")
-    assert credentials == generate["env"][RUST_GATE]
+    assert credentials == generate["env"][MS_GATE]
     assert "${{ insert }}" in test["parameters"]["EnvVars"]
     assert steps.index(next(step for step in steps if isinstance(step, dict) and RUST_GATE in step)) < steps.index(test)
 
@@ -289,8 +369,8 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
         ) == "${{ parameters.EnvVars }}"
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-def test_live_test_container_forwarding_preserves_non_rust_builds(enabled):
+@pytest.mark.parametrize("mode", ["none", "public", "ms"])
+def test_container_forwarding_is_shared_by_wheel_builds_and_live_tests(mode):
     steps = load_template("jobs/live.tests.yml")["jobs"][0]["steps"]
     configure = next(
         step
@@ -302,92 +382,90 @@ def test_live_test_container_forwarding_preserves_non_rust_builds(enabled):
         step for step in build_steps if step.get("displayName") == "Forward build environment to cibuildwheel"
     )
     assert configure["env"] == build_forwarding["env"]
-    extra = configure["env"][RUST_GATE]["RUST_ENVIRONMENT_PASS"] if enabled else ""
-    result = run_powershell(configure["pwsh"], RUST_ENVIRONMENT_PASS=extra)
-    assert result.returncode == 0, result.stderr
-    expected = "PIP_INDEX_URL" + (" " + extra if enabled else "")
-    assert f"variable=CIBW_ENVIRONMENT_PASS_LINUX]{expected}\n" in result.stdout
-    assert "variable=CIBW_ARCHS]native" in result.stdout
-    assert "variable=CIBW_SKIP]pp* *musllinux*" in result.stdout
-    assert "variable=CIBW_TEST_SKIP]*" in result.stdout
+    gate = {"public": PUBLIC_ELSEIF, "ms": MS_GATE}.get(mode)
+    extra = configure["env"][gate]["RUST_ENVIRONMENT_PASS"] if gate else ""
+    for step in (configure, build_forwarding):
+        result = run_powershell(step["pwsh"], RUST_ENVIRONMENT_PASS=extra, AZSDK_RUST_TOOLCHAIN=mode if gate else "")
+        assert result.returncode == 0, result.stderr
+        names = result.stdout.split("variable=CIBW_ENVIRONMENT_PASS_LINUX]", 1)[1].splitlines()[0].split()
+        if mode == "ms":
+            assert "MSRUSTUP_TOOLCHAIN" in names and "MSRUSTUP_ACCESS_TOKEN" in names
+            assert "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN" in names
+            assert "AZSDK_RUST_TOOLCHAIN" in names
+        else:
+            cargo = [
+                "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX",
+                "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN",
+                "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
+            ]
+            assert names == (
+                ["PIP_INDEX_URL", "AZSDK_RUST_TOOLCHAIN", *cargo] if mode == "public" else ["PIP_INDEX_URL"]
+            )
+        if step is configure:
+            assert "variable=CIBW_ARCHS]native" in result.stdout
+            assert "variable=CIBW_SKIP]pp* *musllinux*" in result.stdout
+            assert "variable=CIBW_TEST_SKIP]*" in result.stdout
 
 
 def test_documentation_forwards_host_rust_configuration():
     jobs = load_template("jobs/ci.yml")
-    documentation = next(job for job in jobs["jobs"] if job.get("job") == "Build_Documentation")
-    forwarded = documentation["steps"][-1]["parameters"]
-    assert all(forwarded[name] == "${{ parameters." + name + " }}" for name in RUST_PARAMETERS[:3])
-    assert "MsRustAdditionalTargets" not in forwarded
-
-    extended = next(job for job in jobs["jobs"] if job.get("job") == "Build_Extended")
-    assert "InstallMsRustToolchain" not in extended["steps"][-1]["parameters"]
+    for job in (job for job in jobs["jobs"] if job.get("job") in ("Build_Extended", "Build_Documentation")):
+        forwarded = template_step(job, "build-extended-artifacts.yml")["parameters"]
+        assert forwarded["RustToolchain"] == FORWARD_RUST_MODE
 
     build = load_template("steps/build-extended-artifacts.yml")
     defaults = {parameter["name"]: parameter["default"] for parameter in build["parameters"]}
-    assert defaults["InstallMsRustToolchain"] is False
-    assert defaults["MsRustWorkingDirectory"] == ""
-    assert defaults["MsRustToolchainFeed"] == ""
+    assert defaults["RustToolchain"] == "none"
 
-    rust_gate = "${{ if and(parameters.InstallMsRustToolchain, parameters.BuildDocs) }}"
-    install = next(step[rust_gate][0] for step in build["steps"] if rust_gate in step)
-    assert install["template"].endswith("install-msrust-toolchain.yml")
+    docs_gate = "${{ if eq(parameters.BuildDocs, 'true') }}"
+    docs_group = next(step for step in build["steps"] if docs_gate in step)[docs_gate]
+    # Only sphinx builds from source, so Rust is installed inside the docs block and before Generate Docs.
+    install = docs_group[0][RUST_GATE][0]
+    assert install["template"].endswith("install-rust-toolchain.yml")
     assert install["parameters"] == {
-        "ToolchainFeed": "${{ parameters.MsRustToolchainFeed }}",
-        "WorkingDirectory": "${{ parameters.MsRustWorkingDirectory }}",
+        "RustToolchain": FORWARD_RUST_MODE,
+        "ServiceDirectory": "${{ parameters.ServiceDirectory }}",
     }
-
-    docs_group = next(step for step in build["steps"] if "${{ if eq(parameters.BuildDocs, 'true') }}" in step)
-    docs = docs_group["${{ if eq(parameters.BuildDocs, 'true') }}"][0]
-    assert build["steps"].index(next(step for step in build["steps"] if rust_gate in step)) < build["steps"].index(
-        docs_group
-    )
+    assert not any(RUST_GATE in step for step in build["steps"])
+    docs = docs_group[1]
     assert docs["displayName"] == "Generate Docs"
-    assert set(docs["env"]) == {RUST_GATE}
-    assert docs["env"][RUST_GATE] == {
+    assert set(docs["env"]) == {MS_GATE, RUST_GATE}
+    assert docs["env"][MS_GATE] == {
         "MSRUSTUP_ACCESS_TOKEN": "$(System.AccessToken)",
         "MSRUSTUP_FEED_URL": "$(MSRUSTUP_FEED_URL)",
-        "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN": "$(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)",
-        "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER": (
-            "$(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)"
-        ),
     }
+    assert docs["env"][RUST_GATE] == CARGO_FEED_ENV
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-def test_analyze_rust_setup_and_source_check_credentials_are_opt_in(enabled):
+@pytest.mark.parametrize("mode", ["none", "public", "ms"])
+def test_analyze_rust_setup_and_source_check_credentials_are_opt_in(mode):
     jobs = load_template("jobs/ci.yml")
     analyze_job = next(job for job in jobs["jobs"] if job.get("job") == "Analyze")
     steps = []
     for step in analyze_job["steps"]:
         if RUST_GATE in step:
-            if enabled:
+            if mode != "none":
                 steps.extend(step[RUST_GATE])
         else:
             steps.append(step)
 
-    installs = [step for step in steps if step.get("template", "").endswith("install-msrust-toolchain.yml")]
-    assert len(installs) == int(enabled)
+    installs = [step for step in steps if step.get("template", "").endswith("install-rust-toolchain.yml")]
+    assert len(installs) == int(mode != "none")
     analyze_call = next(step for step in steps if step.get("template", "").endswith("/analyze.yml"))
-    environment = {}
-    for key, value in analyze_call["parameters"]["EnvVars"].items():
-        if key == RUST_GATE:
-            if enabled:
-                environment.update(value)
-        else:
-            environment[key] = value
-    if enabled:
+    env_groups = analyze_call["parameters"]["EnvVars"]
+    assert set(env_groups) == {MS_GATE, RUST_GATE}
+    assert env_groups[RUST_GATE] == CARGO_FEED_ENV
+    if mode != "none":
         assert installs[0]["parameters"] == {
-            "ToolchainFeed": "${{ parameters.MsRustToolchainFeed }}",
-            "WorkingDirectory": "${{ parameters.MsRustWorkingDirectory }}",
+            "RustToolchain": FORWARD_RUST_MODE,
+            "ServiceDirectory": "${{ parameters.ServiceDirectory }}",
         }
-        assert steps.index(installs[0]) < steps.index(analyze_call)
-        assert environment == {
+        targeting = template_step({"steps": steps}, "resolve-package-targeting.yml")
+        assert steps.index(targeting) < steps.index(installs[0]) < steps.index(analyze_call)
+    if mode == "ms":
+        assert env_groups[MS_GATE] == {
             "MSRUSTUP_ACCESS_TOKEN": "$(System.AccessToken)",
             "MSRUSTUP_FEED_URL": "$(MSRUSTUP_FEED_URL)",
-            "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN": "$(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)",
-            "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER": (
-                "$(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)"
-            ),
         }
 
     analyze = load_template("steps/analyze.yml")
@@ -400,8 +478,6 @@ def test_analyze_rust_setup_and_source_check_credentials_are_opt_in(enabled):
         template = load_template(f"steps/{template_name}")
         assert template["parameters"]["EnvVars"] == {}
         assert all(step["env"] == "${{ parameters.EnvVars }}" for step in template["steps"])
-    if not enabled:
-        assert environment == {}
 
 
 @pytest.mark.parametrize("wheel_count", [0, 1, 5])
@@ -489,50 +565,286 @@ def test_platform_selection_uses_artifact_opt_in(tmp_path, sign_binaries):
     assert f"variable=SDK_BUILD_LOGLEVEL]{'DEBUG' if sign_binaries else 'INFO'}" in result.stdout
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-def test_container_forwarding_preserves_non_rust_builds(enabled):
+def test_rust_artifact_checks_cover_every_wheel_job_and_public_sdists():
     build = load_template("steps/build-package-artifacts.yml")
-    forwarding = next(
-        step for step in build["steps"] if step.get("displayName") == "Forward build environment to cibuildwheel"
+    verify = next(
+        step
+        for group in build["steps"]
+        if isinstance(group, dict)
+        for step in group.get(RUST_GATE, [])
+        if isinstance(step, dict) and step.get("displayName") == "Verify Rust toolchain in built artifacts"
     )
-    extra = forwarding["env"][RUST_GATE]["RUST_ENVIRONMENT_PASS"] if enabled else ""
+    assert verify["condition"] == "and(succeeded(), ne(variables['AZSDK_RUST_TOOLCHAIN'], ''))"
+    assert "--toolchain ${{ parameters.RustToolchain }}" in verify["pwsh"]
+    public_sdist = next(
+        step
+        for group in build["steps"]
+        if isinstance(group, dict)
+        for step in group.get(PUBLIC_GATE, [])
+        if step.get("displayName") == "Rebuild Rust sdist with public sources"
+    )
+    assert "verify_public_rust_sdist.py" in public_sdist["pwsh"]
+    release = load_template("stages/archetype-python-release.yml")
+    # Public builds can publish CI artifacts, but must not emit signing, release, or integration stages.
+    assert all("eq(variables['System.TeamProject'], 'internal')" in next(iter(group)) for group in release["stages"])
 
-    result = run_powershell(forwarding["pwsh"], RUST_ENVIRONMENT_PASS=extra)
 
-    assert result.returncode == 0, result.stderr
-    assert "variable=CIBW_ENVIRONMENT_PASS_LINUX]PIP_INDEX_URL" in result.stdout
-    assert ("MSRUSTUP_ACCESS_TOKEN" in result.stdout) is enabled
-    assert ("CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN" in result.stdout) is enabled
-
-
-@pytest.mark.parametrize("missing", ["feed", "directory", "toolchain"])
-def test_rust_installation_requires_explicit_configuration(tmp_path, missing):
-    validation = load_template("steps/install-msrust-toolchain.yml")["steps"][0]["pwsh"]
-    if missing != "toolchain":
-        (tmp_path / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "ms-prod-1.97"\n')
+@pytest.mark.parametrize(
+    "feed,directory,pin",
+    [
+        ("", "configured", 'channel = "ms-prod-1.97"\n'),
+        ("nuget-feed", "", 'channel = "ms-prod-1.97"\n'),
+        ("nuget-feed", "configured", None),
+        ("nuget-feed", "configured", 'profile = "minimal"\n'),
+        ("nuget-feed", "configured", 'channel = "1.97.0"\n'),
+        ("nuget-feed", "configured", 'channel = "ms-prod-1.97"\nchannel = "ms-prod-1.98"\n'),
+    ],
+)
+def test_rust_installation_requires_explicit_configuration(tmp_path, feed, directory, pin):
+    validation = install_step("Validate Rust build configuration")
+    (tmp_path / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.97.0"\n')
+    if pin is not None:
+        (tmp_path / "ms-rust-toolchain.toml").write_text("[toolchain]\n" + pin)
     result = run_powershell(
         validation,
-        RUST_TOOLCHAIN_FEED=(
-            "" if missing == "feed" else "https://pkgs.dev.azure.com/azure-sdk/_packaging/example/nuget/v3/index.json"
-        ),
-        RUST_WORKING_DIRECTORY="" if missing == "directory" else str(tmp_path),
+        RUST_TOOLCHAIN_FEED=feed,
+        RUST_WORKING_DIRECTORY=str(tmp_path) if directory else "",
+        BUILD_SOURCESDIRECTORY=str(REPO_ROOT),
     )
     assert result.returncode != 0
+    assert "variable=MsRustChannel" not in result.stdout
 
 
-def test_rust_installation_accepts_explicit_configuration(tmp_path):
-    validation = load_template("steps/install-msrust-toolchain.yml")["steps"][0]["pwsh"]
-    (tmp_path / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "ms-prod-1.97"\n')
+@pytest.mark.parametrize(
+    "pin,channel,components",
+    [
+        ('channel = "ms-prod-1.97"\nprofile = "minimal"\n', "ms-prod-1.97", ""),
+        ('channel = "ms-prod-1.98"\ncomponents = ["rustfmt", "clippy"]\n', "ms-prod-1.98", "rustfmt clippy"),
+    ],
+)
+def test_rust_installation_uses_microsoft_pin_without_rewriting_public_pin(tmp_path, pin, channel, components):
+    validation = install_step("Validate Rust build configuration")
+    public = tmp_path / "rust-toolchain.toml"
+    public.write_text('[toolchain]\nchannel = "1.97.0"\n')
+    (tmp_path / "ms-rust-toolchain.toml").write_text("[toolchain]\n" + pin)
     result = run_powershell(
         validation,
         RUST_TOOLCHAIN_FEED="https://pkgs.dev.azure.com/azure-sdk/_packaging/example/nuget/v3/index.json",
         RUST_WORKING_DIRECTORY=str(tmp_path),
+        BUILD_SOURCESDIRECTORY=str(REPO_ROOT),
     )
     assert result.returncode == 0, result.stderr
+    assert f"variable=MsRustChannel]{channel}\n" in result.stdout
+    assert f"variable=MsRustComponents]{components}\n" in result.stdout
+    assert public.read_text() == '[toolchain]\nchannel = "1.97.0"\n'
+
+
+def test_toml_to_json_prints_document_and_fails_clearly(tmp_path):
+    script = REPO_ROOT / "eng" / "scripts" / "toml_to_json.py"
+    pin = tmp_path / "ms-rust-toolchain.toml"
+    pin.write_text('[toolchain]\nchannel = "ms-prod-1.97"\ncomponents = ["rustfmt"]\n')
+    result = subprocess.run([sys.executable, str(script), str(pin)], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"toolchain": {"channel": "ms-prod-1.97", "components": ["rustfmt"]}}
+
+    for content, message in ((None, "file not found"), ('channel = "a"\nchannel = "b"\n', "invalid TOML")):
+        if content is not None:
+            pin.write_text(content)
+        else:
+            pin.unlink()
+        result = subprocess.run([sys.executable, str(script), str(pin)], capture_output=True, text=True, check=False)
+        assert result.returncode != 0
+        assert message in result.stderr
+
+
+def run_artifact_check(directory, *arguments):
+    script = REPO_ROOT / "eng" / "scripts" / "check_rust_artifacts.py"
+    return subprocess.run(
+        [sys.executable, str(script), str(directory), *arguments],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+RUSTC_SOURCE = b"/rustc/" + b"0123456789abcdef" * 2 + b"01234567/library/core/src/panicking.rs"
+
+
+@pytest.mark.parametrize(
+    "tag,extension,source",
+    [
+        ("manylinux_2_28_x86_64", "so", RUSTC_SOURCE),
+        ("macosx_11_0_arm64", "dylib", RUSTC_SOURCE),
+        ("win_arm64", "pyd", RUSTC_SOURCE.replace(b"/library", b"\\library", 1)),
+    ],
+)
+@pytest.mark.parametrize("actual,version", [("ms", b"1.97.1-ms-20261116.4"), ("public", b"rustc 1.97.0")])
+def test_artifact_check_compares_rust_wheel_provenance(tmp_path, tag, extension, source, actual, version):
+    with zipfile.ZipFile(tmp_path / f"pkg-0.1.0-cp311-abi3-{tag}.whl", "w") as wheel:
+        wheel.writestr(f"pkg/_native.{extension}", source + b" " + version)
+        wheel.writestr(f"pkg/_c_helper.{extension}", b"GCC: (GNU) 14.2.1")
+    assert run_artifact_check(tmp_path, "--toolchain", actual).returncode == 0
+    wrong_mode = "ms" if actual == "public" else "public"
+    result = run_artifact_check(tmp_path, "--toolchain", wrong_mode)
+    assert result.returncode != 0
+    compiler = "Microsoft Rust" if actual == "ms" else "public Rust"
+    assert f"pkg/_native.{extension} was built with {compiler}" in result.stderr
+
+
+def test_known_rust_wheel_fails_without_provenance_marker(tmp_path):
+    package = tmp_path / "pkg"
+    package.mkdir()
+    with zipfile.ZipFile(package / "pkg-0.1.0-cp311-abi3-win_arm64.whl", "w") as wheel:
+        wheel.writestr("pkg/_native.pyd", b"MZ missing compiler markers")
+    assert run_artifact_check(tmp_path).returncode == 0
+    result = run_artifact_check(tmp_path, "--toolchain", "public", "--rust-package", package.name)
+    assert result.returncode != 0
+    assert "no identifiable Rust binary" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "targeted,artifact_folder,passes",
+    [(False, False, True), (False, True, True), (True, False, False), (True, True, False)],
+)
+def test_artifact_check_requires_rust_wheels_when_the_package_is_targeted(tmp_path, targeted, artifact_folder, passes):
+    if targeted:
+        (tmp_path / "PackageInfo").mkdir()
+        (tmp_path / "PackageInfo" / "pkg.json").write_text('{"Name": "pkg"}')
+    if artifact_folder:
+        (tmp_path / "pkg").mkdir()
+    result = run_artifact_check(tmp_path, "--toolchain", "public", "--rust-package", "pkg")
+    assert (result.returncode == 0) is passes, result.stderr
+    if not passes:
+        assert "No Rust wheels built for pkg" in result.stderr
+
+
+@pytest.mark.parametrize("mode", ["ms", "public"])
+@pytest.mark.parametrize(
+    "pin_file,channel,passes",
+    [
+        ("rust-toolchain.toml", "1.97.0", True),
+        ("rust-toolchain.toml", "ms-prod-1.97", False),
+        ("ms-rust-toolchain.toml", "ms-prod-1.97", False),
+        ("rust-toolchain.toml", '[toolchain]\n"channel" = "ms-prod-1.97"\n', False),
+        ("rust-toolchain.toml", 'channel = "ms-prod-1.97"\nchannel = "1.97.0"\n', False),
+        ("rust-toolchain", "# public pin\n1.97.0\n", True),
+        ("rust-toolchain", "\n# internal pin\nms-prod-1.97\n", False),
+        ("rust-toolchain", "ms-prod-1.97", False),
+    ],
+)
+def test_artifact_check_rejects_internal_pins_in_sdists(tmp_path, mode, pin_file, channel, passes):
+    # Bare channels get a [toolchain] table; raw TOML covers quoted keys, invalid pins, and legacy files.
+    content = (channel if "\n" in channel else f'[toolchain]\nchannel = "{channel}"\n').encode()
+    with tarfile.open(tmp_path / "example-1.0.tar.gz", "w:gz") as archive:
+        member = tarfile.TarInfo(f"example-1.0/{pin_file}")
+        member.size = len(content)
+        archive.addfile(member, io.BytesIO(content))
+    result = run_artifact_check(tmp_path, "--toolchain", mode)
+    assert (result.returncode == 0) is passes, result.stderr
+
+
+@pytest.mark.parametrize(
+    "pyproject,compiled",
+    [
+        ('[project]\nname = "pure"\n', False),
+        ('[project]\nname = "native"\n\n[tool.cibuildwheel]\nbuild = "cp3*"\n', True),
+        ('[tool]\n"cibuildwheel" = { build = "cp3*" }\n', True),
+    ],
+)
+def test_live_tests_detect_compiled_requirements_from_parsed_toml(tmp_path, pyproject, compiled):
+    steps = load_template("jobs/live.tests.yml")["jobs"][0]["steps"]
+    detect = next(
+        step
+        for step in steps
+        if isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
+    )["pwsh"]
+    script = detect.replace("$(Build.SourcesDirectory)", str(tmp_path)).replace(
+        "${{ parameters.ServiceDirectory }}", "storage"
+    )
+    (tmp_path / "eng" / "scripts").mkdir(parents=True)
+    shutil.copy(REPO_ROOT / "eng" / "scripts" / "toml_to_json.py", tmp_path / "eng" / "scripts")
+    package = tmp_path / "sdk" / "storage" / "pkg"
+    package.mkdir(parents=True)
+    (package / "pyproject.toml").write_text(pyproject)
+    result = run_powershell(script, PATH=os.pathsep.join((str(Path(sys.executable).parent), os.environ["PATH"])))
+    assert result.returncode == 0, result.stderr
+    assert ("variable=CIBUILDWHEEL_DEV_REQ]true" in result.stdout) is compiled
+
+
+def test_public_sdist_rebuild_uses_the_archive_and_public_sources(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "eng" / "scripts"))
+    from verify_public_rust_sdist import verify_sdist
+
+    archive = tmp_path / "pkg-0.1.0.tar.gz"
+    pin = b'[toolchain]\nchannel = "1.97.0"\n'
+    with tarfile.open(archive, "w:gz") as source:
+        member = tarfile.TarInfo("pkg-0.1.0/rust-toolchain.toml")
+        member.size = len(pin)
+        source.addfile(member, io.BytesIO(pin))
+
+    workdir = tmp_path / "outside-checkout"
+    workdir.mkdir()
+    cargo_home = tmp_path / "agent-cargo"
+    rustup_home = tmp_path / "agent-rustup"
+    monkeypatch.setenv("CARGO_HOME", str(cargo_home))
+    monkeypatch.setenv("RUSTUP_HOME", str(rustup_home))
+    monkeypatch.setenv("MSRUSTUP_TOOLCHAIN", "ms-prod-1.97")
+    monkeypatch.setenv("RUSTUP_TOOLCHAIN", "stable")
+    monkeypatch.setenv("CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX", "crates-mirror")
+    monkeypatch.setenv("CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN", "crates-token")
+    monkeypatch.setenv("CARGO_TARGET_DIR", "shared-target")
+    monkeypatch.setenv("PIP_INDEX_URL", "pypi-mirror")
+    monkeypatch.setenv("PIP_EXTRA_INDEX_URL", "private-python-feed")
+
+    def build_wheel(command, *, cwd, env, check):
+        assert cwd == workdir
+        if command[3] == "venv":
+            assert Path(command[-1]).parent == workdir
+            return
+        assert workdir / "venv" in Path(command[0]).parents
+        assert Path(command[-1]).read_bytes() == archive.read_bytes()
+        assert Path(env["CARGO_HOME"]).parent == workdir
+        # Only the crates.io mirror is configured in the fresh Cargo home.
+        config = (Path(env["CARGO_HOME"]) / "config.toml").read_text()
+        assert 'index = "crates-mirror"' in config and 'replace-with = "azure-sdk-for-rust-public"' in config
+        assert Path(env["RUSTUP_HOME"]) == rustup_home
+        assert Path(env["PATH"].split(os.pathsep)[0]) == cargo_home / "bin"
+        assert env["PIP_CONFIG_FILE"] == os.devnull
+        assert env["PIP_INDEX_URL"] == "pypi-mirror"
+        assert not {"MSRUSTUP_TOOLCHAIN", "RUSTUP_TOOLCHAIN", "PIP_EXTRA_INDEX_URL", "CARGO_TARGET_DIR"} & env.keys()
+        assert env["CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN"] == "crates-token"
+        assert check
+        output = Path(command[command.index("--wheel-dir") + 1])
+        output.mkdir()
+        with zipfile.ZipFile(output / "pkg-0.1.0-cp311-abi3-win_amd64.whl", "w") as wheel:
+            wheel.writestr("pkg/_native.pyd", RUSTC_SOURCE)
+
+    monkeypatch.setattr(subprocess, "run", build_wheel)
+    verify_sdist(archive, workdir)
+
+
+@pytest.mark.parametrize("mode,diagnostic", [("", "Expected AZSDK_RUST_TOOLCHAIN"), ("ms", "explicitly selected")])
+def test_linux_rust_hook_cannot_fall_back_to_public(tmp_path, mode, diagnostic):
+    sh = shutil.which("sh")
+    if not sh:
+        pytest.skip("sh is required to exercise the container hook")
+    hook = REPO_ROOT / "sdk" / "storage" / "azure-storage-extensionstransfer" / "scripts" / "install-rust-toolchain.sh"
+    result = subprocess.run(
+        [sh, str(hook)],
+        cwd=tmp_path,
+        env={**os.environ, "AZSDK_RUST_TOOLCHAIN": mode, "MSRUSTUP_TOOLCHAIN": ""},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert diagnostic in result.stderr
 
 
 def test_cargo_feed_configuration_does_not_overwrite_existing_config(tmp_path):
-    configure = load_template("steps/install-msrust-toolchain.yml")["steps"][2]["pwsh"]
+    configure = install_step("Configure Rust build feeds", "steps/configure-cargo-feed.yml")
     feed = "sparse+https://pkgs.dev.azure.com/azure-sdk/public/_packaging/example/Cargo/index/"
     result = run_powershell(
         configure, CARGO_HOME=str(tmp_path), CARGO_FEED_URL=feed, RUST_TOOLCHAIN_FEED="example-feed"
@@ -552,7 +864,7 @@ def test_cargo_feed_configuration_does_not_overwrite_existing_config(tmp_path):
 
 
 def test_cargo_feed_configuration_uses_default_cargo_home(tmp_path):
-    configure = load_template("steps/install-msrust-toolchain.yml")["steps"][2]["pwsh"]
+    configure = install_step("Configure Rust build feeds", "steps/configure-cargo-feed.yml")
     feed = "sparse+https://pkgs.dev.azure.com/azure-sdk/public/_packaging/example/Cargo/index/"
 
     result = run_powershell(
@@ -560,6 +872,7 @@ def test_cargo_feed_configuration_uses_default_cargo_home(tmp_path):
         CARGO_HOME="",
         CARGO_FEED_URL=feed,
         HOME=str(tmp_path),
+        USERPROFILE=str(tmp_path),
         RUST_TOOLCHAIN_FEED="example-feed",
     )
 
@@ -572,12 +885,20 @@ def test_cargo_feed_configuration_uses_default_cargo_home(tmp_path):
 def test_build_powershell_scripts_parse():
     for template_path in (
         "steps/install-msrust-toolchain.yml",
+        "steps/configure-cargo-feed.yml",
+        "steps/install-rust-toolchain.yml",
         "steps/build-package-artifacts.yml",
         "steps/resolve-build-platforms.yml",
         "jobs/live.tests.yml",
     ):
         template = load_template(template_path)
-        steps = template["jobs"][0]["steps"] if "jobs" in template else template["steps"]
+        pending = list(template["jobs"][0]["steps"] if "jobs" in template else template["steps"])
+        steps = []
+        while pending:
+            step = pending.pop()
+            if isinstance(step, dict):
+                steps.append(step)
+                pending.extend(nested for value in step.values() if isinstance(value, list) for nested in value)
         for step in steps:
             if not isinstance(step, dict) or "pwsh" not in step:
                 continue
