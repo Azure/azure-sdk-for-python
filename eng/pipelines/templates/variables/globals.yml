@@ -1,5 +1,9 @@
 variables:
-  PythonVersion: '3.11'
+  # Release builds and repository tooling use this Python. Live-test matrix lanes override PythonVersion
+  # at runtime, so live-test jobs use LiveTestBuildPythonVersion to read build metadata and to build
+  # compiled packages with the release-build Python before installing them on the lane's Python.
+  LiveTestBuildPythonVersion: '3.11'
+  PythonVersion: $(LiveTestBuildPythonVersion)
   skipComponentGovernanceDetection: true
   AzureSDKCondaChannel: https://azuresdkconda.blob.core.windows.net/channel1/
   Package.EnableSBOMSigning: true
