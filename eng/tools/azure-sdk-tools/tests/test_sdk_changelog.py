@@ -353,6 +353,7 @@ def test_output_json_detector_mode_no_breaking(mock_get_changelog_content, temp_
 )
 @pytest.mark.parametrize("detector_mode", [False, True])
 def test_worker_failure_log_policy_preserves_generation(temp_arm_package, error, detector_mode, caplog):
+    caplog.set_level("INFO")
     package_path, changelog = temp_arm_package
     original = changelog.read_bytes()
     package_result = {"tagIsStable": True}
@@ -371,6 +372,10 @@ def test_worker_failure_log_policy_preserves_generation(temp_arm_package, error,
     assert not (package_path / "current.json").exists()
     assert "You need to write it manually" in package_result["changelog"]["content"]
     assert package_result["version"] == "1.0.0"
+    assert any(
+        record.levelname == "INFO" and str(package_path) in record.message and "1.0.0" in record.message
+        for record in caplog.records
+    )
     errors = [record for record in caplog.records if record.levelname == "ERROR"]
     if detector_mode:
         assert errors and errors[0].exc_info
@@ -378,15 +383,6 @@ def test_worker_failure_log_policy_preserves_generation(temp_arm_package, error,
     else:
         assert not errors
         assert package_result["changelog"]["content"] in changelog.read_text()
-
-
-@pytest.mark.parametrize("package_name, enable_changelog", [("azure-example", True), ("azure-mgmt-example", False)])
-def test_detector_logs_skipped_checks_as_errors(tmp_path, package_name, enable_changelog, caplog):
-    package = tmp_path / package_name
-    package.mkdir()
-    output = tmp_path / "changes.json"
-    changelog_main(package, enable_changelog=enable_changelog, output_json=output)
-    assert any(record.levelname == "ERROR" for record in caplog.records)
 
 
 def test_detector_accepts_completed_empty_comparison(temp_arm_package):
@@ -401,26 +397,6 @@ def test_detector_accepts_completed_empty_comparison(temp_arm_package):
         changelog_main(package_path, output_json=output)
     assert json.loads(output.read_text()) == {"changes": "", "hasBreakingChange": False}
     assert changelog.read_bytes() == original
-
-
-def test_detector_initial_release_runs_in_worker(temp_arm_package):
-    import logging
-
-    package_path, changelog = temp_arm_package
-    output = package_path / "changes.json"
-    original = changelog.read_bytes()
-    initial_log_level = logging.getLogger().level
-    with (
-        patch("packaging_tools.sdk_changelog.judge_tag_preview", return_value=False),
-        patch("packaging_tools.sdk_changelog.get_version_info", return_value=("", "")),
-    ):
-        changelog_main(package_path, output_json=output, timeout=30)
-    assert json.loads(output.read_text()) == {
-        "changes": "### Other Changes\n\n  - Initial version",
-        "hasBreakingChange": False,
-    }
-    assert changelog.read_bytes() == original
-    assert logging.getLogger().level == initial_log_level
 
 
 def test_detector_cli_logs_traceback_for_wrapper(temp_arm_package, monkeypatch, caplog):

@@ -54,7 +54,7 @@ class PyPIClient:
             )
         return self._pypi_http_pool
 
-    def _pypi_json_request(self, path, *, strict=False):
+    def _pypi_json_request(self, path, *, allow_missing=False):
         """GET from pypi.org JSON API, using the active backend's http pool if on pypi, else fallback."""
         if self._backend == "pypi":
             url = "{host}{path}".format(host=self._host, path=path)
@@ -62,25 +62,22 @@ class PyPIClient:
         else:
             url = "https://pypi.org{path}".format(path=path)
             response = self._pypi_http().request("get", url)
-        if strict:
+        if allow_missing:
             if response.status == 404:
-                return None
+                return {"releases": {}}
             if response.status != 200:
                 raise ValueError(f"PyPI request failed with HTTP {response.status}: {url}")
-        data = json.loads(response.data.decode("utf-8"))
-        if strict and not isinstance(data, dict):
-            raise ValueError(f"Invalid PyPI JSON response: {url}")
-        return data
+        return json.loads(response.data.decode("utf-8"))
 
     # ------------------------------------------------------------------
     # PyPI JSON endpoints (fall back to pypi.org when on AzDO backend)
     # ------------------------------------------------------------------
 
-    def project(self, package_name, *, strict=False):
+    def project(self, package_name, *, allow_missing=False):
         if self._backend != "pypi":
             raise NotImplementedError("project() is only available against pypi.org")
-        if strict:
-            return self._pypi_json_request("/pypi/{}/json".format(package_name), strict=True)
+        if allow_missing:
+            return self._pypi_json_request("/pypi/{}/json".format(package_name), allow_missing=True)
         return self._pypi_json_request("/pypi/{}/json".format(package_name))
 
     def project_release(self, package_name, version):
@@ -111,10 +108,10 @@ class PyPIClient:
                 results.append(version)
         return results
 
-    def get_ordered_versions(self, package_name, filter_by_compatibility=False, *, strict=False) -> List[Version]:
+    def get_ordered_versions(
+        self, package_name, filter_by_compatibility=False, *, allow_missing=False
+    ) -> List[Version]:
         if self._backend == "azdo":
-            if strict:
-                raise ValueError("Strict release lookup requires the PyPI backend")
             versions = self._azdo.get_ordered_versions(package_name)
             if filter_by_compatibility:
                 logging.warning(
@@ -122,28 +119,14 @@ class PyPIClient:
                 )
             return versions
 
-        project = self.project(package_name, strict=True) if strict else self.project(package_name)
-        if strict:
-            if project is None:
-                return []
-            if not isinstance(project, dict) or not isinstance(project.get("releases"), dict):
-                raise ValueError(f"Invalid PyPI release history for {package_name}")
+        project = self.project(package_name, allow_missing=True) if allow_missing else self.project(package_name)
         versions: List[Version] = []
         for package_version, files in project["releases"].items():
-            if strict and (
-                not isinstance(files, list)
-                or any(not isinstance(f, dict) or ("yanked" in f and not isinstance(f["yanked"], bool)) for f in files)
-            ):
-                raise ValueError(f"Invalid PyPI release files for {package_name} {package_version}")
             try:
-                if strict:
-                    Version(package_version)
                 if not files or all(f.get("yanked", False) for f in files):
                     continue
                 versions.append(parse(package_version))
             except InvalidVersion:
-                if strict:
-                    raise
                 logging.warn(f"Invalid version {package_version} for package {package_name}")
                 continue
         versions.sort()

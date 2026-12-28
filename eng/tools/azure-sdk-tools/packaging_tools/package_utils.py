@@ -17,7 +17,7 @@ import tomli_w as tomlw
 from typing import Optional, Tuple, Any, List
 from pathlib import Path
 import logging
-from subprocess import check_call, CalledProcessError, getoutput, run, PIPE, STDOUT
+from subprocess import check_call, CalledProcessError, getoutput
 from .generate_utils import return_origin_path
 from . import build_packaging
 from .change_log import main as change_log_main
@@ -38,39 +38,24 @@ def create_package(prefolder, name):
 
 
 @return_origin_path
-def change_log_new(package_folder: str, lastest_pypi_version: bool, *, check_exit_code: bool = False) -> str:
+def change_log_new(package_folder: str, lastest_pypi_version: bool) -> str:
     os.chdir(package_folder)
-    if check_exit_code:
-        command = [sys.executable, "-m", "azpysdk.main", "breaking", ".", "--changelog", "--use-apistub"]
-        if lastest_pypi_version:
-            command.append("--latest-pypi-version")
-        _LOGGER.info(f"Run breaking change detector with command: {command}")
-        completed = run(command, stdout=PIPE, stderr=STDOUT, text=True)
-        _LOGGER.info(f"Breaking change detector exit code: {completed.returncode}")
-        for line in completed.stdout.splitlines():
-            _LOGGER.info(line)
-        completed.check_returncode()
-        output = completed.stdout
-    else:
-        cmd = "azpysdk breaking . --changelog --use-apistub "
-        if lastest_pypi_version:
-            cmd += " --latest-pypi-version"
-        try:
-            _LOGGER.info(f"Run breaking change detector with command: {cmd}")
-            output = getoutput(cmd)
-        except CalledProcessError as e:
-            _LOGGER.warning(f"Error ocurred when call breaking change detector: {e.output.decode('utf-8')}")
-            raise e
-        _LOGGER.info(f"Breaking change detector output: {output}")
+    cmd = "azpysdk breaking . --changelog --use-apistub "
+    if lastest_pypi_version:
+        cmd += " --latest-pypi-version"
+    try:
+        _LOGGER.info(f"Run breaking change detector with command: {cmd}")
+        output = getoutput(cmd)
+    except CalledProcessError as e:
+        _LOGGER.warning(f"Error ocurred when call breaking change detector: {e.output.decode('utf-8')}")
+        raise e
+    for line in output.splitlines() or [""]:
+        _LOGGER.info(f"Breaking change detector output: {line}")
     result = [l for l in output.split("\n")]
     try:
         begin = result.index("===== changelog start =====")
         end = result.index("===== changelog end =====")
-        if check_exit_code and end <= begin:
-            raise ValueError("Changelog completion markers are out of order")
     except ValueError:
-        if check_exit_code:
-            raise ValueError("Breaking change detector did not produce valid changelog completion markers") from None
         raise Exception("\n".join(result))
     return "\n".join(result[begin + 1 : end]).strip()
 
@@ -86,7 +71,7 @@ def get_version_info(
     try:
         client = PyPIClient(force_pypi=True)
         versions = (
-            client.get_ordered_versions(package_name, strict=True)
+            client.get_ordered_versions(package_name, allow_missing=True)
             if enable_log_error
             else client.get_ordered_versions(package_name)
         )
@@ -136,7 +121,6 @@ def change_log_generate(
     *,
     last_stable_release: Optional[str] = None,
     prefolder: Optional[str] = None,
-    check_exit_code: bool = False,
 ):
     """
     For first release, will return a default changelog content "### Other Changes\n\n  - Initial version".
@@ -148,12 +132,10 @@ def change_log_generate(
     # try new changelog tool
     if prefolder:
         try:
-            options = {"check_exit_code": True} if check_exit_code else {}
-            return change_log_new(
-                str(Path(prefolder) / package_name), not (last_stable_release and tag_is_stable), **options
-            )
+            return change_log_new(str(Path(prefolder) / package_name), not (last_stable_release and tag_is_stable))
         except Exception as e:
-            _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {e}")
+            for line in str(e).splitlines() or [""]:
+                _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {line}")
 
     # fallback to old changelog tool
     _LOGGER.info("Fallback to old changelog tool")

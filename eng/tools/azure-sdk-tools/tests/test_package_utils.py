@@ -4,7 +4,7 @@ import json
 import logging
 from unittest.mock import patch, MagicMock
 from packaging.version import Version
-from subprocess import CalledProcessError, CompletedProcess
+from types import SimpleNamespace
 import pytest
 
 try:
@@ -196,7 +196,7 @@ def test_version_lookup_failure_log_policy(enable_log_error, caplog):
     ) as lookup:
         assert pu.get_version_info("azure-mgmt-example", enable_log_error=enable_log_error) == ("", "")
         if enable_log_error:
-            lookup.assert_called_once_with("azure-mgmt-example", strict=True)
+            lookup.assert_called_once_with("azure-mgmt-example", allow_missing=True)
         else:
             lookup.assert_called_once_with("azure-mgmt-example")
     record = next(record for record in caplog.records if "PyPI unavailable" in record.message)
@@ -205,47 +205,35 @@ def test_version_lookup_failure_log_policy(enable_log_error, caplog):
 
 
 @pytest.mark.parametrize(
-    "returncode, output, error",
+    "status, body, logs_error",
     [
-        (0, "===== changelog start =====\n\n===== changelog end =====", None),
-        (7, "===== changelog start =====\n\n===== changelog end =====", CalledProcessError),
-        (0, "comparison did not complete", Exception),
-        (0, "===== changelog end =====\n===== changelog start =====", Exception),
+        (404, b'{"message": "Not Found"}', False),
+        (503, b'{"releases": {}}', True),
+        (200, b"null", True),
     ],
 )
-def test_detector_comparator_requires_success_and_completion(tmp_path, returncode, output, error):
-    with patch.object(pu, "run", return_value=CompletedProcess(["detector"], returncode, stdout=output)) as command:
-        if error:
-            with pytest.raises(error):
-                pu.change_log_new(str(tmp_path), True, check_exit_code=True)
-        else:
-            assert pu.change_log_new(str(tmp_path), True, check_exit_code=True) == ""
-    assert command.call_args.args[0][:3] == [pu.sys.executable, "-m", "azpysdk.main"]
-    assert "--latest-pypi-version" in command.call_args.args[0]
+def test_detector_distinguishes_missing_project_from_failed_lookup(status, body, logs_error, caplog):
+    from pypi_tools.pypi import PyPIClient
+
+    client = PyPIClient(force_pypi=True)
+    with (
+        patch("pypi_tools.pypi.PyPIClient", return_value=client),
+        patch.object(client._http, "request", return_value=SimpleNamespace(status=status, data=body)),
+    ):
+        assert pu.get_version_info("azure-mgmt-example", enable_log_error=True) == ("", "")
+    assert any(record.levelname == "ERROR" for record in caplog.records) is logs_error
 
 
-@pytest.mark.parametrize("fallback_fails", [False, True])
-def test_detector_comparison_preserves_supported_fallback(tmp_path, fallback_fails, caplog):
+def test_recovered_comparator_diagnostics_remain_non_error(tmp_path, monkeypatch, caplog):
     caplog.set_level(logging.INFO)
+    monkeypatch.chdir(tmp_path)
     (tmp_path / "azure-mgmt-example").mkdir()
     with (
-        patch.object(pu, "run", return_value=CompletedProcess(["detector"], 7, stdout="[ERROR] primary failed")),
-        patch.object(pu, "find_spec", return_value=None),
-        patch.object(pu, "check_call", side_effect=CalledProcessError(1, ["pip"])),
-        patch.object(
-            pu,
-            "change_log_main",
-            side_effect=RuntimeError("fallback failed") if fallback_fails else None,
-            return_value="",
-        ),
+        patch.object(pu, "getoutput", return_value="[ERROR] primary failed\n[ERROR] details"),
+        patch.object(pu, "find_spec", return_value=object()),
+        patch.object(pu, "change_log_main", return_value=""),
     ):
-        if fallback_fails:
-            with pytest.raises(RuntimeError, match="fallback failed"):
-                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), check_exit_code=True)
-        else:
-            assert (
-                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), check_exit_code=True)
-                == ""
-            )
-    assert any(record.levelname == "INFO" and record.message == "[ERROR] primary failed" for record in caplog.records)
+        assert pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path)) == ""
     assert not any(record.levelname == "ERROR" for record in caplog.records)
+    assert all("\n" not in record.message for record in caplog.records)
+    assert any("[ERROR] primary failed" in record.message for record in caplog.records)

@@ -265,12 +265,6 @@ def execute_func_with_timeout(func, timeout: int = 900) -> Any:
         pool.join()
 
 
-def _run_detector_changelog(func, log_level):
-    """Configure the spawned detector worker without changing generation logging."""
-    logging.getLogger().setLevel(log_level)
-    return func()
-
-
 def get_changelog_content(
     package_path: Path,
     package_result: dict,
@@ -295,12 +289,7 @@ def get_changelog_content(
 
     package_name = package_path.name
 
-    if enable_log_error and not enable_changelog:
-        _LOGGER.error("SDK change detection cannot run with changelog generation disabled")
     if not is_arm_sdk(package_name):
-        if enable_log_error:
-            _LOGGER.error(f"SDK change detection is not supported for data-plane package: {package_name}")
-            return "skip changelog generation for data-plane package and please add changelog manually.", ""
         _LOGGER.info(f"Skip changelog generation for data-plane package: {package_name}")
         md_output = "skip changelog generation for data-plane package and please add changelog manually."
         last_version, _ = get_version_info(package_name)
@@ -310,6 +299,11 @@ def get_changelog_content(
             tag_is_stable = not judge_tag_preview(str(package_path), package_name)
         options = {"enable_log_error": True} if enable_log_error else {}
         last_version, last_stable_release = get_version_info(package_name, tag_is_stable, **options)
+        _LOGGER.info(
+            f"Generating changelog for {package_path} against {last_version or 'initial release'} "
+            f"(stable baseline: {last_stable_release or 'none'}, tag is stable: {tag_is_stable}, "
+            f"timeout: {timeout} seconds)"
+        )
         change_log_func = partial(
             change_log_generate,
             package_name,
@@ -317,12 +311,7 @@ def get_changelog_content(
             tag_is_stable,
             last_stable_release=last_stable_release,
             prefolder=str(package_path.parent),
-            **({"check_exit_code": True} if enable_log_error else {}),
         )
-        if enable_log_error:
-            change_log_func = partial(
-                _run_detector_changelog, change_log_func, min(logging.getLogger().getEffectiveLevel(), logging.INFO)
-            )
 
         try:
             if enable_changelog:

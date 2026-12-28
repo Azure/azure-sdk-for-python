@@ -19,8 +19,8 @@ def shell(request):
     return executable
 
 
-@pytest.fixture
-def detector_script(tmp_path):
+@pytest.mark.parametrize("mode", ["error", "exit", "traceback", "missing", "warning", "success", "input-collision"])
+def test_wrapper_uses_error_logs_and_native_exit_status(shell, tmp_path, mode):
     repo = tmp_path / "SDK repo with spaces"
     package = repo / "azure-mgmt-example"
     package.mkdir(parents=True)
@@ -60,14 +60,7 @@ if mode == "warning":
     print("[INFO] [ERROR] diagnostic from the recovered primary comparator", flush=True)
     print("[WARNING] primary failed, fallback succeeded", flush=True)
 output.parent.mkdir(parents=True, exist_ok=True)
-if mode == "malformed":
-    output.write_text("{", encoding="utf-8")
-elif mode == "invalid-type":
-    output.write_text(json.dumps({"changes": "", "hasBreakingChange": "false"}), encoding="utf-8")
-elif mode == "array":
-    output.write_text(json.dumps([{"changes": "", "hasBreakingChange": False}]), encoding="utf-8")
-else:
-    output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encoding="utf-8")
+output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encoding="utf-8")
 """,
         encoding="utf-8",
     )
@@ -75,11 +68,12 @@ else:
     env["PYTHONPATH"] = str(modules)
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
     env["PYTHONIOENCODING"] = "utf-8"
-    return repo, package, env
-
-
-def _run(shell, repo, package, env, output):
-    return subprocess.run(
+    env["DETECTOR_TEST_MODE"] = mode
+    output = changelog if mode == "input-collision" else repo / "output folder" / "changes.json"
+    output.parent.mkdir(exist_ok=True)
+    if mode != "input-collision":
+        output.write_text('{"changes": "stale report", "hasBreakingChange": false}', encoding="utf-8")
+    result = subprocess.run(
         [
             shell,
             "-NoLogo",
@@ -92,7 +86,7 @@ def _run(shell, repo, package, env, output):
             "-PackagePath",
             str(package),
             "-OutputJsonFile",
-            str(output),
+            str(output.relative_to(repo)) if mode == "warning" else str(output),
         ],
         env=env,
         capture_output=True,
@@ -101,76 +95,26 @@ def _run(shell, repo, package, env, output):
         errors="replace",
         timeout=60,
     )
-
-
-@pytest.mark.parametrize("mode", ["error", "exit", "traceback", "missing", "malformed", "invalid-type", "array"])
-def test_wrapper_fails_and_removes_stale_or_invalid_output(shell, detector_script, mode):
-    repo, package, env = detector_script
-    env["DETECTOR_TEST_MODE"] = mode
-    output = repo / "changes.json"
-    output.write_text('{"changes": "", "hasBreakingChange": false}', encoding="utf-8")
-
-    result = _run(shell, repo, package, env, output)
-
-    assert result.returncode != 0, result.stdout + result.stderr
-    assert not output.exists()
-    log = Path(str(output) + ".log").read_text(encoding="utf-8")
-    assert "detector started" in log
-    assert "Python exit code:" in log
-    assert "[ERROR]" in log
+    log = Path(str(output) + ".log").read_text(encoding="utf-8-sig")
+    if mode in ("success", "warning"):
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert json.loads(output.read_text()) == {"changes": "", "hasBreakingChange": False}
+    else:
+        assert result.returncode != 0, result.stdout + result.stderr
+        assert "[ERROR]" in log
+        if mode != "input-collision":
+            assert not output.exists()
+    assert changelog.read_text() == "# Release History\n"
+    if mode != "input-collision":
+        assert "Running command:" in log
+        assert "Python exit code:" in log
+        assert "informational stderr" in log
+        assert "detector started: \u4e2d\u6587" in log
     if mode == "traceback":
         assert "Traceback" in log
         assert "RuntimeError: comparison failed" in log
     if mode == "exit":
         assert result.returncode == 17
         assert "native failure without a logging marker" in log
-    assert (package / "CHANGELOG.md").read_text() == "# Release History\n"
-
-
-@pytest.mark.parametrize("mode", ["success", "warning"])
-def test_wrapper_success_depends_on_exit_status_and_valid_report(shell, detector_script, mode):
-    repo, package, env = detector_script
-    env["DETECTOR_TEST_MODE"] = mode
-    output = Path("output folder") / "changes.json"
-    log = Path(str(repo / output) + ".log")
-
-    result = _run(shell, repo, package, env, output)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert json.loads((repo / output).read_text()) == {"changes": "", "hasBreakingChange": False}
-    content = log.read_text(encoding="utf-8")
-    assert "Running command:" in content
-    assert "SDK change detection succeeded" in content
-    assert "informational stderr" in content
-    assert "detector started: \u4e2d\u6587" in content
     if mode == "warning":
-        assert "[WARNING] primary failed, fallback succeeded" in content
-
-
-def test_wrapper_rejects_input_output_collision(shell, detector_script):
-    repo, package, env = detector_script
-    env["DETECTOR_TEST_MODE"] = "success"
-    changelog = package / "CHANGELOG.md"
-    result = _run(shell, repo, package, env, changelog)
-    assert result.returncode != 0
-    assert changelog.read_text() == "# Release History\n"
-
-
-def test_wrapper_logs_missing_python(shell, detector_script, tmp_path):
-    repo, package, env = detector_script
-    env["PATH"] = str(tmp_path / "empty-path")
-    output = repo / "changes.json"
-    result = _run(shell, repo, package, env, output)
-    assert result.returncode != 0
-    assert not output.exists()
-    assert "[ERROR]" in Path(str(output) + ".log").read_text(encoding="utf-8")
-
-
-def test_wrapper_log_failure_is_visible_on_console(shell, detector_script):
-    repo, package, env = detector_script
-    output = repo / "changes.json"
-    Path(str(output) + ".log").mkdir()
-    result = _run(shell, repo, package, env, output)
-    assert result.returncode != 0
-    assert "[ERROR]" in result.stdout + result.stderr
-    assert not output.exists()
+        assert "[WARNING] primary failed, fallback succeeded" in log

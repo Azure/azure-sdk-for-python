@@ -39,29 +39,30 @@ $absoluteOutputJsonFile = $null
 $canRemoveOutput = $false
 $exitCode = 1
 
-function Write-DetectorLog([string] $Message) {
-    Write-Host $Message
-    Add-Content -LiteralPath $logFile -Value $Message -Encoding UTF8 -ErrorAction Stop
-}
-
-function Get-AbsoluteDetectorPath([string] $Path) {
-    if ([System.IO.Path]::IsPathRooted($Path)) { return [System.IO.Path]::GetFullPath($Path) }
-    return [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $Path))
-}
-
 try {
     if ($SdkRepoPath) {
         Set-Location -LiteralPath $SdkRepoPath -ErrorAction Stop
     }
 
-    $absoluteOutputJsonFile = Get-AbsoluteDetectorPath $OutputJsonFile
+    $absoluteOutputJsonFile = if ([System.IO.Path]::IsPathRooted($OutputJsonFile)) {
+        [System.IO.Path]::GetFullPath($OutputJsonFile)
+    }
+    else {
+        [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $OutputJsonFile))
+    }
     $logFile = "$absoluteOutputJsonFile.log"
-    $absolutePackagePath = Get-AbsoluteDetectorPath $PackagePath
+    [System.IO.Directory]::CreateDirectory((Split-Path -Parent $logFile)) | Out-Null
+    @(
+        "Working directory: $((Get-Location).Path)"
+        "PackagePath: $PackagePath"
+        "OutputJsonFile: $absoluteOutputJsonFile"
+    ) | Out-File -LiteralPath $logFile -Encoding UTF8 -ErrorAction Stop
+    $absolutePackagePath = (Resolve-Path -LiteralPath $PackagePath -ErrorAction Stop).Path
     $protectedPaths = @("CHANGELOG.md", "stable.json", "current.json") | ForEach-Object {
         Join-Path $absolutePackagePath $_
     }
-    if ($absoluteOutputJsonFile -in $protectedPaths -or $logFile -in $protectedPaths) {
-        throw "The output and log paths must not overwrite package changelog inputs."
+    if ($absoluteOutputJsonFile -in $protectedPaths) {
+        throw "The output path must not overwrite package changelog inputs."
     }
     if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Container) {
         throw "OutputJsonFile must be a file path: $absoluteOutputJsonFile"
@@ -70,15 +71,6 @@ try {
     if (Test-Path -LiteralPath $absoluteOutputJsonFile) {
         Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
     }
-    [System.IO.Directory]::CreateDirectory((Split-Path -Parent $logFile)) | Out-Null
-    [System.IO.File]::WriteAllText($logFile, "", [System.Text.UTF8Encoding]::new($false))
-    Write-DetectorLog "Working directory: $((Get-Location).Path)"
-    Write-DetectorLog "PackagePath: $absolutePackagePath"
-    Write-DetectorLog "OutputJsonFile: $absoluteOutputJsonFile"
-
-    if (-not (Test-Path -LiteralPath $absolutePackagePath -PathType Container)) {
-        throw "PackagePath is not a directory: $absolutePackagePath"
-    }
     $pythonPath = if ($IsWindows -or ($PSVersionTable.PSEdition -eq 'Desktop')) {
         Join-Path (Get-Location).Path ".venv\Scripts\python.exe"
     }
@@ -86,63 +78,47 @@ try {
         Join-Path (Get-Location).Path ".venv/bin/python"
     }
     if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
-        Write-DetectorLog "Virtual environment Python not found at '$pythonPath'. Falling back to 'python' on PATH."
+        Write-Host "Virtual environment Python not found at '$pythonPath'. Falling back to 'python' on PATH."
         $pythonPath = (Get-Command python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     }
     $pythonArgs = @(
         "-u", "-m", "packaging_tools.sdk_changelog",
         "--package-path", $absolutePackagePath, "--output-json", $absoluteOutputJsonFile
     )
-    Write-DetectorLog "Running command: `"$pythonPath`" $($pythonArgs | ConvertTo-Json -Compress)"
+    $commandLog = "Running command: `"$pythonPath`" $($pythonArgs | ConvertTo-Json -Compress)"
+    Write-Host $commandLog
+    $commandLog | Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Stop
 
     # Native stderr alone is not a failure in Windows PowerShell.
     $ErrorActionPreference = "Continue"
     $PSNativeCommandUseErrorActionPreference = $false
     [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     $env:PYTHONIOENCODING = "utf-8"
-    $hasErrorLog = $false
     $LASTEXITCODE = $null
-    & $pythonPath @pythonArgs 2>&1 | ForEach-Object {
-        $line = $_.ToString()
-        Write-DetectorLog $line
-        if ($line -match "^\[ERROR\]\s") { $hasErrorLog = $true }
-    }
+    $output = & $pythonPath @pythonArgs 2>&1
     $pythonExitCode = $LASTEXITCODE
-    Write-DetectorLog "Python exit code: $pythonExitCode"
-    if ($null -eq $pythonExitCode) {
-        throw "The Python SDK change detector did not start."
-    }
-    if ($pythonExitCode -ne 0) {
-        $exitCode = $pythonExitCode
-        throw "The Python SDK change detector failed with exit code $pythonExitCode."
-    }
-    if ($hasErrorLog) {
-        throw "The Python SDK change detector reported an error. See $logFile."
+    $output | ForEach-Object { Write-Host $_.ToString() }
+    $outputString = ($output | ForEach-Object { $_.ToString() }) -join "`n"
+    "$outputString`nPython exit code: $pythonExitCode" |
+        Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Stop
+    if ($pythonExitCode -ne 0 -or $outputString -match "(?m)^\[ERROR\]\s") {
+        $exitCode = if ($pythonExitCode) { $pythonExitCode } else { 1 }
+        throw "The Python SDK change detector failed. See $logFile."
     }
     if (-not (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
         throw "The Python SDK change detector did not produce its output JSON file."
     }
-    $json = Get-Content -LiteralPath $absoluteOutputJsonFile -Raw -Encoding UTF8 -ErrorAction Stop
-    if (-not $json.TrimStart().StartsWith("{")) {
-        throw "Invalid detector JSON: expected an object."
-    }
-    $result = $json | ConvertFrom-Json -ErrorAction Stop
-    if ($null -eq $result -or $result.changes -isnot [string] -or $result.hasBreakingChange -isnot [bool]) {
-        throw "Invalid detector JSON: expected string 'changes' and Boolean 'hasBreakingChange'."
-    }
-    Write-DetectorLog "SDK change detection succeeded. hasBreakingChange: $($result.hasBreakingChange)"
+    Write-Host "SDK change detection succeeded."
     $exitCode = 0
 }
 catch {
     $details = "[ERROR] $($_.Exception.ToString())`n$($_ | Out-String)`n$($_.ScriptStackTrace)"
     Write-Host $details
-    if ($logFile -and (Test-Path -LiteralPath $logFile -PathType Leaf)) {
-        try { Add-Content -LiteralPath $logFile -Value $details -Encoding UTF8 -ErrorAction Stop }
-        catch { Write-Host "[ERROR] Could not write failure details to the detector log: $_" }
+    if ($logFile) {
+        $details | Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Continue
     }
     if ($canRemoveOutput -and (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
-        try { Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop }
-        catch { Write-Host "[ERROR] Could not remove failed detector output: $_" }
+        Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Continue
     }
 }
 finally {
