@@ -5,7 +5,7 @@
 # ------------------------------------
 # cSpell:disable
 
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 import pytest
 from azure.core.exceptions import ResourceNotFoundError
@@ -68,7 +68,7 @@ class TestVoiceAgentTelephonyCallJobAsync(TestBase):
         "api-version 'v1' on the live test service. Un-skip once the service supports 'v1' for "
         "this operation group."
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy_async()
     async def test_telephony_call_job_not_found(self, **kwargs):
         """

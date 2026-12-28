@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import pytest
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.core.exceptions import HttpResponseError
 from azure.ai.projects.models import WorkflowAgentDefinition
@@ -27,7 +27,7 @@ trigger:
 # pytest tests\agents\test_agent_create_version_exception.py -s
 class TestAgentCreateVersionException(TestBase):
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE)
     def test_create_version_raises_exception_when_allow_preview_not_set(self, **kwargs):
         """

@@ -12,7 +12,7 @@ import pytest
 from gen_ai_trace_verifier import GenAiTraceVerifier  # pylint: disable=import-error
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from openai.types.responses.response_input_param import McpApprovalResponse
-from test_base import EnvVar, queryServicePreparer
+from test_base import EnvVar, servicePreparer
 from test_ai_instrumentor_base import (  # pylint: disable=import-error
     TestAiAgentsInstrumentorBase,
     CONTENT_TRACING_ENV_VARIABLE,
@@ -359,14 +359,14 @@ class TestResponsesInstrumentorMCP(TestAiAgentsInstrumentorBase):
                 project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_non_streaming_with_content_recording_events(self, **kwargs):
         """Test synchronous MCP agent with non-streaming and content recording enabled (event-based messages)."""
         self._test_sync_mcp_non_streaming_with_content_recording_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_non_streaming_with_content_recording_attributes(self, **kwargs):
         """Test synchronous MCP agent with non-streaming and content recording enabled (attribute-based messages)."""
@@ -674,14 +674,14 @@ class TestResponsesInstrumentorMCP(TestAiAgentsInstrumentorBase):
                 project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_non_streaming_without_content_recording_events(self, **kwargs):
         """Test synchronous MCP agent with non-streaming and content recording disabled (event-based messages)."""
         self._test_sync_mcp_non_streaming_without_content_recording_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_non_streaming_without_content_recording_attributes(self, **kwargs):
         """Test synchronous MCP agent with non-streaming and content recording disabled (attribute-based messages)."""
@@ -956,14 +956,14 @@ class TestResponsesInstrumentorMCP(TestAiAgentsInstrumentorBase):
                 project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_streaming_with_content_recording_events(self, **kwargs):
         """Test synchronous MCP agent with streaming and content recording enabled (event-based messages)."""
         self._test_sync_mcp_streaming_with_content_recording_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_streaming_with_content_recording_attributes(self, **kwargs):
         """Test synchronous MCP agent with streaming and content recording enabled (attribute-based messages)."""
@@ -1232,14 +1232,14 @@ class TestResponsesInstrumentorMCP(TestAiAgentsInstrumentorBase):
                 project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_streaming_without_content_recording_events(self, **kwargs):
         """Test synchronous MCP agent with streaming and content recording disabled (event-based messages)."""
         self._test_sync_mcp_streaming_without_content_recording_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_sync_mcp_streaming_without_content_recording_attributes(self, **kwargs):
         """Test synchronous MCP agent with streaming and content recording disabled (attribute-based messages)."""

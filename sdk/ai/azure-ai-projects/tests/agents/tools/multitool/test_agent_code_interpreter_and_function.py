@@ -12,7 +12,7 @@ Tests various scenarios using an agent with Code Interpreter and Function Tool.
 All tests use the same tool combination but different inputs and workflows.
 """
 
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -25,7 +25,7 @@ from azure.ai.projects.models import (
 class TestAgentCodeInterpreterAndFunction(TestBase):
     """Tests for agents using Code Interpreter + Function Tool combination."""
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_calculate_and_save(self, **kwargs):
         """
@@ -85,7 +85,7 @@ class TestAgentCodeInterpreterAndFunction(TestBase):
         # Cleanup
         project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_generate_data_and_report(self, **kwargs):
         """

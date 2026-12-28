@@ -5,7 +5,7 @@ Use the nearest feature tests as the final authority. Simple recorded anchors ar
 ## Test kind
 
 - Keep deterministic model/customization tests as ordinary enabled unit tests when no service call or recording is needed.
-- Service tests derive from `TestBase`, declare exactly the env vars they read with `@queryServicePreparer(EnvVar.<key>, ...)` (no trailing `()`; add any new key to `EnvVar` and `envVars` with a sanitized value), and use `@recorded_by_proxy` or `@recorded_by_proxy_async`. Keys reached only through helpers that receive `**kwargs` must be declared too.
+- Service tests derive from `TestBase`, declare exactly the env vars they read with `@servicePreparer(EnvVar.<key>, ...)` (no trailing `()`; add any new key to `EnvVar` and `envVars` with a sanitized value), and use `@recorded_by_proxy` or `@recorded_by_proxy_async`. Keys reached only through helpers that receive `**kwargs` must be declared too.
 - Create clients with `self.create_client(**kwargs)` or `self.create_async_client(**kwargs)` so playback uses fake credentials and sanitized endpoints. Pass `allow_preview=True` only when the neighboring feature/API requires it.
 - Mirror sync files/methods with `_async` naming and equivalent assertions/cleanup.
 

@@ -3,7 +3,7 @@
 # Licensed under the MIT License.
 # ------------------------------------
 
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, is_live
 
 
@@ -11,7 +11,7 @@ class TestTelemetry(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\telemetry\test_telemetry.py::TestTelemetry::test_telemetry -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy
     def test_telemetry(self, **kwargs):
 

@@ -5,7 +5,7 @@ Use recorded tests to validate samples with `SyncSampleExecutor` and `AsyncSampl
 ## Prerequisites
 
 - In `.env`, set the variables required by your samples plus `AZURE_TEST_RUN_LIVE=true` and `AZURE_SKIP_LIVE_RECORDING=false` when capturing recordings. CI playback typically uses `AZURE_TEST_RUN_LIVE=false` and `AZURE_SKIP_LIVE_RECORDING=true`.
-- Provide sanitized defaults via `envVars` in `tests/test_base.py` so recordings do not leak secrets. Every mandatory environment variable used by the tests/samples must have an `EnvVar` member with a sanitized value in `envVars`, and must be declared with `@queryServicePreparer(...)`, so playback can run without access to real secrets.
+- Provide sanitized defaults via `envVars` in `tests/test_base.py` so recordings do not leak secrets. Every mandatory environment variable used by the tests/samples must have an `EnvVar` member with a sanitized value in `envVars`, and must be declared with `@servicePreparer(...)`, so playback can run without access to real secrets.
 
 **VS Code tip (record a single sample):** Open the **Testing** tab, expand the pytest tree to find the specific sample test case (for example, one parameterized case for a particular `sample_path`), then right-click it and choose **Run Test** (or **Debug Test**). Make sure your `.env` (or your test run environment) includes `AZURE_TEST_RUN_LIVE=true` and `AZURE_SKIP_LIVE_RECORDING=false` so that run captures a new recording for just that sample.
 
@@ -55,12 +55,12 @@ Logs are written to the system's temp directory with those fixed filename templa
 ```python
 import pytest
 from devtools_testutils import recorded_by_proxy, AzureRecordedTestCase, RecordedTransport
-from test_base import EnvVar, queryServicePreparer
+from test_base import EnvVar, servicePreparer
 from sample_executor import SyncSampleExecutor, get_sample_paths, SamplePathPasser
 from test_samples_helpers import get_sample_env_vars
 
 class TestSamples(AzureRecordedTestCase):
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name, EnvVar.foundry_agent_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name, EnvVar.foundry_agent_name)
     @pytest.mark.parametrize(
         "sample_path",
         get_sample_paths(
@@ -96,13 +96,13 @@ class TestSamples(AzureRecordedTestCase):
 import pytest
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import AzureRecordedTestCase, RecordedTransport
-from test_base import EnvVar, queryServicePreparer
+from test_base import EnvVar, servicePreparer
 from sample_executor import AsyncSampleExecutor, get_async_sample_paths, SamplePathPasser
 from test_samples_helpers import get_sample_env_vars
 
 class TestSamplesAsync(AzureRecordedTestCase):
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name, EnvVar.foundry_agent_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name, EnvVar.foundry_agent_name)
     @pytest.mark.parametrize(
         "sample_path",
         get_async_sample_paths(
@@ -128,7 +128,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
 
 ## Key pieces
 
-- `@queryServicePreparer(...)`: Defined in `tests/test_base.py`. It wraps `EnvironmentVariableLoader` and loads only the `EnvVar` keys you pass. In live mode it reads each upper-cased variable (for example `FOUNDRY_PROJECT_ENDPOINT`) and sanitizes its value; in playback it supplies the sanitized value from `envVars`. Each value arrives in `kwargs` under the lower-case key. Use it without a trailing `()`.
+- `@servicePreparer(...)`: Defined in `tests/test_base.py`. It wraps `EnvironmentVariableLoader` and loads only the `EnvVar` keys you pass. In live mode it reads each upper-cased variable (for example `FOUNDRY_PROJECT_ENDPOINT`) and sanitizes its value; in playback it supplies the sanitized value from `envVars`. Each value arrives in `kwargs` under the lower-case key. Use it without a trailing `()`.
 - List every `EnvVar` key that the test's samples read with `os.environ` or `os.getenv`, plus `foundry_project_endpoint` and `foundry_model_name` when the test calls `validate_print_calls_by_llm`; LLM validation uses that project and model. In playback, the executor sets only the declared variables, so a missing key makes the sample read the real `.env` value or fail.
 - To add a variable, add an `EnvVar` member (its value is the member name) and its sanitized value to `envVars`:
 
@@ -164,13 +164,13 @@ executor = SyncSampleExecutor(self, sample_path, env_vars=env_vars, **kwargs)
 
 ## Optional environment variables
 
-To run the “hero path” of a sample, your `@queryServicePreparer(...)` should declare all mandatory environment variables.
+To run the “hero path” of a sample, your `@servicePreparer(...)` should declare all mandatory environment variables.
 If a sample supports optional environment variables (for optional features/paths), use `@additionalSampleTests` to generate additional recorded test cases with those optional variables set.
 
 ```python
 from sample_executor import AdditionalSampleTestDetail, additionalSampleTests
 
-@queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+@servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
 @additionalSampleTests(
     [
         AdditionalSampleTestDetail(

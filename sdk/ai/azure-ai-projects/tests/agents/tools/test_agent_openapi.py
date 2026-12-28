@@ -9,7 +9,7 @@ import os
 
 import pytest
 import jsonref
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -26,7 +26,7 @@ class TestAgentOpenApi(TestBase):
 
     # To run this test:
     # pytest tests/agents/tools/test_agent_openapi.py::TestAgentOpenApi::test_agent_openapi -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_openapi(self, **kwargs):
         """
@@ -122,7 +122,7 @@ class TestAgentOpenApi(TestBase):
 
     # To run this test:
     # pytest tests/agents/tools/test_agent_openapi.py::TestAgentOpenApi::test_agent_openapi_with_auth -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @pytest.mark.skip(reason="Add test here once we have a Foundry Project with a connection with auth credentials")
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_openapi_with_auth(self, **kwargs):

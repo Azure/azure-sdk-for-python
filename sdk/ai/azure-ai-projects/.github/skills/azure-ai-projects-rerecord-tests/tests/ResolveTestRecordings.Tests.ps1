@@ -16,11 +16,11 @@ Describe "ResolveTestRecordings.ps1" {
         $script:agents = "tests/agents/test_agents_synthetic.py::TestAgentsSynthetic"
 
         Write-TestFile (Join-Path $repo.PackageRoot "tests\query\test_query.py") @'
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 
 
 class TestQuery(TestBase):
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.unused_connection_id)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.unused_connection_id)
     def test_query(self, **kwargs):
         self.create_client(**kwargs)
 '@
@@ -30,7 +30,7 @@ class TestQuery(TestBase):
 
     It "resolves the keys that a query preparer declares at the decorator" {
         $node = $query.Nodes | Where-Object { $_.NodeId -eq "tests/query/test_query.py::TestQuery::test_query" }
-        ($node.Preparers -join ",") | Should Be "queryServicePreparer"
+        ($node.Preparers -join ",") | Should Be "servicePreparer"
         ($node.RequiredNames -join ",") | Should Be "FOUNDRY_PROJECT_ENDPOINT"
         ($node.OptionalNames -join ",") | Should Be "UNUSED_CONNECTION_ID"
     }

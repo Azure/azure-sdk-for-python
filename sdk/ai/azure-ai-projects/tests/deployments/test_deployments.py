@@ -3,7 +3,7 @@
 # Licensed under the MIT License.
 # ------------------------------------
 
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy
 
 
@@ -11,7 +11,7 @@ class TestDeployments(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\test_deployments.py::TestDeployments::test_deployments -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy
     def test_deployments(self, **kwargs):
 

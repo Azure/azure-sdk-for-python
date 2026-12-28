@@ -5,7 +5,7 @@
 # ------------------------------------
 # cSpell:disable
 
-from test_base import TestBase  # , EnvVar, queryServicePreparer
+from test_base import TestBase  # , EnvVar, servicePreparer
 import pytest
 
 # from devtools_testutils import recorded_by_proxy
@@ -15,7 +15,7 @@ import pytest
 @pytest.mark.skip(reason="Not yet implemented")
 class TestHostedAgents(TestBase):
 
-    # @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    # @servicePreparer(EnvVar.foundry_project_endpoint)
     # @recorded_by_proxy
     def test_hosted_agent(self, **kwargs):
         # TODO: Add tests!

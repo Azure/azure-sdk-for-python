@@ -23,7 +23,7 @@ from devtools_testutils import (
 from devtools_testutils.aio import recorded_by_proxy_async
 from azure.core.exceptions import HttpResponseError, ResourceNotFoundError
 
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 
 script_dir = os.path.dirname(os.path.abspath(__file__))
 data_folder = os.environ.get("DATA_FOLDER", os.path.join(script_dir, "../test_data/models"))
@@ -36,7 +36,7 @@ data_folder = os.environ.get("DATA_FOLDER", os.path.join(script_dir, "../test_da
 class TestModelsAsync(TestBase):
 
     # cls & pytest tests\models\test_models_async.py::TestModelsAsync::test_models_async_list_get_delete -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_models_async_list_get_delete(self, **kwargs):
         """Register a model with the sync helper, then drive list/get/delete async."""

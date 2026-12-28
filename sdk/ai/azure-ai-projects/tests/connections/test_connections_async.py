@@ -3,7 +3,7 @@
 # Licensed under the MIT License.
 # ------------------------------------
 
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from azure.ai.projects.models import ConnectionType
 
@@ -12,7 +12,7 @@ class TestConnectionsAsync(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\connections\test_connections_async.py::TestConnectionsAsync::test_connections_async -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_connections_async(self, **kwargs):
 

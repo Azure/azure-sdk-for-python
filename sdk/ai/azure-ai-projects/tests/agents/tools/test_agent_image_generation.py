@@ -8,7 +8,7 @@
 import os
 import base64
 import pytest
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.ai.projects.models import PromptAgentDefinition, ImageGenTool
 from azure.core.exceptions import ResourceNotFoundError
@@ -16,7 +16,7 @@ from azure.core.exceptions import ResourceNotFoundError
 
 class TestAgentImageGeneration(TestBase):
 
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
         EnvVar.image_generation_model_deployment_name,

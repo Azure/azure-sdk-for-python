@@ -8,7 +8,7 @@
 import time
 from typing import Final
 import pytest
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport, is_live, is_live_and_not_recording
 from azure.core.exceptions import ResourceNotFoundError
 from azure.ai.projects.models import (
@@ -24,7 +24,7 @@ class TestAgentMemorySearch(TestBase):
     @pytest.mark.skip(
         reason="Skipped until re-enabled and recorded on Foundry endpoint that supports the new versioning schema"
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
         EnvVar.memory_store_chat_model_deployment_name,

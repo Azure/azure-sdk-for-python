@@ -7,7 +7,7 @@
 import json
 import io
 import openai
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 from azure.ai.projects.models import (
@@ -24,7 +24,7 @@ from azure.ai.projects.models import (
 
 class TestAgentCrudAsync(TestBase):
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async()
     async def test_agents_crud_async(self, **kwargs):
         """
@@ -115,7 +115,7 @@ class TestAgentCrudAsync(TestBase):
 
     # To run this test:
     # pytest tests\agents\test_agents_crud_async.py::TestAgentCrudAsync::test_agent_disable_enable_async -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_agent_disable_enable_async(self, **kwargs):
         """
@@ -207,7 +207,7 @@ class TestAgentCrudAsync(TestBase):
 
     # To run this test:
     # pytest tests\agents\test_agents_crud_async.py::TestAgentCrudAsync::test_prompt_agent_endpoint_responses_async -s
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_prompt_agent_endpoint_responses_async(self, **kwargs):
         """

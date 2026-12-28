@@ -141,10 +141,10 @@ def _preparer_kwargs(keys) -> Dict[str, str]:
     return {EnvVar(key).value: envVars[EnvVar(key)] for key in keys}
 
 
-def queryServicePreparer(*keys: EnvVar) -> EnvironmentVariableLoader:
+def servicePreparer(*keys: EnvVar) -> EnvironmentVariableLoader:
     """Return a preparer that loads only the given environment variables."""
     if not keys:
-        raise ValueError("queryServicePreparer requires at least one EnvVar key.")
+        raise ValueError("servicePreparer requires at least one EnvVar key.")
     return EnvironmentVariableLoader("", **_preparer_kwargs(keys))
 
 

@@ -11,7 +11,7 @@ import pytest
 from test_base import (
     TestBase,
     EnvVar,
-    queryServicePreparer,
+    servicePreparer,
     SFT_JOB_TYPE,
     DPO_JOB_TYPE,
     RFT_JOB_TYPE,
@@ -433,7 +433,7 @@ class TestFineTuningAsync(TestBase):
             (RFT_JOB_TYPE, OPENAI_MODEL_TYPE, STANDARD_TRAINING_TYPE),
         ],
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_create_args_async
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_create_job_async(self, job_type, model_type, training_type, **kwargs):
@@ -462,7 +462,7 @@ class TestFineTuningAsync(TestBase):
             (RFT_JOB_TYPE, OPENAI_MODEL_TYPE, DEVELOPER_TIER_TRAINING_TYPE),
         ],
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_create_args_async
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_create_job_async_live_extended(self, job_type, model_type, training_type, **kwargs):
@@ -481,7 +481,7 @@ class TestFineTuningAsync(TestBase):
             (SFT_JOB_TYPE, SUPERVISED_METHOD_TYPE),
         ],
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_retrieve_args_async
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_retrieve_job_async(self, job_type, expected_method_type, **kwargs):
@@ -537,7 +537,7 @@ class TestFineTuningAsync(TestBase):
             (RFT_JOB_TYPE, REINFORCEMENT_METHOD_TYPE),
         ],
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_retrieve_args_async
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_retrieve_job_async_live_extended(self, job_type, expected_method_type, **kwargs):
@@ -582,7 +582,7 @@ class TestFineTuningAsync(TestBase):
             await self._cleanup_test_file_async(openai_client, train_file.id)
             await self._cleanup_test_file_async(openai_client, validation_file.id)
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_finetuning_list_jobs_async(self, **kwargs):
         project_client = self.create_async_client(**kwargs)
@@ -611,7 +611,7 @@ class TestFineTuningAsync(TestBase):
             (SFT_JOB_TYPE, OPENAI_MODEL_TYPE, STANDARD_TRAINING_TYPE, SUPERVISED_METHOD_TYPE),
         ],
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_cancel_args_async
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_cancel_job_async(self, job_type, model_type, training_type, expected_method_type, **kwargs):
@@ -635,7 +635,7 @@ class TestFineTuningAsync(TestBase):
             (RFT_JOB_TYPE, OPENAI_MODEL_TYPE, DEVELOPER_TIER_TRAINING_TYPE, REINFORCEMENT_METHOD_TYPE),
         ],
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_cancel_args_async
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_cancel_job_async_live_extended(
@@ -643,7 +643,7 @@ class TestFineTuningAsync(TestBase):
     ):
         await self._test_cancel_job_helper_async(job_type, model_type, training_type, expected_method_type, **kwargs)
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_finetuning_list_events_async(self, **kwargs):
 
@@ -690,7 +690,7 @@ class TestFineTuningAsync(TestBase):
         not is_live_and_not_recording() or os.getenv("RUN_EXTENDED_FINE_TUNING_LIVE_TESTS", "false").lower() != "true",
         reason="Skipped extended FT live tests. Those only run live, without recordings, when RUN_EXTENDED_FINE_TUNING_LIVE_TESTS=true",
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.running_fine_tuning_job_id)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.running_fine_tuning_job_id)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_finetuning_pause_job_async(self, **kwargs):
         running_job_id = kwargs.get("running_fine_tuning_job_id")
@@ -725,7 +725,7 @@ class TestFineTuningAsync(TestBase):
         not is_live_and_not_recording() or os.getenv("RUN_EXTENDED_FINE_TUNING_LIVE_TESTS", "false").lower() != "true",
         reason="Skipped extended FT live tests. Those only run live, without recordings, when RUN_EXTENDED_FINE_TUNING_LIVE_TESTS=true",
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.paused_fine_tuning_job_id)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.paused_fine_tuning_job_id)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_finetuning_resume_job_async(self, **kwargs):
         paused_job_id = kwargs.get("paused_fine_tuning_job_id")
@@ -756,7 +756,7 @@ class TestFineTuningAsync(TestBase):
             print(f"[test_finetuning_resume_job] Job status after resume: {resumed_job.status}")
             print(f"[test_finetuning_resume_job] Successfully resumed and verified job: {paused_job_id}")
 
-    @queryServicePreparer(EnvVar.foundry_project_endpoint, EnvVar.completed_oai_model_sft_fine_tuning_job_id)
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.completed_oai_model_sft_fine_tuning_job_id)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_finetuning_list_checkpoints_async(self, **kwargs):
         completed_job_id = kwargs.get("completed_oai_model_sft_fine_tuning_job_id")
@@ -811,7 +811,7 @@ class TestFineTuningAsync(TestBase):
             ),
         ],
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.azure_resource_group,
         EnvVar.azure_subscription_id,
@@ -862,7 +862,7 @@ class TestFineTuningAsync(TestBase):
             ),
         ],
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.azure_resource_group,
         EnvVar.azure_subscription_id,

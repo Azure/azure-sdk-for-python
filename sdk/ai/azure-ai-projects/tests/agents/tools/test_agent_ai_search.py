@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import pytest
-from test_base import TestBase, EnvVar, queryServicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import is_live_and_not_recording
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -46,7 +46,7 @@ class TestAgentAISearch(TestBase):
         },
     ]
 
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.ai_search_index_name,
         EnvVar.ai_search_project_connection_id,

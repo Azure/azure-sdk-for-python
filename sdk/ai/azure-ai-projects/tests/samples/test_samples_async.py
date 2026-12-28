@@ -7,7 +7,7 @@ import pytest, os
 from unittest.mock import AsyncMock, patch
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import AzureRecordedTestCase, RecordedTransport, is_live
-from test_base import EnvVar, queryServicePreparer
+from test_base import EnvVar, servicePreparer
 from sample_executor import (
     AdditionalSampleTestDetail,
     AsyncSampleExecutor,
@@ -73,7 +73,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
 
     # To run this test with a specific sample, use:
     # pytest tests/samples/test_samples_async.py::TestSamplesAsync::test_agent_tools_samples_async[sample_agent_memory_search_async]
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_agent_name,
         EnvVar.foundry_model_name,
@@ -113,7 +113,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
         EnvVar.memory_store_chat_model_deployment_name,
@@ -137,7 +137,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_agent_name,
         EnvVar.foundry_model_name,
@@ -157,7 +157,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
     )
@@ -180,7 +180,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
     )
@@ -199,7 +199,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
     )
@@ -220,7 +220,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @queryServicePreparer(EnvVar.foundry_project_endpoint)
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_models_samples(self, sample_path: str, **kwargs) -> None:
@@ -249,7 +249,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
     )
@@ -271,7 +271,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
     )
@@ -283,7 +283,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
         await executor.execute_async()
         await executor.validate_print_calls_by_llm_async()
 
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
         EnvVar.foundry_agent_container_image,
@@ -368,7 +368,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
     )
@@ -387,7 +387,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.foundry_model_name,
     )

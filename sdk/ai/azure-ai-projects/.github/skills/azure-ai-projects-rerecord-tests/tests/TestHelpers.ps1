@@ -138,7 +138,7 @@ def _preparer_kwargs(keys):
     return {EnvVar(key).value: envVars[EnvVar(key)] for key in keys}
 
 
-def queryServicePreparer(*keys):
+def servicePreparer(*keys):
     return EnvironmentVariableLoader("", **_preparer_kwargs(keys))
 
 
@@ -176,14 +176,14 @@ class TestBase:
 import os
 
 import pytest
-from test_base import EnvVar, TestBase, customPreparer, is_recording, queryServicePreparer, record_or_play
+from test_base import EnvVar, TestBase, customPreparer, is_recording, servicePreparer, record_or_play
 
 FILE = "test_agents_synthetic.py"
 CLASS = "TestAgentsSynthetic"
 
 
 class TestAgentsSynthetic(TestBase):
-    @queryServicePreparer(*EnvVar)
+    @servicePreparer(*EnvVar)
     def test_crud(self, **kwargs):
         model = kwargs.get("foundry_model_name")
         endpoint = self.create_client(**kwargs)
@@ -200,26 +200,26 @@ class TestAgentsSynthetic(TestBase):
             assert connection == "real-oauth"
         record_or_play("agents", FILE, CLASS, "test_custom", [{"ResponseBody": {"connection": "sanitized-oauth"}}])
 
-    @queryServicePreparer(*EnvVar)
+    @servicePreparer(*EnvVar)
     def test_flaky(self, **kwargs):
         if not is_recording():
             pytest.fail("synthetic playback failure")
         record_or_play("agents", FILE, CLASS, "test_flaky", [{"ResponseBody": {}}])
 
-    @queryServicePreparer(*EnvVar)
+    @servicePreparer(*EnvVar)
     def test_skipped(self, **kwargs):
         if not is_recording():
             pytest.skip("synthetic playback skip")
         record_or_play("agents", FILE, CLASS, "test_skipped", [{"ResponseBody": {}}])
 
-    @queryServicePreparer(*EnvVar)
+    @servicePreparer(*EnvVar)
     def test_leaky(self, **kwargs):
         # cspell:disable-next-line
         token = ".".join(["ey" + "JhbGciOiJub25lIn0", "ey" + "JzdWIiOiJyZWFsLXVzZXIifQ", "c2lnbmF0dXJlLXZhbHVl"])
         record_or_play("agents", FILE, CLASS, "test_leaky", [{"ResponseBody": {"note": token}}])
 
     @pytest.mark.parametrize("variant", ["one", "two"])
-    @queryServicePreparer(*EnvVar)
+    @servicePreparer(*EnvVar)
     def test_variant(self, variant, **kwargs):
         record_or_play("agents", FILE, CLASS, f"test_variant[{variant}]", [{"ResponseBody": {"variant": variant}}])
 '@
@@ -227,11 +227,11 @@ class TestAgentsSynthetic(TestBase):
     Write-TestFile (Join-Path $packageRoot "tests\other\test_other.py") @'
 import os
 
-from test_base import EnvVar, TestBase, queryServicePreparer, record_or_play
+from test_base import EnvVar, TestBase, servicePreparer, record_or_play
 
 
 class TestOther(TestBase):
-    @queryServicePreparer(*EnvVar)
+    @servicePreparer(*EnvVar)
     def test_other(self, **kwargs):
         os.environ.get("DIRECT_OPTIONAL")
         record_or_play("other", "test_other.py", "TestOther", "test_other", [{"ResponseBody": {}}])

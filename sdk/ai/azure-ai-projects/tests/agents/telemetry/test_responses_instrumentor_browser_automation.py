@@ -11,7 +11,7 @@ import os
 import pytest
 from gen_ai_trace_verifier import GenAiTraceVerifier  # pylint: disable=import-error
 from devtools_testutils import recorded_by_proxy, RecordedTransport
-from test_base import EnvVar, queryServicePreparer
+from test_base import EnvVar, servicePreparer
 from test_ai_instrumentor_base import (  # pylint: disable=import-error
     TestAiAgentsInstrumentorBase,
     CONTENT_TRACING_ENV_VARIABLE,
@@ -43,7 +43,7 @@ class TestResponsesInstrumentorBrowserAutomation(TestAiAgentsInstrumentorBase):
     # ========================================
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.browser_automation_project_connection_id,
         EnvVar.foundry_model_name,
@@ -185,7 +185,7 @@ class TestResponsesInstrumentorBrowserAutomation(TestAiAgentsInstrumentorBase):
                 project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.browser_automation_project_connection_id,
         EnvVar.foundry_model_name,
@@ -321,7 +321,7 @@ class TestResponsesInstrumentorBrowserAutomation(TestAiAgentsInstrumentorBase):
     # ========================================
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.browser_automation_project_connection_id,
         EnvVar.foundry_model_name,
@@ -455,7 +455,7 @@ class TestResponsesInstrumentorBrowserAutomation(TestAiAgentsInstrumentorBase):
                 project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @queryServicePreparer(
+    @servicePreparer(
         EnvVar.foundry_project_endpoint,
         EnvVar.browser_automation_project_connection_id,
         EnvVar.foundry_model_name,
