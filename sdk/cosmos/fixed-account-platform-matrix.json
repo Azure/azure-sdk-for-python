@@ -113,10 +113,10 @@
     },
     {
       "WindowsConfig": {
-        "Windows2022_311_long": {
+        "Windows2022_310_long": {
           "OSVmImage": "env:WINDOWSVMIMAGE",
           "Pool": "env:WINDOWSPOOL",
-          "PythonVersion": "3.11",
+          "PythonVersion": "3.10",
           "CoverageArg": "--disablecov",
           "TestSamples": "false",
           "TestMarkArgument": "cosmosLong",
@@ -144,10 +144,10 @@
           "TestMarkArgument": "cosmosMultiRegion",
           "AccountSelector": "multimaster-multiregion-session"
         },
-        "Windows2022_311": {
+        "Windows2022_310": {
           "OSVmImage": "env:WINDOWSVMIMAGE",
           "Pool": "env:WINDOWSPOOL",
-          "PythonVersion": "3.11",
+          "PythonVersion": "3.10",
           "CoverageArg": "--disablecov",
           "TestSamples": "false",
           "TestMarkArgument": "cosmosMultiRegion",
