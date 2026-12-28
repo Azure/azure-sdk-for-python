@@ -160,10 +160,19 @@ jobs:
                 Pool: $(Pool)
                 ${{ insert }}: ${{ parameters.EnvVars }}
 
-      # Read build metadata with the release-build Python. build-test.yml selects the matrix Python later.
+      # LiveTestBuildPythonVersion is an optional matrix variable. When a lane sets it, compiled packages
+      # are built as wheels with that Python (like release builds) and installed on the lane's
+      # PythonVersion. Lanes that leave it unset build and test with PythonVersion as before.
+      - pwsh: |
+          $version = if ($env:LIVETESTBUILDPYTHONVERSION) { $env:LIVETESTBUILDPYTHONVERSION } else { $env:PYTHONVERSION }
+          Write-Host "Live-test build Python: $version"
+          Write-Host "##vso[task.setvariable variable=ResolvedLiveTestBuildPythonVersion]$version"
+        displayName: 'Resolve live-test build Python'
+
+      # Read build metadata with the build Python. build-test.yml selects the matrix Python later.
       - template: /eng/pipelines/templates/steps/use-python-version.yml
         parameters:
-          versionSpec: $(LiveTestBuildPythonVersion)
+          versionSpec: $(ResolvedLiveTestBuildPythonVersion)
 
       # This is a heuristic to detect compiled requirements in the service 
       # directory. If compiled requirements are found, install dependencies for
@@ -274,7 +283,7 @@ jobs:
                 }
                 Write-Host "##vso[task.setvariable variable=LiveTestWheelDirArg]--wheel_dir=`"$wheels`""
               displayName: 'Build compiled packages for live tests'
-              condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+              condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'), ne(variables['LiveTestBuildPythonVersion'], ''))
               env:
                 CIBW_BUILD_VERBOSITY: 3
                 TMPDIR: $(Agent.TempDirectory)
