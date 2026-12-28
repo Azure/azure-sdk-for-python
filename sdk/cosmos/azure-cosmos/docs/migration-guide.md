@@ -53,14 +53,29 @@ client = CosmosClient(endpoint, credential=credential, timeout=15)
 orders = client.get_database_client("sales").get_container_client("orders")
 ```
 
-Creating the client doesn't check account access. If your app must verify access
-before accepting traffic, call `orders.read()` at startup. Close the client with
-`client.close()` when the app shuts down. Sending a new request after `close()`
-raises `RuntimeError` in vNext. v4 raised `ValueError`.
+Creating the client doesn't contact Cosmos DB. In v4, a wrong key or unreachable
+account failed when the app created a sync client or entered `async with`. In
+vNext, it fails on the first operation, so handle those errors there. To check
+access before accepting traffic, run an operation your app depends on, such as
+reading a known item. `orders.read()` checks the container's settings, not
+permission to read its items.
 
-Remove spaces and line breaks around your account key, for example with
-`key.strip()`. v4 accepted a key with a trailing newline. vNext raises
-`ValueError` on the first request.
+Close the client with `client.close()` when the app shuts down. Sending a new
+request after `close()` raises `RuntimeError` in vNext. v4 raised `ValueError`.
+
+Pass your account key exactly as Azure issued it. v4 ignored spaces, line breaks
+and straight quotes in an otherwise valid key. In vNext, these cause
+`ValueError` on the first request. If you read the key from a file, use
+`key.strip()` to remove surrounding whitespace. It won't remove quotes or spaces
+inside the key. If you use a connection string from a file, call `strip()` on it
+too.
+
+Pass the key as text. v4 accepted bytes in `{"masterKey": key}`. vNext raises
+`TypeError`. If your key is in bytes, use `key.decode()`.
+
+Both vNext clients raise `TypeError` when you create a `CosmosClient` with an
+unknown keyword. If you set a preferred region, use `preferred_locations=["East US"]`,
+not `preferred_location=["East US"]`.
 
 Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 `TypeError`.
@@ -68,7 +83,7 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | If your app uses | What to do in vNext |
 |---|---|
 | `connection_mode="Direct"` | Omit `connection_mode` or use `"Gateway"`. `"Direct"` raises `ValueError`. |
-| `If-Match` in the client's `headers` | Set the condition on the individual operation instead. A client-wide `If-Match` raises `TypeError`. |
+| `If-Match` or `If-None-Match` in the client's `headers` | Remove it. vNext raises `TypeError`, because an ETag belongs to one item and the client works with many. Set `etag` and `match_condition` on the call that needs the condition. |
 | `CosmosClient.from_connection_string(connection_string, credential=...)` | In v4, the sync client used the separate key, but the async client used the key in the connection string. Both clients now raise `TypeError` even for `credential=None`. Omit `credential` to use the key in the connection string. For a separate key or Microsoft Entra credential, use `CosmosClient(endpoint, credential=credential)`. |
 | `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
 | `request_timeout` | In v4, `request_timeout` limited how long the client waited to open a connection, in milliseconds. Divide by 1,000 to convert to seconds. For example, replace `request_timeout=3000` with `ConnectionPoolOptions(connection_timeout=3)` on the runtime shown below. Don't use `timeout=3` for this: it limits the whole operation, including retries and waits. |
@@ -78,14 +93,17 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | The `ConnectionRetryPolicy` import or the `ConnectionPolicy` fields `ConnectionRetryConfiguration` and `RetryNonIdempotentWrites` | Remove them. The client retries failed connections and chooses which writes to retry. |
 | `RetryOptions` with a fixed retry interval or a positional wait limit | Remove the interval and pass the wait limit by name, for example `RetryOptions(9, max_wait_time_in_seconds=30)`. |
 | `retry_throttle_total=0` | In v4, `0` used a nonzero `retry_total` if set, otherwise the retry policy's count (9 by default). In vNext, `0` disables retries for HTTP 429. To keep the previous behavior, set `retry_throttle_total` to the count v4 actually used. |
-| `retry_throttle_backoff_max` | Rename `retry_throttle_backoff_max` to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds unless you passed `0`. In that case, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's wait threshold (30 seconds by default). To preserve that behavior, use the value v4 actually used. In vNext, `0` sets the threshold to zero. |
-| `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. For HTTP 429 responses, use `retry_throttle_total` for the retry count and `throttle_retry_wait_threshold_seconds` for the combined wait threshold. These settings don't control other failures. |
-| `consistency_level` | Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
+| `retry_throttle_backoff_max` | Rename `retry_throttle_backoff_max` to `throttle_retry_wait_threshold_seconds`. Keep the same value in seconds unless you passed `0`. In that case, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's wait threshold (30 seconds by default). To preserve that behavior, use the value v4 actually used. In vNext, a wait threshold of `0` doesn't turn retries off. To disable HTTP 429 retries, set `retry_throttle_total=0`. |
+| `retry_total`, `retry_backoff_max`, or other general retry settings | Remove them. In v4, `retry_total` and `retry_backoff_max` also applied to HTTP 429 retries if you didn't set the throttle settings. For HTTP 429 retries, keep any nonzero throttle-specific value. Otherwise, use the corresponding nonzero general setting: `retry_total` becomes `retry_throttle_total`, and `retry_backoff_max` becomes `throttle_retry_wait_threshold_seconds`. If neither was set to a nonzero value, keep the retry policy's defaults. These settings don't control other failures. |
+| `consistency_level` | Remove it, including when it's the third positional argument, as in `CosmosClient(endpoint, key, "Session")`. Choose `read_consistency_strategy` on the client or a supported read. The values don't map one-to-one. For example, use `"Session"` to read your own recent writes within a session. |
 | The client options `enable_endpoint_discovery` and `multiple_write_locations` or the `ConnectionPolicy` fields `EnableEndpointDiscovery` and `UseMultipleWriteLocations` | Remove these settings. Use `preferred_locations` and `excluded_locations` to guide regional routing. |
 | `preferred_locations` or `excluded_locations` | Use a list or tuple, not a set, single string, or byte string. For example, replace `excluded_locations={"East US"}` or `excluded_locations="East US"` with `excluded_locations=["East US"]`. List preferred regions in order of preference. Remove `None` and blank entries that v4 ignored. |
 | `availability_strategy` on `database.read()` | Remove it. v4 accepted it but never used it for this call. |
 | `threshold_steps_ms` | Use `threshold_ms` to set how long to wait before sending an eligible read to a second region. vNext doesn't send additional hedged requests to third or later regions. |
 | Write hedging | vNext doesn’t hedge writes, even on accounts with multiple writable regions. The client can retry a write after a failure. Remove `retry_write` from your app. |
+| `availability_strategy_executor` or `availability_strategy_max_concurrency` | Remove them. vNext manages requests to other regions itself and raises `TypeError` for both. |
+| A custom `User-Agent` in the client's `headers`, or `user_agent_overwrite` | Remove both. vNext ignores the custom header without an error and raises `TypeError` for `user_agent_overwrite`. To add your app's name, set `user_agent_suffix`. |
+| `user_agent_suffix` | Use at most 25 characters: ASCII letters, digits, `-`, `_`, `.` or `~`. v4 accepted other values, such as `alpha orders` or `alpha/1.0`. vNext raises `ValueError` when you create the client. |
 | `proxies` or `proxy_config` | Configure the proxy in the environment and set `AZURE_COSMOS_CONNECTION_POOL_IS_PROXY_ALLOWED=true` to allow it for the process. |
 | `connection_verify`, `ssl_config`, `connection_cert`, or `transport` | Remove these arguments. Make sure your environment trusts the account's certificate. |
 | `network_span_namer` | Remove it. This preview doesn't record a separate trace entry for each HTTP request, so there are no request entries to name. To find specific calls in a trace, pass `tracing_attributes` on the call. |

@@ -42,7 +42,6 @@ what changes for apps migrating to vNext.
   - [`ContainerProxy.create_item`](#containerproxycreate_item) - Creating an item
   - [`ContainerProxy.read_item`](#containerproxyread_item) - Reading an item
   - [`ContainerProxy.read_items`](#containerproxyread_items) - Reading known items
-  - [`ContainerProxy.read_all_items` (removed)](#containerproxyread_all_items) - Reading every item
   - [`ContainerProxy.query_items`](#containerproxyquery_items) - Querying items
   - [`ContainerProxy.query_items_change_feed`](#containerproxyquery_items_change_feed) - Polling item changes
   - [`ContainerProxy.upsert_item`](#containerproxyupsert_item) - Creating or replacing an order
@@ -60,6 +59,7 @@ what changes for apps migrating to vNext.
   - [`ContainerProxy.feed_range_from_partition_key`](#containerproxyfeed_range_from_partition_key) - Getting a feed range for one customer's orders
   - [`ContainerProxy.is_feed_range_subset`](#containerproxyis_feed_range_subset) - Checking which worker owns a key
 - [APIs not available in vNext](#apis-not-available-in-vnext)
+  - [`ContainerProxy.read_all_items`](#containerproxyread_all_items) - Reading every item
   - [`ContainerProxy.semantic_rerank`](#containerproxysemantic_rerank) - Removed semantic reranking
   - [Creating a database or container if it doesn't exist](#create-if-not-exists)
   - [`CosmosClient.get_database_account`](#cosmosclientget_database_account) - Removed; use `azure-mgmt-cosmosdb`
@@ -443,12 +443,6 @@ client = CosmosClient(
 orders = client.get_database_client("sales").get_container_client("orders")
 ```
 
-Import `CosmosClient` from `azure.cosmos` for sync code or `azure.cosmos.aio`
-for async code. The credential is an account key, `{"masterKey": key}`, or a
-Microsoft Entra token credential. The async client accepts a sync or async
-token credential.
-
-The first two arguments are `url` and `credential`. Pass all other settings by name.
 See [`from_connection_string`](#cosmosclientfrom_connection_string) for the
 full list of settings. The rules below apply to both.
 
@@ -456,26 +450,24 @@ full list of settings. The rules below apply to both.
 
 | What changed | What to do |
 |---|---|
-| v4 accepted an account key with a trailing newline. In vNext, it raises `ValueError` on the first request. | If you read the key from a file, remove surrounding whitespace with `key.strip()`. |
-| vNext accepts an account key without its final `=` padding. v4 could raise `binascii.Error` during account discovery. | Use the key as issued. If vNext can't decode the key, the first request raises `ValueError`. A valid Base64 key for the wrong account still results in HTTP 401. |
-| Both clients reject a blank account key at construction with `ValueError` and a non-string `masterKey` with `TypeError`. Passing an async credential to the sync client raises `TypeError`. | In v4, a blank key resulted in HTTP 401 and an async credential on the sync client raised `AttributeError`. |
-| If the key is not valid Base64, the first operation that needs it raises `ValueError` before sending the request. | If the key is correctly encoded but wrong for the account, Cosmos DB returns HTTP 401. |
+| v4 ignored spaces, line breaks and straight quotes in an otherwise valid account key. In vNext, these cause `ValueError` on the first request. | Pass the key exactly as Azure issued it. If you read it from a file, use `key.strip()` to remove surrounding whitespace. It won't remove quotes or spaces inside the key. |
+| v4 accepted `masterKey` as bytes. vNext raises `TypeError` when the app creates the client. | Pass the key as text, for example `{"masterKey": key.decode()}`. |
 | Resource tokens are not supported. A credential with `resourceTokens` or `permissionFeed`, or a list of permissions, raises `ValueError`, even alongside `masterKey` | Use an account key or Microsoft Entra credential. Switching credentials does not preserve a resource token's per-user access rules |
 
 **Regions and reads**
 
 | What changed | What to do |
 |---|---|
-| `preferred_locations` and `excluded_locations` take an ordered sequence of region names, such as a list or tuple. The same rules apply to `excluded_locations` on individual calls. | For one region, pass `excluded_locations=["East US"]`. A set, a single string or byte string, or a non-string entry raises `TypeError`. An empty or whitespace-only name raises `ValueError`. |
+| v4 accepted a set of region names, skipped `None` and blank names, and ignored a single string, so `excluded_locations="East US"` didn't exclude East US. vNext raises `TypeError` for these, or `ValueError` for a blank name. This applies to `preferred_locations` and to `excluded_locations` on the client or a call. | Pass a list or tuple of region names, even for one region: `excluded_locations=["East US"]`. |
 | Passing either `enable_endpoint_discovery` or `multiple_write_locations` raises `TypeError`, even for `False` or `None`. Explicitly setting `EnableEndpointDiscovery` or `UseMultipleWriteLocations` on a `ConnectionPolicy` also raises `TypeError` | Omit both settings. The client discovers the account's regions and uses its write configuration. `preferred_locations` and `excluded_locations` guide routing; they do not change which regions are writable |
 | `availability_strategy` | On by default. See [hedging](#hedging-uses-one-threshold-not-progressive-threshold-steps) for the values and delays. |
-| `consistency_level` is removed | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how reads see recent writes |
+| `consistency_level` is removed. v4 sync also accepted it as the third positional argument, as in `CosmosClient(endpoint, key, "Session")`. vNext raises `TypeError`. | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how reads see recent writes. Pass it by name. |
 
 **Connections**
 
 | What changed | What to do |
 |---|---|
-| In v4, the sync client contacted Cosmos DB during construction, and the async client did so when entering `async with`. In vNext, neither step contacts Cosmos DB. | If your app needs to check access at startup, read a database or container it uses before accepting traffic. |
+| v4 contacted Cosmos DB when the app created a sync client or entered `async with`, so a wrong key or unreachable account failed there. In vNext, these errors appear on the first operation. | Move error handling for these failures to the first operation. To check access at startup, run an operation your app depends on, such as reading a known item. Reading a container doesn't prove the app can read its items. |
 | v4 accepted `connection_mode="Direct"`. vNext raises `ValueError`. | Omit `connection_mode` or use `"Gateway"`. |
 | `connection_timeout` and `request_timeout` are rejected on the client | Use `timeout` for the call or page fetch, or `ConnectionPoolOptions` for a connection or a single attempt. See [timeouts](#timeout-settings-are-explicit-about-their-scope) |
 | `proxies`, `proxy_config`, `connection_verify`, `ssl_config`, `connection_cert` and `transport` raise `TypeError`, even as `None`. So do `ProxyConfiguration`, `SSLConfiguration` and `DisableSSLVerification` on a `ConnectionPolicy`. The `ProxyConfiguration` and `SSLConfiguration` classes are gone | Custom certificates and transports have no replacement in vNext |
@@ -484,21 +476,19 @@ full list of settings. The rules below apply to both.
 
 | What changed | What to do |
 |---|---|
-| `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The old name raises `TypeError` naming the new one, even as `None` or alongside the new name | Use the [wait threshold](#throttle-threshold) v4 actually used, in seconds. For `0`, v4 used a nonzero `retry_backoff_max` if set, otherwise the retry policy's threshold (30 seconds by default). In vNext, `0` sets the threshold to zero. |
-| General retry settings such as `retry_total` are removed | Only throttling retries can be tuned. See [removed options and replacements](#options-removed-from-every-call) |
+| `retry_throttle_backoff_max` is renamed `throttle_retry_wait_threshold_seconds`. The threshold applies to the combined wait across HTTP 429 retries, not to each wait. A retry can go past it. The old name raises `TypeError`. | Use the new name with the same number of seconds. If you passed `0`, see the next row. |
+| v4 ignored `0` for the HTTP 429 retry count and wait threshold, and used nonzero `retry_total` and `retry_backoff_max` values if set, otherwise the retry policy's values (9 retries and 30 seconds by default). vNext uses `0` as given. | To keep v4's behavior, see the next row. A [wait threshold](#throttle-threshold) of `0` doesn't turn retries off. To disable HTTP 429 retries, set `retry_throttle_total=0`. |
+| `retry_total`, `retry_backoff_max` and other general retry settings raise `TypeError`. In v4, these two also applied to HTTP 429 retries if the app didn't set the throttle settings. | Remove them. For HTTP 429 retries, keep any nonzero throttle-specific value. Otherwise, use the corresponding nonzero general setting: `retry_total` becomes `retry_throttle_total`, and `retry_backoff_max` becomes `throttle_retry_wait_threshold_seconds`. If neither was set to a nonzero value, keep the retry policy's defaults. The client manages connection retries. See [removed options](#options-removed-from-every-call). |
 
-**Headers, logging and other settings**
+**Headers and other settings**
 
 | What changed | What to do |
 |---|---|
-| v4 accepted `If-Match` in the client's `headers`. vNext raises `TypeError`. | Set the condition on the individual operation that should check the ETag. |
-| `user_agent_overwrite` raises `TypeError` on both clients, even as `None`. The hedging pool settings raise `TypeError` too, even as `None`: `availability_strategy_executor` on the sync client and `availability_strategy_max_concurrency` on the async client. The client sends requests to other regions itself. | See [unsupported settings](#unsupported-settings) |
-| A bad `user_agent_suffix`, longer than 25 characters or containing anything other than ASCII letters, digits, `-`, `_`, `.` or `~`, raises `ValueError` during construction. v4 accepted it | The suffix is added to every request's User-Agent, so it is checked once, up front |
-| `logger` selects the destination for [summaries](#logging) | Set it on the client, not on individual operations. |
-| `diagnostics_handler` receives diagnostics for each completed operation or page fetch | The handler runs independently of [logging](#logging). |
-| v4 accepted `tracing_attributes` on the client. vNext raises `TypeError`. | Pass `tracing_attributes` on each call. |
-| Both clients raise `TypeError` for an unknown keyword before contacting the account. v4 sync raised `TypeError` while contacting the account. v4 async raised it on entering `async with` and otherwise ignored the keyword | Correct misspellings such as `preferred_location` instead of `preferred_locations` |
-| New settings: `read_consistency_strategy`, [`session_capturing_disabled`](#session-capturing-disabled), `throttle_retry_wait_threshold_seconds`, `runtime` (connection settings that several clients can share) and `utf8_decoding_mode` (`"Strict"` rejects invalid UTF-8 in responses, `"Lossy"` replaces it). v4 sync raised `TypeError` for them | Set these only if your app needs them. |
+| v4 accepted `If-Match` and `If-None-Match` in `CosmosClient(headers=...)` and sent them with calls for every item. vNext raises `TypeError`, because an ETag belongs to one item. | Remove them from the client. Set the condition on the call that needs it, for example `replace_item(..., etag=order["_etag"], match_condition=MatchConditions.IfNotModified)`. See [conditions](#conditional-requests). |
+| v4 sent a custom `User-Agent` from `CosmosClient(headers=...)`, unless you set `user_agent_overwrite=True`. vNext always builds this header itself, so it ignores the custom value and raises `TypeError` for `user_agent_overwrite`. It also raises `ValueError` for a `user_agent_suffix` that is too long or has unsupported characters, which v4 accepted. | Remove the custom header and `user_agent_overwrite`. To add your app's name, set `user_agent_suffix`, for example `alpha-orders`. Use at most 25 characters: ASCII letters, digits, `-`, `_`, `.` or `~`. |
+| In v4, `availability_strategy_executor` (sync) supplied the thread pool for [hedged requests](#hedging-uses-one-threshold-not-progressive-threshold-steps), and `availability_strategy_max_concurrency` (async) limited how many regions one call could try at once. vNext manages these requests itself and tries at most one extra region, so both settings raise `TypeError`. | Remove them. There is no replacement. To change how long an item read waits before trying another region, set `threshold_ms` in `availability_strategy`. |
+| With tracing enabled, v4 recorded both operations and individual HTTP requests. `tracing_attributes` on `CosmosClient` labeled the HTTP requests. vNext records operations but not individual HTTP requests, so it rejects `tracing_attributes` on the client with `TypeError`. | Pass it on the operation instead, for example `read_item(..., tracing_attributes={"app.component": "checkout"})`. |
+| vNext adds `read_consistency_strategy`, `session_capturing_disabled`, `runtime` and `utf8_decoding_mode`. | Use [`read_consistency_strategy`](#read-consistency-strategy) to choose how recent reads must be, [`session_capturing_disabled`](#session-capturing-disabled) to manage session tokens in the customer app, [`runtime`](#cosmos-runtime) to share connection settings, and `utf8_decoding_mode` to choose whether to reject (`"Strict"`, the default) or replace (`"Lossy"`) invalid UTF-8 in responses. |
 
 <a id="read-consistency-strategy"></a>
 
@@ -508,14 +498,25 @@ full list of settings. The rules below apply to both.
 read uses the account's default for that read only. Leaving it out, or passing
 `None`, on both the client and the read also uses the account default.
 
+If the account uses Session or Strong consistency, keep the default. On other
+accounts, if the customer app needs to read its own writes through the same
+client, it can request Session for those reads.
+
 The names are `Default`, `Eventual`, `Session`, `LatestCommitted` and
 `GlobalStrong`. Another name raises `ValueError`; a value that isn't a string
 or `None` raises `TypeError`.
-`GlobalStrong` works only on an account whose default consistency is Strong.
-On any other account, every read, including `list_databases`, fails with 400
-before the read is sent. There is no `BoundedStaleness`, and `LatestCommitted`
-is not a substitute: reading the latest data committed in one region doesn't
-limit how far that region lags another.
+
+`GlobalStrong` requires an account whose default consistency is Strong.
+On any other account, a read that uses `GlobalStrong`, including
+`list_databases`, fails with status 400. The client may contact Cosmos DB
+to check the account settings, but it doesn't send the read. If the client
+uses `GlobalStrong`, passing `read_consistency_strategy="Default"` on
+`read_item` uses the account default for that read only.
+
+`BoundedStaleness` isn't an accepted value for `read_consistency_strategy`.
+If the account uses bounded staleness, use `"Default"` to keep it.
+`LatestCommitted` isn't a substitute: reading the latest data committed in
+one region doesn't limit how far that region lags another.
 
 <a id="session-capturing-disabled"></a>
 
@@ -536,14 +537,16 @@ for setup.
 
 <a id="throttle-threshold"></a>
 
-**Throttle retry settings.** For a 429 (too many requests), `retry_throttle_total`
-limits the number of retries, not counting the initial request.
-With `retry_throttle_total=0` and no other retry settings, v4 retried up to
-9 times, but vNext returns the first HTTP 429 to your app without retrying.
+**Throttle retry settings.** For HTTP 429 (too many requests), `retry_throttle_total`
+sets the requested retry count, not counting the initial request.
 `throttle_retry_wait_threshold_seconds` applies to the combined waits between
-retries. If the next wait would exceed the threshold and retries remain, the client
-can still make one final retry. Use [`timeout`](#timeout-settings-are-explicit-about-their-scope)
+retries. If the next wait would exceed the threshold and retries remain, the
+client can still retry. Use [`timeout`](#timeout-settings-are-explicit-about-their-scope)
 to limit the operation. For listings and queries, each page fetch gets its own timeout.
+
+If a wait crosses the threshold, the client can retry more times than
+`retry_throttle_total` specifies. Setting `retry_throttle_total=0` stops at the
+first 429.
 
 | Client setting | Accepted values |
 |---|---|
@@ -649,8 +652,7 @@ client = CosmosClient(endpoint, credential=credential)
 | Customer code | vNext result |
 |---|---|
 | Passes a setting by position, such as `from_connection_string(conn_str, None, "Session")` | `TypeError`. Only the connection string may be passed by position; name every other setting. |
-| Connection string contains an empty account key and no separate credential | `ValueError` instead of a later authentication failure (401). A missing endpoint or missing required key already raised `ValueError` in v4. |
-| Connection string is not text, or a part is not `name=value` | `TypeError` or `ValueError` with a plain message, instead of an internal Python error. |
+| Connection string has no final semicolon and ends with a line break, for example when read from a file | `ValueError` on the first request. v4 ignored the line break. Use `connection_string.strip()`. |
 
 **Signature (same on both clients)**
 
@@ -1580,18 +1582,6 @@ async def read_items(
     ...
 ```
 
-<a id="containerproxyread_all_items"></a>
-
-### `ContainerProxy.read_all_items` (removed)
-
-`read_all_items()` was removed from the sync and async clients. To read every
-item, use `container.query_items("SELECT * FROM c")`. If you used
-`read_all_items(max_item_count=10)`, pass `max_item_count=10` to `query_items`;
-it sets the page size, not the total number of items returned.
-
-A saved v4 `read_all_items` continuation token cannot resume this query. Start the query from
-the beginning and save its own continuation token after processing each page.
-
 ### `ContainerProxy.query_items`
 
 `query_items` returns pages of SQL query results. Pass `partition_key` to
@@ -2415,6 +2405,18 @@ async def is_feed_range_subset(
 ## APIs not available in vNext
 
 These v4 APIs are not available in vNext. Each entry says what the customer app should do instead.
+
+<a id="containerproxyread_all_items"></a>
+
+### `ContainerProxy.read_all_items`
+
+`read_all_items()` was removed from the sync and async clients. To read every
+item, use `container.query_items("SELECT * FROM c")`. If you used
+`read_all_items(max_item_count=10)`, pass `max_item_count=10` to `query_items`;
+it sets the page size, not the total number of items returned.
+
+A saved v4 `read_all_items` continuation token cannot resume this query. Start the query from
+the beginning and save its own continuation token after processing each page.
 
 <a id="containerproxysemantic_rerank"></a>
 
