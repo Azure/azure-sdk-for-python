@@ -82,6 +82,8 @@ class _TelemetryPerfTest(PerfStressTest):
 
     @staticmethod
     def add_arguments(parser):
+        if os.getenv("OTEL_SDK_DISABLED", "").strip().lower() == "true":
+            parser.error("Telemetry performance tests require the OpenTelemetry SDK. Unset OTEL_SDK_DISABLED.")
         PerfStressTest.add_arguments(parser)
         parser.add_argument("--pipeline", choices=("azure-monitor", "otel"), default="azure-monitor")
 
@@ -109,6 +111,7 @@ class _TelemetryPerfTest(PerfStressTest):
             transport=_OfflineTransport(),
             credential=None,
             disable_offline_storage=True,
+            max_envelopes_per_second=0,
             enable_live_metrics=False,
             enable_performance_counters=False,
             browser_sdk_loader_config={"enabled": False},
