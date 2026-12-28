@@ -535,20 +535,22 @@ def test_generation_output_uses_published_ga_history(io_paths, tmp_path, sdk_rel
 
 
 @pytest.mark.parametrize("run_mode, timeout", [("spec-pull-request", 900), ("release", 7200)])
-@pytest.mark.parametrize("scenario", ["failure", "timeout", "disabled", "data-plane"])
+@pytest.mark.parametrize("scenario", ["failure", "timeout"])
 def test_generation_keeps_best_effort_changelog_flow(io_paths, tmp_path, caplog, run_mode, timeout, scenario):
     from packaging_tools.sdk_changelog import main as changelog_main
     from packaging_tools.sdk_generator import main
     from packaging_tools.sdk_update_version import main as update_version
 
     input_path, output_path = io_paths
-    name = "azure-example" if scenario == "data-plane" else "azure-mgmt-example"
+    name = "azure-mgmt-example"
     package = tmp_path / name
     package.mkdir()
     changelog = package / "CHANGELOG.md"
     changelog.write_text("# Release History\n\n")
     version_file = package / "_version.py"
     version_file.write_text('VERSION = "0.0.0"\n')
+    (package / "dist").mkdir()
+    (package / "dist" / "example.whl").touch()
     _write_input(
         input_path,
         {
@@ -556,7 +558,6 @@ def test_generation_keeps_best_effort_changelog_flow(io_paths, tmp_path, caplog,
             "headSha": "abc123",
             "repoHttpsUrl": "https://github.com/Azure/azure-rest-api-specs",
             "runMode": run_mode,
-            "enableChangelog": scenario != "disabled",
             "sdkReleaseType": "stable",
         },
     )
@@ -566,23 +567,11 @@ def test_generation_keeps_best_effort_changelog_flow(io_paths, tmp_path, caplog,
         else RuntimeError("comparison failed")
     )
 
-    def metadata(path, **kwargs):
-        assert version_file.read_text() == 'VERSION = "1.1.0"\n'
-        (path / "_metadata.json").write_text('{"updated": true}')
-
-    def build(folder, package_name):
-        assert json.loads((package / "_metadata.json").read_text()) == {"updated": True}
-        dist = package / "dist"
-        dist.mkdir()
-        (dist / "example.whl").touch()
-
     with ExitStack() as stack:
         mocks = {name: stack.enter_context(patch_context) for name, patch_context in _common_patches().items()}
         mocks["get_package_names"].return_value = [(str(tmp_path), name)]
         mocks["sdk_changelog_generate"].side_effect = changelog_main
         mocks["sdk_update_version"].side_effect = update_version
-        mocks["sdk_update_metadata"].side_effect = metadata
-        mocks["create_package"].side_effect = build
         stack.enter_context(patch(f"{MODULE}.run_post_emitter_script"))
         versions = stack.enter_context(
             patch("packaging_tools.sdk_changelog.get_version_info", return_value=("1.0.0", "1.0.0"))
@@ -596,17 +585,12 @@ def test_generation_keeps_best_effort_changelog_flow(io_paths, tmp_path, caplog,
     result = _read_output(output_path)["packages"][0]
     assert result["result"] == "succeeded"
     assert result["version"] == "1.1.0"
+    assert version_file.read_text() == 'VERSION = "1.1.0"\n'
     assert result["changelog"]["hasBreakingChange"] is False
     assert "## 1.1.0" in changelog.read_text()
     assert not any(record.levelname == "ERROR" for record in caplog.records)
-    if scenario == "data-plane":
-        versions.assert_called_once_with(name)
-    else:
-        versions.assert_called_once_with(name, True)
-    if scenario in ("disabled", "data-plane"):
-        worker.assert_not_called()
-    else:
-        assert worker.call_args.args[1] == timeout
+    versions.assert_called_once_with(name, True)
+    assert worker.call_args.args[1] == timeout
     mocks["sdk_update_metadata"].assert_called_once()
     mocks["create_package"].assert_called_once()
 

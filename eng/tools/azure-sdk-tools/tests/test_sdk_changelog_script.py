@@ -45,7 +45,8 @@ args = parser.parse_args()
 assert Path(args.package_path).is_dir()
 output = Path(args.output_json)
 mode = os.environ["DETECTOR_TEST_MODE"]
-print("detector started", flush=True)
+print("detector started: \\u4e2d\\u6587", flush=True)
+print("informational stderr", file=sys.stderr, flush=True)
 if mode == "traceback":
     raise RuntimeError("comparison failed without a logging marker")
 if mode == "exit":
@@ -53,12 +54,11 @@ if mode == "exit":
     sys.exit(17)
 if mode == "missing":
     sys.exit(0)
-if mode == "stderr":
-    print("informational stderr", file=sys.stderr, flush=True)
-if mode == "error-text":
-    print("[ERROR] is text, not an exit status", flush=True)
-if mode == "unicode":
-    print("non-ASCII diagnostic: \\u4e2d\\u6587", flush=True)
+if mode == "error":
+    print("[ERROR] comparison failed despite native exit zero", flush=True)
+if mode == "warning":
+    print("[INFO] [ERROR] diagnostic from the recovered primary comparator", flush=True)
+    print("[WARNING] primary failed, fallback succeeded", flush=True)
 output.parent.mkdir(parents=True, exist_ok=True)
 if mode == "malformed":
     output.write_text("{", encoding="utf-8")
@@ -78,7 +78,7 @@ else:
     return repo, package, env
 
 
-def _run(shell, repo, package, env, output, *extra):
+def _run(shell, repo, package, env, output):
     return subprocess.run(
         [
             shell,
@@ -93,7 +93,6 @@ def _run(shell, repo, package, env, output, *extra):
             str(package),
             "-OutputJsonFile",
             str(output),
-            *extra,
         ],
         env=env,
         capture_output=True,
@@ -104,7 +103,7 @@ def _run(shell, repo, package, env, output, *extra):
     )
 
 
-@pytest.mark.parametrize("mode", ["exit", "traceback", "missing", "malformed", "invalid-type", "array"])
+@pytest.mark.parametrize("mode", ["error", "exit", "traceback", "missing", "malformed", "invalid-type", "array"])
 def test_wrapper_fails_and_removes_stale_or_invalid_output(shell, detector_script, mode):
     repo, package, env = detector_script
     env["DETECTOR_TEST_MODE"] = mode
@@ -128,26 +127,24 @@ def test_wrapper_fails_and_removes_stale_or_invalid_output(shell, detector_scrip
     assert (package / "CHANGELOG.md").read_text() == "# Release History\n"
 
 
-@pytest.mark.parametrize("mode", ["success", "stderr", "error-text", "unicode"])
+@pytest.mark.parametrize("mode", ["success", "warning"])
 def test_wrapper_success_depends_on_exit_status_and_valid_report(shell, detector_script, mode):
     repo, package, env = detector_script
     env["DETECTOR_TEST_MODE"] = mode
     output = Path("output folder") / "changes.json"
-    log = repo / "logs" / "detector.log"
+    log = Path(str(repo / output) + ".log")
 
-    result = _run(shell, repo, package, env, output, "-LogFile", str(log))
+    result = _run(shell, repo, package, env, output)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads((repo / output).read_text()) == {"changes": "", "hasBreakingChange": False}
     content = log.read_text(encoding="utf-8")
     assert "Running command:" in content
     assert "SDK change detection succeeded" in content
-    if mode == "stderr":
-        assert "informational stderr" in content
-    if mode == "error-text":
-        assert "[ERROR] is text, not an exit status" in content
-    if mode == "unicode":
-        assert "non-ASCII diagnostic: \u4e2d\u6587" in content
+    assert "informational stderr" in content
+    assert "detector started: \u4e2d\u6587" in content
+    if mode == "warning":
+        assert "[WARNING] primary failed, fallback succeeded" in content
 
 
 def test_wrapper_rejects_input_output_collision(shell, detector_script):
@@ -172,7 +169,8 @@ def test_wrapper_logs_missing_python(shell, detector_script, tmp_path):
 def test_wrapper_log_failure_is_visible_on_console(shell, detector_script):
     repo, package, env = detector_script
     output = repo / "changes.json"
-    result = _run(shell, repo, package, env, output, "-LogFile", str(package))
+    Path(str(output) + ".log").mkdir()
+    result = _run(shell, repo, package, env, output)
     assert result.returncode != 0
     assert "[ERROR]" in result.stdout + result.stderr
     assert not output.exists()

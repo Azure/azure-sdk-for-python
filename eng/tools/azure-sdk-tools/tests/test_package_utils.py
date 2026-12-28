@@ -1,6 +1,7 @@
 from pathlib import Path
 import os
 import json
+import logging
 from unittest.mock import patch, MagicMock
 from packaging.version import Version
 from subprocess import CalledProcessError, CompletedProcess
@@ -188,18 +189,19 @@ def test_get_version_info_skips_package_specific_version():
     assert result == ("0.9.0", "0.9.0")
 
 
-@pytest.mark.parametrize("raise_on_error", [False, True])
-def test_version_lookup_failure_policy(raise_on_error):
+@pytest.mark.parametrize("enable_log_error", [False, True])
+def test_version_lookup_failure_log_policy(enable_log_error, caplog):
     with patch(
         "pypi_tools.pypi.PyPIClient.get_ordered_versions", side_effect=RuntimeError("PyPI unavailable")
     ) as lookup:
-        if raise_on_error:
-            with pytest.raises(RuntimeError, match="PyPI unavailable"):
-                pu.get_version_info("azure-mgmt-example", raise_on_error=True)
+        assert pu.get_version_info("azure-mgmt-example", enable_log_error=enable_log_error) == ("", "")
+        if enable_log_error:
             lookup.assert_called_once_with("azure-mgmt-example", strict=True)
         else:
-            assert pu.get_version_info("azure-mgmt-example") == ("", "")
             lookup.assert_called_once_with("azure-mgmt-example")
+    record = next(record for record in caplog.records if "PyPI unavailable" in record.message)
+    assert record.levelname == ("ERROR" if enable_log_error else "WARNING")
+    assert bool(record.exc_info) is enable_log_error
 
 
 @pytest.mark.parametrize(
@@ -211,23 +213,25 @@ def test_version_lookup_failure_policy(raise_on_error):
         (0, "===== changelog end =====\n===== changelog start =====", Exception),
     ],
 )
-def test_strict_comparator_requires_success_and_completion(tmp_path, returncode, output, error):
+def test_detector_comparator_requires_success_and_completion(tmp_path, returncode, output, error):
     with patch.object(pu, "run", return_value=CompletedProcess(["detector"], returncode, stdout=output)) as command:
         if error:
             with pytest.raises(error):
-                pu.change_log_new(str(tmp_path), True, raise_on_error=True)
+                pu.change_log_new(str(tmp_path), True, check_exit_code=True)
         else:
-            assert pu.change_log_new(str(tmp_path), True, raise_on_error=True) == ""
+            assert pu.change_log_new(str(tmp_path), True, check_exit_code=True) == ""
     assert command.call_args.args[0][:3] == [pu.sys.executable, "-m", "azpysdk.main"]
     assert "--latest-pypi-version" in command.call_args.args[0]
 
 
 @pytest.mark.parametrize("fallback_fails", [False, True])
-def test_strict_comparison_preserves_supported_fallback(tmp_path, fallback_fails):
-    primary = RuntimeError("primary detector failed")
+def test_detector_comparison_preserves_supported_fallback(tmp_path, fallback_fails, caplog):
+    caplog.set_level(logging.INFO)
+    (tmp_path / "azure-mgmt-example").mkdir()
     with (
-        patch.object(pu, "change_log_new", side_effect=primary),
-        patch.object(pu, "find_spec", return_value=object()),
+        patch.object(pu, "run", return_value=CompletedProcess(["detector"], 7, stdout="[ERROR] primary failed")),
+        patch.object(pu, "find_spec", return_value=None),
+        patch.object(pu, "check_call", side_effect=CalledProcessError(1, ["pip"])),
         patch.object(
             pu,
             "change_log_main",
@@ -236,29 +240,12 @@ def test_strict_comparison_preserves_supported_fallback(tmp_path, fallback_fails
         ),
     ):
         if fallback_fails:
-            with pytest.raises(RuntimeError, match="fallback failed") as failure:
-                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), raise_on_error=True)
-            assert failure.value.__cause__ is primary
+            with pytest.raises(RuntimeError, match="fallback failed"):
+                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), check_exit_code=True)
         else:
             assert (
-                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), raise_on_error=True)
+                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), check_exit_code=True)
                 == ""
             )
-
-
-@pytest.mark.parametrize("raise_on_error", [False, True])
-def test_comparison_installation_failure_policy(tmp_path, raise_on_error):
-    with (
-        patch.object(pu, "change_log_new", side_effect=RuntimeError("primary failed")),
-        patch.object(pu, "find_spec", return_value=None),
-        patch.object(pu, "check_call", side_effect=CalledProcessError(1, ["pip"])),
-        patch.object(pu, "change_log_main", return_value="completed fallback") as fallback,
-    ):
-        if raise_on_error:
-            with pytest.raises(CalledProcessError):
-                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path), raise_on_error=True)
-            fallback.assert_not_called()
-        else:
-            assert (
-                pu.change_log_generate("azure-mgmt-example", "1.0.0", prefolder=str(tmp_path)) == "completed fallback"
-            )
+    assert any(record.levelname == "INFO" and record.message == "[ERROR] primary failed" for record in caplog.records)
+    assert not any(record.levelname == "ERROR" for record in caplog.records)

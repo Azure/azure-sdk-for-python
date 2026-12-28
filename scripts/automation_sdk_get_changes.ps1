@@ -15,8 +15,6 @@
     Path to the JSON output file to write the SDK change detection result to.
 .PARAMETER SdkRepoPath
     Absolute path string where SDK code is. Optional.
-.PARAMETER LogFile
-    Optional log file path. Defaults to OutputJsonFile with ".log" appended.
 #>
 param(
     [Parameter(Mandatory = $true, HelpMessage = "Path to the package")]
@@ -29,31 +27,25 @@ param(
 
     [Parameter(Mandatory = $false, HelpMessage = "Absolute path string where SDK code is")]
     [string]
-    $SdkRepoPath,
-
-    [Parameter(Mandatory = $false, HelpMessage = "Path to the detector log file")]
-    [string]
-    $LogFile
+    $SdkRepoPath
 )
 
 $initialLocation = Get-Location
-$logWriter = $null
+$savedConsoleEncoding = [Console]::OutputEncoding
+$savedPythonEncoding = $env:PYTHONIOENCODING
+$savedErrorActionPreference = $ErrorActionPreference
+$logFile = $null
 $absoluteOutputJsonFile = $null
 $canRemoveOutput = $false
 $exitCode = 1
-$started = Get-Date
 
 function Write-DetectorLog([string] $Message) {
     Write-Host $Message
-    if ($null -ne $logWriter) {
-        $logWriter.WriteLine("{0:o} {1}", [DateTime]::UtcNow, $Message)
-    }
+    Add-Content -LiteralPath $logFile -Value $Message -Encoding UTF8 -ErrorAction Stop
 }
 
 function Get-AbsoluteDetectorPath([string] $Path) {
-    if ([System.IO.Path]::IsPathRooted($Path)) {
-        return [System.IO.Path]::GetFullPath($Path)
-    }
+    if ([System.IO.Path]::IsPathRooted($Path)) { return [System.IO.Path]::GetFullPath($Path) }
     return [System.IO.Path]::GetFullPath((Join-Path (Get-Location).Path $Path))
 }
 
@@ -62,16 +54,14 @@ try {
         Set-Location -LiteralPath $SdkRepoPath -ErrorAction Stop
     }
 
-    $absolutePackagePath = Get-AbsoluteDetectorPath $PackagePath
     $absoluteOutputJsonFile = Get-AbsoluteDetectorPath $OutputJsonFile
-    $absoluteLogFile = if ($LogFile) { Get-AbsoluteDetectorPath $LogFile } else { "$absoluteOutputJsonFile.log" }
+    $logFile = "$absoluteOutputJsonFile.log"
+    $absolutePackagePath = Get-AbsoluteDetectorPath $PackagePath
     $protectedPaths = @("CHANGELOG.md", "stable.json", "current.json") | ForEach-Object {
         Join-Path $absolutePackagePath $_
     }
-    if ($absoluteOutputJsonFile -in $protectedPaths -or
-        $absoluteLogFile -in $protectedPaths -or
-        $absoluteOutputJsonFile -eq $absoluteLogFile) {
-        throw "The output and log paths must be distinct and must not overwrite package changelog inputs."
+    if ($absoluteOutputJsonFile -in $protectedPaths -or $logFile -in $protectedPaths) {
+        throw "The output and log paths must not overwrite package changelog inputs."
     }
     if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Container) {
         throw "OutputJsonFile must be a file path: $absoluteOutputJsonFile"
@@ -80,15 +70,11 @@ try {
     if (Test-Path -LiteralPath $absoluteOutputJsonFile) {
         Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
     }
-    [System.IO.Directory]::CreateDirectory((Split-Path -Parent $absoluteLogFile)) | Out-Null
-    $logWriter = [System.IO.StreamWriter]::new(
-        $absoluteLogFile, $false, [System.Text.UTF8Encoding]::new($false)
-    )
-    $logWriter.AutoFlush = $true
+    [System.IO.Directory]::CreateDirectory((Split-Path -Parent $logFile)) | Out-Null
+    [System.IO.File]::WriteAllText($logFile, "", [System.Text.UTF8Encoding]::new($false))
     Write-DetectorLog "Working directory: $((Get-Location).Path)"
     Write-DetectorLog "PackagePath: $absolutePackagePath"
     Write-DetectorLog "OutputJsonFile: $absoluteOutputJsonFile"
-    Write-DetectorLog "LogFile: $absoluteLogFile"
 
     if (-not (Test-Path -LiteralPath $absolutePackagePath -PathType Container)) {
         throw "PackagePath is not a directory: $absolutePackagePath"
@@ -109,24 +95,19 @@ try {
     )
     Write-DetectorLog "Running command: `"$pythonPath`" $($pythonArgs | ConvertTo-Json -Compress)"
 
-    # Windows PowerShell can wrap native stderr in ErrorRecord objects even on success.
-    $savedErrorActionPreference = $ErrorActionPreference
-    $savedConsoleEncoding = [Console]::OutputEncoding
-    $savedPythonEncoding = $env:PYTHONIOENCODING
+    # Native stderr alone is not a failure in Windows PowerShell.
+    $ErrorActionPreference = "Continue"
     $PSNativeCommandUseErrorActionPreference = $false
-    try {
-        $ErrorActionPreference = "Continue"
-        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-        $env:PYTHONIOENCODING = "utf-8"
-        $LASTEXITCODE = $null
-        & $pythonPath @pythonArgs 2>&1 | ForEach-Object { Write-DetectorLog ($_.ToString()) }
-        $pythonExitCode = $LASTEXITCODE
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    $env:PYTHONIOENCODING = "utf-8"
+    $hasErrorLog = $false
+    $LASTEXITCODE = $null
+    & $pythonPath @pythonArgs 2>&1 | ForEach-Object {
+        $line = $_.ToString()
+        Write-DetectorLog $line
+        if ($line -match "^\[ERROR\]\s") { $hasErrorLog = $true }
     }
-    finally {
-        $ErrorActionPreference = $savedErrorActionPreference
-        [Console]::OutputEncoding = $savedConsoleEncoding
-        $env:PYTHONIOENCODING = $savedPythonEncoding
-    }
+    $pythonExitCode = $LASTEXITCODE
     Write-DetectorLog "Python exit code: $pythonExitCode"
     if ($null -eq $pythonExitCode) {
         throw "The Python SDK change detector did not start."
@@ -134,6 +115,9 @@ try {
     if ($pythonExitCode -ne 0) {
         $exitCode = $pythonExitCode
         throw "The Python SDK change detector failed with exit code $pythonExitCode."
+    }
+    if ($hasErrorLog) {
+        throw "The Python SDK change detector reported an error. See $logFile."
     }
     if (-not (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
         throw "The Python SDK change detector did not produce its output JSON file."
@@ -152,8 +136,8 @@ try {
 catch {
     $details = "[ERROR] $($_.Exception.ToString())`n$($_ | Out-String)`n$($_.ScriptStackTrace)"
     Write-Host $details
-    if ($null -ne $logWriter) {
-        try { $logWriter.WriteLine($details) }
+    if ($logFile -and (Test-Path -LiteralPath $logFile -PathType Leaf)) {
+        try { Add-Content -LiteralPath $logFile -Value $details -Encoding UTF8 -ErrorAction Stop }
         catch { Write-Host "[ERROR] Could not write failure details to the detector log: $_" }
     }
     if ($canRemoveOutput -and (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
@@ -162,18 +146,9 @@ catch {
     }
 }
 finally {
-    $summary = "SDK change detection finished with exit code $exitCode after $([int]((Get-Date) - $started).TotalSeconds) seconds."
-    Write-Host $summary
-    if ($null -ne $logWriter) {
-        try {
-            $logWriter.WriteLine($summary)
-            $logWriter.Dispose()
-        }
-        catch {
-            Write-Host "[ERROR] Could not close the detector log: $_"
-            $exitCode = 1
-        }
-    }
+    $ErrorActionPreference = $savedErrorActionPreference
+    [Console]::OutputEncoding = $savedConsoleEncoding
+    $env:PYTHONIOENCODING = $savedPythonEncoding
     Set-Location -LiteralPath $initialLocation.Path -ErrorAction Stop
 }
 exit $exitCode

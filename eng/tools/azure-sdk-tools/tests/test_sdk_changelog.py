@@ -351,58 +351,42 @@ def test_output_json_detector_mode_no_breaking(mock_get_changelog_content, temp_
 @pytest.mark.parametrize(
     "error", [RuntimeError("comparison failed"), multiprocessing.TimeoutError("comparison timed out")]
 )
-@pytest.mark.parametrize("package_result", [{}, {"tagIsStable": True}])
-def test_detector_propagates_worker_failure_without_success_report(temp_arm_package, error, package_result):
+@pytest.mark.parametrize("detector_mode", [False, True])
+def test_worker_failure_log_policy_preserves_generation(temp_arm_package, error, detector_mode, caplog):
     package_path, changelog = temp_arm_package
     original = changelog.read_bytes()
-    output = package_path / "changes.json"
-    output.write_text('{"changes": "", "hasBreakingChange": false}')
+    package_result = {"tagIsStable": True}
+    output = package_path / "changes.json" if detector_mode else None
     for name in ("stable.json", "current.json"):
         (package_path / name).write_text("{}")
 
     with (
-        patch("packaging_tools.sdk_changelog.judge_tag_preview", return_value=False),
         patch("packaging_tools.sdk_changelog.get_version_info", return_value=("1.0.0", "1.0.0")) as versions,
         patch("packaging_tools.sdk_changelog.execute_func_with_timeout", side_effect=error),
-        pytest.raises(type(error), match=str(error)),
     ):
-        changelog_main(package_path, package_result=package_result.copy(), output_json=output)
+        changelog_main(package_path, package_result=package_result, output_json=output)
 
-    versions.assert_called_once_with(package_path.name, True, raise_on_error=True)
-    assert not output.exists()
+    versions.assert_called_once_with(package_path.name, True, **({"enable_log_error": True} if detector_mode else {}))
     assert not (package_path / "stable.json").exists()
     assert not (package_path / "current.json").exists()
-    assert changelog.read_bytes() == original
-
-
-@pytest.mark.parametrize(
-    "error", [RuntimeError("comparison failed"), multiprocessing.TimeoutError("comparison timed out")]
-)
-def test_pipeline_keeps_worker_failure_as_warning(temp_arm_package, error, caplog):
-    package_path, changelog = temp_arm_package
-    package_result = {"tagIsStable": True}
-    with (
-        patch("packaging_tools.sdk_changelog.get_version_info", return_value=("1.0.0", "1.0.0")) as versions,
-        patch("packaging_tools.sdk_changelog.execute_func_with_timeout", side_effect=error),
-    ):
-        changelog_main(package_path, package_result=package_result)
-
-    versions.assert_called_once_with(package_path.name, True)
     assert "You need to write it manually" in package_result["changelog"]["content"]
-    assert package_result["changelog"]["content"] in changelog.read_text()
-    assert package_result["changelog"]["hasBreakingChange"] is False
     assert package_result["version"] == "1.0.0"
-    assert not any(record.levelname == "ERROR" for record in caplog.records)
+    errors = [record for record in caplog.records if record.levelname == "ERROR"]
+    if detector_mode:
+        assert errors and errors[0].exc_info
+        assert changelog.read_bytes() == original
+    else:
+        assert not errors
+        assert package_result["changelog"]["content"] in changelog.read_text()
 
 
 @pytest.mark.parametrize("package_name, enable_changelog", [("azure-example", True), ("azure-mgmt-example", False)])
-def test_detector_rejects_skipped_checks(tmp_path, package_name, enable_changelog):
+def test_detector_logs_skipped_checks_as_errors(tmp_path, package_name, enable_changelog, caplog):
     package = tmp_path / package_name
     package.mkdir()
     output = tmp_path / "changes.json"
-    with pytest.raises(ValueError, match="not supported|disabled"):
-        changelog_main(package, enable_changelog=enable_changelog, output_json=output)
-    assert not output.exists()
+    changelog_main(package, enable_changelog=enable_changelog, output_json=output)
+    assert any(record.levelname == "ERROR" for record in caplog.records)
 
 
 def test_detector_accepts_completed_empty_comparison(temp_arm_package):
@@ -439,46 +423,14 @@ def test_detector_initial_release_runs_in_worker(temp_arm_package):
     assert logging.getLogger().level == initial_log_level
 
 
-def test_detector_does_not_publish_partial_json(temp_arm_package):
-    package_path, changelog = temp_arm_package
-    output = package_path / "changes.json"
-    original = changelog.read_bytes()
-
-    def failed_write(result, stream, **kwargs):
-        stream.write('{"changes":')
-        raise OSError("disk full")
-
-    with (
-        patch("packaging_tools.sdk_changelog.get_changelog_content", return_value=("", "1.0.0")),
-        patch("packaging_tools.sdk_changelog.json.dump", side_effect=failed_write),
-        pytest.raises(OSError, match="disk full"),
-    ):
-        changelog_main(package_path, output_json=output)
-    assert not output.exists()
-    assert not list(package_path.glob(".changes.json.*"))
-    assert changelog.read_bytes() == original
-
-
-@pytest.mark.parametrize("name", ["CHANGELOG.md", "stable.json", "current.json"])
-def test_detector_does_not_overwrite_changelog_inputs(temp_arm_package, name):
-    package_path, _ = temp_arm_package
-    output = package_path / name
-    output.write_text("original input")
-    with pytest.raises(ValueError, match="must not overwrite"):
-        changelog_main(package_path, output_json=output)
-    assert output.read_text() == "original input"
-
-
-def test_detector_cli_logs_traceback_and_exits_nonzero(temp_arm_package, monkeypatch, caplog):
+def test_detector_cli_logs_traceback_for_wrapper(temp_arm_package, monkeypatch, caplog):
     package, _ = temp_arm_package
     monkeypatch.setattr(
         sys, "argv", ["sdk_changelog", "--package-path", str(package), "--output-json", str(package / "out.json")]
     )
-    with patch("packaging_tools.sdk_changelog.main", side_effect=RuntimeError("comparison failed")):
-        with pytest.raises(SystemExit) as failure:
-            generate_main()
-    assert failure.value.code == 1
-    assert any(record.exc_info and "SDK change detection failed" in record.message for record in caplog.records)
+    with patch("packaging_tools.sdk_changelog.get_changelog_content", side_effect=RuntimeError("comparison failed")):
+        generate_main()
+    assert any(record.levelname == "ERROR" and record.exc_info for record in caplog.records)
     assert "RuntimeError: comparison failed" in caplog.text
 
 

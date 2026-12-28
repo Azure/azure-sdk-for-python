@@ -38,15 +38,17 @@ def create_package(prefolder, name):
 
 
 @return_origin_path
-def change_log_new(package_folder: str, lastest_pypi_version: bool, *, raise_on_error: bool = False) -> str:
+def change_log_new(package_folder: str, lastest_pypi_version: bool, *, check_exit_code: bool = False) -> str:
     os.chdir(package_folder)
-    if raise_on_error:
+    if check_exit_code:
         command = [sys.executable, "-m", "azpysdk.main", "breaking", ".", "--changelog", "--use-apistub"]
         if lastest_pypi_version:
             command.append("--latest-pypi-version")
         _LOGGER.info(f"Run breaking change detector with command: {command}")
         completed = run(command, stdout=PIPE, stderr=STDOUT, text=True)
-        _LOGGER.info(f"Breaking change detector output (exit {completed.returncode}): {completed.stdout}")
+        _LOGGER.info(f"Breaking change detector exit code: {completed.returncode}")
+        for line in completed.stdout.splitlines():
+            _LOGGER.info(line)
         completed.check_returncode()
         output = completed.stdout
     else:
@@ -64,15 +66,17 @@ def change_log_new(package_folder: str, lastest_pypi_version: bool, *, raise_on_
     try:
         begin = result.index("===== changelog start =====")
         end = result.index("===== changelog end =====")
-        if raise_on_error and end <= begin:
+        if check_exit_code and end <= begin:
             raise ValueError("Changelog completion markers are out of order")
     except ValueError:
+        if check_exit_code:
+            raise ValueError("Breaking change detector did not produce valid changelog completion markers") from None
         raise Exception("\n".join(result))
     return "\n".join(result[begin + 1 : end]).strip()
 
 
 def get_version_info(
-    package_name: str, tag_is_stable: bool = False, *, raise_on_error: bool = False
+    package_name: str, tag_is_stable: bool = False, *, enable_log_error: bool = False
 ) -> Tuple[str, str]:
     from pypi_tools.pypi import PyPIClient
 
@@ -83,7 +87,7 @@ def get_version_info(
         client = PyPIClient(force_pypi=True)
         versions = (
             client.get_ordered_versions(package_name, strict=True)
-            if raise_on_error
+            if enable_log_error
             else client.get_ordered_versions(package_name)
         )
         # Ignore 0.0.0 placeholder releases, including prereleases like 0.0.0b1 via base_version.
@@ -114,9 +118,11 @@ def get_version_info(
             last_stable_version = ""
 
     except Exception as e:
-        if raise_on_error:
-            raise
-        _LOGGER.warning(f"Failed to get version info from PyPI for {package_name}: {e}")
+        _LOGGER.log(
+            logging.ERROR if enable_log_error else logging.WARNING,
+            f"Failed to get version info from PyPI for {package_name}: {e}",
+            exc_info=enable_log_error,
+        )
         last_version = ""
         last_stable_version = ""
 
@@ -130,7 +136,7 @@ def change_log_generate(
     *,
     last_stable_release: Optional[str] = None,
     prefolder: Optional[str] = None,
-    raise_on_error: bool = False,
+    check_exit_code: bool = False,
 ):
     """
     For first release, will return a default changelog content "### Other Changes\n\n  - Initial version".
@@ -140,35 +146,26 @@ def change_log_generate(
         return "### Other Changes\n\n  - Initial version"
 
     # try new changelog tool
-    primary_error = None
     if prefolder:
         try:
-            options = {"raise_on_error": True} if raise_on_error else {}
+            options = {"check_exit_code": True} if check_exit_code else {}
             return change_log_new(
                 str(Path(prefolder) / package_name), not (last_stable_release and tag_is_stable), **options
             )
         except Exception as e:
-            primary_error = e
-            _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {e}", exc_info=raise_on_error)
+            _LOGGER.warning(f"Failed to generate changelog with breaking_change_detector: {e}")
 
     # fallback to old changelog tool
     _LOGGER.info("Fallback to old changelog tool")
-    try:
-        module_name = package_name.replace("-", ".")
-        if find_spec(module_name) is None and prefolder:
-            _LOGGER.info(f"Module {module_name} not found, try to install it first.")
-            try:
-                check_call([sys.executable, "-m", "pip", "install", "-e", "."], cwd=Path(prefolder) / package_name)
-            except CalledProcessError as e:
-                if raise_on_error:
-                    raise
-                _LOGGER.warning(f"Failed to install {package_name}: {e}")
+    module_name = package_name.replace("-", ".")
+    if find_spec(module_name) is None and prefolder:
+        _LOGGER.info(f"Module {module_name} not found, try to install it first.")
+        try:
+            check_call([sys.executable, "-m", "pip", "install", "-e", "."], cwd=Path(prefolder) / package_name)
+        except CalledProcessError as e:
+            _LOGGER.warning(f"Failed to install {package_name}: {e}")
 
-        return change_log_main(f"{package_name}:pypi", f"{package_name}:latest", tag_is_stable)
-    except Exception as e:
-        if raise_on_error and primary_error is not None:
-            raise e from primary_error
-        raise
+    return change_log_main(f"{package_name}:pypi", f"{package_name}:latest", tag_is_stable)
 
 
 def extract_breaking_change(changelog):
