@@ -1,14 +1,10 @@
 # Release History
 
-## 1.0.0b2 (Unreleased)
-
-### Features Added
-
-### Breaking Changes
-
-### Bugs Fixed
+## 1.0.0b1.post1 (2026-12-18)
 
 ### Other Changes
+
+- This package has been deprecated and will no longer be maintained after 08-25-2026. This package will only receive security fixes until 08-25-2026.
 
 ## 1.0.0b1 (2022-11-07)
 

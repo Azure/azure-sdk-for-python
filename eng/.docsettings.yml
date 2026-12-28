@@ -52,6 +52,7 @@ known_content_issues:
   - ['sdk/synapse/azure-synapse-monitoring/README.md', '#4554']
   - ['sdk/synapse/azure-synapse-managedprivateendpoints/README.md', '#4554']
   - ['sdk/anomalydetector/azure-ai-anomalydetector/README.md', '#4554']
+  - ['sdk/personalizer/azure-ai-personalizer/README.md', '#4554']
   - ['sdk/metricsadvisor/azure-ai-metricsadvisor/README.md', '#4554']
   - ['sdk/applicationinsights/azure-applicationinsights/README.md', '#4554']
   - ['sdk/batch/azure-batch/README.md', '#4554']
