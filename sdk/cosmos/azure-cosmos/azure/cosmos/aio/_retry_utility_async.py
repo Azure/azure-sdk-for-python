@@ -186,9 +186,6 @@ async def ExecuteAsync(client, global_endpoint_manager, function, *args, **kwarg
             return result
         except exceptions.CosmosHttpResponseError as e:
             last_error = e
-            if request:
-                # update session token for relevant operations
-                client._UpdateSessionIfRequired(request.headers, {}, e.headers)
             if request and _has_database_account_header(request.headers):
                 retry_policy = health_check_retry_policy
             elif e.status_code == StatusCodes.FORBIDDEN and e.sub_status in \
@@ -263,8 +260,6 @@ async def ExecuteAsync(client, global_endpoint_manager, function, *args, **kwarg
                 client.last_response_headers[
                     HttpHeaders.ThrottleRetryWaitTimeInMs
                 ] = resourceThrottle_retry_policy.cumulative_wait_time_in_milliseconds
-                if args and args[0].should_clear_session_token_on_session_read_failure and client.session:
-                    client.session.clear_session_token(client.last_response_headers)
                 raise
 
             # Check timeout only before retrying
@@ -280,7 +275,7 @@ async def ExecuteAsync(client, global_endpoint_manager, function, *args, **kwarg
                 if not health_check_retry_policy.ShouldRetry(e):
                     raise e
             else:
-                _handle_service_request_retries(client, service_request_retry_policy, e, *args)
+                _handle_service_request_retries(service_request_retry_policy, e)
 
         except ServiceResponseError as e:
             if request and _has_database_account_header(request.headers):
@@ -292,7 +287,7 @@ async def ExecuteAsync(client, global_endpoint_manager, function, *args, **kwarg
                     from aiohttp.client_exceptions import (
                         ClientConnectionError)
                     if isinstance(e.inner_exception, ClientConnectionError):
-                        _handle_service_request_retries(client, service_request_retry_policy, e, *args)
+                        _handle_service_request_retries(service_request_retry_policy, e)
                     else:
                         if args:
                             await _record_failure_if_request_not_cancelled(

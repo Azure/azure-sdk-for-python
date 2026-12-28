@@ -377,6 +377,7 @@ class TestServiceRetryPoliciesAsync(unittest.IsolatedAsyncioTestCase):
                           self.MockGetDatabaseAccountStub):
             async with CosmosClient(self.host, self.masterKey, connection_policy=connection_policy,
                                     preferred_locations=[self.REGION1, self.REGION2]) as mock_client:
+                await mock_client.client_connection._global_endpoint_manager.force_refresh_on_startup(None)
                 db = mock_client.get_database_client(self.TEST_DATABASE_ID)
                 container = db.get_container_client(self.TEST_CONTAINER_ID)
 

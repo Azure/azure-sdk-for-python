@@ -61,11 +61,8 @@ class _Writes:
         monkeypatch.setattr(item_client_module, "time", clock)
         monkeypatch.setattr(_write_request, "time", clock)
         self.client = ItemOperationClient({})
-        self.session = SimpleNamespace(
-            get_session_token=Mock(return_value=None), get_session_token_async=AsyncMock(return_value=None),
-        )
         self.connection = SimpleNamespace(
-            default_headers={}, session=None, _item_session=None, UseMultipleWriteLocations=False,
+            default_headers={}, UseMultipleWriteLocations=False,
             connection_policy=SimpleNamespace(ResponsePayloadOnWriteDisabled=False),
             _container_properties_cache={CONTAINER_LINK: {"_rid": "rid1", "partitionKey": {
                 "paths": ["/pk"], "kind": "Hash", "version": 2}}},
@@ -262,11 +259,7 @@ def test_create_does_not_change_the_callers_body_or_options(writes):
     assert options == {"initialHeaders": {"x-customer": "kept"}}
 
 
-def test_automatic_id_is_added_before_the_partition_key_is_read(writes):
-    # With multiple write regions the SDK reads the partition key from the body
-    # to look up a session token, so the generated id must already be there.
-    writes.connection.session = writes.session
-    writes.connection.UseMultipleWriteLocations = True
+def test_automatic_id_is_sent_in_the_body_and_as_the_item_id(writes):
     writes.connection._container_properties_cache[CONTAINER_LINK]["partitionKey"]["paths"] = ["/id"]
     body = {"pk": "pk1", "nested": {"value": 1}}
     result = writes.call("create_item", body, enable_automatic_id_generation=True)
@@ -276,9 +269,6 @@ def test_automatic_id_is_added_before_the_partition_key_is_read(writes):
     [(prepared, _)] = writes.sent
     assert json.loads(prepared.body_bytes)["id"] == generated
     assert prepared.item_id == generated
-    lookup = writes.session.get_session_token_async if writes.asynchronous else writes.session.get_session_token
-    lookup.assert_called_once()
-    assert lookup.call_args.args[1] == generated
 
 
 @pytest.mark.parametrize("body,error", [
@@ -1064,20 +1054,13 @@ def test_patch_rejects_invalid_operations_before_sending(writes, operations, kwa
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
-@pytest.mark.parametrize("multiple_write_regions,session_token,expected", [
-    (False, None, None),
-    (True, None, "0:-1#5"),
-    (True, "0:-1#9", "0:-1#9"),
-])
-def test_session_token_is_sent_only_when_given_or_multi_region(writes, operation, multiple_write_regions, session_token, expected):
-    writes.connection.session = writes.session
+@pytest.mark.parametrize("multiple_write_regions", [False, True])
+@pytest.mark.parametrize("session_token", [None, "0:-1#9"])
+def test_session_token_is_sent_only_when_given(writes, operation, multiple_write_regions, session_token):
     writes.connection.UseMultipleWriteLocations = multiple_write_regions
-    lookup = writes.session.get_session_token_async if writes.asynchronous else writes.session.get_session_token
-    lookup.return_value = "0:-1#5"
     writes.call(operation, *_args(operation), session_token=session_token)
     [(prepared, _)] = writes.sent
-    assert prepared.settings.session_token == expected
-    assert lookup.call_count == (1 if expected == "0:-1#5" else 0)
+    assert prepared.settings.session_token == session_token
 
 
 class _Text(str):
@@ -1151,7 +1134,7 @@ def test_acknowledged_write_returns_result_and_calls_hook(operation, status, bod
     diagnostics_log = Mock(operation=operation)
     callback = Mock(return_value=None)
     result = _finish((status, 0, {"etag": "saved"}, body, None), SimpleNamespace(),
-                     callback, time.monotonic() - 1, None, diagnostics_log, "dbs/db/colls/orders")
+                     callback, time.monotonic() - 1, diagnostics_log)
     assert result == expected
     callback.assert_called_once_with({"etag": "saved"}, expected)
 

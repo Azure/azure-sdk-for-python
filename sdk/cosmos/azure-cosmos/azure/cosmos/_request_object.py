@@ -44,7 +44,6 @@ class RequestObject(object): # pylint: disable=too-many-instance-attributes
         self.resource_type = resource_type
         self.operation_type = operation_type
         self.endpoint_override = endpoint_override
-        self.should_clear_session_token_on_session_read_failure: bool = False  # pylint: disable=name-too-long
         self.headers = headers
         self.availability_strategy: Optional[CrossRegionHedgingStrategy] = None
         self.availability_strategy_executor: Optional[ThreadPoolExecutor] = None

@@ -32,7 +32,6 @@ import binascii
 from typing import Any, Mapping, Optional, Sequence, Union, Tuple, TYPE_CHECKING
 
 from urllib.parse import quote as urllib_quote
-from urllib.parse import unquote as urllib_unquote
 from urllib.parse import urlsplit
 from azure.core import MatchConditions
 
@@ -260,7 +259,7 @@ def GetHeaders(  # pylint: disable=too-many-statements,too-many-branches
     # formatdate guarantees RFC 1123 date format regardless of current locale
     headers[http_constants.HttpHeaders.XDate] = formatdate(timeval=None, localtime=False, usegmt=True)
 
-    if cosmos_client_connection.master_key or cosmos_client_connection.resource_tokens:
+    if cosmos_client_connection.master_key:
         resource_type = _internal_resourcetype(resource_type)
         authorization = _get_authorization_header(
             cosmos_client_connection, verb, path, resource_id, IsNameBased(resource_id), resource_type, headers
@@ -351,8 +350,8 @@ def _is_session_token_request(
         headers: dict,
         request_object: "RequestObject") -> bool:
     consistency_level = headers.get(http_constants.HttpHeaders.ConsistencyLevel)
-    # Figure out if consistency level for this request is session
-    is_session_consistency = consistency_level == documents.ConsistencyLevel.Session
+    # A request without a consistency level uses the account default, which may be session.
+    is_session_consistency = consistency_level in (None, documents.ConsistencyLevel.Session)
 
     return (is_session_consistency is True and not IsMasterResource(request_object.resource_type)
             and (documents._OperationType.IsReadOnlyOperation(request_object.operation_type)
@@ -362,32 +361,15 @@ def _is_session_token_request(
 def set_session_token_header(
         cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
         headers: dict,
-        path: str,
+        _path: str,
         request_object: "RequestObject",
         options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None) -> None:
+        _partition_key_range_id: Optional[str] = None) -> None:
     # set session token if required
     if _is_session_token_request(cosmos_client_connection, headers, request_object):
         # if there is a token set via option, then use it to override default
         if options.get("sessionToken"):
             headers[http_constants.HttpHeaders.SessionToken] = options["sessionToken"]
-        else:
-            # check if the client's default consistency is session (and request consistency level is same),
-            # then update from session container
-            if headers[http_constants.HttpHeaders.ConsistencyLevel] == documents.ConsistencyLevel.Session and \
-                    cosmos_client_connection.session:
-                # urllib_unquote is used to decode the path, as it may contain encoded characters
-                path = urllib_unquote(path)
-                # populate session token from the client's session container
-                session_token = (
-                    cosmos_client_connection.session.get_session_token(path,
-                                                                options.get('partitionKey'),
-                                                                cosmos_client_connection._container_properties_cache,
-                                                                cosmos_client_connection._routing_map_provider,
-                                                                partition_key_range_id,
-                                                                options))
-                if session_token != "":
-                    headers[http_constants.HttpHeaders.SessionToken] = session_token
 
 async def set_session_token_header_async(
         cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
@@ -396,28 +378,7 @@ async def set_session_token_header_async(
         request_object: "RequestObject",
         options: Mapping[str, Any],
         partition_key_range_id: Optional[str] = None) -> None:
-    # set session token if required
-    if _is_session_token_request(cosmos_client_connection, headers, request_object):
-        # if there is a token set via option, then use it to override default
-        if options.get("sessionToken"):
-            headers[http_constants.HttpHeaders.SessionToken] = options["sessionToken"]
-        else:
-            # check if the client's default consistency is session (and request consistency level is same),
-            # then update from session container
-            if headers[http_constants.HttpHeaders.ConsistencyLevel] == documents.ConsistencyLevel.Session and \
-                    cosmos_client_connection.session:
-                # populate session token from the client's session container
-                # urllib_unquote is used to decode the path, as it may contain encoded characters
-                path = urllib_unquote(path)
-                session_token = \
-                    await cosmos_client_connection.session.get_session_token_async(path,
-                                                                options.get('partitionKey'),
-                                                                cosmos_client_connection._container_properties_cache,
-                                                                cosmos_client_connection._routing_map_provider,
-                                                                partition_key_range_id,
-                                                                options)
-                if session_token != "":
-                    headers[http_constants.HttpHeaders.SessionToken] = session_token
+    set_session_token_header(cosmos_client_connection, headers, path, request_object, options, partition_key_range_id)
 
 def GetResourceIdOrFullNameFromLink(resource_link: str) -> str:
     """Gets resource id or full name from resource link.

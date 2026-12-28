@@ -296,7 +296,8 @@ class TestGlobalDB(unittest.TestCase):
             retry_backoff_factor=0.8,
         )
         try:
-            cosmos_client.CosmosClient(self.host, self.masterKey, connection_retry_policy=mock_retry_policy)
+            with cosmos_client.CosmosClient(self.host, self.masterKey, connection_retry_policy=mock_retry_policy) as client:
+                client.client_connection._global_endpoint_manager._GetDatabaseAccount()
             pytest.fail("Exception was not raised")
         except ServiceRequestError:
             # Database account calls should not be retried in connection retry policy

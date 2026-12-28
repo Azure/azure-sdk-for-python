@@ -3,7 +3,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 
 """Tests for the CosmosHttpLoggingPolicy."""
-import asyncio
 import unittest
 import uuid
 import logging
@@ -75,7 +74,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
         self.client_default = cosmos_client.CosmosClient(self.host, self.masterKey,
                                                          read_consistency_strategy="Session", logger=self.logger)
         await self.client_default.__aenter__()
-        # Test if we can log info from creating a database
+        await self.client_default._get_database_account()
         database_id = test_config.unique_database_id("logging")
         await self.client_default.create_database(id=database_id)
 
@@ -101,9 +100,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
                                                             read_consistency_strategy="Session", logger=self.logger,
                                                             enable_diagnostics_logging=True)
         await self.client_diagnostic.__aenter__()
-        # give time to background health check to run
-        await asyncio.sleep(1)
-        # Test if we can log into from reading a database
+        await self.client_diagnostic._get_database_account()
         database_id = test_config.unique_database_id("logging")
         await self.client_diagnostic.create_database(id=database_id)
         assert all(m.levelname == 'INFO' for m in self.mock_handler_diagnostic.messages)
@@ -219,6 +216,7 @@ class TestCosmosHttpLoggerAsync(unittest.IsolatedAsyncioTestCase):
             excluded_locations=client_excluded_locations,
             multiple_write_locations=multiple_write_locations
         )
+        await initialized_objects["client"].client_connection._global_endpoint_manager.force_refresh_on_startup(None)
         mock_handler.reset()
 
         # Account operations still use the HTTP policy that records client settings.

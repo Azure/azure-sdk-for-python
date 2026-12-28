@@ -12,7 +12,6 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.cosmos._backend.item_client import ItemOperationClient
-from azure.cosmos._session import Session
 from azure.cosmos.aio._container import ContainerProxy as AsyncContainerProxy
 from azure.cosmos.container import ContainerProxy
 from azure.cosmos.exceptions import CosmosClientTimeoutError, CosmosHttpResponseError
@@ -30,7 +29,7 @@ def page(rows, charge=None, paths=("/pk",), cursor=None, status=200, headers=Non
 
 def reader(asynchronous, **options):
     client = ItemOperationClient(options)
-    connection = SimpleNamespace(item_client=client, default_headers={}, session=None, _item_session=None)
+    connection = SimpleNamespace(item_client=client, default_headers={})
     proxy = (AsyncContainerProxy if asynchronous else ContainerProxy)(connection, "dbs/db", "orders")
     send = AsyncMock() if asynchronous else Mock()
     binding = SimpleNamespace(read_items_async=send, read_items=send,
@@ -94,79 +93,6 @@ def test_missing_or_empty_selection(read):
     send.return_value = page([])
     assert call([("missing", "p")], response_hook=hook) == []
     hook.assert_called_once_with({}, [])
-
-
-@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
-@pytest.mark.parametrize("strategy,overrides,expected", [
-    (None, {}, "0:-1#5,1:-1#7"),
-    ("Session", {}, "0:-1#5,1:-1#7"),
-    ("Session", {"initial_headers": {"X-MS-SESSION-TOKEN": "0:-1#3"}}, "0:-1#3"),
-    ("Eventual", {}, None),
-])
-def test_point_read_and_read_items_share_session(asynchronous, strategy, overrides, expected):
-    """read_items sends the session token saved by an earlier item read and saves each successful page's token,
-    even if a later page fails.
-    """
-    proxy, send = reader(asynchronous)
-    connection = proxy.client_connection
-    connection._item_session = Session("https://unused.invalid")
-    connection.session = None if strategy == "Session" else connection._item_session
-    connection._container_properties_cache = {
-        proxy.container_link: {"_rid": "rid", "partitionKey": {"paths": ["/pk"], "kind": "Hash", "version": 2}},
-    }
-    double = AsyncMock if asynchronous else Mock
-    connection._routing_map_provider = SimpleNamespace(
-        _collection_routing_map_by_item={}, get_overlapping_ranges=double(return_value=[{"id": "0"}]),
-    )
-    binding, _ = connection.item_client._acquire.return_value
-    point = double(return_value=(200, 0, {
-        "x-ms-alt-content-path": proxy.container_link, "x-ms-owner-id": "rid", "x-ms-session-token": "0:-1#5",
-    }, b'{"id":"a","pk":"p"}', None))
-    setattr(binding, "read_item_async" if asynchronous else "read_item", point)
-
-    def run(result):
-        return asyncio.run(result) if asynchronous else result
-
-    run(proxy.read_item("a", "p", read_consistency_strategy="Session"))
-    connection._routing_map_provider.get_overlapping_ranges.return_value = [{"id": "1"}]
-    point.return_value[2]["x-ms-session-token"] = "1:-1#7"
-    run(proxy.read_item("b", "q", read_consistency_strategy="Session"))
-    send.side_effect = [
-        page([], headers={"x-ms-session-token": "0:-1#8"}, cursor=object()),
-        page([], headers={"x-ms-session-token": "1:-1#12"}, cursor=object()),
-        page([], status=400, headers={"x-ms-session-token": "0:-1#99"}),
-    ]
-    with pytest.raises(CosmosHttpResponseError):
-        run(proxy.read_items([("a", "p"), ("b", "q")], read_consistency_strategy=strategy, **overrides))
-    assert send.call_args_list[0].args[1].settings.session_token == expected
-
-    connection._routing_map_provider.get_overlapping_ranges.return_value = [{"id": "0"}]
-    run(proxy.read_item("a", "p", read_consistency_strategy="Session"))
-    assert point.call_args.args[1].settings.session_token == ("0:-1#5" if strategy == "Eventual" else "0:-1#8")
-    connection._routing_map_provider.get_overlapping_ranges.return_value = [{"id": "1"}]
-    run(proxy.read_item("b", "q", read_consistency_strategy="Session"))
-    assert point.call_args.args[1].settings.session_token == ("1:-1#7" if strategy == "Eventual" else "1:-1#12")
-
-
-@pytest.mark.parametrize("stale", [False, True], ids=["empty-cache", "recreated-container"])
-def test_empty_page_saves_session_under_the_returned_container_id(read_with_proxy, stale):
-    call, send, proxy = read_with_proxy
-    connection = proxy.client_connection
-    link = proxy.container_link
-    session = connection.session = Session("https://unused.invalid")
-    connection._container_properties_cache = {link: {"_rid": "old"}} if stale else {}
-    connection._routing_map_provider = SimpleNamespace(_collection_routing_map_by_item={})
-    if stale:
-        session.update_session(connection, {}, {
-            "x-ms-alt-content-path": link, "x-ms-owner-id": "old", "x-ms-session-token": "0:-1#99",
-        })
-    send.return_value = page([], headers={"x-ms-content-path": "new", "x-ms-session-token": "0:-1#8"})
-
-    assert call([("missing", "p")]) == []
-    cache = session.session_container
-    assert cache.collection_name_to_rid[link] == "new"
-    assert cache.rid_to_session_token["new"]["0"].convert_to_string() == "-1#8"
-    assert not cache.rid_to_session_token.get("old")
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])

@@ -195,7 +195,7 @@ def finish(raw, prepared: PreparedFeedRange, deadline, log: ItemDiagnosticsLog, 
     if connection is not None:
         connection.last_response_headers = response.headers.copy()
     if not 200 <= response.status_code < 300:
-        raise response.error(None, prepared.container_link)
+        raise response.error()
     parse = {READ_FEED_RANGES: _parse_ranges, FROM_PARTITION_KEY: _parse_partition_key_range}[prepared.op]
     result = parse(response)
     _remaining(deadline)
@@ -244,7 +244,7 @@ def read_feed_ranges(container, force_refresh: Any, kwargs: dict[str, Any]) -> C
             prepared, deadline, log = read_request(
                 connection, container.container_link, force_refresh, kwargs)
             raw = connection.item_client._send_raw(  # pylint: disable=protected-access
-                connection, prepared, deadline, None, log, prepared.container_link)
+                connection, prepared, deadline, log)
             return result.keep(*finish(raw, prepared, deadline, log))
 
     def extract_data(ranges):
@@ -257,5 +257,5 @@ def feed_range_from_partition_key(container, partition_key: Any) -> dict[str, An
     connection = container.client_connection
     prepared = prepare_from_partition_key(container.container_link, partition_key)
     log = diagnostics_log(connection, {}, prepared)
-    raw = connection.item_client._send_raw(connection, prepared, None, None, log, prepared.container_link)  # pylint: disable=protected-access
+    raw = connection.item_client._send_raw(connection, prepared, None, log)  # pylint: disable=protected-access
     return finish(raw, prepared, None, log, connection)[1]

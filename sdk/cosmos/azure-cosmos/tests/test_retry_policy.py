@@ -477,7 +477,8 @@ class TestRetryPolicy(unittest.TestCase):
         try:
 
             with self.assertRaises(exceptions.CosmosHttpResponseError) as context:
-                cosmos_client.CosmosClient(self.host, self.masterKey)
+                with cosmos_client.CosmosClient(self.host, self.masterKey) as client:
+                    client.client_connection._global_endpoint_manager._GetDatabaseAccount()
                 # Client initialization triggers database account read
 
             self.assertEqual(context.exception.status_code, 503)
@@ -494,7 +495,8 @@ class TestRetryPolicy(unittest.TestCase):
 
         try:
             with self.assertRaises(exceptions.CosmosHttpResponseError) as context:
-                cosmos_client.CosmosClient(self.host, self.masterKey)
+                with cosmos_client.CosmosClient(self.host, self.masterKey) as client:
+                    client.client_connection._global_endpoint_manager._GetDatabaseAccount()
 
             self.assertEqual(context.exception.status_code, 503)
             self.assertEqual(
@@ -516,7 +518,8 @@ class TestRetryPolicy(unittest.TestCase):
 
         try:
             with self.assertRaises(ServiceResponseError):
-                cosmos_client.CosmosClient(self.host, self.masterKey)
+                with cosmos_client.CosmosClient(self.host, self.masterKey) as client:
+                    client.client_connection._global_endpoint_manager._GetDatabaseAccount()
                 # Client initialization triggers database account read
 
             # Should use default retry attempts from _constants.py

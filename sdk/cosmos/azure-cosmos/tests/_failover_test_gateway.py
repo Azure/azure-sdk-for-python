@@ -162,6 +162,21 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                 status, body = 404, {"message": "unexpected resource"}
             self._reply(status, body)
 
+        def do_PUT(self):
+            if write_headers is None or not self.path.rstrip("/").endswith("/docs/item"):
+                self.send_error(404)
+                return
+            write_headers.append(self.headers)
+            self._reply(200, json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+
+        def do_DELETE(self):
+            if write_headers is None or not self.path.rstrip("/").endswith("/docs/item"):
+                self.send_error(404)
+                return
+            write_headers.append(self.headers)
+            self.send_response(204)
+            self.end_headers()
+
         def _reply(self, status, body, etag=False, headers=None):
             payload = json.dumps(body).encode()
             self.send_response(status)

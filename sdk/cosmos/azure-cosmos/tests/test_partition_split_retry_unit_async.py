@@ -114,7 +114,6 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         client = CosmosClientConnection.__new__(CosmosClientConnection)
         client.default_headers = {}
         client.last_response_headers = {}
-        client._UpdateSessionIfRequired = lambda *args, **kwargs: None
         client.availability_strategy = None
         client.availability_strategy_executor = None
         client.availability_strategy_max_concurrency = None
@@ -853,7 +852,6 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         mock_client._container_properties_cache = {}
         mock_client._enable_diagnostics_logging = False
         mock_client.session = None
-        mock_client._UpdateSessionIfRequired = MagicMock()
         mock_client.refresh_routing_map_provider = MagicMock()
 
         gone_policy = mock_gone_policy.return_value
@@ -984,11 +982,9 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         mock_client._container_properties_cache = {}
         mock_client._enable_diagnostics_logging = False
         mock_client.session = None
-        mock_client._UpdateSessionIfRequired = MagicMock()
         mock_client.refresh_routing_map_provider = AsyncMock()
 
         request_obj = MagicMock()
-        request_obj.should_clear_session_token_on_session_read_failure = False
         request_obj.headers = {HttpHeaders.IntendedCollectionRID: "rid1"}
 
         request = MagicMock()
@@ -1041,7 +1037,6 @@ class TestPartitionSplitRetryUnitAsync(unittest.IsolatedAsyncioTestCase):
         conn._routing_map_provider = MagicMock(_collection_routing_map_by_item={})
         conn.session = None
         conn.connection_policy = MagicMock()
-        conn._UpdateSessionIfRequired = MagicMock()
 
         capture_dict = {}
         options = {

@@ -17,7 +17,6 @@ from azure.core.utils import CaseInsensitiveDict
 from .._base import ParsePaths, _validate_resource
 from .._cosmos_responses import CosmosList
 from ..exceptions import CosmosHttpResponseError
-from ..http_constants import HttpHeaders
 from ..partition_key import NonePartitionKeyValue, NullPartitionKeyValue, _Empty, _Undefined
 from ._item_request import item_settings, normalize_key_component
 from .partition_key_input import BindingPartitionKey
@@ -188,14 +187,10 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         self.documents = {}
         self.charge = None
 
-    def set_session_token(self, token):
-        if token:
-            self.prepared = replace(self.prepared, settings=replace(self.prepared.settings, session_token=token))
-
-    def consume(self, response, paths, session):
+    def consume(self, response, paths):
         self.connection.last_response_headers = response.headers.copy()
         if not 200 <= response.status_code < 300:
-            raise response.error(session, self.prepared.container_link)
+            raise response.error()
         envelope = json.loads(response.body())
         rows = envelope.get("Documents") if isinstance(envelope, dict) else None
         if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
@@ -211,10 +206,6 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
                 raise CosmosHttpResponseError(
                     message="read_items received an item outside the requested ID/partition keys.")
             self.documents.setdefault(identity, row)
-        if session is not None and response.headers.get(HttpHeaders.SessionToken):
-            headers = response.headers.copy()
-            headers.setdefault(HttpHeaders.AlternateContentPath, self.prepared.container_link)
-            session.update_session(self.connection, rows[0] if rows else {}, headers)
 
     def finish(self, remaining):
         headers = CaseInsensitiveDict()

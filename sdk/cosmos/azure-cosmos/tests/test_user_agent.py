@@ -31,6 +31,7 @@ class TestUserAgent(unittest.TestCase):
 
     def _check(self, user_agent_kw: dict[str, Any]) -> None:
         with CosmosClient(self.host, self.masterKey, **user_agent_kw) as client:
+            client.get_database_account()
             created_database = client.get_database_client(test_config.TestConfig.TEST_DATABASE_ID)
             assert created_database.read()['id'] == created_database.id
 

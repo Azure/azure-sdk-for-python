@@ -186,9 +186,6 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
             return result
         except exceptions.CosmosHttpResponseError as e:
             last_error = e
-            if request:
-                # update session token for relevant operations
-                client._UpdateSessionIfRequired(request.headers, {}, e.headers)
             if request and _has_database_account_header(request.headers):
                 retry_policy = health_check_retry_policy
             # Re-assign retry policy based on error code
@@ -262,8 +259,6 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
                 client.last_response_headers[
                     HttpHeaders.ThrottleRetryWaitTimeInMs
                 ] = resourceThrottle_retry_policy.cumulative_wait_time_in_milliseconds
-                if args and args[0].should_clear_session_token_on_session_read_failure:
-                    client.session.clear_session_token(client.last_response_headers)
                 raise
 
             # Now check timeout before retrying
@@ -281,7 +276,7 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
             else:
                 if args:
                     _record_failure_if_request_not_cancelled(args[0], global_endpoint_manager, pk_range_wrapper)
-                _handle_service_request_retries(client, service_request_retry_policy, e, *args)
+                _handle_service_request_retries(service_request_retry_policy, e)
 
         except ServiceResponseError as e:
             if request and _has_database_account_header(request.headers):
@@ -341,18 +336,10 @@ def _has_database_account_header(request_headers):
         return True
     return False
 
-def _handle_service_request_retries(
-        client,
-        request_retry_policy,
-        exception,
-        *args
-):
+def _handle_service_request_retries(request_retry_policy, exception):
     # we resolve the request endpoint to the next preferred region
     # once we are out of preferred regions we stop retrying
-    retry_policy = request_retry_policy
-    if not retry_policy.ShouldRetry():
-        if args and args[0].should_clear_session_token_on_session_read_failure and client.session:
-            client.session.clear_session_token(client.last_response_headers)
+    if not request_retry_policy.ShouldRetry():
         raise exception
 
 def _handle_service_response_retries(request, client, response_retry_policy, exception, *args):
@@ -364,10 +351,6 @@ def _handle_service_response_retries(request, client, response_retry_policy, exc
         # once we are out of preferred regions we stop retrying
         retry_policy = response_retry_policy
         if not retry_policy.ShouldRetry():
-            if (request_params is not None
-                    and request_params.should_clear_session_token_on_session_read_failure
-                    and client.session):
-                client.session.clear_session_token(client.last_response_headers)
             raise exception
     else:
         raise exception
