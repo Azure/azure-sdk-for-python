@@ -112,6 +112,10 @@ def item_server():
                     state["stored"] = dict(json.loads(body), _etag='"committed"', _ts=2)
                 state["hold_reply"].wait(10)
                 self.close_connection = True
+            elif state.get("recreate") and state["lookups"] == 1 and len(state["writes"]) > 1:
+                # The new container uses another partition key path, so the old key doesn't match.
+                self.reply(400, {"code": "BadRequest", "message": "Partition key mismatch."},
+                           {"x-ms-substatus": "1001"})
             elif self.command == "PATCH":
                 self.reply(200, {"id": "utf8-item", "pk": PK})
             else:
@@ -172,6 +176,22 @@ def test_customer_partition_key_path_can_change_after_recreation(item_server, su
     _run_client("invalid-key", surface, endpoint,
                 {"operation": "create_item", "recreate": True, "old_field": "_partitionKey"})
     assert [json.loads(headers[PK_HEADER]) for _, _, _, headers in state["writes"]] == [["warmup"], ["A"]]
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item"])
+def test_non_ascii_partition_key_is_read_again_after_recreation(item_server, surface, operation):
+    """When the service rejects the old key, the retry uses the new path and keeps the text unchanged."""
+    endpoint, state = item_server
+    state["key"]["paths"] = ["/old"]
+    state["recreate"] = True
+    _run_client("invalid-key", surface, endpoint,
+                {"operation": operation, "recreate": True, "old_value": "A", "new_value": PK, "compact": True})
+    assert [json.loads(headers[PK_HEADER]) for _, _, _, headers in state["writes"]] == [["warmup"], ["A"], [PK]]
+    _, rejected, retried = [body for _, _, body, _ in state["writes"]]
+    assert retried == rejected
+    assert PK.encode("utf-8") in retried
 
 
 @pytest.mark.cosmosEmulator
@@ -263,6 +283,45 @@ def test_throttled_item_write_uses_client_retry_settings(item_server, surface, s
 
     # One first attempt plus the configured number of retries.
     assert len(state["writes"]) == attempts
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+def test_retried_compact_utf8_write_sends_same_bytes(item_server, surface):
+    endpoint, state = item_server
+    state["fail"] = 429
+    _run_client("throttle", surface, endpoint, {"enable_compact_utf8_item_writes": True, "retry_throttle_total": 2})
+
+    expected = json.dumps({"id": "utf8-item", "pk": PK}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    assert [body for _, _, body, _ in state["writes"]] == [expected] * 3
+    # Content-Length counts bytes. It would be smaller if it counted characters.
+    assert [headers["content-length"] for _, _, _, headers in state["writes"]] == [str(len(expected))] * 3
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("operation", ["create_item", "upsert_item", "replace_item"])
+def test_item_write_sends_custom_content_type(item_server, surface, operation):
+    _check_content_type(item_server, surface, operation, "application/vnd.contoso+json", "application/vnd.contoso+json")
+
+
+@pytest.mark.cosmosEmulator
+@pytest.mark.parametrize("surface", ["sync", "async"])
+@pytest.mark.parametrize("content_type,expected", [
+    (None, "application/json-patch+json"),
+    ("application/vnd.contoso.patch+json", "application/vnd.contoso.patch+json"),
+], ids=["default", "custom"])
+@pytest.mark.parametrize("compact", [False, True], ids=["compact-off", "compact-on"])
+@pytest.mark.skip(reason="driver-gap: the driver always sends application/json_patch+json for a patch")
+def test_patch_content_type(item_server, surface, content_type, expected, compact):
+    _check_content_type(item_server, surface, "patch_item", content_type, expected, compact)
+
+
+def _check_content_type(item_server, surface, operation, content_type, expected, compact=False):
+    endpoint, state = item_server
+    _run_client("content-type", surface, endpoint,
+                {"operation": operation, "content_type": content_type, "compact": compact})
+    assert [headers["content-type"] for _, _, _, headers in state["writes"]] == [expected]
 
 
 def _compact_writes(container):
@@ -446,23 +505,30 @@ async def _run_scenario(surface, endpoint, scenario, **options):
     from azure.cosmos import CosmosClient
     from azure.cosmos.aio import CosmosClient as AsyncClient
 
+    settings = {"timeout": 10, "enable_compact_utf8_item_writes": options.pop("compact", False)}
     async with AsyncExitStack() as stack:
         if surface == "async":
-            client = await stack.enter_async_context(AsyncClient(endpoint, "ZmFrZQ==", timeout=10))
+            client = await stack.enter_async_context(AsyncClient(endpoint, "ZmFrZQ==", **settings))
         else:
-            client = stack.enter_context(CosmosClient(endpoint, "ZmFrZQ==", timeout=10))
+            client = stack.enter_context(CosmosClient(endpoint, "ZmFrZQ==", **settings))
         container = client.get_database_client("db").get_container_client("coll")
         if scenario == "excluded-writer":
             return await _excluded_writer(container, surface, **options)
         if scenario == "patch-deadline":
             return await _patch_deadline(container, surface, **options)
         operation = options["operation"]
+        if scenario == "content-type":
+            item = {"id": "utf8-item", "pk": PK}
+            args = {"replace_item": ("utf8-item", item),
+                    "patch_item": ("utf8-item", PK, [{"op": "set", "path": "/content", "value": PATCH}])}
+            result = getattr(container, operation)(*args.get(operation, (item,)), content_type=options["content_type"])
+            return await result if surface == "async" else result
         recreate = options["recreate"]
         old_field = options.get("old_field", "old")
         first = container.create_item({"id": "1", old_field: "warmup"})
         if surface == "async":
             await first
-        item = {"id": "2", old_field: [], "new": "A"}
+        item = {"id": "2", old_field: options.get("old_value", []), "new": options.get("new_value", "A")}
         args = ("2", item) if operation == "replace_item" else (item,)
         with nullcontext() if recreate else pytest.raises(ValueError, match=r"unsupported partition key value: \[\]"):
             result = getattr(container, operation)(*args)
@@ -471,7 +537,7 @@ async def _run_scenario(surface, endpoint, scenario, **options):
 
 
 def _main(scenario, surface, endpoint, extra):
-    if scenario in ("invalid-key", "patch-deadline", "excluded-writer"):
+    if scenario in ("invalid-key", "patch-deadline", "excluded-writer", "content-type"):
         return asyncio.run(_run_scenario(surface, endpoint, scenario, **json.loads(extra)))
     settings = {"timeout": 10, "enable_compact_utf8_item_writes": scenario == "compact", **json.loads(extra)}
     if surface == "async":

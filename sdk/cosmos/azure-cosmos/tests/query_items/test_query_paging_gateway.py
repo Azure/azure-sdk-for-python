@@ -296,6 +296,131 @@ async def test_query_fault_and_fresh_enumeration(asynchronous, failure):
                 client.close()
 
 
+class MergingPartitions:
+    """Serve six orders from two partitions that merge into one when ``merge`` is called.
+
+    With ``publish=False``, the old partitions stop answering but the partition list never changes.
+    """
+
+    def __init__(self, ordered):
+        self.ordered = ordered
+        self.merged = False
+        self.replies_after_merge = []
+        self.ranges = [{"id": "1", "minInclusive": "", "maxExclusive": "80"},
+                       {"id": "2", "minInclusive": "80", "maxExclusive": "FF"}]
+
+    def merge(self, publish=True):
+        self.merged = True
+        if publish:
+            self.ranges[:] = [{"id": "3", "minInclusive": "", "maxExclusive": "FF", "parents": ["1", "2"]}]
+
+    def __call__(self, operation, headers):
+        assert operation == "query"
+        partition = headers["x-ms-documentdb-partitionkeyrangeid"]
+        gone = self.merged and partition != "3"
+        if self.merged:
+            self.replies_after_merge.append((partition, 410 if gone else 200))
+        if gone:
+            return 410, {"message": "partition gone"}, {"x-ms-substatus": "1002"}
+        # After the merge, one partition holds both halves, so the request says which half to read.
+        start, end = headers.get("x-ms-start-epk"), headers.get("x-ms-end-epk")
+        if partition == "1" or end == "80":
+            numbers = [1, 3, 5]
+        elif partition == "2" or start == "80":
+            numbers = [2, 4, 6]
+        else:
+            numbers = list(range(1, 7))
+        offset = int(headers.get("x-ms-continuation", 0))
+        order = {"id": str(numbers[offset]), "number": numbers[offset]}
+        if self.ordered:
+            order = {"_rid": order["id"], "orderByItems": [{"item": order["number"]}], "payload": order}
+        reply = {"x-ms-documentdb-partitionkeyrangeid": partition}
+        if offset + 1 < len(numbers):
+            reply["x-ms-continuation"] = str(offset + 1)
+        return 200, {"Documents": [order], "_count": 1}, reply
+
+
+ORDER_BY_NUMBER = {
+    "orderBy": ["Ascending"], "orderByExpressions": ["c.number"],
+    "rewrittenQuery": 'SELECT c._rid, [{"item": c.number}] AS orderByItems, c AS payload FROM c '
+                      "WHERE ({documentdb-formattableorderbyquery-filter}) ORDER BY c.number",
+}
+
+
+async def _remaining_ids(pages, asynchronous):
+    if asynchronous:
+        return [row["id"] async for page in pages async for row in page]
+    return await asyncio.to_thread(lambda: [row["id"] for page in pages for row in page])
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("ordered", [False, True], ids=["unordered", "order-by"])
+@pytest.mark.parametrize("queries", [1, 4], ids=["one-query", "concurrent-queries"])
+async def test_query_returns_every_order_once_when_partitions_merge(asynchronous, ordered, queries):
+    """Partitions merge after page one. Each open query still returns every order once.
+
+    With ORDER BY, the orders also stay sorted. Without it, they can arrive in any order.
+    """
+    orders = MergingPartitions(ordered)
+    with failover_gateway(200, regions=("East US",), partition_ranges=orders.ranges, data_reply=orders,
+                          query_info=ORDER_BY_NUMBER if ordered else None) as (options, _, _):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            query = "SELECT * FROM c ORDER BY c.number" if ordered else "SELECT * FROM c"
+            open_queries = [container.query_items(query, max_item_count=1).by_page() for _ in range(queries)]
+            first = [[row["id"] for row in await _next(pages, asynchronous)] for pages in open_queries]
+            assert all(len(page) == 1 for page in first)
+            if ordered:
+                assert first == [["1"]] * queries
+            orders.merge()
+            rest = await asyncio.gather(*(_remaining_ids(pages, asynchronous) for pages in open_queries))
+            for ids in (page + remaining for page, remaining in zip(first, rest)):
+                assert (ids if ordered else sorted(ids)) == ["1", "2", "3", "4", "5", "6"]
+            # An old partition must turn a request away before the merged partition answers one.
+            replies = orders.replies_after_merge
+            rejected = [index for index, (_, status) in enumerate(replies) if status == 410]
+            assert rejected, "No request reached an old partition after the merge."
+            assert ("3", 200) in replies[rejected[0] + 1:]
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("ordered", [False, True], ids=["unordered", "order-by"])
+async def test_query_stops_retrying_when_partition_information_stays_outdated(asynchronous, ordered):
+    """The query fails after a limited number of retries instead of running until its timeout."""
+    orders = MergingPartitions(ordered)
+    with failover_gateway(200, regions=("East US",), partition_ranges=orders.ranges, data_reply=orders,
+                          query_info=ORDER_BY_NUMBER if ordered else None) as (options, _, _):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            query = "SELECT * FROM c ORDER BY c.number" if ordered else "SELECT * FROM c"
+            pages = container.query_items(query, max_item_count=1, timeout=30).by_page()
+            first = [row["id"] for row in await _next(pages, asynchronous)]
+            assert len(first) == 1
+            if ordered:
+                assert first == ["1"]
+            orders.merge(publish=False)
+            with pytest.raises(ServiceResponseError, match="500/20206") as stopped:
+                await _next(pages, asynchronous)
+            assert not isinstance(stopped.value, CosmosClientTimeoutError)
+            assert 1 < len(orders.replies_after_merge) <= 20
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
 async def test_cancel_in_flight_query_then_enumerate():
     replies = QueryReplies()
     replies.failure = "cancel"

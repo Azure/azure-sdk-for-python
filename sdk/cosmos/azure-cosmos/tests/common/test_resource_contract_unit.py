@@ -369,6 +369,92 @@ async def test_container_read_sends_throughput_controls_on_classic_gateway(async
                 client.close()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("client_excluded,request_excluded,expected", [
+    (["East US"], None, "West US"),
+    (["East US"], ["West US"], "East US"),
+    (["West US"], ["East US"], "West US"),
+    (["East US"], [], "East US"),
+    ([], ["East US"], "West US"),
+])
+async def test_container_read_uses_request_excluded_regions(asynchronous, client_excluded, request_excluded, expected):
+    """Regions excluded on the request replace the client's list. They are not added to it."""
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    regions = []
+    with failover_gateway(200, container_reads=regions) as (options, _, _):
+        client = (AsyncClient if asynchronous else CosmosClient)(**options, excluded_locations=client_excluded)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            settings = {} if request_excluded is None else {"excluded_locations": request_excluded}
+            result = container.read(**settings)
+            assert (await result if asynchronous else result)["id"] == "coll"
+            assert regions and set(regions) == {expected}
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_container_read_excluded_regions_apply_to_one_call(asynchronous):
+    """After a call that sets its own excluded regions, the next call uses the client's list again."""
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    regions = []
+    with failover_gateway(200, container_reads=regions) as (options, _, _):
+        client = (AsyncClient if asynchronous else CosmosClient)(**options, excluded_locations=["East US"])
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            for settings, expected in (({}, "West US"), ({"excluded_locations": ["West US"]}, "East US"),
+                                       ({}, "West US")):
+                regions.clear()
+                result = container.read(**settings)
+                assert (await result if asynchronous else result)["id"] == "coll"
+                assert regions and set(regions) == {expected}
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+async def test_container_read_reports_partition_merge_support(asynchronous):
+    """The header is a number in which each bit is one feature. The lowest bit means partition merge."""
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    headers = []
+    with failover_gateway(200, regions=("East US",), container_headers=headers) as (options, _, _):
+        client = (AsyncClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            result = client.get_database_client("db").get_container_client("coll").read()
+            assert (await result if asynchronous else result)["id"] == "coll"
+            assert headers
+            assert all(int(sent["x-ms-cosmos-sdk-supportedcapabilities"]) & 1 for sent in headers)
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
 def test_container_read_rejects_result_after_refresh_exhausts_timeout(case, monkeypatch):
     now = [100.0]
     monkeypatch.setattr(time, "monotonic", lambda: now[0])
