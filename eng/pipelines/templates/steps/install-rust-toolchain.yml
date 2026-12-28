@@ -17,6 +17,12 @@ steps:
         throw "Expected one sdk/$env:SERVICE_DIRECTORY/*/rust-toolchain.toml, found $($pins.Count)."
       }
       $targets = if ($IsWindows) { 'aarch64-pc-windows-msvc' } else { '' }
+      if ($IsWindows) {
+        # Cargo's built-in libgit2 fails on long paths in git dependencies; the git CLI honors core.longpaths.
+        git config --global core.longpaths true
+        if ($LASTEXITCODE) { throw "git config failed with exit code $LASTEXITCODE." }
+        Write-Host "##vso[task.setvariable variable=CARGO_NET_GIT_FETCH_WITH_CLI]true"
+      }
       Write-Host "##vso[task.setvariable variable=RustAdditionalTargets]$targets"
       Write-Host "##vso[task.setvariable variable=RustWorkingDirectory]$($pins[0].DirectoryName)"
       Write-Host "##vso[task.setvariable variable=AZSDK_RUST_TOOLCHAIN]$env:RUST_BUILD_MODE"
@@ -34,8 +40,9 @@ steps:
     - pwsh: |
         $ErrorActionPreference = 'Stop'
         $PSNativeCommandUseErrorActionPreference = $true
-        $root = Join-Path $env:AGENT_TEMPDIRECTORY "public-rust-$(New-Guid)"
-        New-Item -ItemType Directory -Path $root | Out-Null
+        # Agent.TempDirectory is per job; keep the root short for Windows path limits.
+        $root = Join-Path $env:AGENT_TEMPDIRECTORY 'rust'
+        New-Item -ItemType Directory -Path $root -Force | Out-Null
         $env:RUSTUP_HOME = Join-Path $root 'rustup'
         $env:CARGO_HOME = Join-Path $root 'cargo'
         $env:RUSTUP_TOOLCHAIN = $null
