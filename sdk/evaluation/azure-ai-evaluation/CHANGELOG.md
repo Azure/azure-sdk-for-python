@@ -4,6 +4,7 @@
 
 ### Bugs Fixed
 
+- Fixed evaluator worker threads losing the caller's context variables when `promptflow` is not installed.
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes

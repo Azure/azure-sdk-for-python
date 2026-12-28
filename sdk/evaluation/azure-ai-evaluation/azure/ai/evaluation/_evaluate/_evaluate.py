@@ -21,6 +21,7 @@ import pandas as pd
 
 from azure.core.credentials import AccessToken, TokenCredential
 from azure.ai.evaluation._common.math import list_mean_nan_safe, apply_transform_nan_safe
+from azure.ai.evaluation._common._http_client_scope import _get_app_insights_transport
 from azure.ai.evaluation._common.utils import validate_azure_ai_project, is_onedp_project
 from azure.ai.evaluation._evaluators._common._base_eval import EvaluatorBase
 from azure.ai.evaluation._exceptions import ErrorBlame, ErrorCategory, ErrorTarget, EvaluationException
@@ -1551,6 +1552,9 @@ def _get_app_insights_exporter_options(
     app_insights_config: AppInsightsConfig,
 ) -> Dict[str, Any]:
     exporter_options: Dict[str, Any] = {"connection_string": app_insights_config["connection_string"]}
+    transport = _get_app_insights_transport()
+    if transport is not None:
+        exporter_options["transport"] = transport
     credential_type = app_insights_config.get("credential_type")
     if credential_type is None:
         return exporter_options

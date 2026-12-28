@@ -10,7 +10,7 @@ from os import PathLike
 from pathlib import Path
 from typing import Any, AsyncGenerator, Awaitable, Dict, Final, List, Mapping, Optional, Sequence, Tuple, Union, cast
 
-from openai import AsyncAzureOpenAI, AsyncOpenAI, NotGiven, OpenAIError
+from openai import AsyncAzureOpenAI, AsyncOpenAI, AsyncStream, NotGiven, OpenAIError
 from openai.lib.azure import AsyncAzureADTokenProvider
 from azure.core.credentials import TokenCredential
 from azure.core.credentials_async import AsyncTokenCredential
@@ -26,6 +26,7 @@ from azure.ai.evaluation._legacy.prompty._exceptions import (
 )
 from azure.ai.evaluation._legacy.prompty._connection import AzureOpenAIConnection, Connection, OpenAIConnection
 from azure.ai.evaluation._byo_judge import AsyncByoProjectResponsesClient, is_byo_model_config
+from azure.ai.evaluation._common._http_client_scope import _create_http_client
 from azure.ai.evaluation._legacy.prompty._yaml_utils import load_yaml_string
 from azure.ai.evaluation._legacy.prompty._utils import (
     dataclass_from_dict,
@@ -296,6 +297,7 @@ class AsyncPrompty:
         default_headers = {"User-Agent": UserAgentSingleton().value}
 
         api_client: Union[AsyncAzureOpenAI, AsyncOpenAI, AsyncByoProjectResponsesClient]
+        owned_http_client = None
         if is_byo:
             # BYO judge model (connection/deployment): route chat.completions through the Foundry
             # Responses API, which resolves the connection and auth (API key / managed identity / OAuth2).
@@ -310,6 +312,11 @@ class AsyncPrompty:
             )
         else:
             connection = Connection.parse_from_config(configuration)
+            if not isinstance(connection, (AzureOpenAIConnection, OpenAIConnection)):
+                raise NotSupportedError(
+                    f"'{type(connection).__name__}' is not a supported connection type.", target=ErrorTarget.EVAL_RUN
+                )
+            owned_http_client = _create_http_client(is_async=True)
             if isinstance(connection, AzureOpenAIConnection):
                 api_client = AsyncAzureOpenAI(
                     azure_endpoint=connection.azure_endpoint,
@@ -321,33 +328,37 @@ class AsyncPrompty:
                         self.get_token_provider(self._token_credential) if not connection.api_key else None
                     ),
                     default_headers=default_headers,
+                    http_client=owned_http_client,
                 )
-            elif isinstance(connection, OpenAIConnection):
+            else:
                 api_client = AsyncOpenAI(
                     base_url=connection.base_url,
                     api_key=connection.api_key,
                     organization=connection.organization,
                     max_retries=max_retries,
                     default_headers=default_headers,
-                )
-            else:
-                raise NotSupportedError(
-                    f"'{type(connection).__name__}' is not a supported connection type.", target=ErrorTarget.EVAL_RUN
+                    http_client=owned_http_client,
                 )
 
-        response: OpenAIChatResponseType = await self._send_with_retries(
-            api_client=api_client,
-            params=params,
-            timeout=timeout,
-        )
+        response: Optional[OpenAIChatResponseType] = None
+        try:
+            response = await self._send_with_retries(
+                api_client=api_client,
+                params=params,
+                timeout=timeout,
+            )
 
-        return await format_llm_response(
-            response=response,
-            is_first_choice=self._data.get("model", {}).get("response", "first").lower() == "first",
-            response_format=params.get("response_format", {}),
-            outputs=self._outputs,
-            inputs=inputs,
-        )
+            return await format_llm_response(
+                response=response,
+                is_first_choice=self._data.get("model", {}).get("response", "first").lower() == "first",
+                response_format=params.get("response_format", {}),
+                outputs=self._outputs,
+                inputs=inputs,
+            )
+        finally:
+            # A streamed response is consumed lazily by the caller, so it still needs the client.
+            if owned_http_client is not None and not isinstance(response, AsyncStream):
+                await owned_http_client.aclose()
 
     def render(  # pylint: disable=docstring-keyword-should-match-keyword-only
         self, **kwargs: Any

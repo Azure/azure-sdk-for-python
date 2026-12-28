@@ -40,6 +40,7 @@ from ._rai_service_target import AzureRAIServiceTarget
 from .._default_converter import _DefaultConverter
 from pyrit.prompt_target import OpenAIChatTarget, PromptChatTarget
 from .._callback_chat_target import _CallbackChatTarget
+from azure.ai.evaluation._common._http_client_scope import _create_http_client
 from azure.ai.evaluation._model_configurations import (
     AzureOpenAIModelConfiguration,
     OpenAIModelConfiguration,
@@ -229,6 +230,10 @@ def get_chat_target(
 
     chat_target = None
     if not isinstance(target, Callable):
+        httpx_client_kwargs: Dict[str, Any] = {"timeout": timeout}
+        http_client = _create_http_client(is_async=True)
+        if http_client is not None:
+            httpx_client_kwargs["http_client"] = http_client
         if "azure_deployment" in target and "azure_endpoint" in target:  # Azure OpenAI
             # Normalize Azure endpoint for PyRIT compatibility.
             # PyRIT 0.11+ uses AsyncOpenAI(base_url=endpoint) which appends /chat/completions
@@ -252,7 +257,7 @@ def get_chat_target(
                     model_name=target["azure_deployment"],
                     endpoint=endpoint,
                     api_key=api_key,
-                    httpx_client_kwargs={"timeout": timeout},
+                    httpx_client_kwargs=httpx_client_kwargs,
                 )
             elif target_credential:
                 # Use explicit TokenCredential for AAD auth (e.g., in ACA environments)
@@ -261,7 +266,7 @@ def get_chat_target(
                     model_name=target["azure_deployment"],
                     endpoint=endpoint,
                     api_key=token_provider,  # PyRIT accepts callable that returns token
-                    httpx_client_kwargs={"timeout": timeout},
+                    httpx_client_kwargs=httpx_client_kwargs,
                 )
             else:
                 # Fall back to DefaultAzureCredential via PyRIT's auth helpers
@@ -271,14 +276,14 @@ def get_chat_target(
                     model_name=target["azure_deployment"],
                     endpoint=endpoint,
                     api_key=get_azure_openai_auth(target["azure_endpoint"]),
-                    httpx_client_kwargs={"timeout": timeout},
+                    httpx_client_kwargs=httpx_client_kwargs,
                 )
         else:  # OpenAI
             chat_target = OpenAIChatTarget(
                 model_name=target["model"],
                 endpoint=target.get("base_url", None),
                 api_key=target["api_key"],
-                httpx_client_kwargs={"timeout": timeout},
+                httpx_client_kwargs=httpx_client_kwargs,
             )
     else:
         # Target is callable

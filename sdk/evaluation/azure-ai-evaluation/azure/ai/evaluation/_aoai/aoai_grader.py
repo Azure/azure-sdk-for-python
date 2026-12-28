@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 from typing_extensions import TypeIs
 
 from azure.ai.evaluation._common._experimental import experimental
+from azure.ai.evaluation._common._http_client_scope import _create_http_client
 from azure.ai.evaluation._constants import DEFAULT_AOAI_API_VERSION, TokenScope
 from azure.ai.evaluation._exceptions import ErrorBlame, ErrorCategory, ErrorTarget, EvaluationException
 from azure.ai.evaluation._model_configurations import AzureOpenAIModelConfiguration, OpenAIModelConfiguration
@@ -105,6 +106,7 @@ class AzureOpenAIGrader:
         default_headers = {"User-Agent": UserAgentSingleton().value}
         model_config: Union[AzureOpenAIModelConfiguration, OpenAIModelConfiguration] = self._model_config
         api_key: Optional[str] = model_config.get("api_key")
+        http_client = _create_http_client(is_async=False)
 
         if self._is_azure_model_config(model_config):
             from openai import AzureOpenAI
@@ -117,6 +119,7 @@ class AzureOpenAIGrader:
                 azure_deployment=model_config.get("azure_deployment", ""),
                 azure_ad_token_provider=self._get_token_provider(self._credential) if not api_key else None,
                 default_headers=default_headers,
+                http_client=http_client,
             )
         from openai import OpenAI
 
@@ -126,6 +129,7 @@ class AzureOpenAIGrader:
             base_url=model_config.get("base_url", ""),
             organization=model_config.get("organization", ""),
             default_headers=default_headers,
+            http_client=http_client,
         )
 
     @staticmethod
