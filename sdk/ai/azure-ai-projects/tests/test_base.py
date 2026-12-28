@@ -44,7 +44,6 @@ servicePreparer = functools.partial(
     foundry_agent_name="sanitized-agent-name",
     foundry_model_name="sanitized-model-deployment-name",
     foundry_voice_model_name="sanitized-model-deployment-name",
-    llm_validation_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
     image_generation_model_deployment_name="sanitized-gpt-image",
     bing_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-bing-connection",
     ai_search_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-ai-search-connection",
@@ -87,7 +86,6 @@ fineTuningServicePreparer = functools.partial(
     "",
     foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
     foundry_model_name="sanitized-model-deployment-name",
-    llm_validation_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
     azure_ai_projects_azure_subscription_id="00000000-0000-0000-0000-000000000000",
     azure_ai_projects_azure_resource_group="sanitized-resource-group",
     azure_ai_projects_azure_aoai_account="sanitized-aoai-account",
@@ -100,7 +98,6 @@ modelsServicePreparer = functools.partial(
     EnvironmentVariableLoader,
     "",
     foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-    llm_validation_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
 )
 
 # Fine-tuning job type constants
