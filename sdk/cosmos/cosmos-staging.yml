@@ -23,7 +23,7 @@ jobs:
     displayName: Use Python 3.x
     condition: succeededOrFailed()
     inputs:
-    versionSpec: '3.12'
+      versionSpec: '3.12'
   - task: Bash@3
     displayName: Install azpysdk
     condition: succeededOrFailed()
@@ -47,6 +47,8 @@ jobs:
       ACCOUNT_KEY: $(ACCOUNT_KEY) # Maps the secret variable $(token) from my-var-group
       ${{ if eq(variables['System.TeamProject'], 'internal') }}:
         MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+        MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+        MSRUSTUP_TOOLCHAIN: $(MSRUSTUP_TOOLCHAIN)
       CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
       CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
   - task: AzurePowerShell@5
