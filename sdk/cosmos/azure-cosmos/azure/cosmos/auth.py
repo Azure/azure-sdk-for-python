@@ -40,13 +40,13 @@ def GetAuthorizationHeader(
 
 
 def _get_authorization_header(
-        cosmos_client_connection, verb, path, resource_id_or_fullname, is_name_based, resource_type, headers
+        cosmos_client_connection, verb, _path, resource_id_or_fullname, is_name_based, resource_type, headers
 ):
     """Gets the authorization header.
 
     :param cosmos_client_connection.CosmosClient cosmos_client_connection:
     :param str verb:
-    :param str path:
+    :param str _path:
     :param str resource_id_or_fullname:
     :param bool is_name_based:
     :param str resource_type:

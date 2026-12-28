@@ -40,6 +40,7 @@ words:
   - iscontinuationexpected
   - isquery
   - llsn
+  - mpsc
   - msrust
   - msrustup
   - msvc
@@ -59,6 +60,7 @@ words:
   - perfresults
   - pkrange
   - pkranges
+  - powi
   - ppcb
   - prange
   - pyclass

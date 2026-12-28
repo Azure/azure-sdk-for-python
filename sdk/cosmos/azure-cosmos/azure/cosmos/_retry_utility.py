@@ -276,7 +276,7 @@ def Execute(client, global_endpoint_manager, function, *args, **kwargs): # pylin
             else:
                 if args:
                     _record_failure_if_request_not_cancelled(args[0], global_endpoint_manager, pk_range_wrapper)
-                _handle_service_request_retries(client, service_request_retry_policy, e, *args)
+                _handle_service_request_retries(service_request_retry_policy, e)
 
         except ServiceResponseError as e:
             if request and _has_database_account_header(request.headers):
@@ -336,16 +336,10 @@ def _has_database_account_header(request_headers):
         return True
     return False
 
-def _handle_service_request_retries(
-        client,
-        request_retry_policy,
-        exception,
-        *args
-):
+def _handle_service_request_retries(request_retry_policy, exception):
     # we resolve the request endpoint to the next preferred region
     # once we are out of preferred regions we stop retrying
-    retry_policy = request_retry_policy
-    if not retry_policy.ShouldRetry():
+    if not request_retry_policy.ShouldRetry():
         raise exception
 
 def _handle_service_response_retries(request, client, response_retry_policy, exception, *args):

@@ -275,7 +275,7 @@ async def ExecuteAsync(client, global_endpoint_manager, function, *args, **kwarg
                 if not health_check_retry_policy.ShouldRetry(e):
                     raise e
             else:
-                _handle_service_request_retries(client, service_request_retry_policy, e, *args)
+                _handle_service_request_retries(service_request_retry_policy, e)
 
         except ServiceResponseError as e:
             if request and _has_database_account_header(request.headers):
@@ -287,7 +287,7 @@ async def ExecuteAsync(client, global_endpoint_manager, function, *args, **kwarg
                     from aiohttp.client_exceptions import (
                         ClientConnectionError)
                     if isinstance(e.inner_exception, ClientConnectionError):
-                        _handle_service_request_retries(client, service_request_retry_policy, e, *args)
+                        _handle_service_request_retries(service_request_retry_policy, e)
                     else:
                         if args:
                             await _record_failure_if_request_not_cancelled(

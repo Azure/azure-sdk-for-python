@@ -361,10 +361,10 @@ def _is_session_token_request(
 def set_session_token_header(
         cosmos_client_connection: Union["CosmosClientConnection", "AsyncClientConnection"],
         headers: dict,
-        path: str,
+        _path: str,
         request_object: "RequestObject",
         options: Mapping[str, Any],
-        partition_key_range_id: Optional[str] = None) -> None:
+        _partition_key_range_id: Optional[str] = None) -> None:
     # set session token if required
     if _is_session_token_request(cosmos_client_connection, headers, request_object):
         # if there is a token set via option, then use it to override default
@@ -378,11 +378,7 @@ async def set_session_token_header_async(
         request_object: "RequestObject",
         options: Mapping[str, Any],
         partition_key_range_id: Optional[str] = None) -> None:
-    # set session token if required
-    if _is_session_token_request(cosmos_client_connection, headers, request_object):
-        # if there is a token set via option, then use it to override default
-        if options.get("sessionToken"):
-            headers[http_constants.HttpHeaders.SessionToken] = options["sessionToken"]
+    set_session_token_header(cosmos_client_connection, headers, path, request_object, options, partition_key_range_id)
 
 def GetResourceIdOrFullNameFromLink(resource_link: str) -> str:
     """Gets resource id or full name from resource link.

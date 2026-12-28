@@ -143,7 +143,9 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
             validate_client_hedging_strategy(availability_strategy)
         self.availability_strategy_max_concurrency: Optional[int] = availability_strategy_max_concurrency
         self.master_key: Optional[str] = auth.get("masterKey")
-        self.aad_credentials: Optional[Union[TokenCredential, AsyncTokenCredential]] = auth.get("clientSecretCredential")
+        self.aad_credentials: Optional[Union[TokenCredential, AsyncTokenCredential]] = auth.get(
+            "clientSecretCredential"
+        )
 
         self.connection_policy = connection_policy or ConnectionPolicy()
         self.__container_properties_cache: dict[str, dict[str, Any]] = {}
@@ -1495,7 +1497,7 @@ class CosmosClientConnection:  # pylint: disable=too-many-public-methods,too-man
         request_params.set_retry_write(options, self.connection_policy.RetryNonIdempotentWrites)
         request_params.set_availability_strategy(options, self.availability_strategy)
         request_params.availability_strategy_max_concurrency = self.availability_strategy_max_concurrency
-        result, last_response_headers = await self.__Delete(path, request_params, headers, **kwargs)
+        _, last_response_headers = await self.__Delete(path, request_params, headers, **kwargs)
         self.last_response_headers = last_response_headers
 
         if response_hook:
