@@ -226,7 +226,10 @@ def build_packages(
 
                 logger.debug(f"{setup_parsed.name}: {setup_parsed.version} -> {new_version}")
 
-                set_version_py(setup_parsed.setup_filename, new_version)
+                # Preserve the legacy Python-only versioning behavior for metapackages.
+                set_version_py(
+                    setup_parsed.setup_filename, new_version, update_static_version=not setup_parsed.is_metapackage
+                )
                 set_dev_classifier(setup_parsed.setup_filename, new_version)
 
             images_needed_later = retention_plan.get(package_root, frozenset()) if retention_plan is not None else None

@@ -15,6 +15,7 @@ from packaging.version import parse
 from ci_tools.versioning.version_shared import (
     get_packages,
     set_version_py,
+    StaticVersionRewriteError,
     set_dev_classifier,
 )
 
@@ -106,6 +107,8 @@ def set_dev_version(target_packages: List[ParsedSetup], build_id: str):
             set_version_py(target_package.setup_filename, new_version)
             set_dev_classifier(target_package.setup_filename, new_version)
             print("{0}: {1} -> {2}".format(target_package.name, target_package.version, new_version))
+        except StaticVersionRewriteError:
+            raise
         except Exception as e:
             print("Could not set dev version for package: {0}".format(target_package.name))
             logger.error(str(e))

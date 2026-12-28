@@ -95,6 +95,11 @@ sdk_build azure-storage* --devbuild=True
 sdk_build azure* --service=core -d "<artifact_folder>"
 ```
 
+Dev versioning updates static `[project].version` entries in `pyproject.toml`
+alongside `_version.py` or `version.py` when present. Declare the static version
+as a single-line quoted assignment. When `version` is declared dynamic, the
+version tools continue to update only the Python version file.
+
 ### 1ES proxy trust
 
 Artifact-build and build-test pipelines use

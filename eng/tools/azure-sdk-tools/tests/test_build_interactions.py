@@ -10,6 +10,8 @@ import pytest
 
 import ci_tools.build as build_module
 from ci_tools.build import discover_targeted_packages, build_packages, build, create_package
+from ci_tools.parsing import ParsedSetup
+from ci_tools.versioning.version_shared import path_excluded
 
 repo_root = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..")
 integration_folder = os.path.join(os.path.dirname(__file__), "integration")
@@ -27,6 +29,35 @@ def test_discover_targeted_packages():
 
 def test_build_packages():
     pass
+
+
+@pytest.mark.parametrize("is_metapackage", [False, True])
+def test_dev_build_static_project_version(tmp_path, monkeypatch, is_metapackage):
+    pyproject = tmp_path / "pyproject.toml"
+    original = b'[project]\nname = "demo"\ndependencies = []\nversion = "1.2.3"\n'
+    pyproject.write_bytes(original)
+    if not is_metapackage:
+        package = tmp_path / "demo"
+        package.mkdir()
+        (package / "__init__.py").write_text('NAME = "demo"\n', encoding="utf-8")
+    monkeypatch.setattr(build_module, "cleanup_enabled", lambda: False)
+    built_versions = []
+    monkeypatch.setattr(
+        build_module,
+        "create_package",
+        lambda root, *args, **kwargs: built_versions.append(ParsedSetup.from_path(root).version),
+    )
+
+    assert path_excluded(str(tmp_path), []) is is_metapackage
+    if is_metapackage:
+        with pytest.raises(SystemExit) as exc:
+            build_packages([str(tmp_path)], is_dev_build=True, build_id="20261208001")
+        assert exc.value.code == 1
+        assert pyproject.read_bytes() == original
+        assert not built_versions
+    else:
+        build_packages([str(tmp_path)], is_dev_build=True, build_id="20261208001")
+        assert built_versions == ["1.2.3a20261208001"]
 
 
 def test_build_packages_tracks_images_across_package_builds(tmp_path, monkeypatch):
