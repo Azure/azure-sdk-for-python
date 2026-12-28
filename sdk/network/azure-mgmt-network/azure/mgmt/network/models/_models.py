@@ -432,7 +432,7 @@ class ActiveDefaultSecurityAdminRule(
     :ivar properties: Indicates the properties of the default security admin rule.
     :vartype properties: ~azure.mgmt.network.models.DefaultAdminPropertiesFormat
     :ivar kind: Whether the rule is custom or default. Required. Default.
-    :vartype kind: str or ~azure.mgmt.network.models.DEFAULT
+    :vartype kind: str or ~azure.mgmt.network.models.EffectiveAdminRuleKind
     """
 
     properties: Optional["_models.DefaultAdminPropertiesFormat"] = rest_field(
@@ -523,7 +523,7 @@ class ActiveSecurityAdminRule(
     :ivar properties: Indicates the properties of the security admin rule.
     :vartype properties: ~azure.mgmt.network.models.AdminPropertiesFormat
     :ivar kind: Whether the rule is custom or default. Required. Custom.
-    :vartype kind: str or ~azure.mgmt.network.models.CUSTOM
+    :vartype kind: str or ~azure.mgmt.network.models.EffectiveAdminRuleKind
     """
 
     properties: Optional["_models.AdminPropertiesFormat"] = rest_field(
@@ -1013,7 +1013,7 @@ class AdminRule(BaseAdminRule, discriminator="Custom"):  # pylint: disable=docst
     :ivar properties: Indicates the properties of the security admin rule.
     :vartype properties: ~azure.mgmt.network.models.AdminPropertiesFormat
     :ivar kind: Whether the rule is custom or default. Required. Custom.
-    :vartype kind: str or ~azure.mgmt.network.models.CUSTOM
+    :vartype kind: str or ~azure.mgmt.network.models.AdminRuleKind
     """
 
     properties: Optional["_models.AdminPropertiesFormat"] = rest_field(
@@ -1333,6 +1333,7 @@ class ApplicationGateway(Resource):  # pylint: disable=docstring-keyword-should-
 
     __flattened_items = [
         "sku",
+        "deployment_tier",
         "ssl_policy",
         "operational_state",
         "gateway_ip_configurations",
@@ -1360,6 +1361,7 @@ class ApplicationGateway(Resource):  # pylint: disable=docstring-keyword-should-
         "firewall_policy",
         "enable_http2",
         "enable_fips",
+        "enable_confidential_compute",
         "autoscale_configuration",
         "reserved_capacity",
         "private_link_configurations",
@@ -2903,6 +2905,9 @@ class ApplicationGatewayBackendSettings(SubResource):  # pylint: disable=docstri
         "host_name",
         "pick_host_name_from_backend_address",
         "enable_l4_client_ip_preservation",
+        "pick_server_name_indication_from_backend_address",
+        "validate_cert_chain_and_expiry",
+        "validate_sni",
         "provisioning_state",
     ]
 
@@ -2971,6 +2976,15 @@ class ApplicationGatewayBackendSettingsPropertiesFormat(
     :ivar enable_l4_client_ip_preservation: Whether to send Proxy Protocol header to backend
      servers over TCP or TLS protocols. Default value is false.
     :vartype enable_l4_client_ip_preservation: bool
+    :ivar pick_server_name_indication_from_backend_address: Whether to pick server name indication
+     from the backend server name for Tls protocol. Default value is false.
+    :vartype pick_server_name_indication_from_backend_address: bool
+    :ivar validate_cert_chain_and_expiry: Verify or skip both chain and expiry validations of the
+     certificate on the backend server. Default is set to true.
+    :vartype validate_cert_chain_and_expiry: bool
+    :ivar validate_sni: When enabled, verifies if the Common Name of the certificate provided by
+     the backend server matches the Server Name Indication (SNI) value. Default value is true.
+    :vartype validate_sni: bool
     :ivar provisioning_state: The provisioning state of the backend HTTP settings resource. Known
      values are: "Failed", "Succeeded", "Canceled", "Creating", "Updating", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.network.models.ProvisioningState
@@ -3004,6 +3018,21 @@ class ApplicationGatewayBackendSettingsPropertiesFormat(
     )
     """Whether to send Proxy Protocol header to backend servers over TCP or TLS protocols. Default
      value is false."""
+    pick_server_name_indication_from_backend_address: Optional[bool] = rest_field(
+        name="pickServerNameIndicationFromBackendAddress", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Whether to pick server name indication from the backend server name for Tls protocol. Default
+     value is false."""
+    validate_cert_chain_and_expiry: Optional[bool] = rest_field(
+        name="validateCertChainAndExpiry", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Verify or skip both chain and expiry validations of the certificate on the backend server.
+     Default is set to true."""
+    validate_sni: Optional[bool] = rest_field(
+        name="validateSNI", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """When enabled, verifies if the Common Name of the certificate provided by the backend server
+     matches the Server Name Indication (SNI) value. Default value is true."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
@@ -3022,6 +3051,9 @@ class ApplicationGatewayBackendSettingsPropertiesFormat(
         host_name: Optional[str] = None,
         pick_host_name_from_backend_address: Optional[bool] = None,
         enable_l4_client_ip_preservation: Optional[bool] = None,
+        pick_server_name_indication_from_backend_address: Optional[bool] = None,
+        validate_cert_chain_and_expiry: Optional[bool] = None,
+        validate_sni: Optional[bool] = None,
     ) -> None: ...
 
     @overload
@@ -4785,6 +4817,8 @@ class ApplicationGatewayOnDemandProbe(_Model):  # pylint: disable=docstring-keyw
     :vartype protocol: str or ~azure.mgmt.network.models.ApplicationGatewayProtocol
     :ivar host: Host name to send the probe to.
     :vartype host: str
+    :ivar server_name_indication: Server name indication for TLS protocol probe.
+    :vartype server_name_indication: str
     :ivar path: Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>.
     :vartype path: str
@@ -4797,6 +4831,9 @@ class ApplicationGatewayOnDemandProbe(_Model):  # pylint: disable=docstring-keyw
     :ivar enable_probe_proxy_protocol_header: Whether to send Proxy Protocol header along with the
      Health Probe over TCP or TLS protocol. Default value is false.
     :vartype enable_probe_proxy_protocol_header: bool
+    :ivar pick_server_name_indication_from_backend_settings: Whether to pick server name indication
+     from the backend settings for Tls protocol. Default value is true.
+    :vartype pick_server_name_indication_from_backend_settings: bool
     :ivar match: Criterion for classifying a healthy probe response.
     :vartype match: ~azure.mgmt.network.models.ApplicationGatewayProbeHealthResponseMatch
     :ivar backend_address_pool: Reference to backend pool of application gateway to which probe
@@ -4813,6 +4850,10 @@ class ApplicationGatewayOnDemandProbe(_Model):  # pylint: disable=docstring-keyw
     """The protocol used for the probe. Known values are: \"Http\", \"Https\", \"Tcp\", and \"Tls\"."""
     host: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Host name to send the probe to."""
+    server_name_indication: Optional[str] = rest_field(
+        name="serverNameIndication", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Server name indication for TLS protocol probe."""
     path: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>."""
@@ -4829,6 +4870,11 @@ class ApplicationGatewayOnDemandProbe(_Model):  # pylint: disable=docstring-keyw
     )
     """Whether to send Proxy Protocol header along with the Health Probe over TCP or TLS protocol.
      Default value is false."""
+    pick_server_name_indication_from_backend_settings: Optional[bool] = rest_field(
+        name="pickServerNameIndicationFromBackendSettings", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Whether to pick server name indication from the backend settings for Tls protocol. Default
+     value is true."""
     match: Optional["_models.ApplicationGatewayProbeHealthResponseMatch"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -4848,10 +4894,12 @@ class ApplicationGatewayOnDemandProbe(_Model):  # pylint: disable=docstring-keyw
         *,
         protocol: Optional[Union[str, "_models.ApplicationGatewayProtocol"]] = None,
         host: Optional[str] = None,
+        server_name_indication: Optional[str] = None,
         path: Optional[str] = None,
         timeout: Optional[int] = None,
         pick_host_name_from_backend_http_settings: Optional[bool] = None,
         enable_probe_proxy_protocol_header: Optional[bool] = None,
+        pick_server_name_indication_from_backend_settings: Optional[bool] = None,
         match: Optional["_models.ApplicationGatewayProbeHealthResponseMatch"] = None,
         backend_address_pool: Optional["_models.SubResource"] = None,
         backend_http_settings: Optional["_models.SubResource"] = None,
@@ -5562,6 +5610,7 @@ class ApplicationGatewayProbe(SubResource):  # pylint: disable=docstring-keyword
     __flattened_items = [
         "protocol",
         "host",
+        "server_name_indication",
         "path",
         "interval",
         "timeout",
@@ -5571,6 +5620,7 @@ class ApplicationGatewayProbe(SubResource):  # pylint: disable=docstring-keyword
         "min_servers",
         "match",
         "enable_probe_proxy_protocol_header",
+        "pick_server_name_indication_from_backend_settings",
         "provisioning_state",
         "port",
     ]
@@ -5659,6 +5709,8 @@ class ApplicationGatewayProbePropertiesFormat(_Model):  # pylint: disable=docstr
     :vartype protocol: str or ~azure.mgmt.network.models.ApplicationGatewayProtocol
     :ivar host: Host name to send the probe to.
     :vartype host: str
+    :ivar server_name_indication: Server name indication for TLS protocol probe.
+    :vartype server_name_indication: str
     :ivar path: Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>.
     :vartype path: str
@@ -5686,6 +5738,9 @@ class ApplicationGatewayProbePropertiesFormat(_Model):  # pylint: disable=docstr
     :ivar enable_probe_proxy_protocol_header: Whether to send Proxy Protocol header along with the
      Health Probe over TCP or TLS protocol. Default value is false.
     :vartype enable_probe_proxy_protocol_header: bool
+    :ivar pick_server_name_indication_from_backend_settings: Whether to pick server name indication
+     from the backend settings for Tls protocol. Default value is true.
+    :vartype pick_server_name_indication_from_backend_settings: bool
     :ivar provisioning_state: The provisioning state of the probe resource. Known values are:
      "Failed", "Succeeded", "Canceled", "Creating", "Updating", and "Deleting".
     :vartype provisioning_state: str or ~azure.mgmt.network.models.ProvisioningState
@@ -5701,6 +5756,10 @@ class ApplicationGatewayProbePropertiesFormat(_Model):  # pylint: disable=docstr
     """The protocol used for the probe. Known values are: \"Http\", \"Https\", \"Tcp\", and \"Tls\"."""
     host: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Host name to send the probe to."""
+    server_name_indication: Optional[str] = rest_field(
+        name="serverNameIndication", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Server name indication for TLS protocol probe."""
     path: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Relative path of probe. Valid path starts from '/'. Probe is sent to
      <Protocol>://<host>:<port><path>."""
@@ -5738,6 +5797,11 @@ class ApplicationGatewayProbePropertiesFormat(_Model):  # pylint: disable=docstr
     )
     """Whether to send Proxy Protocol header along with the Health Probe over TCP or TLS protocol.
      Default value is false."""
+    pick_server_name_indication_from_backend_settings: Optional[bool] = rest_field(
+        name="pickServerNameIndicationFromBackendSettings", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Whether to pick server name indication from the backend settings for Tls protocol. Default
+     value is true."""
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
         name="provisioningState", visibility=["read"]
     )
@@ -5754,6 +5818,7 @@ class ApplicationGatewayProbePropertiesFormat(_Model):  # pylint: disable=docstr
         *,
         protocol: Optional[Union[str, "_models.ApplicationGatewayProtocol"]] = None,
         host: Optional[str] = None,
+        server_name_indication: Optional[str] = None,
         path: Optional[str] = None,
         interval: Optional[int] = None,
         timeout: Optional[int] = None,
@@ -5763,6 +5828,7 @@ class ApplicationGatewayProbePropertiesFormat(_Model):  # pylint: disable=docstr
         min_servers: Optional[int] = None,
         match: Optional["_models.ApplicationGatewayProbeHealthResponseMatch"] = None,
         enable_probe_proxy_protocol_header: Optional[bool] = None,
+        pick_server_name_indication_from_backend_settings: Optional[bool] = None,
         port: Optional[int] = None,
     ) -> None: ...
 
@@ -5782,6 +5848,10 @@ class ApplicationGatewayPropertiesFormat(_Model):  # pylint: disable=docstring-k
 
     :ivar sku: SKU of the application gateway resource.
     :vartype sku: ~azure.mgmt.network.models.ApplicationGatewaySku
+    :ivar deployment_tier: Deployment tier of the application gateway resource. Only valid on
+     Standard_v2 and WAF_v2 SKUs. Known values are: "Standard", "NetworkIsolated", "Accelerated",
+     and "Elastic".
+    :vartype deployment_tier: str or ~azure.mgmt.network.models.ApplicationGatewayDeploymentTier
     :ivar ssl_policy: SSL policy of the application gateway resource.
     :vartype ssl_policy: ~azure.mgmt.network.models.ApplicationGatewaySslPolicy
     :ivar operational_state: Operational state of the application gateway resource. Known values
@@ -5885,6 +5955,9 @@ class ApplicationGatewayPropertiesFormat(_Model):  # pylint: disable=docstring-k
     :vartype enable_http2: bool
     :ivar enable_fips: Whether FIPS is enabled on the application gateway resource.
     :vartype enable_fips: bool
+    :ivar enable_confidential_compute: Whether Confidential Compute is enabled on the application
+     gateway resource.
+    :vartype enable_confidential_compute: bool
     :ivar autoscale_configuration: Autoscale Configuration.
     :vartype autoscale_configuration:
      ~azure.mgmt.network.models.ApplicationGatewayAutoscaleConfiguration
@@ -5932,6 +6005,11 @@ class ApplicationGatewayPropertiesFormat(_Model):  # pylint: disable=docstring-k
         visibility=["read", "create", "update", "delete", "query"]
     )
     """SKU of the application gateway resource."""
+    deployment_tier: Optional[Union[str, "_models.ApplicationGatewayDeploymentTier"]] = rest_field(
+        name="deploymentTier", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Deployment tier of the application gateway resource. Only valid on Standard_v2 and WAF_v2 SKUs.
+     Known values are: \"Standard\", \"NetworkIsolated\", \"Accelerated\", and \"Elastic\"."""
     ssl_policy: Optional["_models.ApplicationGatewaySslPolicy"] = rest_field(
         name="sslPolicy", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -6077,6 +6155,10 @@ class ApplicationGatewayPropertiesFormat(_Model):  # pylint: disable=docstring-k
         name="enableFips", visibility=["read", "create", "update", "delete", "query"]
     )
     """Whether FIPS is enabled on the application gateway resource."""
+    enable_confidential_compute: Optional[bool] = rest_field(
+        name="enableConfidentialCompute", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Whether Confidential Compute is enabled on the application gateway resource."""
     autoscale_configuration: Optional["_models.ApplicationGatewayAutoscaleConfiguration"] = rest_field(
         name="autoscaleConfiguration", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -6136,6 +6218,7 @@ class ApplicationGatewayPropertiesFormat(_Model):  # pylint: disable=docstring-k
         self,
         *,
         sku: Optional["_models.ApplicationGatewaySku"] = None,
+        deployment_tier: Optional[Union[str, "_models.ApplicationGatewayDeploymentTier"]] = None,
         ssl_policy: Optional["_models.ApplicationGatewaySslPolicy"] = None,
         gateway_ip_configurations: Optional[list["_models.ApplicationGatewayIPConfiguration"]] = None,
         authentication_certificates: Optional[list["_models.ApplicationGatewayAuthenticationCertificate"]] = None,
@@ -6164,6 +6247,7 @@ class ApplicationGatewayPropertiesFormat(_Model):  # pylint: disable=docstring-k
         firewall_policy: Optional["_models.SubResource"] = None,
         enable_http2: Optional[bool] = None,
         enable_fips: Optional[bool] = None,
+        enable_confidential_compute: Optional[bool] = None,
         autoscale_configuration: Optional["_models.ApplicationGatewayAutoscaleConfiguration"] = None,
         reserved_capacity: Optional[int] = None,
         private_link_configurations: Optional[list["_models.ApplicationGatewayPrivateLinkConfiguration"]] = None,
@@ -8156,7 +8240,7 @@ class ApplicationRule(
     :vartype http_headers_to_insert:
      list[~azure.mgmt.network.models.FirewallPolicyHttpHeaderToInsert]
     :ivar rule_type: Rule Type. Required. ApplicationRule.
-    :vartype rule_type: str or ~azure.mgmt.network.models.APPLICATION_RULE
+    :vartype rule_type: str or ~azure.mgmt.network.models.FirewallPolicyRuleType
     """
 
     source_addresses: Optional[list[str]] = rest_field(
@@ -9189,6 +9273,7 @@ class AzureFirewall(Resource):  # pylint: disable=docstring-keyword-should-match
         "autoscale_configuration",
         "afc_configuration",
         "ai_security_add_on",
+        "tcp_idle_timeout_in_minutes",
     ]
 
     @overload
@@ -10313,6 +10398,9 @@ class AzureFirewallPropertiesFormat(_Model):  # pylint: disable=docstring-keywor
     :ivar ai_security_add_on: Indicates whether the AI security add-on is enabled for the Azure
      Firewall.
     :vartype ai_security_add_on: bool
+    :ivar tcp_idle_timeout_in_minutes: The TCP idle timeout for the Azure Firewall, in minutes.
+     Valid values range from 4 to 64, inclusive.
+    :vartype tcp_idle_timeout_in_minutes: int
     """
 
     application_rule_collections: Optional[list["_models.AzureFirewallApplicationRuleCollection"]] = rest_field(
@@ -10374,6 +10462,11 @@ class AzureFirewallPropertiesFormat(_Model):  # pylint: disable=docstring-keywor
         name="aiSecurityAddOn", visibility=["read", "create", "update", "delete", "query"]
     )
     """Indicates whether the AI security add-on is enabled for the Azure Firewall."""
+    tcp_idle_timeout_in_minutes: Optional[int] = rest_field(
+        name="tcpIdleTimeoutInMinutes", visibility=["read", "create", "update"]
+    )
+    """The TCP idle timeout for the Azure Firewall, in minutes. Valid values range from 4 to 64,
+     inclusive."""
 
     @overload
     def __init__(
@@ -10392,6 +10485,7 @@ class AzureFirewallPropertiesFormat(_Model):  # pylint: disable=docstring-keywor
         additional_properties: Optional[dict[str, str]] = None,
         autoscale_configuration: Optional["_models.AzureFirewallAutoscaleConfiguration"] = None,
         ai_security_add_on: Optional[bool] = None,
+        tcp_idle_timeout_in_minutes: Optional[int] = None,
     ) -> None: ...
 
     @overload
@@ -16416,7 +16510,7 @@ class DefaultAdminRule(
     :ivar properties: Indicates the properties of the security admin rule.
     :vartype properties: ~azure.mgmt.network.models.DefaultAdminPropertiesFormat
     :ivar kind: Whether the rule is custom or default. Required. Default.
-    :vartype kind: str or ~azure.mgmt.network.models.DEFAULT
+    :vartype kind: str or ~azure.mgmt.network.models.AdminRuleKind
     """
 
     properties: Optional["_models.DefaultAdminPropertiesFormat"] = rest_field(
@@ -17199,7 +17293,7 @@ class EffectiveDefaultSecurityAdminRule(
     :ivar properties: Indicates the properties of the default security admin rule.
     :vartype properties: ~azure.mgmt.network.models.DefaultAdminPropertiesFormat
     :ivar kind: Whether the rule is custom or default. Required. Default.
-    :vartype kind: str or ~azure.mgmt.network.models.DEFAULT
+    :vartype kind: str or ~azure.mgmt.network.models.EffectiveAdminRuleKind
     """
 
     properties: Optional["_models.DefaultAdminPropertiesFormat"] = rest_field(
@@ -17766,7 +17860,7 @@ class EffectiveSecurityAdminRule(
     :ivar properties: Indicates the properties of the security admin rule.
     :vartype properties: ~azure.mgmt.network.models.AdminPropertiesFormat
     :ivar kind: Whether the rule is custom or default. Required. Custom.
-    :vartype kind: str or ~azure.mgmt.network.models.CUSTOM
+    :vartype kind: str or ~azure.mgmt.network.models.EffectiveAdminRuleKind
     """
 
     properties: Optional["_models.AdminPropertiesFormat"] = rest_field(
@@ -23239,7 +23333,7 @@ class FirewallPolicyFilterRuleCollection(
     :ivar rule_collection_type: The type of the rule collection. Required.
      FirewallPolicyFilterRuleCollection.
     :vartype rule_collection_type: str or
-     ~azure.mgmt.network.models.FIREWALL_POLICY_FILTER_RULE_COLLECTION
+     ~azure.mgmt.network.models.FirewallPolicyRuleCollectionType
     """
 
     action: Optional["_models.FirewallPolicyFilterRuleCollectionAction"] = rest_field(
@@ -23787,7 +23881,7 @@ class FirewallPolicyNatRuleCollection(
     :ivar rule_collection_type: The type of the rule collection. Required.
      FirewallPolicyNatRuleCollection.
     :vartype rule_collection_type: str or
-     ~azure.mgmt.network.models.FIREWALL_POLICY_NAT_RULE_COLLECTION
+     ~azure.mgmt.network.models.FirewallPolicyRuleCollectionType
     """
 
     action: Optional["_models.FirewallPolicyNatRuleCollectionAction"] = rest_field(
@@ -26126,6 +26220,11 @@ class HubIPAddresses(_Model):  # pylint: disable=docstring-keyword-should-match-
     :vartype public_i_ps: ~azure.mgmt.network.models.HubPublicIPAddresses
     :ivar private_ip_address: Private IP Address associated with azure firewall.
     :vartype private_ip_address: str
+    :ivar public_i_pv6_s: Public IPv6 addresses associated with azure firewall. This field is
+     optional.
+    :vartype public_i_pv6_s: ~azure.mgmt.network.models.HubPublicIPAddresses
+    :ivar private_i_pv6_address: Private IPv6 Address associated with azure firewall.
+    :vartype private_i_pv6_address: str
     """
 
     public_i_ps: Optional["_models.HubPublicIPAddresses"] = rest_field(
@@ -26136,6 +26235,14 @@ class HubIPAddresses(_Model):  # pylint: disable=docstring-keyword-should-match-
         name="privateIPAddress", visibility=["read", "create", "update", "delete", "query"]
     )
     """Private IP Address associated with azure firewall."""
+    public_i_pv6_s: Optional["_models.HubPublicIPAddresses"] = rest_field(
+        name="publicIPv6s", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Public IPv6 addresses associated with azure firewall. This field is optional."""
+    private_i_pv6_address: Optional[str] = rest_field(
+        name="privateIPv6Address", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Private IPv6 Address associated with azure firewall."""
 
     @overload
     def __init__(
@@ -26143,6 +26250,8 @@ class HubIPAddresses(_Model):  # pylint: disable=docstring-keyword-should-match-
         *,
         public_i_ps: Optional["_models.HubPublicIPAddresses"] = None,
         private_ip_address: Optional[str] = None,
+        public_i_pv6_s: Optional["_models.HubPublicIPAddresses"] = None,
+        private_i_pv6_address: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -27241,6 +27350,13 @@ class InboundSecurityRules(_Model):  # pylint: disable=docstring-keyword-should-
     :ivar applies_on: Public IP name in case of Permanent Rule type & Interface Name in case of
      Auto Expire Rule type.
     :vartype applies_on: list[str]
+    :ivar load_balancer_configuration: Configuration of the Internet Ingress load-balancing rule
+     for a managed Network Virtual Appliance. Supported only when the enclosing ruleType is
+     Permanent; supplying this configuration for AutoExpire rules is rejected with HTTP 400 Bad
+     Request. When omitted on create or update, Default distribution and a 5-minute idle timeout are
+     used.
+    :vartype load_balancer_configuration:
+     ~azure.mgmt.network.models.NetworkVirtualApplianceLoadBalancerConfiguration
     """
 
     name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -27267,6 +27383,13 @@ class InboundSecurityRules(_Model):  # pylint: disable=docstring-keyword-should-
     )
     """Public IP name in case of Permanent Rule type & Interface Name in case of Auto Expire Rule
      type."""
+    load_balancer_configuration: Optional["_models.NetworkVirtualApplianceLoadBalancerConfiguration"] = rest_field(
+        name="loadBalancerConfiguration", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Configuration of the Internet Ingress load-balancing rule for a managed Network Virtual
+     Appliance. Supported only when the enclosing ruleType is Permanent; supplying this
+     configuration for AutoExpire rules is rejected with HTTP 400 Bad Request. When omitted on
+     create or update, Default distribution and a 5-minute idle timeout are used."""
 
     @overload
     def __init__(
@@ -27278,6 +27401,7 @@ class InboundSecurityRules(_Model):  # pylint: disable=docstring-keyword-should-
         destination_port_range: Optional[int] = None,
         destination_port_ranges: Optional[list[str]] = None,
         applies_on: Optional[list[str]] = None,
+        load_balancer_configuration: Optional["_models.NetworkVirtualApplianceLoadBalancerConfiguration"] = None,
     ) -> None: ...
 
     @overload
@@ -27365,6 +27489,8 @@ class InterconnectGroup(Resource):  # pylint: disable=docstring-keyword-should-m
     etag: Optional[str] = rest_field(visibility=["read"])
     """A unique read-only string that changes whenever the resource is updated."""
 
+    __flattened_items = ["scope", "subgroups", "provisioning_state", "resource_guid", "subgroup_profile"]
+
     @overload
     def __init__(
         self,
@@ -27383,7 +27509,25 @@ class InterconnectGroup(Resource):  # pylint: disable=docstring-keyword-should-m
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
         super().__init__(*args, **kwargs)
+        for k, v in _flattened_input.items():
+            setattr(self, k, v)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__flattened_items:
+            if self.properties is None:
+                return None
+            return getattr(self.properties, name)
+        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key in self.__flattened_items:
+            if self.properties is None:
+                self.properties = self._attr_to_rest_field["properties"]._class_type()
+            setattr(self.properties, key, value)
+        else:
+            super().__setattr__(key, value)
 
 
 class InterconnectGroupNodeAvailability(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -30804,52 +30948,8 @@ class MoveIpConfigurationsRequest(_Model):  # pylint: disable=docstring-keyword-
         super().__init__(*args, **kwargs)
 
 
-class ProxyResourceVirtualNetworkApplianceCapabilityProperties(
-    ArmProxyResource
-):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
-    """Concrete proxy resource types can be created by aliasing this type using a specific property
-    type.
-
-    :ivar id: Fully qualified resource ID for the resource. Ex -
-     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
-    :vartype id: str
-    :ivar name: The name of the resource.
-    :vartype name: str
-    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
-     "Microsoft.Storage/storageAccounts".
-    :vartype type: str
-    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
-     information.
-    :vartype system_data: ~azure.mgmt.network.models.SystemData
-    :ivar properties: The resource-specific properties for this resource.
-    :vartype properties: ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityProperties
-    """
-
-    properties: Optional["_models.VirtualNetworkApplianceCapabilityProperties"] = rest_field(
-        visibility=["read", "create", "update", "delete", "query"]
-    )
-    """The resource-specific properties for this resource."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        properties: Optional["_models.VirtualNetworkApplianceCapabilityProperties"] = None,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
 class VirtualNetworkApplianceCapability(
-    ProxyResourceVirtualNetworkApplianceCapabilityProperties
+    ArmProxyResource
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A capability enabled on a virtual network appliance. The top-level ``kind`` discriminator
     selects the capability family; every kind shares the same ``properties`` schema (see
@@ -30878,6 +30978,10 @@ class VirtualNetworkApplianceCapability(
     """
 
     __mapping__: dict[str, _Model] = {}
+    properties: Optional["_models.VirtualNetworkApplianceCapabilityProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
     kind: str = rest_discriminator(name="kind", visibility=["read", "create", "update", "delete", "query"])
     """The kind of capability (the top-level discriminator). Required. Known values are:
      \"PLGatewayFastpath\", \"PLGateway\", \"PLIPForwarders\", and \"NAT64\"."""
@@ -30923,7 +31027,7 @@ class Nat64Capability(
     :ivar properties: The resource-specific properties for this resource.
     :vartype properties: ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityProperties
     :ivar kind: The NAT64 capability kind. Required. NAT64 (stateful IPv6-to-IPv4 translation).
-    :vartype kind: str or ~azure.mgmt.network.models.NAT64
+    :vartype kind: str or ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityKind
     """
 
     kind: Literal[VirtualNetworkApplianceCapabilityKind.NAT64] = rest_discriminator(name="kind", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -31197,7 +31301,7 @@ class NatRule(
     :ivar translated_fqdn: The translated FQDN for this NAT rule.
     :vartype translated_fqdn: str
     :ivar rule_type: Rule Type. Required. NatRule.
-    :vartype rule_type: str or ~azure.mgmt.network.models.NAT_RULE
+    :vartype rule_type: str or ~azure.mgmt.network.models.FirewallPolicyRuleType
     """
 
     ip_protocols: Optional[list[Union[str, "_models.FirewallPolicyRuleNetworkProtocol"]]] = rest_field(
@@ -31684,6 +31788,7 @@ class NetworkInterface(Resource):  # pylint: disable=docstring-keyword-should-ma
         "tap_configurations",
         "dns_settings",
         "mac_address",
+        "network_adapter_index",
         "primary",
         "vnet_encryption_supported",
         "default_outbound_connectivity_enabled",
@@ -32101,6 +32206,8 @@ class NetworkInterfacePropertiesFormat(_Model):  # pylint: disable=docstring-key
     :vartype dns_settings: ~azure.mgmt.network.models.NetworkInterfaceDnsSettings
     :ivar mac_address: The MAC address of the network interface.
     :vartype mac_address: str
+    :ivar network_adapter_index: The index of the physical network adapter.
+    :vartype network_adapter_index: int
     :ivar primary: Whether this is a primary network interface on a virtual machine.
     :vartype primary: bool
     :ivar vnet_encryption_supported: Whether the virtual machine this nic is attached to supports
@@ -32166,6 +32273,10 @@ class NetworkInterfacePropertiesFormat(_Model):  # pylint: disable=docstring-key
     """The DNS settings in network interface."""
     mac_address: Optional[str] = rest_field(name="macAddress", visibility=["read"])
     """The MAC address of the network interface."""
+    network_adapter_index: Optional[int] = rest_field(
+        name="networkAdapterIndex", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The index of the physical network adapter."""
     primary: Optional[bool] = rest_field(visibility=["read"])
     """Whether this is a primary network interface on a virtual machine."""
     vnet_encryption_supported: Optional[bool] = rest_field(name="vnetEncryptionSupported", visibility=["read"])
@@ -32233,6 +32344,7 @@ class NetworkInterfacePropertiesFormat(_Model):  # pylint: disable=docstring-key
         network_security_group: Optional["_models.NetworkSecurityGroup"] = None,
         ip_configurations: Optional[list["_models.NetworkInterfaceIPConfiguration"]] = None,
         dns_settings: Optional["_models.NetworkInterfaceDnsSettings"] = None,
+        network_adapter_index: Optional[int] = None,
         enable_accelerated_networking: Optional[bool] = None,
         disable_tcp_state_tracking: Optional[bool] = None,
         enable_ip_forwarding: Optional[bool] = None,
@@ -33252,7 +33364,7 @@ class NetworkRule(
      alpha-2 country codes, e.g. "US", "CA") for this rule.
     :vartype destination_geo_locations: list[str]
     :ivar rule_type: Rule Type. Required. NetworkRule.
-    :vartype rule_type: str or ~azure.mgmt.network.models.NETWORK_RULE
+    :vartype rule_type: str or ~azure.mgmt.network.models.FirewallPolicyRuleType
     """
 
     ip_protocols: Optional[list[Union[str, "_models.FirewallPolicyRuleNetworkProtocol"]]] = rest_field(
@@ -33619,7 +33731,7 @@ class NetworkSecurityPerimeter(
     )
     """The network security perimeter properties."""
 
-    __flattened_items = ["provisioning_state", "perimeter_guid"]
+    __flattened_items = ["provisioning_state", "perimeter_guid", "create_mode", "remote_perimeter_id"]
 
     @overload
     def __init__(
@@ -33659,7 +33771,7 @@ class NetworkSecurityPerimeter(
             super().__setattr__(key, value)
 
 
-class NetworkSecurityPerimeterProperties(_Model):
+class NetworkSecurityPerimeterProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of network security perimeter.
 
     :ivar provisioning_state: The provisioning state of the scope assignment resource. Known values
@@ -33667,6 +33779,16 @@ class NetworkSecurityPerimeterProperties(_Model):
     :vartype provisioning_state: str or ~azure.mgmt.network.models.NspProvisioningState
     :ivar perimeter_guid: perimeter guid of the network security perimeter.
     :vartype perimeter_guid: str
+    :ivar create_mode: The perimeter creation mode. When omitted, the createMode is set to Default.
+     This property cannot be changed after creation. Known values are: "Default" and
+     "GeoLinkedPerimeter".
+    :vartype create_mode: str or ~azure.mgmt.network.models.NspCreateMode
+    :ivar remote_perimeter_id: The resource ID of the primary network security perimeter in another
+     region for which the geo-linked perimeter is created. Required when createMode is
+     GeoLinkedPerimeter and empty for a primary perimeter. The source/primary perimeter can itself
+     be a geo-linked perimeter. This property cannot be changed after creation. E.g.
+     "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkSecurityPerimeters/{networkSecurityPerimeterName}".
+    :vartype remote_perimeter_id: str
     """
 
     provisioning_state: Optional[Union[str, "_models.NspProvisioningState"]] = rest_field(
@@ -33676,6 +33798,35 @@ class NetworkSecurityPerimeterProperties(_Model):
      \"Creating\", \"Updating\", \"Deleting\", \"Accepted\", and \"Failed\"."""
     perimeter_guid: Optional[str] = rest_field(name="perimeterGuid", visibility=["read"])
     """perimeter guid of the network security perimeter."""
+    create_mode: Optional[Union[str, "_models.NspCreateMode"]] = rest_field(
+        name="createMode", visibility=["read", "create"]
+    )
+    """The perimeter creation mode. When omitted, the createMode is set to Default. This property
+     cannot be changed after creation. Known values are: \"Default\" and \"GeoLinkedPerimeter\"."""
+    remote_perimeter_id: Optional[str] = rest_field(name="remotePerimeterId", visibility=["read", "create"])
+    """The resource ID of the primary network security perimeter in another region for which the
+     geo-linked perimeter is created. Required when createMode is GeoLinkedPerimeter and empty for a
+     primary perimeter. The source/primary perimeter can itself be a geo-linked perimeter. This
+     property cannot be changed after creation. E.g.
+     \"/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkSecurityPerimeters/{networkSecurityPerimeterName}\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        create_mode: Optional[Union[str, "_models.NspCreateMode"]] = None,
+        remote_perimeter_id: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class NetworkSecurityRulesEvaluationResult(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -33775,6 +33926,7 @@ class NetworkVirtualAppliance(Resource):  # pylint: disable=docstring-keyword-sh
 
     __flattened_items = [
         "nva_sku",
+        "load_balancer_configuration",
         "address_prefix",
         "address_prefix_v6",
         "boot_strap_configuration_blobs",
@@ -34232,6 +34384,59 @@ class NetworkVirtualApplianceInstanceIds(_Model):  # pylint: disable=docstring-k
         super().__init__(*args, **kwargs)
 
 
+class NetworkVirtualApplianceLoadBalancerConfiguration(
+    _Model
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
+    """Load balancer settings shared by managed Network Virtual Appliances and their Permanent inbound
+    security rules.
+
+    :ivar load_distribution: The load distribution policy. Default uses a five-tuple hash of source
+     IP, destination IP, source port, destination port, and protocol. SourceIP uses a two-tuple hash
+     of source IP and destination IP. SourceIPProtocol uses a three-tuple hash of source IP,
+     destination IP, and protocol. When omitted, Default is used. Known values are: "Default",
+     "SourceIP", and "SourceIPProtocol".
+    :vartype load_distribution: str or
+     ~azure.mgmt.network.models.NetworkVirtualApplianceLoadDistribution
+    :ivar idle_timeout_in_minutes: The idle timeout of the load-balancing rule, in minutes. When
+     omitted, the managed NVA platform default of 5 minutes is used. Values outside 4 through 100
+     are rejected with HTTP 400 InvalidParameter.
+    :vartype idle_timeout_in_minutes: int
+    """
+
+    load_distribution: Optional[Union[str, "_models.NetworkVirtualApplianceLoadDistribution"]] = rest_field(
+        name="loadDistribution", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The load distribution policy. Default uses a five-tuple hash of source IP, destination IP,
+     source port, destination port, and protocol. SourceIP uses a two-tuple hash of source IP and
+     destination IP. SourceIPProtocol uses a three-tuple hash of source IP, destination IP, and
+     protocol. When omitted, Default is used. Known values are: \"Default\", \"SourceIP\", and
+     \"SourceIPProtocol\"."""
+    idle_timeout_in_minutes: Optional[int] = rest_field(
+        name="idleTimeoutInMinutes", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The idle timeout of the load-balancing rule, in minutes. When omitted, the managed NVA platform
+     default of 5 minutes is used. Values outside 4 through 100 are rejected with HTTP 400
+     InvalidParameter."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        load_distribution: Optional[Union[str, "_models.NetworkVirtualApplianceLoadDistribution"]] = None,
+        idle_timeout_in_minutes: Optional[int] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class NetworkVirtualApplianceMigrationStatus(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The migration status of a Network Virtual Appliance.
 
@@ -34359,6 +34564,12 @@ class NetworkVirtualAppliancePropertiesFormat(_Model):  # pylint: disable=docstr
 
     :ivar nva_sku: Network Virtual Appliance SKU.
     :vartype nva_sku: ~azure.mgmt.network.models.VirtualApplianceSkuProperties
+    :ivar load_balancer_configuration: Configuration of the internal load balancer for a managed
+     Network Virtual Appliance in a virtual hub or virtual network. Not applicable to
+     partner-managed load balancers on SaaS NVAs. When omitted on create or update, Default
+     distribution and a 5-minute idle timeout are used.
+    :vartype load_balancer_configuration:
+     ~azure.mgmt.network.models.NetworkVirtualApplianceLoadBalancerConfiguration
     :ivar address_prefix: Address Prefix.
     :vartype address_prefix: str
     :ivar address_prefix_v6: Address Prefix for Dual-Stack NVAs.
@@ -34427,6 +34638,12 @@ class NetworkVirtualAppliancePropertiesFormat(_Model):  # pylint: disable=docstr
         name="nvaSku", visibility=["read", "create", "update", "delete", "query"]
     )
     """Network Virtual Appliance SKU."""
+    load_balancer_configuration: Optional["_models.NetworkVirtualApplianceLoadBalancerConfiguration"] = rest_field(
+        name="loadBalancerConfiguration", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Configuration of the internal load balancer for a managed Network Virtual Appliance in a
+     virtual hub or virtual network. Not applicable to partner-managed load balancers on SaaS NVAs.
+     When omitted on create or update, Default distribution and a 5-minute idle timeout are used."""
     address_prefix: Optional[str] = rest_field(name="addressPrefix", visibility=["read"])
     """Address Prefix."""
     address_prefix_v6: Optional[str] = rest_field(name="addressPrefixV6", visibility=["read"])
@@ -34522,10 +34739,11 @@ class NetworkVirtualAppliancePropertiesFormat(_Model):  # pylint: disable=docstr
     """The migration status of the Network Virtual Appliance."""
 
     @overload
-    def __init__(
+    def __init__(  # pylint: disable=too-many-locals
         self,
         *,
         nva_sku: Optional["_models.VirtualApplianceSkuProperties"] = None,
+        load_balancer_configuration: Optional["_models.NetworkVirtualApplianceLoadBalancerConfiguration"] = None,
         boot_strap_configuration_blobs: Optional[list[str]] = None,
         virtual_hub: Optional["_models.SubResource"] = None,
         cloud_init_configuration_blobs: Optional[list[str]] = None,
@@ -38019,7 +38237,7 @@ class PLGatewayCapability(
     :vartype properties: ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityProperties
     :ivar kind: The Private Link Gateway (slow-path) capability kind. Required. Private Link
      Gateway (slow-path).
-    :vartype kind: str or ~azure.mgmt.network.models.PL_GATEWAY
+    :vartype kind: str or ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityKind
     """
 
     kind: Literal[VirtualNetworkApplianceCapabilityKind.PL_GATEWAY] = rest_discriminator(name="kind", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -38066,7 +38284,7 @@ class PLGatewayFastpathCapability(
     :vartype properties: ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityProperties
     :ivar kind: The Private Link Gateway FastPath capability kind. Required. Private Link Gateway
      FastPath.
-    :vartype kind: str or ~azure.mgmt.network.models.PL_GATEWAY_FASTPATH
+    :vartype kind: str or ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityKind
     """
 
     kind: Literal[VirtualNetworkApplianceCapabilityKind.PL_GATEWAY_FASTPATH] = rest_discriminator(name="kind", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -38112,7 +38330,7 @@ class PLIPForwardersCapability(
     :vartype properties: ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityProperties
     :ivar kind: The Private Link IP-forwarders (NVA) capability kind. Required. Private Link
      IP-forwarders (NVA).
-    :vartype kind: str or ~azure.mgmt.network.models.PLIP_FORWARDERS
+    :vartype kind: str or ~azure.mgmt.network.models.VirtualNetworkApplianceCapabilityKind
     """
 
     kind: Literal[VirtualNetworkApplianceCapabilityKind.PLIP_FORWARDERS] = rest_discriminator(name="kind", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -46220,6 +46438,8 @@ class Subgroup(SubResourceModel):  # pylint: disable=docstring-keyword-should-ma
     )
     """Properties of the subgroup."""
 
+    __flattened_items = ["internal_subgroup_id", "interconnect_block", "virtual_machines", "provisioning_state"]
+
     @overload
     def __init__(
         self,
@@ -46237,7 +46457,25 @@ class Subgroup(SubResourceModel):  # pylint: disable=docstring-keyword-should-ma
         """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        _flattened_input = {k: kwargs.pop(k) for k in kwargs.keys() & self.__flattened_items}
         super().__init__(*args, **kwargs)
+        for k, v in _flattened_input.items():
+            setattr(self, k, v)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self.__flattened_items:
+            if self.properties is None:
+                return None
+            return getattr(self.properties, name)
+        raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{name}'")
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key in self.__flattened_items:
+            if self.properties is None:
+                self.properties = self._attr_to_rest_field["properties"]._class_type()
+            setattr(self.properties, key, value)
+        else:
+            super().__setattr__(key, value)
 
 
 class SubgroupNodeAvailabilityEntry(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only

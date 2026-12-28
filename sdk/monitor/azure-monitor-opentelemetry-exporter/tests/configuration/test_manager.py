@@ -230,6 +230,77 @@ class TestConfigurationManager(unittest.TestCase):
 
         callback.assert_not_called()
 
+    @patch("azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request")
+    def test_initial_fetch_callbacks_wait_for_config_and_replay(self, request):
+        """Waiting callbacks run only after the first fetch, receive its settings and follow later changes.
+
+        A callback registered after that fetch receives the cached settings immediately.
+        """
+        manager = _ConfigurationManager()
+        callback = Mock()
+        manager.register_callback(callback, wait_for_initial_fetch=True)
+        callback.assert_not_called()
+        settings = {"DEFAULT_STATS_CONNECTION_STRING": "configured-destination"}
+
+        def respond(url, *args):
+            # Simulate a CHANGE then CONFIG response, checking the callback has not run mid-fetch.
+            callback.assert_not_called()
+            if url == _ONE_SETTINGS_CHANGE_URL:
+                return OneSettingsResponse(etag="new")
+            self.assertEqual(url, _ONE_SETTINGS_CONFIG_URL)
+            return OneSettingsResponse(settings=settings)
+
+        request.side_effect = respond
+        manager.get_configuration_and_refresh_interval()
+        self.assertEqual(request.call_count, 2)
+        callback.assert_called_once_with(settings)
+
+        late_callback = Mock()
+        manager.register_callback(late_callback, wait_for_initial_fetch=True)
+        late_callback.assert_called_once_with(settings)
+        manager._notify_callbacks({"updated": "value"})
+        callback.assert_called_with({"updated": "value"})
+        late_callback.assert_called_with({"updated": "value"})
+
+    @patch("azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request")
+    def test_initial_fetch_callbacks_release_on_failure_or_empty_config(self, request):
+        """Failed, unchanged, empty or malformed first fetches still release callbacks with {}.
+
+        This lets SDKStats start with its built-in destination instead of waiting indefinitely.
+        """
+        responses = (
+            [OneSettingsResponse(has_exception=True)],
+            [OneSettingsResponse(status_code=500)],
+            [OneSettingsResponse(status_code=404)],
+            [OneSettingsResponse(status_code=304)],
+            [OneSettingsResponse(), OneSettingsResponse(status_code=500)],
+            [OneSettingsResponse(), OneSettingsResponse()],
+            [OneSettingsResponse(), OneSettingsResponse(settings=["invalid"])],
+        )
+        manager = _ConfigurationManager()
+        for response in responses:
+            with self.subTest(response=response):
+                manager.shutdown()
+                callback = Mock()
+                manager.register_callback(callback, wait_for_initial_fetch=True)
+                request.side_effect = response
+                manager.get_configuration_and_refresh_interval()
+                callback.assert_called_once_with({})
+                late_callback = Mock()
+                manager.register_callback(late_callback, wait_for_initial_fetch=True)
+                late_callback.assert_called_once_with({})
+
+    @patch("azure.monitor.opentelemetry.exporter._configuration.make_onesettings_request")
+    def test_initial_fetch_exception_releases_callbacks(self, request):
+        """An unexpected exception during the first fetch still releases waiting callbacks with {}."""
+        manager = _ConfigurationManager()
+        callback = Mock()
+        manager.register_callback(callback, wait_for_initial_fetch=True)
+        request.side_effect = RuntimeError("request failed")
+        with self.assertRaises(RuntimeError):
+            manager.get_configuration_and_refresh_interval()
+        callback.assert_called_once_with({})
+
     @patch("azure.monitor.opentelemetry.exporter._configuration._worker._ConfigurationWorker")
     def test_register_callback_replay_isolates_exception(self, mock_worker_class):
         """A callback that raises during the registration replay is isolated: registration still

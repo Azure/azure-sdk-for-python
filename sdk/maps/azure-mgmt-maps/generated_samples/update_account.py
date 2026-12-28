@@ -30,14 +30,14 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.accounts.update(
+    response = client.accounts.begin_update(
         resource_group_name="myResourceGroup",
         account_name="myMapsAccount",
         maps_account_update_parameters={"tags": {"specialTag": "true"}},
-    )
+    ).result()
     print(response)
 
 
-# x-ms-original-file: 2025-10-01-preview/UpdateAccount.json
+# x-ms-original-file: 2026-12-01/UpdateAccount.json
 if __name__ == "__main__":
     main()

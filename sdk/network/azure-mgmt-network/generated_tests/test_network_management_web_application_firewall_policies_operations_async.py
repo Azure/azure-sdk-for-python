@@ -26,7 +26,6 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
         response = await self.client.web_application_firewall_policies.get(
             resource_group_name=resource_group.name,
             policy_name="str",
-            api_version="2026-03-01",
         )
 
         # please add some check logic here by yourself
@@ -534,6 +533,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                                     ],
                                                                                                     "macAddress": "str",
                                                                                                     "migrationPhase": "str",
+                                                                                                    "networkAdapterIndex": 0,
                                                                                                     "networkSecurityGroup": ...,
                                                                                                     "nicType": "str",
                                                                                                     "primary": bool,
@@ -1151,6 +1151,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                                         ],
                                                                                                         "macAddress": "str",
                                                                                                         "migrationPhase": "str",
+                                                                                                        "networkAdapterIndex": 0,
                                                                                                         "networkSecurityGroup": {
                                                                                                             "etag": "str",
                                                                                                             "id": "str",
@@ -2053,6 +2054,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                     "ipConfigurations": [...],
                                                                                     "macAddress": "str",
                                                                                     "migrationPhase": "str",
+                                                                                    "networkAdapterIndex": 0,
                                                                                     "networkSecurityGroup": ...,
                                                                                     "nicType": "str",
                                                                                     "primary": bool,
@@ -2873,6 +2875,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                         "ipConfigurations": [...],
                                                                                         "macAddress": "str",
                                                                                         "migrationPhase": "str",
+                                                                                        "networkAdapterIndex": 0,
                                                                                         "networkSecurityGroup": {
                                                                                             "etag": "str",
                                                                                             "id": "str",
@@ -3956,6 +3959,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                                                         ],
                                                                                                                         "macAddress": "str",
                                                                                                                         "migrationPhase": "str",
+                                                                                                                        "networkAdapterIndex": 0,
                                                                                                                         "networkSecurityGroup": ...,
                                                                                                                         "nicType": "str",
                                                                                                                         "primary": bool,
@@ -4464,6 +4468,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                                                             ],
                                                                                                                             "macAddress": "str",
                                                                                                                             "migrationPhase": "str",
+                                                                                                                            "networkAdapterIndex": 0,
                                                                                                                             "networkSecurityGroup": {
                                                                                                                                 "etag": "str",
                                                                                                                                 "id": "str",
@@ -5329,6 +5334,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                                         ],
                                                                                                         "macAddress": "str",
                                                                                                         "migrationPhase": "str",
+                                                                                                        "networkAdapterIndex": 0,
                                                                                                         "networkSecurityGroup": ...,
                                                                                                         "nicType": "str",
                                                                                                         "primary": bool,
@@ -5833,6 +5839,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                                             ],
                                                                                                             "macAddress": "str",
                                                                                                             "migrationPhase": "str",
+                                                                                                            "networkAdapterIndex": 0,
                                                                                                             "networkSecurityGroup": {
                                                                                                                 "etag": "str",
                                                                                                                 "id": "str",
@@ -6354,18 +6361,23 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                             "enableL4ClientIpPreservation": bool,
                                             "hostName": "str",
                                             "pickHostNameFromBackendAddress": bool,
+                                            "pickServerNameIndicationFromBackendAddress": bool,
                                             "port": 0,
                                             "probe": {"id": "str"},
                                             "protocol": "str",
                                             "provisioningState": "str",
                                             "timeout": 0,
                                             "trustedRootCertificates": [{"id": "str"}],
+                                            "validateCertChainAndExpiry": bool,
+                                            "validateSNI": bool,
                                         },
                                         "type": "str",
                                     }
                                 ],
                                 "customErrorConfigurations": [{"customErrorPageUrl": "str", "statusCode": "str"}],
                                 "defaultPredefinedSslPolicy": "str",
+                                "deploymentTier": "str",
+                                "enableConfidentialCompute": bool,
                                 "enableFips": bool,
                                 "enableHttp2": bool,
                                 "entraJWTValidationConfigs": [
@@ -8835,6 +8847,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                 ],
                                                                 "macAddress": "str",
                                                                 "migrationPhase": "str",
+                                                                "networkAdapterIndex": 0,
                                                                 "networkSecurityGroup": {
                                                                     "etag": "str",
                                                                     "id": "str",
@@ -14048,6 +14061,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                                                                 ],
                                                                                 "macAddress": "str",
                                                                                 "migrationPhase": "str",
+                                                                                "networkAdapterIndex": 0,
                                                                                 "networkSecurityGroup": ...,
                                                                                 "nicType": "str",
                                                                                 "primary": bool,
@@ -14999,9 +15013,11 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                                             "path": "str",
                                             "pickHostNameFromBackendHttpSettings": bool,
                                             "pickHostNameFromBackendSettings": bool,
+                                            "pickServerNameIndicationFromBackendSettings": bool,
                                             "port": 0,
                                             "protocol": "str",
                                             "provisioningState": "str",
+                                            "serverNameIndication": "str",
                                             "timeout": 0,
                                             "unhealthyThreshold": 0,
                                         },
@@ -15306,7 +15322,6 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
                 "tags": {"str": "str"},
                 "type": "str",
             },
-            api_version="2026-03-01",
         )
 
         # please add some check logic here by yourself
@@ -15319,7 +15334,6 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
             await self.client.web_application_firewall_policies.begin_delete(
                 resource_group_name=resource_group.name,
                 policy_name="str",
-                api_version="2026-03-01",
             )
         ).result()  # call '.result()' to poll until service return final result
 
@@ -15331,7 +15345,6 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
     async def test_web_application_firewall_policies_list(self, resource_group):
         response = self.client.web_application_firewall_policies.list(
             resource_group_name=resource_group.name,
-            api_version="2026-03-01",
         )
         result = [r async for r in response]
         # please add some check logic here by yourself
@@ -15340,9 +15353,7 @@ class TestNetworkManagementWebApplicationFirewallPoliciesOperationsAsync(AzureMg
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
     async def test_web_application_firewall_policies_list_all(self, resource_group):
-        response = self.client.web_application_firewall_policies.list_all(
-            api_version="2026-03-01",
-        )
+        response = self.client.web_application_firewall_policies.list_all()
         result = [r async for r in response]
         # please add some check logic here by yourself
         # ...

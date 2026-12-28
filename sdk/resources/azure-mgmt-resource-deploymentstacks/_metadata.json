@@ -1,7 +1,21 @@
 {
   "apiVersion": "2025-07-01",
-  "commit": "2d6a141062015bb3db923d5442af293954b36a38",
+  "apiVersions": {
+    "Microsoft.Resources.DeploymentStacks": "2025-07-01"
+  },
+  "resourceProviders": [
+    {
+      "apiVersion": "2025-07-01",
+      "providerNamespace": "Microsoft.Resources",
+      "resourceTypes": [
+        "deploymentStacks",
+        "deploymentStacksWhatIfResults"
+      ]
+    }
+  ],
+  "commit": "27731940fbefb9f976cc56b92e67d51983c471d6",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/resources/resource-manager/Microsoft.Resources/deploymentStacks",
-  "emitterVersion": "0.59.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

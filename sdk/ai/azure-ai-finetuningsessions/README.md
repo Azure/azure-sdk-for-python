@@ -26,6 +26,10 @@ python -m pip install azure-identity
 - The project endpoint supplied for the service, for example
   `https://<account>.services.ai.azure.com/api/projects/<project>`.
 
+Preview access does not grant approval for restricted operations. This guide
+covers service-side checkpoint saves, metadata inspection, and resume;
+additional allowlisted operations require separate explicit service approval.
+
 ### Authenticate and create a session
 
 Use an Azure Identity credential such as `DefaultAzureCredential`.
@@ -66,7 +70,7 @@ remote plaintext authentication.
 ## Key concepts
 
 - A **session** holds model and adapter state between requests.
-- A **request** is submitted and polled until its result is available.
+- A **request** is submitted and observed until its result is available.
   Successful submission does not mean the requested work has completed.
 - A **checkpoint** saves training state or sampler weights. Sampling requires
   a completed sampler checkpoint identifier.
@@ -117,8 +121,9 @@ async def run():
                 await client.close_session(session_id)
 ```
 
-Closing the async client drains its heartbeat tasks and closes the transport,
-but does not unload or delete remote sessions. Use `close_session` explicitly.
+Closing the async client drains its completion observers and heartbeat tasks
+and closes the transport, but does not unload or delete remote sessions.
+Use `close_session` explicitly.
 Keep the event loop responsive so background heartbeats can run.
 
 The async `save_weights_for_sampler_async` method returns a task after
@@ -129,6 +134,20 @@ checkpoint, as shown above.
 associated heartbeat and request deletion of the session and its resources.
 They treat an already absent session as successfully deleted. Deletion differs
 from unloading and does not wait for background storage cleanup.
+
+### Async connection pool sizing
+
+The async client keeps Azure Core's default transport settings unless you pass
+`connection_pool_limit=<positive integer>` to its constructor. This sizes the
+default connection pool when it is opened; it does not change sampling or
+submission concurrency limits and does not guarantee a throughput improvement.
+The default async transport requires `aiohttp`; install it with
+`python -m pip install aiohttp` if it is not already available.
+
+Boolean, non-integer, and non-positive limits are rejected. The option cannot be
+combined with a supplied `transport`, `pipeline`, or `session`. Without it,
+caller-supplied settings and ownership remain unchanged. Synchronous clients
+reject this async-only option.
 
 ### Attach an existing session
 
@@ -155,8 +174,8 @@ Use the convenience methods for complete workflows:
 | Sample | `session.sample(...)` | `await client.sample(session_id, ...)` |
 
 Forward-only passes do not accumulate gradients. Training and sampling helpers
-submit work, poll request IDs, normalize results, and apply their documented
-batching and error-handling behavior.
+submit work, retrieve completed results, normalize them, and apply their
+documented batching and error-handling behavior.
 
 `ModelInput` accepts ordered text and image chunks. `ModelInputChunk(tokens=...)`
 represents token IDs; `ImageChunk` accepts validated JPEG, PNG, or WebP data.
@@ -175,6 +194,77 @@ models and providers. `SamplingOperationResult` is an alias for
 `SampleOperationResult`. Its read-only `prompt_tokens` reports the service's
 prompt count once per prompt, not once per sampled sequence. Missing or
 invalid counts remain `None`; the SDK does not estimate them from other data.
+
+### Experimental native losses
+
+`LossFn.TIS` selects sum-reduced token-level truncated importance sampling.
+Its `clip_high_threshold` must be finite and at least 1; the service defaults
+to 2 when it is omitted. TIS is also accepted as `"tis"` for reference-based
+text-only training. Selecting it emits an experimental warning.
+
+Native `LossFn.SCORE_CENTERING` and sampling head capture require an explicit
+client opt-in. Import `ExperimentalSettings` from
+`azure.ai.finetuningsessions.experimental` and pass
+`experimental_settings=ExperimentalSettings(enable_score_centering=True)`
+to either client constructor. This also emits an experimental warning when
+used; constructing the client alone does not warn.
+
+`SamplingParams.score_centering_head_size` accepts 0 to disable capture or
+1 through 128 to request decode-time top-K heads. Capture requires
+`temperature=1`, `top_p=1`, `top_k=-1`, and no `response_format`; it is not
+supported with text-only input. Native training accepts corresponding head
+tokens, log-probabilities and masks in `LossFnInputs`. `TensorData.shape`
+preserves multidimensional shapes while values remain flat on the wire.
+Returned `SampledSequence` objects preserve head data and capture provenance.
+
+These features are under development and require compatible service support.
+The SDK opt-in does not enable service capabilities, grant authorization, or
+guarantee deployment availability. Existing losses are unchanged.
+
+### Completion-feed sampling
+
+Synchronous and asynchronous convenience session creation advertise
+completion-feed support. Sampling uses server-sent events (SSE) only when the
+service negotiates the exact enablement value `true`. Missing or other values,
+older services, and attached sessions without that negotiation retain legacy
+polling. Raw operations, training, and session initialization keep their
+existing polling behavior.
+
+`session.sample()` remains blocking, and `await async_client.sample(...)`
+returns the same result models as before. Notifications trigger retrieval of
+the persisted result or error; they are not generated tokens or final results.
+Stream reconnects preserve progress without resubmitting sampling. A persisted
+failure triggers resubmission only when the service authorizes it. Ordinary
+submission retries are unchanged and do not guarantee deduplication if a reply
+is lost. Typed sampling errors that include a session ID report the canonical
+`session_` ID, even when requests use a different resource ID.
+
+Short socket timeouts in the synchronous observer apply only to completion
+streams and acknowledgements. Sample submission and result retrieval use their
+normal request timeouts. Missed notifications are recovered
+by checking for a result after 10 minutes, then 5 minutes after each pending
+response. Feed outages keep that sparse schedule rather than switching to
+frequent polling. Existing heartbeats continue independently.
+
+When sampling becomes idle, an open stream can finish its current bounded
+window and be reused by new sampling in that window. Client close stops
+observation and drains owned tasks before closing the transport. If a
+synchronous close times out waiting for observation or its workers, it reports
+that shutdown is still in progress. Cleanup continues on the observer thread
+after outstanding requests finish, and repeated calls wait for the same cleanup. Caller-owned
+transport resources and credentials must remain available until cleanup
+finishes. A synchronous observation cleanup error does not replace an exception
+already raised in the client's `with` block. The close timeout cannot stop blocking I/O or guarantee
+that Python exits by a deadline.
+Canceling a local sampling call or closing the client does not cancel
+service-side inference or unload the session.
+
+Use one logical consuming client per session. Observation progress is held in
+client memory; cross-process acknowledgement sharing and restoration after
+process restart are not supported. INFO progress updates count cumulative final
+sampling-call outcomes for each session on that client, not notifications or
+intermediate retries. Totals survive reconnects and idle periods and start
+fresh with a new client.
 
 ### Opt-in text-only operations
 
@@ -196,57 +286,17 @@ are rejected before submission. Text-only sampling does not support prompt
 log-probabilities, caller-selected stopping criteria, or `response_format`.
 Installing the SDK does not enable these capabilities or grant model access.
 
-### Download checkpoint files
+### Checkpoint status and publication
 
-`client.checkpoints.download_weights(session_id, checkpoint_id, output_path)`
-and its async counterpart prepare an authorized checkpoint export, validate the
-complete file inventory, and stream its files to
-`output_path/<session_id>/<checkpoint_id>`. They return `None` only after all
-advertised files are complete locally.
+Checkpoint listings can include pending or failed save reservations as well as
+completed checkpoints. `checkpoint.time` is a `datetime` or `None`; handle `None`
+before formatting, comparing, or sorting timestamps. `status` describes the
+save, not approval for deployment.
 
-```python
-client.checkpoints.download_weights(
-    session_id="session_example",
-    checkpoint_id="sampler_checkpoint",
-    output_path="./checkpoints",
-)
-```
-
-For an asynchronous client, await the same method:
-
-```python
-await async_client.checkpoints.download_weights(
-    session_id="session_example",
-    checkpoint_id="sampler_checkpoint",
-    output_path="./checkpoints",
-)
-```
-
-The checkpoint directory must be empty or absent; parent directories may contain
-unrelated files. Session/checkpoint identifiers must be portable directory names.
-Paths are checked before preparation and rechecked before writing. File creation
-rejects existing entries and symlinks/reparse points below the resolved output root.
-On Linux and macOS, new directories are opened in protected same-filesystem
-staging and published atomically without replacing an existing entry. This
-requires a writable ancestor owned by the current account, without group/other
-write access or extended ACLs. Unsupported staging or no-replace publication
-fails explicitly; the SDK does not fall back to unsafe directory creation.
-Private staging is not a security boundary against malicious processes running
-with the same operating-system credentials.
-Each file is requested through the service API with its advertised strong ETag,
-then checked against the exact advertised byte count. File reads do not follow
-redirects, retry, or resume automatically.
-
-Failures or async cancellation retain any partial directories and files. Inspect
-the output and choose a new empty destination, or explicitly remove the partial
-checkpoint before retrying. The SDK never deletes or overwrites existing entries.
-An unsuccessful directory publication can also retain an empty
-`.finetuning-checkpoint-*` staging directory under the protected ancestor.
-
-Downloading requires service support, an eligible model and authorized checkpoint
-access. It does not grant access to base-model weights or enable download
-eligibility. Preparation failure, unknown states, invalid inventories, file
-identity/size mismatches and HTTP/transport errors are surfaced explicitly.
+`publication` contains typed `CheckpointPublicationState` metadata.
+`publication_required` and `deployment_eligible` describe separate deployment
+requirements. Metadata omitted by older services remains `None` and must not
+be treated as deployment approval.
 
 ### Raw operations and convenience methods
 
@@ -283,6 +333,11 @@ training checkpoint, restart from the base model.
 
 Do not resubmit training on the interrupted session. Terminal interruption
 errors remain terminal even if a response includes a retry hint.
+`session.close()` and `await async_client.close_session(session_id)` also
+preserve known typed service errors and the canonical session ID. An
+`engine_dead` HTTP 409 raises `TrainingEngineError`; it does not confirm unload.
+Unrecognized conflicts and malformed error bodies remain HTTP errors rather
+than being inferred as engine death.
 `engine_oom` and `engine_timeout` do not by themselves mean the trainer is
 terminally interrupted; follow the error's guidance, such as reducing batch
 size or sequence length for an out-of-memory error.

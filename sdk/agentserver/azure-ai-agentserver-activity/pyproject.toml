@@ -78,6 +78,9 @@ mindependency = false
 pylint = true
 type_check_samples = false
 
+[tool.azure-sdk-conda]
+in_bundle = false
+
 [tool.uv.sources]
 azure-ai-agentserver-core = { path = "../azure-ai-agentserver-core", editable = true }
 azure-sdk-tools = { path = "../../../eng/tools/azure-sdk-tools" }

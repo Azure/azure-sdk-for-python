@@ -16,8 +16,8 @@ from ci_tools.logging import logger, run_logged
 REPO_ROOT = discover_repo_root()
 PYLINT_VERSION = "4.0.4"
 PYLINT_GUIDELINES_CHECKER_VERSION = "0.5.7"
-NEXT_PYLINT_VERSION = "4.0.6"
-NEXT_PYLINT_GUIDELINES_CHECKER_VERSION = "0.5.9"
+NEXT_PYLINT_VERSION = "4.0.9"
+NEXT_PYLINT_GUIDELINES_CHECKER_VERSION = "0.5.10"
 # README snippet files can contain independent code blocks, so imports may be
 # repeated or appear after executable statements when the blocks share a file.
 SNIPPET_SAMPLE_IMPORT_DISABLES = (

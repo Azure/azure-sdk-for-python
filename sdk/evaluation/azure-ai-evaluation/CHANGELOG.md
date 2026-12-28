@@ -5,6 +5,7 @@
 ### Bugs Fixed
 
 - Fixed `TaskAdherenceEvaluator` silently dropping the `system_message` and `tool_calls` keyword arguments. Both are now accepted as optional inputs and passed to the evaluation prompt, so callers using plain-string `query`/`response` no longer get evaluated without their system instructions or tool calls.
+- Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes
 

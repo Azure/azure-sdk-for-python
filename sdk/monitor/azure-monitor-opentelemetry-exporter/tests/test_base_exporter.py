@@ -1950,7 +1950,7 @@ class TestBaseExporter(unittest.TestCase):
         with mock.patch.object(AzureMonitorClient, "track", side_effect=_make_http_response_error(400)):
             result = exporter._transmit(self._envelopes_to_export)
         stats_mock.assert_called_once()
-        stats_shutdown_mock.assert_called_once()
+        stats_shutdown_mock.assert_called_once_with(permanent=True)
         self.assertEqual(len(_REQUESTS_MAP), 3)
         self.assertEqual(_REQUESTS_MAP[_REQ_FAILURE_NAME[1]][400], 1)
         self.assertIsNotNone(_REQUESTS_MAP[_REQ_DURATION_NAME[1]])

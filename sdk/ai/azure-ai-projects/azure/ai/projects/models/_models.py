@@ -34,6 +34,7 @@ from ._enums import (
     ContainerSkillType,
     CreateChatCompletionRequestResponseFormatType,
     CreateTranscriptionResponseJsonUsageType,
+    CredentialRuleType,
     CredentialType,
     CustomToolParamFormatType,
     DataGenerationJobOutputType,
@@ -607,6 +608,86 @@ class A2AToolboxTool(ToolboxTool, discriminator="a2a"):  # pylint: disable=docst
         self.type = ToolboxToolType.A2_A  # type: ignore
 
 
+class AgentEndpointAuthorizationScheme(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """AgentEndpointAuthorizationScheme.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    AccessBoundaryAuthorizationScheme, BotServiceAuthorizationScheme,
+    BotServiceRbacAuthorizationScheme, BotServiceTenantAuthorizationScheme,
+    EntraAuthorizationScheme
+
+    :ivar type: Required. Known values are: "Entra", "BotService", "BotServiceRbac",
+     "BotServiceTenant", and "AccessBoundary".
+    :vartype type: str or ~azure.ai.projects.models.AgentEndpointAuthorizationSchemeType
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    type: str = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])
+    """Required. Known values are: \"Entra\", \"BotService\", \"BotServiceRbac\",
+     \"BotServiceTenant\", and \"AccessBoundary\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AccessBoundaryAuthorizationScheme(
+    AgentEndpointAuthorizationScheme, discriminator="AccessBoundary"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Authorizes inbound Activity Protocol messages using the Autopilot's instance read policy.
+    Supported only for M365 digital workers or agents published as Autopilots, with a native
+    Activity Protocol endpoint. Configure this scheme at creation with digital_worker_type set to
+    m365, or after Autopilot publication. It must be the sole authorization scheme, without legacy
+    activity access_boundaries. Channel authentication and the project tenant check still apply.
+    This policy does not restrict outbound messages or chat recipients.
+
+    :ivar type: The authorization scheme type. Always ``AccessBoundary``. Required. Use the
+     Autopilot's instance read policy to authorize inbound Activity Protocol messages.
+    :vartype type: str or ~azure.ai.projects.models.AgentEndpointAuthorizationSchemeType
+    :ivar read: The policy for delivering inbound messages to the Autopilot. No write policy is
+     supported. Required.
+    :vartype read: ~azure.ai.projects.models.ReadAccessPolicy
+    """
+
+    type: Literal[AgentEndpointAuthorizationSchemeType.ACCESS_BOUNDARY] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """The authorization scheme type. Always ``AccessBoundary``. Required. Use the Autopilot's
+     instance read policy to authorize inbound Activity Protocol messages."""
+    read: "_models.ReadAccessPolicy" = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The policy for delivering inbound messages to the Autopilot. No write policy is supported.
+     Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        read: "_models.ReadAccessPolicy",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = AgentEndpointAuthorizationSchemeType.ACCESS_BOUNDARY  # type: ignore
+
+
 class ActivityProtocolConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Configuration specific to the activity protocol.
 
@@ -1135,41 +1216,6 @@ class AgentDetails(_Model):  # pylint: disable=docstring-keyword-should-match-ke
         super().__init__(*args, **kwargs)
 
 
-class AgentEndpointAuthorizationScheme(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """AgentEndpointAuthorizationScheme.
-
-    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
-    BotServiceAuthorizationScheme, BotServiceRbacAuthorizationScheme,
-    BotServiceTenantAuthorizationScheme, EntraAuthorizationScheme
-
-    :ivar type: Required. Known values are: "Entra", "BotService", "BotServiceRbac", and
-     "BotServiceTenant".
-    :vartype type: str or ~azure.ai.projects.models.AgentEndpointAuthorizationSchemeType
-    """
-
-    __mapping__: dict[str, _Model] = {}
-    type: str = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])
-    """Required. Known values are: \"Entra\", \"BotService\", \"BotServiceRbac\", and
-     \"BotServiceTenant\"."""
-
-    @overload
-    def __init__(
-        self,
-        *,
-        type: str,
-    ) -> None: ...
-
-    @overload
-    def __init__(self, mapping: Mapping[str, Any]) -> None:
-        """
-        :param mapping: raw JSON to initialize the model.
-        :type mapping: Mapping[str, Any]
-        """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-
-
 class AgentEndpointConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """AgentEndpointConfig.
 
@@ -1361,7 +1407,10 @@ class AgentFilterTraceSource(
     :vartype type: str or ~azure.ai.projects.models.TraceSourceType
     :ivar agent_id: The identifier of the agent to filter traces by.
     :vartype agent_id: str
-    :ivar agent_name: The name of the agent to filter traces by.
+    :ivar agent_name: The name of the agent to filter traces by. When omitted and the evaluation's
+     ``testing_criteria`` references a rubric evaluator generated from an agent source
+     (``generation_agent_source``), the service automatically infers ``agent_name`` from that rubric
+     evaluator.
     :vartype agent_name: str
     :ivar agent_version: The version of the agent to filter traces by.
     :vartype agent_version: str
@@ -1383,7 +1432,10 @@ class AgentFilterTraceSource(
     agent_id: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The identifier of the agent to filter traces by."""
     agent_name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The name of the agent to filter traces by."""
+    """The name of the agent to filter traces by. When omitted and the evaluation's
+     ``testing_criteria`` references a rubric evaluator generated from an agent source
+     (``generation_agent_source``), the service automatically infers ``agent_name`` from that rubric
+     evaluator."""
     agent_version: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The version of the agent to filter traces by."""
     start_time: Optional[datetime.datetime] = rest_field(
@@ -2446,8 +2498,8 @@ class AgentOptimizationAgentCandidateOutput(
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Candidate output produced by an agent-optimization job.
 
-    :ivar type: Required. Comparative agent optimization that can generate multiple candidates
-     within configured search limits.
+    :ivar type: Identifies candidate output produced by agent optimization. Required. Comparative
+     agent optimization that can generate multiple candidates within configured search limits.
     :vartype type: str or ~azure.ai.projects.models.AgentOptimizationConfigurationType
     :ivar mutations: Typed configuration mutations applied to the baseline. Omitted for the
      baseline candidate. LIST without ``expand=mutations`` returns mutation items with only
@@ -2456,8 +2508,8 @@ class AgentOptimizationAgentCandidateOutput(
     """
 
     type: Literal[AgentOptimizationConfigurationType.AGENT_OPTIMIZATION] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Comparative agent optimization that can generate multiple candidates within
-     configured search limits."""
+    """Identifies candidate output produced by agent optimization. Required. Comparative agent
+     optimization that can generate multiple candidates within configured search limits."""
     mutations: Optional[list["_models.AgentOptimizationMutation"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -3782,7 +3834,8 @@ class AgentOptimizationInstructionsMutation(
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Instructions mutation.
 
-    :ivar type: Required. Rewrites agent instructions.
+    :ivar type: Identifies a mutation to the agent's instructions. Required. Rewrites agent
+     instructions.
     :vartype type: str or ~azure.ai.projects.models.TargetAttribute
     :ivar value: Optimized agent instructions. Omitted on LIST unless ``expand=mutations`` is
      specified.
@@ -3790,7 +3843,7 @@ class AgentOptimizationInstructionsMutation(
     """
 
     type: Literal[TargetAttribute.INSTRUCTIONS] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Rewrites agent instructions."""
+    """Identifies a mutation to the agent's instructions. Required. Rewrites agent instructions."""
     value: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Optimized agent instructions. Omitted on LIST unless ``expand=mutations`` is specified."""
 
@@ -4120,8 +4173,8 @@ class AgentOptimizationModelMutation(
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Model mutation.
 
-    :ivar type: Required. Model selection from
-     optimization_configuration.agent_optimization_space.model_search_space.
+    :ivar type: Identifies a mutation to the agent's model selection. Required. Model selection
+     from optimization_configuration.agent_optimization_space.model_search_space.
     :vartype type: str or ~azure.ai.projects.models.TargetAttribute
     :ivar value: Selected model name or deployment name. Omitted on LIST unless
      ``expand=mutations`` is specified.
@@ -4129,7 +4182,7 @@ class AgentOptimizationModelMutation(
     """
 
     type: Literal[TargetAttribute.MODEL] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Model selection from
+    """Identifies a mutation to the agent's model selection. Required. Model selection from
      optimization_configuration.agent_optimization_space.model_search_space."""
     value: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Selected model name or deployment name. Omitted on LIST unless ``expand=mutations`` is
@@ -4159,7 +4212,8 @@ class AgentOptimizationPromptCandidateOutput(
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Candidate output produced by a prompt-optimization job.
 
-    :ivar type: Required. One-shot prompt optimization that generates a single candidate.
+    :ivar type: Identifies candidate output produced by prompt optimization. Required. One-shot
+     prompt optimization that generates a single candidate.
     :vartype type: str or ~azure.ai.projects.models.AgentOptimizationConfigurationType
     :ivar mutations: Typed configuration mutations applied to the baseline. Omitted for the
      baseline candidate. LIST without ``expand=mutations`` returns mutation items with only
@@ -4168,7 +4222,8 @@ class AgentOptimizationPromptCandidateOutput(
     """
 
     type: Literal[AgentOptimizationConfigurationType.PROMPT_OPTIMIZATION] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. One-shot prompt optimization that generates a single candidate."""
+    """Identifies candidate output produced by prompt optimization. Required. One-shot prompt
+     optimization that generates a single candidate."""
     mutations: Optional[list["_models.AgentOptimizationMutation"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -4717,14 +4772,16 @@ class AgentOptimizationSkillsMutation(
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Skill mutations.
 
-    :ivar type: Required. Generates or modifies agent skill descriptions and bodies.
+    :ivar type: Identifies a mutation to the agent's skills. Required. Generates or modifies agent
+     skill descriptions and bodies.
     :vartype type: str or ~azure.ai.projects.models.TargetAttribute
     :ivar value: Added or changed skills. Omitted on LIST unless ``expand=mutations`` is specified.
     :vartype value: list[~azure.ai.projects.models.AgentOptimizationSkill]
     """
 
     type: Literal[TargetAttribute.SKILLS] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Generates or modifies agent skill descriptions and bodies."""
+    """Identifies a mutation to the agent's skills. Required. Generates or modifies agent skill
+     descriptions and bodies."""
     value: Optional[list["_models.AgentOptimizationSkill"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -5029,7 +5086,8 @@ class AgentOptimizationToolsMutation(
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tool mutations.
 
-    :ivar type: Required. Optimizes function tool descriptions and parameter descriptions.
+    :ivar type: Identifies a mutation to the agent's function tools. Required. Optimizes function
+     tool descriptions and parameter descriptions.
     :vartype type: str or ~azure.ai.projects.models.TargetAttribute
     :ivar value: Added or changed function tools. Omitted on LIST unless ``expand=mutations`` is
      specified.
@@ -5037,7 +5095,8 @@ class AgentOptimizationToolsMutation(
     """
 
     type: Literal[TargetAttribute.TOOLS] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. Optimizes function tool descriptions and parameter descriptions."""
+    """Identifies a mutation to the agent's function tools. Required. Optimizes function tool
+     descriptions and parameter descriptions."""
     value: Optional[list["_models.ChatCompletionTool"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -5333,9 +5392,10 @@ class AgentOptimizationUserConversationSimulationInlineDataSource(
 
 
 class AgentReference(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """AgentReference.
+    """Identifies an agent by name and, optionally, a specific version.
 
-    :ivar type: Required. Default value is "agent_reference".
+    :ivar type: Identifies this object as an agent reference. Required. Default value is
+     "agent_reference".
     :vartype type: str
     :ivar name: The name of the agent. Required.
     :vartype name: str
@@ -5344,7 +5404,7 @@ class AgentReference(_Model):  # pylint: disable=docstring-keyword-should-match-
     """
 
     type: Literal["agent_reference"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Required. Default value is \"agent_reference\"."""
+    """Identifies this object as an agent reference. Required. Default value is \"agent_reference\"."""
     name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """The name of the agent. Required."""
     version: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -7582,14 +7642,14 @@ class BrowserAutomationToolboxTool(
      default). Resolution order: exact tool name match takes priority over ``*``. Unknown tool names
      are silently ignored at runtime.
     :vartype tool_configs: dict[str, ~azure.ai.projects.models.ToolConfig]
-    :ivar type: Required. BROWSER_AUTOMATION.
+    :ivar type: Identifies a browser automation tool in the toolbox. Required. BROWSER_AUTOMATION.
     :vartype type: str or ~azure.ai.projects.models.ToolboxToolType
     :ivar browser_automation: The Browser Automation Tool parameters. Required.
     :vartype browser_automation: ~azure.ai.projects.models.BrowserAutomationToolParameters
     """
 
     type: Literal[ToolboxToolType.BROWSER_AUTOMATION] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
-    """Required. BROWSER_AUTOMATION."""
+    """Identifies a browser automation tool in the toolbox. Required. BROWSER_AUTOMATION."""
     browser_automation: "_models.BrowserAutomationToolParameters" = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -7666,6 +7726,39 @@ class BrowserAutomationToolParameters(_Model):  # pylint: disable=docstring-keyw
         self,
         *,
         connection: "_models.BrowserAutomationToolConnectionParameters",
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CacheWriteTokensDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Counts of input tokens written to the cache for each retention period.
+
+    :ivar ttl_30_m_tokens: The number of input tokens written with 30-minute retention. Required.
+    :vartype ttl_30_m_tokens: int
+    :ivar ttl_12_h_tokens: The number of input tokens written with 12-hour retention. Required.
+    :vartype ttl_12_h_tokens: int
+    """
+
+    ttl_30_m_tokens: int = rest_field(name="ttl_30m_tokens", visibility=["read", "create", "update", "delete", "query"])
+    """The number of input tokens written with 30-minute retention. Required."""
+    ttl_12_h_tokens: int = rest_field(name="ttl_12h_tokens", visibility=["read", "create", "update", "delete", "query"])
+    """The number of input tokens written with 12-hour retention. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        ttl_30_m_tokens: int,
+        ttl_12_h_tokens: int,
     ) -> None: ...
 
     @overload
@@ -7781,7 +7874,7 @@ class ChatCompletionTool(_Model):  # pylint: disable=docstring-keyword-should-ma
     :ivar type: The type of the tool. Currently, only ``function`` is supported. Required. Default
      value is "function".
     :vartype type: str
-    :ivar function: Required.
+    :ivar function: The function definition exposed to the model as a tool. Required.
     :vartype function: ~azure.ai.projects.models.FunctionObject
     """
 
@@ -7789,7 +7882,7 @@ class ChatCompletionTool(_Model):  # pylint: disable=docstring-keyword-should-ma
     """The type of the tool. Currently, only ``function`` is supported. Required. Default value is
      \"function\"."""
     function: "_models.FunctionObject" = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """Required."""
+    """The function definition exposed to the model as a tool. Required."""
 
     @overload
     def __init__(
@@ -8592,6 +8685,155 @@ class Connection(_Model):
     """The credentials used by the connection. Required."""
     metadata: dict[str, str] = rest_field(visibility=["read"])
     """Metadata of the connection. Required."""
+
+
+class ConnectionAuthorization(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The calling user's authorization of one project connection for one agent.
+
+    :ivar connection: The project connection name. Equals the path key. Required.
+    :vartype connection: str
+    :ivar status: The authorization status. Required. Known values are: "authorized" and
+     "authorization_required".
+    :vartype status: str or ~azure.ai.projects.models.ConnectionAuthorizationStatus
+    :ivar url: An opaque, short-lived sign-in link. Present only on ``:grant`` when ``status`` is
+     ``authorization_required``. Treat it as a secret: show it only to the user and never log it.
+    :vartype url: str
+    :ivar expires_at: When ``url`` expires. Present only with ``url``.
+    :vartype expires_at: ~datetime.datetime
+    """
+
+    connection: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The project connection name. Equals the path key. Required."""
+    status: Union[str, "_models.ConnectionAuthorizationStatus"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The authorization status. Required. Known values are: \"authorized\" and
+     \"authorization_required\"."""
+    url: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """An opaque, short-lived sign-in link. Present only on ``:grant`` when ``status`` is
+     ``authorization_required``. Treat it as a secret: show it only to the user and never log it."""
+    expires_at: Optional[datetime.datetime] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"], format="unix-timestamp"
+    )
+    """When ``url`` expires. Present only with ``url``."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        connection: str,
+        status: Union[str, "_models.ConnectionAuthorizationStatus"],
+        url: Optional[str] = None,
+        expires_at: Optional[datetime.datetime] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CredentialRule(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A rule that binds one credential source to the destinations where egress may use it.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    ConnectionCredentialRule, EntraCredentialRule, EntraWildcardCredentialRule
+
+    :ivar name: A unique name for the rule within the agent version. Required.
+    :vartype name: str
+    :ivar type: The credential source. Required. Known values are: "entra", "entra_wildcard", and
+     "connection".
+    :vartype type: str or ~azure.ai.projects.models.CredentialRuleType
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    name: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """A unique name for the rule within the agent version. Required."""
+    type: str = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])
+    """The credential source. Required. Known values are: \"entra\", \"entra_wildcard\", and
+     \"connection\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        type: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ConnectionCredentialRule(
+    CredentialRule, discriminator="connection"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A credential rule for an egress-enabled project connection.
+
+    :ivar name: A unique name for the rule within the agent version. Required.
+    :vartype name: str
+    :ivar type: Required. An egress-enabled project connection. The connection's auth type decides
+     who acts.
+    :vartype type: str or ~azure.ai.projects.models.CredentialRuleType
+    :ivar connection_id: The connection name, or the full ARM id of a connection in the agent's
+     project. Stored and returned exactly as sent. Required.
+    :vartype connection_id: str
+    :ivar mode: How the credential is delivered to sandbox code. Only ``mask`` is supported. Known
+     values are: "mask" and "real".
+    :vartype mode: str or ~azure.ai.projects.models.CredentialRuleMode
+    :ivar destinations: Where egress sets the connection credential. Every destination must set
+     ``inject: true``. Required.
+    :vartype destinations: list[~azure.ai.projects.models.CredentialDestination]
+    """
+
+    type: Literal[CredentialRuleType.CONNECTION] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. An egress-enabled project connection. The connection's auth type decides who acts."""
+    connection_id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The connection name, or the full ARM id of a connection in the agent's project. Stored and
+     returned exactly as sent. Required."""
+    mode: Optional[Union[str, "_models.CredentialRuleMode"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """How the credential is delivered to sandbox code. Only ``mask`` is supported. Known values are:
+     \"mask\" and \"real\"."""
+    destinations: list["_models.CredentialDestination"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Where egress sets the connection credential. Every destination must set ``inject: true``.
+     Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        connection_id: str,
+        destinations: list["_models.CredentialDestination"],
+        mode: Optional[Union[str, "_models.CredentialRuleMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = CredentialRuleType.CONNECTION  # type: ignore
 
 
 class FunctionShellToolParamEnvironment(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -9627,6 +9869,137 @@ class CreateTranscriptionResponseJsonUsage(_Model):  # pylint: disable=docstring
         self,
         *,
         type: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CredentialDestination(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Where a credential may be used and how it is written into the request.
+
+    :ivar match: The requests this destination covers. Required.
+    :vartype match: list[~azure.ai.projects.models.CredentialMatch]
+    :ivar headers: The headers that carry the credential. Defaults to ``Authorization: Bearer
+     <credential>``.
+    :vartype headers: list[~azure.ai.projects.models.CredentialHeader]
+    :ivar inject: When ``true``, the credential is also set on a matching request that carries no
+     placeholder or handle. When ``false``, it replaces only this rule's placeholder or handle.
+    :vartype inject: bool
+    """
+
+    match: list["_models.CredentialMatch"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The requests this destination covers. Required."""
+    headers: Optional[list["_models.CredentialHeader"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The headers that carry the credential. Defaults to ``Authorization: Bearer <credential>``."""
+    inject: Optional[bool] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """When ``true``, the credential is also set on a matching request that carries no placeholder or
+     handle. When ``false``, it replaces only this rule's placeholder or handle."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        match: list["_models.CredentialMatch"],
+        headers: Optional[list["_models.CredentialHeader"]] = None,
+        inject: Optional[bool] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CredentialHeader(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A header that carries the credential.
+
+    :ivar name: The header name. Defaults to ``Authorization``. Hop-by-hop, framing, ``Host``, and
+     ``Proxy-Authorization`` are not allowed.
+    :vartype name: str
+    :ivar type: How the credential is written into the header. Defaults to ``bearer`` on
+     ``Authorization`` and ``raw`` otherwise. Known values are: "bearer" and "raw".
+    :vartype type: str or ~azure.ai.projects.models.CredentialHeaderType
+    :ivar format: For ``raw``: a template with exactly one ``{0}``, for example ``token {0}``.
+     Defaults to ``{0}``.
+    :vartype format: str
+    """
+
+    name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The header name. Defaults to ``Authorization``. Hop-by-hop, framing, ``Host``, and
+     ``Proxy-Authorization`` are not allowed."""
+    type: Optional[Union[str, "_models.CredentialHeaderType"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """How the credential is written into the header. Defaults to ``bearer`` on ``Authorization`` and
+     ``raw`` otherwise. Known values are: \"bearer\" and \"raw\"."""
+    format: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """For ``raw``: a template with exactly one ``{0}``, for example ``token {0}``. Defaults to
+     ``{0}``."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: Optional[str] = None,
+        type: Optional[Union[str, "_models.CredentialHeaderType"]] = None,
+        format: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CredentialMatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A request pattern covered by a credential destination.
+
+    :ivar host: An exact host, ``*.suffix`` (subdomains only), or ``*`` (``entra_wildcard`` rules
+     only). Required.
+    :vartype host: str
+    :ivar path: An exact path, or a prefix ending in ``/*``. Compared case-insensitively. Omit to
+     match every path.
+    :vartype path: str
+    :ivar methods: HTTP methods, compared case-insensitively. Omit to match every method.
+    :vartype methods: list[str]
+    """
+
+    host: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """An exact host, ``*.suffix`` (subdomains only), or ``*`` (``entra_wildcard`` rules only).
+     Required."""
+    path: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """An exact path, or a prefix ending in ``/*``. Compared case-insensitively. Omit to match every
+     path."""
+    methods: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """HTTP methods, compared case-insensitively. Omit to match every method."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        host: str,
+        path: Optional[str] = None,
+        methods: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -11628,6 +12001,42 @@ class EasyInputMessage(_Model):  # pylint: disable=docstring-keyword-should-matc
         super().__init__(*args, **kwargs)
 
 
+class EgressPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The egress settings of a hosted agent version.
+
+    :ivar credential_rules: Unordered rules that say which credential Foundry may attach to which
+     outbound destination. When omitted or empty, the version keeps today's behavior. When present,
+     the sandbox token endpoint serves only resources covered by a rule or a platform audience. All
+     rules together can declare at most 100 matches.
+    :vartype credential_rules: list[~azure.ai.projects.models.CredentialRule]
+    """
+
+    credential_rules: Optional[list["_models.CredentialRule"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Unordered rules that say which credential Foundry may attach to which outbound destination.
+     When omitted or empty, the version keeps today's behavior. When present, the sandbox token
+     endpoint serves only resources covered by a rule or a platform audience. All rules together can
+     declare at most 100 matches."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        credential_rules: Optional[list["_models.CredentialRule"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class EmbeddingConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Embedding configuration class.
 
@@ -11769,6 +12178,81 @@ class EntraAuthorizationScheme(AgentEndpointAuthorizationScheme, discriminator="
         self.type = AgentEndpointAuthorizationSchemeType.ENTRA  # type: ignore
 
 
+class EntraCredentialRule(
+    CredentialRule, discriminator="entra"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A credential rule for one Entra resource.
+
+    :ivar name: A unique name for the rule within the agent version. Required.
+    :vartype name: str
+    :ivar type: Required. One Entra resource, such as ``https://graph.microsoft.com``.
+    :vartype type: str or ~azure.ai.projects.models.CredentialRuleType
+    :ivar resource: The Entra resource URI or application id, for example
+     ``https://graph.microsoft.com``. ``*`` is not allowed. Required.
+    :vartype resource: str
+    :ivar identity: Who the rule acts as. Required. Known values are: "agent" and
+     "agent_on_behalf_of_user".
+    :vartype identity: str or ~azure.ai.projects.models.CredentialRuleIdentity
+    :ivar mode: How the credential is delivered to sandbox code. Required. Known values are: "mask"
+     and "real".
+    :vartype mode: str or ~azure.ai.projects.models.CredentialRuleMode
+    :ivar scopes: Fully qualified delegated scopes, such as
+     ``https://graph.microsoft.com/User.Read``. Allowed only with ``identity:
+     agent_on_behalf_of_user``. When omitted, the token is for ``<resource>/.default``.
+    :vartype scopes: list[str]
+    :ivar destinations: Where egress may use the credential. Required for ``mask``. Optional for
+     ``real``, where every destination must set ``inject: true``.
+    :vartype destinations: list[~azure.ai.projects.models.CredentialDestination]
+    """
+
+    type: Literal[CredentialRuleType.ENTRA] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. One Entra resource, such as ``https://graph.microsoft.com``."""
+    resource: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The Entra resource URI or application id, for example ``https://graph.microsoft.com``. ``*`` is
+     not allowed. Required."""
+    identity: Union[str, "_models.CredentialRuleIdentity"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Who the rule acts as. Required. Known values are: \"agent\" and \"agent_on_behalf_of_user\"."""
+    mode: Union[str, "_models.CredentialRuleMode"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """How the credential is delivered to sandbox code. Required. Known values are: \"mask\" and
+     \"real\"."""
+    scopes: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Fully qualified delegated scopes, such as ``https://graph.microsoft.com/User.Read``. Allowed
+     only with ``identity: agent_on_behalf_of_user``. When omitted, the token is for
+     ``<resource>/.default``."""
+    destinations: Optional[list["_models.CredentialDestination"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Where egress may use the credential. Required for ``mask``. Optional for ``real``, where every
+     destination must set ``inject: true``."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        resource: str,
+        identity: Union[str, "_models.CredentialRuleIdentity"],
+        mode: Union[str, "_models.CredentialRuleMode"],
+        scopes: Optional[list[str]] = None,
+        destinations: Optional[list["_models.CredentialDestination"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = CredentialRuleType.ENTRA  # type: ignore
+
+
 class EntraIDCredentials(BaseCredentials, discriminator="AAD"):
     """Entra ID credential definition.
 
@@ -11794,6 +12278,70 @@ class EntraIDCredentials(BaseCredentials, discriminator="AAD"):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.type = CredentialType.ENTRA_ID  # type: ignore
+
+
+class EntraWildcardCredentialRule(
+    CredentialRule, discriminator="entra_wildcard"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A credential rule for every non-platform Entra resource without an ``entra`` rule of its own.
+
+    :ivar name: A unique name for the rule within the agent version. Required.
+    :vartype name: str
+    :ivar type: Required. Every non-platform Entra resource that has no ``entra`` rule of its own.
+     At most one per version.
+    :vartype type: str or ~azure.ai.projects.models.CredentialRuleType
+    :ivar identity: Who the rule acts as. With ``mode: real``, only ``agent`` is accepted; a real
+     on-behalf-of-user token needs an ``entra`` rule that names the resource. Required. Known values
+     are: "agent" and "agent_on_behalf_of_user".
+    :vartype identity: str or ~azure.ai.projects.models.CredentialRuleIdentity
+    :ivar mode: How the credential is delivered to sandbox code. Required. Known values are: "mask"
+     and "real".
+    :vartype mode: str or ~azure.ai.projects.models.CredentialRuleMode
+    :ivar destinations: Where egress may replace a wildcard placeholder. Required for ``mask``,
+     where no destination may set ``inject: true``. Not allowed for ``real``.
+    :vartype destinations: list[~azure.ai.projects.models.CredentialDestination]
+    """
+
+    type: Literal[CredentialRuleType.ENTRA_WILDCARD] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Required. Every non-platform Entra resource that has no ``entra`` rule of its own. At most one
+     per version."""
+    identity: Union[str, "_models.CredentialRuleIdentity"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Who the rule acts as. With ``mode: real``, only ``agent`` is accepted; a real on-behalf-of-user
+     token needs an ``entra`` rule that names the resource. Required. Known values are: \"agent\"
+     and \"agent_on_behalf_of_user\"."""
+    mode: Union[str, "_models.CredentialRuleMode"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """How the credential is delivered to sandbox code. Required. Known values are: \"mask\" and
+     \"real\"."""
+    destinations: Optional[list["_models.CredentialDestination"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Where egress may replace a wildcard placeholder. Required for ``mask``, where no destination
+     may set ``inject: true``. Not allowed for ``real``."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str,
+        identity: Union[str, "_models.CredentialRuleIdentity"],
+        mode: Union[str, "_models.CredentialRuleMode"],
+        destinations: Optional[list["_models.CredentialDestination"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = CredentialRuleType.ENTRA_WILDCARD  # type: ignore
 
 
 class EvalCsvFileIdSource(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -14744,7 +15292,7 @@ class FoundryModelWarning(_Model):  # pylint: disable=docstring-keyword-should-m
 
 
 class FunctionObject(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """FunctionObject.
+    """Defines a function that a model can call, including its name and argument schema.
 
     :ivar description: A description of what the function does, used by the model to choose when
      and how to call the function.
@@ -14752,9 +15300,9 @@ class FunctionObject(_Model):  # pylint: disable=docstring-keyword-should-match-
     :ivar name: The name of the function to be called. Must be a-z, A-Z, 0-9, or contain
      underscores and dashes, with a maximum length of 64. Required.
     :vartype name: str
-    :ivar parameters:
+    :ivar parameters: The function's parameters, described as a JSON Schema object.
     :vartype parameters: ~azure.ai.projects.models.FunctionParameters
-    :ivar strict:
+    :ivar strict: Whether generated arguments must strictly follow the parameter schema.
     :vartype strict: bool
     """
 
@@ -14767,7 +15315,9 @@ class FunctionObject(_Model):  # pylint: disable=docstring-keyword-should-match-
     parameters: Optional["_models.FunctionParameters"] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
+    """The function's parameters, described as a JSON Schema object."""
     strict: Optional[bool] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Whether generated arguments must strictly follow the parameter schema."""
 
     @overload
     def __init__(
@@ -15556,6 +16106,10 @@ class HostedAgentDefinition(
      snapshot-enabled version start from a snapshot of the agent's initialized process rather than
      starting the process from its image. Defaults to false.
     :vartype enable_memory_snapshot: bool
+    :ivar egress_policy: Egress settings for this agent version. ``credential_rules`` say which
+     credential Foundry may deliver and where egress may use it. Requires ``Foundry-Features:
+     EgressCredentialRules=V1Preview``.
+    :vartype egress_policy: ~azure.ai.projects.models.EgressPolicy
     """
 
     kind: Literal[AgentKind.HOSTED] = rest_discriminator(name="kind", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -15598,6 +16152,12 @@ class HostedAgentDefinition(
     """Whether this agent version uses memory snapshots. Sessions for a snapshot-enabled version start
      from a snapshot of the agent's initialized process rather than starting the process from its
      image. Defaults to false."""
+    egress_policy: Optional["_models.EgressPolicy"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Egress settings for this agent version. ``credential_rules`` say which credential Foundry may
+     deliver and where egress may use it. Requires ``Foundry-Features:
+     EgressCredentialRules=V1Preview``."""
 
     @overload
     def __init__(
@@ -15613,6 +16173,7 @@ class HostedAgentDefinition(
         telemetry_config: Optional["_models.TelemetryConfig"] = None,
         session_configuration: Optional["_models.SessionConfiguration"] = None,
         enable_memory_snapshot: Optional[bool] = None,
+        egress_policy: Optional["_models.EgressPolicy"] = None,
     ) -> None: ...
 
     @overload
@@ -15731,11 +16292,19 @@ class ImageGenTool(
      IMAGE_GENERATION.
     :vartype type: str or ~azure.ai.projects.models.ToolType
     :ivar model: Is one of the following types: Literal["gpt-image-1"],
-     Literal["gpt-image-1-mini"], Literal["gpt-image-1.5"], Literal["gpt-image-2"],
-     Literal["gpt-image-2-2026-04-21"], Literal["gpt-image-2.5-sunburst"],
-     Literal["gpt-image-2.5-sunburst-2026-09-08"], Literal["gpt-image-2.5-flare"],
-     Literal["gpt-image-2.5-flare-2026-09-08"], str
-    :vartype model: str or str or str or str or str or str or str or str or str or str
+     Literal["gpt-image-1-mini"], Literal["gpt-image-2"], Literal["gpt-image-2-2026-04-21"],
+     Literal["gpt-image-2.5-sunburst"], Literal["gpt-image-2.5-sunburst-2026-09-08"],
+     Literal["gpt-image-2.5-flare"], Literal["gpt-image-2.5-flare-2026-09-08"],
+     Literal["gpt-image-2.6-sunburst"], Literal["gpt-image-2.6-flare"], Literal["gpt-image-1.5"],
+     Literal["chatgpt-image-latest"], str
+    :vartype model: str or str or str or str or str or str or str or str or str or str or str or
+     str or str
+    :ivar complexity: Computation spent planning the image, independently of rendering quality.
+     Overrides the outer response's ``reasoning.effort`` for image generation. When omitted,
+     inherits a supported outer reasoning effort or uses the image model's configured default. For
+     SVG output, controls the reference image, not the SVG author's reasoning. Is one of the
+     following types: Literal["low"], Literal["medium"], Literal["high"]
+    :vartype complexity: str or str or str
     :ivar quality: The quality of the generated image. The GPT image models support ``low``,
      ``medium``, and ``high``. ``gpt-image-2.5-sunburst`` and ``gpt-image-2.5-flare``, including
      their ``2026-09-08`` snapshots, also support ``xhigh`` and ``max``. Default: ``auto``. Is one
@@ -15753,10 +16322,23 @@ class ImageGenTool(
      for models that allow automatic sizing. Is one of the following types: Literal["1024x1024"],
      Literal["1024x1536"], Literal["1536x1024"], Literal["auto"], str
     :vartype size: str or str or str or str or str
-    :ivar output_format: The output format of the generated image. One of ``png``, ``webp``, or
-     ``jpeg``. Default: ``png``. Is one of the following types: Literal["png"], Literal["webp"],
-     Literal["jpeg"]
-    :vartype output_format: str or str or str
+    :ivar output_format: The output format of the generated image. One of ``png``, ``webp``,
+     ``jpeg``, ``gif``, or ``svg``. Default: ``png``. GIF and SVG output require a model that
+     supports the selected format. GIF output does not support partial image streaming
+     (``partial_images`` greater than ``0``), ``input_image_mask``, or custom
+     ``output_compression``. Responses lifecycle events can still be streamed for GIF output. Is one
+     of the following types: Literal["png"], Literal["webp"], Literal["jpeg"], Literal["gif"],
+     Literal["svg"]
+    :vartype output_format: str or str or str or str or str
+    :ivar frame_count: Number of GIF frames. Requires ``output_format`` to be ``gif``. Default: 9.
+    :vartype frame_count: int
+    :ivar frame_duration_ms: Duration of each GIF frame in milliseconds, rounded to 10 ms. Requires
+     ``output_format`` to be ``gif``. Default: 200.
+    :vartype frame_duration_ms: int
+    :ivar svg: SVG author model settings. Requires ``output_format`` to be ``svg``. When SVG model
+     selection is enabled, omitting this object uses the outer response model. Otherwise, the
+     default SVG author is used and explicit model overrides are unavailable.
+    :vartype svg: ~azure.ai.projects.models.SvgParam
     :ivar output_compression: Compression level for the output image. Default: 100.
     :vartype output_compression: int
     :ivar moderation: Moderation level for the generated image. Default: ``auto``. Is either a
@@ -15797,20 +16379,33 @@ class ImageGenTool(
         Union[
             Literal["gpt-image-1"],
             Literal["gpt-image-1-mini"],
-            Literal["gpt-image-1.5"],
             Literal["gpt-image-2"],
             Literal["gpt-image-2-2026-04-21"],
             Literal["gpt-image-2.5-sunburst"],
             Literal["gpt-image-2.5-sunburst-2026-09-08"],
             Literal["gpt-image-2.5-flare"],
             Literal["gpt-image-2.5-flare-2026-09-08"],
+            Literal["gpt-image-2.6-sunburst"],
+            Literal["gpt-image-2.6-flare"],
+            Literal["gpt-image-1.5"],
+            Literal["chatgpt-image-latest"],
             str,
         ]
     ] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Is one of the following types: Literal[\"gpt-image-1\"], Literal[\"gpt-image-1-mini\"],
-     Literal[\"gpt-image-1.5\"], Literal[\"gpt-image-2\"], Literal[\"gpt-image-2-2026-04-21\"],
+     Literal[\"gpt-image-2\"], Literal[\"gpt-image-2-2026-04-21\"],
      Literal[\"gpt-image-2.5-sunburst\"], Literal[\"gpt-image-2.5-sunburst-2026-09-08\"],
-     Literal[\"gpt-image-2.5-flare\"], Literal[\"gpt-image-2.5-flare-2026-09-08\"], str"""
+     Literal[\"gpt-image-2.5-flare\"], Literal[\"gpt-image-2.5-flare-2026-09-08\"],
+     Literal[\"gpt-image-2.6-sunburst\"], Literal[\"gpt-image-2.6-flare\"],
+     Literal[\"gpt-image-1.5\"], Literal[\"chatgpt-image-latest\"], str"""
+    complexity: Optional[Literal["low", "medium", "high"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Computation spent planning the image, independently of rendering quality. Overrides the outer
+     response's ``reasoning.effort`` for image generation. When omitted, inherits a supported outer
+     reasoning effort or uses the image model's configured default. For SVG output, controls the
+     reference image, not the SVG author's reasoning. Is one of the following types:
+     Literal[\"low\"], Literal[\"medium\"], Literal[\"high\"]"""
     quality: Optional[Literal["low", "medium", "high", "xhigh", "max", "auto"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -15832,11 +16427,24 @@ class ImageGenTool(
      ``1536x1024``, and ``1024x1536`` are supported by the GPT image models; ``auto`` is supported
      for models that allow automatic sizing. Is one of the following types: Literal[\"1024x1024\"],
      Literal[\"1024x1536\"], Literal[\"1536x1024\"], Literal[\"auto\"], str"""
-    output_format: Optional[Literal["png", "webp", "jpeg"]] = rest_field(
+    output_format: Optional[Literal["png", "webp", "jpeg", "gif", "svg"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """The output format of the generated image. One of ``png``, ``webp``, or ``jpeg``. Default:
-     ``png``. Is one of the following types: Literal[\"png\"], Literal[\"webp\"], Literal[\"jpeg\"]"""
+    """The output format of the generated image. One of ``png``, ``webp``, ``jpeg``, ``gif``, or
+     ``svg``. Default: ``png``. GIF and SVG output require a model that supports the selected
+     format. GIF output does not support partial image streaming (``partial_images`` greater than
+     ``0``), ``input_image_mask``, or custom ``output_compression``. Responses lifecycle events can
+     still be streamed for GIF output. Is one of the following types: Literal[\"png\"],
+     Literal[\"webp\"], Literal[\"jpeg\"], Literal[\"gif\"], Literal[\"svg\"]"""
+    frame_count: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Number of GIF frames. Requires ``output_format`` to be ``gif``. Default: 9."""
+    frame_duration_ms: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Duration of each GIF frame in milliseconds, rounded to 10 ms. Requires ``output_format`` to be
+     ``gif``. Default: 200."""
+    svg: Optional["_models.SvgParam"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """SVG author model settings. Requires ``output_format`` to be ``svg``. When SVG model selection
+     is enabled, omitting this object uses the outer response model. Otherwise, the default SVG
+     author is used and explicit model overrides are unavailable."""
     output_compression: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Compression level for the output image. Default: 100."""
     moderation: Optional[Literal["auto", "low"]] = rest_field(
@@ -15887,21 +16495,28 @@ class ImageGenTool(
             Union[
                 Literal["gpt-image-1"],
                 Literal["gpt-image-1-mini"],
-                Literal["gpt-image-1.5"],
                 Literal["gpt-image-2"],
                 Literal["gpt-image-2-2026-04-21"],
                 Literal["gpt-image-2.5-sunburst"],
                 Literal["gpt-image-2.5-sunburst-2026-09-08"],
                 Literal["gpt-image-2.5-flare"],
                 Literal["gpt-image-2.5-flare-2026-09-08"],
+                Literal["gpt-image-2.6-sunburst"],
+                Literal["gpt-image-2.6-flare"],
+                Literal["gpt-image-1.5"],
+                Literal["chatgpt-image-latest"],
                 str,
             ]
         ] = None,
+        complexity: Optional[Literal["low", "medium", "high"]] = None,
         quality: Optional[Literal["low", "medium", "high", "xhigh", "max", "auto"]] = None,
         size: Optional[
             Union[Literal["1024x1024"], Literal["1024x1536"], Literal["1536x1024"], Literal["auto"], str]
         ] = None,
-        output_format: Optional[Literal["png", "webp", "jpeg"]] = None,
+        output_format: Optional[Literal["png", "webp", "jpeg", "gif", "svg"]] = None,
+        frame_count: Optional[int] = None,
+        frame_duration_ms: Optional[int] = None,
+        svg: Optional["_models.SvgParam"] = None,
         output_compression: Optional[int] = None,
         moderation: Optional[Literal["auto", "low"]] = None,
         background: Optional[Literal["transparent", "opaque", "auto"]] = None,
@@ -20002,16 +20617,17 @@ class LiveInitialSessionAudioOutputParam(_Model):  # pylint: disable=docstring-k
     :ivar voice: The voice used for Live speech, as a built-in voice name or a custom voice object
      containing its ID. Defaults to ``marin`` and cannot change after startup. Is one of the
      following types: str, Literal["alloy"], Literal["ash"], Literal["ballad"], Literal["beacon"],
-     Literal["bossa"], Literal["brise"], Literal["cedar"], Literal["cinder"], Literal["coral"],
-     Literal["delta"], Literal["echo"], Literal["flitz"], Literal["gleam"], Literal["harema"],
-     Literal["juni"], Literal["marin"], Literal["meridian"], Literal["nira"], Literal["noeul"],
-     Literal["nuri"], Literal["quartz"], Literal["ripple"], Literal["sage"], Literal["shida"],
-     Literal["shimmer"], Literal["sillage"], Literal["stone"], Literal["tempo"], Literal["verse"],
-     Literal["vesper"], Literal["willow"], LiveCustomVoiceParam
+     Literal["bossa"], Literal["brise"], Literal["calandria"], Literal["cedar"], Literal["cinder"],
+     Literal["compas"], Literal["coral"], Literal["delta"], Literal["destello"], Literal["echo"],
+     Literal["flitz"], Literal["gleam"], Literal["halo"], Literal["harema"], Literal["hornero"],
+     Literal["juni"], Literal["luciernaga"], Literal["marin"], Literal["meridian"], Literal["nira"],
+     Literal["noeul"], Literal["nuri"], Literal["pearl"], Literal["quartz"], Literal["ripple"],
+     Literal["sage"], Literal["shida"], Literal["shimmer"], Literal["sillage"], Literal["stone"],
+     Literal["tempo"], Literal["verse"], Literal["vesper"], Literal["willow"], LiveCustomVoiceParam
     :vartype voice: str or str or str or str or str or str or str or str or str or str or str or
      str or str or str or str or str or str or str or str or str or str or str or str or str or str
-     or str or str or str or str or str or str or str or
-     ~azure.ai.projects.models.LiveCustomVoiceParam
+     or str or str or str or str or str or str or str or str or str or str or str or str or str or
+     str or ~azure.ai.projects.models.LiveCustomVoiceParam
     """
 
     voice: Optional[
@@ -20023,20 +20639,27 @@ class LiveInitialSessionAudioOutputParam(_Model):  # pylint: disable=docstring-k
             Literal["beacon"],
             Literal["bossa"],
             Literal["brise"],
+            Literal["calandria"],
             Literal["cedar"],
             Literal["cinder"],
+            Literal["compas"],
             Literal["coral"],
             Literal["delta"],
+            Literal["destello"],
             Literal["echo"],
             Literal["flitz"],
             Literal["gleam"],
+            Literal["halo"],
             Literal["harema"],
+            Literal["hornero"],
             Literal["juni"],
+            Literal["luciernaga"],
             Literal["marin"],
             Literal["meridian"],
             Literal["nira"],
             Literal["noeul"],
             Literal["nuri"],
+            Literal["pearl"],
             Literal["quartz"],
             Literal["ripple"],
             Literal["sage"],
@@ -20054,13 +20677,15 @@ class LiveInitialSessionAudioOutputParam(_Model):  # pylint: disable=docstring-k
     """The voice used for Live speech, as a built-in voice name or a custom voice object containing
      its ID. Defaults to ``marin`` and cannot change after startup. Is one of the following types:
      str, Literal[\"alloy\"], Literal[\"ash\"], Literal[\"ballad\"], Literal[\"beacon\"],
-     Literal[\"bossa\"], Literal[\"brise\"], Literal[\"cedar\"], Literal[\"cinder\"],
-     Literal[\"coral\"], Literal[\"delta\"], Literal[\"echo\"], Literal[\"flitz\"],
-     Literal[\"gleam\"], Literal[\"harema\"], Literal[\"juni\"], Literal[\"marin\"],
-     Literal[\"meridian\"], Literal[\"nira\"], Literal[\"noeul\"], Literal[\"nuri\"],
-     Literal[\"quartz\"], Literal[\"ripple\"], Literal[\"sage\"], Literal[\"shida\"],
-     Literal[\"shimmer\"], Literal[\"sillage\"], Literal[\"stone\"], Literal[\"tempo\"],
-     Literal[\"verse\"], Literal[\"vesper\"], Literal[\"willow\"], LiveCustomVoiceParam"""
+     Literal[\"bossa\"], Literal[\"brise\"], Literal[\"calandria\"], Literal[\"cedar\"],
+     Literal[\"cinder\"], Literal[\"compas\"], Literal[\"coral\"], Literal[\"delta\"],
+     Literal[\"destello\"], Literal[\"echo\"], Literal[\"flitz\"], Literal[\"gleam\"],
+     Literal[\"halo\"], Literal[\"harema\"], Literal[\"hornero\"], Literal[\"juni\"],
+     Literal[\"luciernaga\"], Literal[\"marin\"], Literal[\"meridian\"], Literal[\"nira\"],
+     Literal[\"noeul\"], Literal[\"nuri\"], Literal[\"pearl\"], Literal[\"quartz\"],
+     Literal[\"ripple\"], Literal[\"sage\"], Literal[\"shida\"], Literal[\"shimmer\"],
+     Literal[\"sillage\"], Literal[\"stone\"], Literal[\"tempo\"], Literal[\"verse\"],
+     Literal[\"vesper\"], Literal[\"willow\"], LiveCustomVoiceParam"""
 
     @overload
     def __init__(
@@ -20075,20 +20700,27 @@ class LiveInitialSessionAudioOutputParam(_Model):  # pylint: disable=docstring-k
                 Literal["beacon"],
                 Literal["bossa"],
                 Literal["brise"],
+                Literal["calandria"],
                 Literal["cedar"],
                 Literal["cinder"],
+                Literal["compas"],
                 Literal["coral"],
                 Literal["delta"],
+                Literal["destello"],
                 Literal["echo"],
                 Literal["flitz"],
                 Literal["gleam"],
+                Literal["halo"],
                 Literal["harema"],
+                Literal["hornero"],
                 Literal["juni"],
+                Literal["luciernaga"],
                 Literal["marin"],
                 Literal["meridian"],
                 Literal["nira"],
                 Literal["noeul"],
                 Literal["nuri"],
+                Literal["pearl"],
                 Literal["quartz"],
                 Literal["ripple"],
                 Literal["sage"],
@@ -22528,6 +23160,8 @@ class LiveSessionCreateParams(_Model):  # pylint: disable=docstring-keyword-shou
 
     :ivar model: Required. "gpt-live-1"
     :vartype model: str or ~azure.ai.projects.models.ModelIdsLive
+    :ivar safety_identifier:
+    :vartype safety_identifier: str
     :ivar instructions:
     :vartype instructions: str
     :ivar input: Ordered text-only history supplied before startup. Supports developer, user, and
@@ -22553,6 +23187,7 @@ class LiveSessionCreateParams(_Model):  # pylint: disable=docstring-keyword-shou
 
     model: Union[str, "_models.ModelIdsLive"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Required. \"gpt-live-1\""""
+    safety_identifier: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     instructions: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     input: Optional[list["_models.LiveInitialItem"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
@@ -22588,6 +23223,7 @@ class LiveSessionCreateParams(_Model):  # pylint: disable=docstring-keyword-shou
         self,
         *,
         model: Union[str, "_models.ModelIdsLive"],
+        safety_identifier: Optional[str] = None,
         instructions: Optional[str] = None,
         input: Optional[list["_models.LiveInitialItem"]] = None,
         audio: Optional["_models.LiveInitialSessionAudioParam"] = None,
@@ -27105,6 +27741,43 @@ class RankingOptions(_Model):  # pylint: disable=docstring-keyword-should-match-
         super().__init__(*args, **kwargs)
 
 
+class ReadAccessPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A conversation-independent policy for delivering inbound messages to an Autopilot.
+
+    :ivar responds_to: The senders allowed to prompt the Autopilot. Currently, only ``allowlisted``
+     is supported in requests: it uses the instance's existing interaction allowlist, which
+     implicitly includes the instance manager. An empty array denies user messages. Trusted
+     lifecycle events are not governed by this policy. Clients must handle unrecognized values in
+     responses. Required.
+    :vartype responds_to: list[str or ~azure.ai.projects.models.ReadAccessResponder]
+    """
+
+    responds_to: list[Union[str, "_models.ReadAccessResponder"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The senders allowed to prompt the Autopilot. Currently, only ``allowlisted`` is supported in
+     requests: it uses the instance's existing interaction allowlist, which implicitly includes the
+     instance manager. An empty array denies user messages. Trusted lifecycle events are not
+     governed by this policy. Clients must handle unrecognized values in responses. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        responds_to: list[Union[str, "_models.ReadAccessResponder"]],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class RealtimeAudioFormats(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """RealtimeAudioFormats.
 
@@ -29614,7 +30287,8 @@ class RealtimeServerEvent(_Model):  # pylint: disable=docstring-keyword-should-m
     RealtimeServerEventInputAudioBufferTimeoutTriggered,
     VoiceAgentServerEventInputCollectionStatus, RealtimeServerEventMCPListToolsCompleted,
     RealtimeServerEventMCPListToolsFailed, RealtimeServerEventMCPListToolsInProgress,
-    RealtimeServerEventOutputAudioBufferCleared, RealtimeServerEventRateLimitsUpdated,
+    RealtimeServerEventOutputAudioBufferCleared, RealtimeServerEventOutputAudioBufferStarted,
+    RealtimeServerEventOutputAudioBufferStopped, RealtimeServerEventRateLimitsUpdated,
     VoiceAgentServerEventResponseAnimationBlendshapesDelta,
     VoiceAgentServerEventResponseAnimationBlendshapesDone,
     VoiceAgentServerEventResponseAnimationVisemeDelta,
@@ -30860,6 +31534,94 @@ class RealtimeServerEventOutputAudioBufferCleared(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.type = RealtimeServerEventType.OUTPUT_AUDIO_BUFFER_CLEARED  # type: ignore
+
+
+class RealtimeServerEventOutputAudioBufferStarted(
+    RealtimeServerEvent, discriminator="output_audio_buffer.started"
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
+    """**WebRTC/SIP Only:** Emitted when the server begins streaming audio to the client. This event
+    is emitted after an audio content part has been added (``response.content_part.added``) to the
+    response. `Learn more
+    <https://developers.openai.com/api/docs/guides/realtime-conversations#client-and-server-events-for-audio-in-webrtc>`_.
+
+    :ivar event_id: The unique ID of the server event. Required.
+    :vartype event_id: str
+    :ivar type: The event type, must be ``output_audio_buffer.started``. Required.
+     OUTPUT_AUDIO_BUFFER_STARTED.
+    :vartype type: str or ~azure.ai.projects.models.RealtimeServerEventType
+    :ivar response_id: The unique ID of the response that produced the audio. Required.
+    :vartype response_id: str
+    """
+
+    event_id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The unique ID of the server event. Required."""
+    type: Literal[RealtimeServerEventType.OUTPUT_AUDIO_BUFFER_STARTED] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """The event type, must be ``output_audio_buffer.started``. Required. OUTPUT_AUDIO_BUFFER_STARTED."""
+    response_id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The unique ID of the response that produced the audio. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        event_id: str,
+        response_id: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = RealtimeServerEventType.OUTPUT_AUDIO_BUFFER_STARTED  # type: ignore
+
+
+class RealtimeServerEventOutputAudioBufferStopped(
+    RealtimeServerEvent, discriminator="output_audio_buffer.stopped"
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
+    """**WebRTC/SIP Only:** Emitted when the output audio buffer has been completely drained on the
+    server, and no more audio is forthcoming. This event is emitted after the full response data
+    has been sent to the client (``response.done``). `Learn more
+    <https://developers.openai.com/api/docs/guides/realtime-conversations#client-and-server-events-for-audio-in-webrtc>`_.
+
+    :ivar event_id: The unique ID of the server event. Required.
+    :vartype event_id: str
+    :ivar type: The event type, must be ``output_audio_buffer.stopped``. Required.
+     OUTPUT_AUDIO_BUFFER_STOPPED.
+    :vartype type: str or ~azure.ai.projects.models.RealtimeServerEventType
+    :ivar response_id: The unique ID of the response that produced the audio. Required.
+    :vartype response_id: str
+    """
+
+    event_id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The unique ID of the server event. Required."""
+    type: Literal[RealtimeServerEventType.OUTPUT_AUDIO_BUFFER_STOPPED] = rest_discriminator(name="type", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """The event type, must be ``output_audio_buffer.stopped``. Required. OUTPUT_AUDIO_BUFFER_STOPPED."""
+    response_id: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """The unique ID of the response that produced the audio. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        event_id: str,
+        response_id: str,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.type = RealtimeServerEventType.OUTPUT_AUDIO_BUFFER_STOPPED  # type: ignore
 
 
 class RealtimeServerEventRateLimitsUpdated(
@@ -32962,12 +33724,19 @@ class ResponseUsageInputTokensDetails(_Model):  # pylint: disable=docstring-keyw
     :vartype cached_tokens: int
     :ivar cache_write_tokens: Required.
     :vartype cache_write_tokens: int
+    :ivar cache_write_tokens_details: The number of input tokens written to the cache, broken down
+     by retention period.
+    :vartype cache_write_tokens_details: ~azure.ai.projects.models.CacheWriteTokensDetails
     """
 
     cached_tokens: int = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Required."""
     cache_write_tokens: int = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Required."""
+    cache_write_tokens_details: Optional["_models.CacheWriteTokensDetails"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The number of input tokens written to the cache, broken down by retention period."""
 
     @overload
     def __init__(
@@ -32975,6 +33744,7 @@ class ResponseUsageInputTokensDetails(_Model):  # pylint: disable=docstring-keyw
         *,
         cached_tokens: int,
         cache_write_tokens: int,
+        cache_write_tokens_details: Optional["_models.CacheWriteTokensDetails"] = None,
     ) -> None: ...
 
     @overload
@@ -34528,8 +35298,6 @@ class SkillInlineContent(_Model):  # pylint: disable=docstring-keyword-should-ma
     :vartype compatibility: str
     :ivar metadata: Arbitrary key-value metadata for additional properties.
     :vartype metadata: dict[str, str]
-    :ivar allowed_tools: List of pre-approved tools the skill may use. Experimental.
-    :vartype allowed_tools: list[str]
     """
 
     description: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -34543,8 +35311,6 @@ class SkillInlineContent(_Model):  # pylint: disable=docstring-keyword-should-ma
     """Environment requirements or compatibility notes for the skill."""
     metadata: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Arbitrary key-value metadata for additional properties."""
-    allowed_tools: Optional[list[str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """List of pre-approved tools the skill may use. Experimental."""
 
     @overload
     def __init__(
@@ -34555,7 +35321,6 @@ class SkillInlineContent(_Model):  # pylint: disable=docstring-keyword-should-ma
         license: Optional[str] = None,
         compatibility: Optional[str] = None,
         metadata: Optional[dict[str, str]] = None,
-        allowed_tools: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -35309,6 +36074,75 @@ class SupervisedFineTuningDataGenerationJobOutputConfiguration(
         name: str,
         write_mode: Optional[Union[str, "_models.DataGenerationJobOutputWriteMode"]] = None,
         merge_file_id: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SvgParam(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Settings for the model that produces SVG output.
+
+    :ivar model: Overrides the SVG author model when model selection is enabled.
+    :vartype model: str
+    :ivar reasoning: Controls the SVG author's reasoning independently of reference image
+     generation.
+    :vartype reasoning: ~azure.ai.projects.models.SvgReasoningParam
+    """
+
+    model: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Overrides the SVG author model when model selection is enabled."""
+    reasoning: Optional["_models.SvgReasoningParam"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Controls the SVG author's reasoning independently of reference image generation."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        model: Optional[str] = None,
+        reasoning: Optional["_models.SvgReasoningParam"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class SvgReasoningParam(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Reasoning effort for SVG authoring. When omitted, uses the author model's default in both
+    Images and Responses.
+
+    :ivar effort: Controls how much effort the model should spend on reasoning for this request.
+     Known values are: "none", "minimal", "low", "medium", "high", "xhigh", and "max".
+    :vartype effort: str or ~azure.ai.projects.models.ReasoningEffortEnum
+    """
+
+    effort: Optional[Union[str, "_models.ReasoningEffortEnum"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Controls how much effort the model should spend on reasoning for this request. Known values
+     are: \"none\", \"minimal\", \"low\", \"medium\", \"high\", \"xhigh\", and \"max\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        effort: Optional[Union[str, "_models.ReasoningEffortEnum"]] = None,
     ) -> None: ...
 
     @overload
@@ -39480,6 +40314,12 @@ class UserConversationSimulationAudioEffectsConfiguration(
 class UserConversationSimulationConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Configures the number, length, audio effects, and simulated user behavior of conversations.
 
+    :ivar simulator_type: Simulator strategy used to drive the simulated user turns (``default`` or
+     ``adversarial``). When set on a test case's ``simulation_configuration``, overrides the
+     run-level ``default_simulation_configuration.simulator_type``. Known values are: "default" and
+     "adversarial".
+    :vartype simulator_type: str or
+     ~azure.ai.projects.models.UserConversationSimulationSimulatorType
     :ivar max_num_turns: Hard limit on turns in each conversation. When omitted, the service
      defaults to 20.
     :vartype max_num_turns: int
@@ -39499,6 +40339,13 @@ class UserConversationSimulationConfiguration(_Model):  # pylint: disable=docstr
      ~azure.ai.projects.models.UserConversationSimulationUserBehaviorConfiguration
     """
 
+    simulator_type: Optional[Union[str, "_models.UserConversationSimulationSimulatorType"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Simulator strategy used to drive the simulated user turns (``default`` or ``adversarial``).
+     When set on a test case's ``simulation_configuration``, overrides the run-level
+     ``default_simulation_configuration.simulator_type``. Known values are: \"default\" and
+     \"adversarial\"."""
     max_num_turns: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Hard limit on turns in each conversation. When omitted, the service defaults to 20."""
     conversation_repetitions: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -39522,6 +40369,7 @@ class UserConversationSimulationConfiguration(_Model):  # pylint: disable=docstr
     def __init__(
         self,
         *,
+        simulator_type: Optional[Union[str, "_models.UserConversationSimulationSimulatorType"]] = None,
         max_num_turns: Optional[int] = None,
         conversation_repetitions: Optional[int] = None,
         desired_num_turns: Optional[int] = None,
@@ -39546,6 +40394,12 @@ class UserConversationSimulationDefaultConfiguration(
     """Configures default conversation behavior and optional run-wide persistence of generated
     conversations.
 
+    :ivar simulator_type: Simulator strategy used to drive the simulated user turns (``default`` or
+     ``adversarial``). When set on a test case's ``simulation_configuration``, overrides the
+     run-level ``default_simulation_configuration.simulator_type``. Known values are: "default" and
+     "adversarial".
+    :vartype simulator_type: str or
+     ~azure.ai.projects.models.UserConversationSimulationSimulatorType
     :ivar max_num_turns: Hard limit on turns in each conversation. When omitted, the service
      defaults to 20.
     :vartype max_num_turns: int
@@ -39574,6 +40428,13 @@ class UserConversationSimulationDefaultConfiguration(
     :vartype output_conversation_dataset_name: str
     """
 
+    simulator_type: Optional[Union[str, "_models.UserConversationSimulationSimulatorType"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Simulator strategy used to drive the simulated user turns (``default`` or ``adversarial``).
+     When set on a test case's ``simulation_configuration``, overrides the run-level
+     ``default_simulation_configuration.simulator_type``. Known values are: \"default\" and
+     \"adversarial\"."""
     max_num_turns: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Hard limit on turns in each conversation. When omitted, the service defaults to 20."""
     conversation_repetitions: Optional[int] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -39609,6 +40470,7 @@ class UserConversationSimulationDefaultConfiguration(
     def __init__(
         self,
         *,
+        simulator_type: Optional[Union[str, "_models.UserConversationSimulationSimulatorType"]] = None,
         max_num_turns: Optional[int] = None,
         conversation_repetitions: Optional[int] = None,
         desired_num_turns: Optional[int] = None,
@@ -40410,8 +41272,9 @@ class VoiceAgentVoiceConfig(_Model):  # pylint: disable=docstring-keyword-should
     :ivar voice_temperature: The voice variation temperature. Applies to ``azure-standard``,
      ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
     :vartype voice_temperature: float
-    :ivar custom_lexicon_url: The URL of a custom pronunciation lexicon. Applies to
-     ``azure-standard``, ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
+    :ivar custom_lexicon_url: The URL of a custom pronunciation lexicon (PLS). Use an HTTPS URL or
+     a base64 data URL, for example ``data:application/pls+xml;base64,<base64-encoded PLS>``.
+     Applies to ``azure-standard``, ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
     :vartype custom_lexicon_url: str
     :ivar custom_text_normalization_url: The URL of a custom text-normalization configuration.
      Applies to ``azure-standard``, ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
@@ -40454,8 +41317,9 @@ class VoiceAgentVoiceConfig(_Model):  # pylint: disable=docstring-keyword-should
     """The voice variation temperature. Applies to ``azure-standard``, ``azure-custom``,
      ``azure-personal``, and ``avatar-voice-sync``."""
     custom_lexicon_url: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The URL of a custom pronunciation lexicon. Applies to ``azure-standard``, ``azure-custom``,
-     ``azure-personal``, and ``avatar-voice-sync``."""
+    """The URL of a custom pronunciation lexicon (PLS). Use an HTTPS URL or a base64 data URL, for
+     example ``data:application/pls+xml;base64,<base64-encoded PLS>``. Applies to
+     ``azure-standard``, ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``."""
     custom_text_normalization_url: Optional[str] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
@@ -40530,8 +41394,9 @@ class VoiceAgentAudioOutputConfig(VoiceAgentVoiceConfig):  # pylint: disable=doc
     :ivar voice_temperature: The voice variation temperature. Applies to ``azure-standard``,
      ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
     :vartype voice_temperature: float
-    :ivar custom_lexicon_url: The URL of a custom pronunciation lexicon. Applies to
-     ``azure-standard``, ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
+    :ivar custom_lexicon_url: The URL of a custom pronunciation lexicon (PLS). Use an HTTPS URL or
+     a base64 data URL, for example ``data:application/pls+xml;base64,<base64-encoded PLS>``.
+     Applies to ``azure-standard``, ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
     :vartype custom_lexicon_url: str
     :ivar custom_text_normalization_url: The URL of a custom text-normalization configuration.
      Applies to ``azure-standard``, ``azure-custom``, ``azure-personal``, and ``avatar-voice-sync``.
@@ -44033,6 +44898,8 @@ class VoiceAgentLiveSessionResource(_Model):  # pylint: disable=docstring-keywor
 
     :ivar model: Required. "gpt-live-1"
     :vartype model: str or ~azure.ai.projects.models.ModelIdsLive
+    :ivar safety_identifier:
+    :vartype safety_identifier: str
     :ivar instructions:
     :vartype instructions: str
     :ivar input: Ordered text-only history supplied before startup. Supports developer, user, and
@@ -44068,6 +44935,7 @@ class VoiceAgentLiveSessionResource(_Model):  # pylint: disable=docstring-keywor
 
     model: Union[str, "_models.ModelIdsLive"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Required. \"gpt-live-1\""""
+    safety_identifier: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     instructions: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     input: Optional[list["_models.LiveInitialItem"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
@@ -44116,6 +44984,7 @@ class VoiceAgentLiveSessionResource(_Model):  # pylint: disable=docstring-keywor
         model: Union[str, "_models.ModelIdsLive"],
         id: str,  # pylint: disable=redefined-builtin
         expires_at: int,
+        safety_identifier: Optional[str] = None,
         instructions: Optional[str] = None,
         input: Optional[list["_models.LiveInitialItem"]] = None,
         audio: Optional["_models.LiveInitialSessionAudioParam"] = None,

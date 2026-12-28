@@ -50,7 +50,7 @@ from .._models import (
 )
 from .._shared.base_client import StorageAccountHostsMixin
 from .._shared.base_client_async import AsyncStorageAccountHostsMixin
-from ._session_async import SessionProvider
+from ._session_async import SessionCache
 
 class BlobClient(  # type: ignore[misc]
     AsyncStorageAccountHostsMixin,
@@ -83,7 +83,7 @@ class BlobClient(  # type: ignore[misc]
         min_large_block_upload_threshold: int = 4 * 1024 * 1024 + 1,
         use_byte_buffer: Optional[bool] = None,
         use_session: bool = False,
-        session_provider: Optional[SessionProvider] = None,
+        session_cache: Optional[SessionCache] = None,
         session_account_name: Optional[str] = None,
         **kwargs: Any
     ) -> None: ...
@@ -218,6 +218,8 @@ class BlobClient(  # type: ignore[misc]
         encoding: str,
         progress_hook: Optional[Callable[[int, int], Awaitable[None]]] = None,
         disable_etag_lock: bool = False,
+        streaming_retry_total: int = 2,
+        streaming_retry_backoff: float = 1,
         decompress: Optional[bool] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
@@ -241,6 +243,8 @@ class BlobClient(  # type: ignore[misc]
         encoding: None = None,
         progress_hook: Optional[Callable[[int, int], Awaitable[None]]] = None,
         disable_etag_lock: bool = False,
+        streaming_retry_total: int = 2,
+        streaming_retry_backoff: float = 1,
         decompress: Optional[bool] = None,
         timeout: Optional[int] = None,
         **kwargs: Any
@@ -264,6 +268,8 @@ class BlobClient(  # type: ignore[misc]
         encoding: Optional[str] = None,
         progress_hook: Optional[Callable[[int, int], Awaitable[None]]] = None,
         disable_etag_lock: bool = False,
+        streaming_retry_total: int = 2,
+        streaming_retry_backoff: float = 1,
         decompress: Optional[bool] = None,
         timeout: Optional[int] = None,
         **kwargs: Any

@@ -26,7 +26,7 @@ from ._shared.models import (
     UserDelegationKey,
     Services,
 )
-from ._session import ContainerSessionProvider, Session, SessionProvider
+from ._session import Session, TokenCredentialSessionCache
 from ._generated.models import RehydratePriority
 from ._models import (
     BlobType,
@@ -279,6 +279,5 @@ __all__ = [
     "ObjectReplicationRule",
     "Services",
     "Session",
-    "SessionProvider",
-    "ContainerSessionProvider",
+    "TokenCredentialSessionCache",
 ]

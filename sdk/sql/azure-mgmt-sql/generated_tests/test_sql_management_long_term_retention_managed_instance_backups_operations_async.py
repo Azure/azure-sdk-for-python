@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -38,6 +39,78 @@ class TestSqlManagementLongTermRetentionManagedInstanceBackupsOperationsAsync(Az
     async def test_long_term_retention_managed_instance_backups_begin_delete_by_resource_group(self, resource_group):
         response = await (
             await self.client.long_term_retention_managed_instance_backups.begin_delete_by_resource_group(
+                resource_group_name=resource_group.name,
+                location_name="str",
+                managed_instance_name="str",
+                database_name="str",
+                backup_name="str",
+            )
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_long_term_retention_managed_instance_backups_begin_lock_time_based_immutability_by_resource_group(
+        self, resource_group
+    ):
+        response = await (
+            await self.client.long_term_retention_managed_instance_backups.begin_lock_time_based_immutability_by_resource_group(
+                resource_group_name=resource_group.name,
+                location_name="str",
+                managed_instance_name="str",
+                database_name="str",
+                backup_name="str",
+            )
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_long_term_retention_managed_instance_backups_begin_remove_legal_hold_immutability_by_resource_group(
+        self, resource_group
+    ):
+        response = await (
+            await self.client.long_term_retention_managed_instance_backups.begin_remove_legal_hold_immutability_by_resource_group(
+                resource_group_name=resource_group.name,
+                location_name="str",
+                managed_instance_name="str",
+                database_name="str",
+                backup_name="str",
+            )
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_long_term_retention_managed_instance_backups_begin_remove_time_based_immutability_by_resource_group(
+        self, resource_group
+    ):
+        response = await (
+            await self.client.long_term_retention_managed_instance_backups.begin_remove_time_based_immutability_by_resource_group(
+                resource_group_name=resource_group.name,
+                location_name="str",
+                managed_instance_name="str",
+                database_name="str",
+                backup_name="str",
+            )
+        ).result()  # call '.result()' to poll until service return final result
+
+        # please add some check logic here by yourself
+        # ...
+
+    @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
+    @recorded_by_proxy_async
+    async def test_long_term_retention_managed_instance_backups_begin_set_legal_hold_immutability_by_resource_group(
+        self, resource_group
+    ):
+        response = await (
+            await self.client.long_term_retention_managed_instance_backups.begin_set_legal_hold_immutability_by_resource_group(
                 resource_group_name=resource_group.name,
                 location_name="str",
                 managed_instance_name="str",

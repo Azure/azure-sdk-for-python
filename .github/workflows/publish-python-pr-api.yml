@@ -1,0 +1,32 @@
+name: Publish Python PR API
+
+on:
+  check_run:
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Azure/azure-sdk-for-python' &&
+      github.event.check_run.app.id == 9426 &&
+      github.event.check_run.name == 'python - pullrequest (Build Build Extended)' &&
+      contains(fromJSON('["success", "neutral"]'), github.event.check_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      # Use the trusted default branch, not the PR checkout. Treat build artifacts as data only.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/workflows/scripts
+
+      - name: Publish Python API to the PR Artifacts tab
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/workflows/scripts/publish_python_pr_api.py

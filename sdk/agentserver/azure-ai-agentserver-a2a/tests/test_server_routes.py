@@ -255,6 +255,22 @@ async def test_binds_and_resets_platform_request_context(client_factory, path):
     assert get_request_context().session_id is None
 
 
+def test_a2a_core_dependency_floor():
+    from importlib.metadata import requires, version
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+
+    requirements = (Requirement(value) for value in requires("azure-ai-agentserver-a2a") or [])
+    core = next(value for value in requirements if value.name == "azure-ai-agentserver-core")
+    package_version = Version(version("azure-ai-agentserver-a2a"))
+    if package_version.pre and package_version.pre[0] == "a":
+        assert core.specifier.contains(Version(version("azure-ai-agentserver-core")), prereleases=True)
+    else:
+        assert "2.4.0b2" in core.specifier
+        assert "2.4.0b1" not in core.specifier
+        assert "2.3.1b1" not in core.specifier
+
+
 @pytest.mark.asyncio
 async def test_platform_context_is_limited_to_a2a_routes(client_factory):
     async def inspect_context(_request: Request) -> JSONResponse:

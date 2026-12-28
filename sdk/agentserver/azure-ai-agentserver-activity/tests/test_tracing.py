@@ -256,3 +256,216 @@ async def test_handler_child_spans_share_invoke_agent_trace(asgi_client, span_co
     assert observed["trace_id"] == root_trace_id
 
 
+
+
+# --------------------------------------------------------------------------- #
+# Public session name telemetry tests (AC1-AC3)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "session_headers",
+    [
+        {"x-agent-session-id": "cust-public-01"},
+        {
+            "x-agent-session-id": "cust-public-01",
+            "baggage": "azure.ai.agentserver.session_id=other-baggage-01",
+        },
+        {"baggage": "azure.ai.agentserver.session_id=cust-public-01"},
+    ],
+)
+async def test_ac1_query_with_platform_header_uses_header_for_telemetry_only(
+    asgi_client, span_collector, monkeypatch, caplog, session_headers
+):
+    import logging
+    from azure.ai.agentserver.core import get_request_context
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    observed: dict = {}
+
+    async def handle(_request):
+        observed["baggage_session"] = get_baggage("azure.ai.agentserver.session_id")
+        observed["ctx_session"] = get_request_context().session_id
+        return JSONResponse({"ok": True})
+
+    app = ActivityAgentServerHost(request_handler=handle, configure_observability=None)
+    headers = {
+        "Authorization": "Bearer test-token",
+        **session_headers,
+    }
+    with caplog.at_level(logging.INFO, logger="azure.ai.agentserver.activity.host"):
+        async with asgi_client(app) as client:
+            resp = await client.post(
+                "/activity/messages?agent_session_id=query-x",
+                json={"type": "message", "text": "hello", "conversation": {"id": "conv-1"}},
+                headers=headers,
+            )
+
+    assert resp.status_code == 200
+    assert resp.headers["x-agent-session-id"] == "query-x"
+    assert observed["ctx_session"] == "query-x"
+    assert observed["baggage_session"] == "cust-public-01"
+
+    span = _find_invoke_span(span_collector)
+    assert span is not None
+    assert dict(span.attributes or {})["microsoft.session.id"] == "cust-public-01"
+
+    received = [r for r in caplog.records if "Activity request received" in r.getMessage()]
+    sent = [r for r in caplog.records if "Activity response sent" in r.getMessage()]
+    assert received and sent
+    for rec in received + sent:
+        assert "session_id=cust-public-01" in rec.getMessage()
+        assert getattr(rec, "SessionId", None) == "cust-public-01"
+    assert "Failed to detach context" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "rejection_case,body,extra_headers",
+    [
+        ("invalid_original_subject", b'{"type":"message"}', {"x-ms-original-subject": "malformed"}),
+        ("invalid_json", b"{not-json", {}),
+        ("non_object_payload", b"[1, 2, 3]", {}),
+    ],
+)
+async def test_ac1_early_rejections_use_public_session_in_logs_and_otel(
+    asgi_client, monkeypatch, caplog, rejection_case, body, extra_headers
+):
+    import logging
+    from azure.ai.agentserver.core._tracing import _BaggageLogRecordProcessor
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    proc = _BaggageLogRecordProcessor(session_id="wp-native-01")
+    otel_sessions: list[str] = []
+
+    class _Rec:
+        def __init__(self) -> None:
+            self.attributes: dict = {}
+
+    class _Data:
+        def __init__(self) -> None:
+            self.log_record = _Rec()
+
+    class _Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            if "Activity request rejected" in record.getMessage():
+                d = _Data()
+                proc.on_emit(d)
+                otel_sessions.append(d.log_record.attributes.get("microsoft.session.id", ""))
+
+    act_logger = logging.getLogger("azure.ai.agentserver.activity.host")
+    cap_handler = _Capture()
+    act_logger.addHandler(cap_handler)
+    try:
+
+        async def _noop_handle(_request):
+            return JSONResponse({})
+
+        app = ActivityAgentServerHost(request_handler=_noop_handle, configure_observability=None)
+        headers = {
+            "Authorization": "Bearer test-token",
+            "Content-Type": "application/json",
+            "x-agent-session-id": "cust-public-01",
+            **extra_headers,
+        }
+        with caplog.at_level(logging.WARNING, logger="azure.ai.agentserver.activity.host"):
+            async with asgi_client(app) as client:
+                resp = await client.post(
+                    "/activity/messages?agent_session_id=query-x",
+                    content=body,
+                    headers=headers,
+                )
+    finally:
+        act_logger.removeHandler(cap_handler)
+
+    assert resp.status_code == 400
+    assert resp.headers["x-agent-session-id"] == "query-x"
+    rejected = [r for r in caplog.records if "Activity request rejected" in r.getMessage()]
+    assert rejected, f"Expected rejection log for {rejection_case}"
+    assert f"reason={rejection_case}" in rejected[0].getMessage()
+    assert "session_id=cust-public-01" in rejected[0].getMessage()
+    assert getattr(rejected[0], "SessionId", None) == "cust-public-01"
+    assert otel_sessions == ["cust-public-01"]
+    assert "Failed to detach context" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "extra_headers",
+    [
+        {},
+        {"baggage": "azure.ai.agentserver.session_id=other-baggage-01"},
+    ],
+)
+async def test_ac2_core_2_3_0_shape_without_middleware_override_still_uses_header(
+    asgi_client, span_collector, monkeypatch, caplog, extra_headers
+):
+    import logging
+    from azure.ai.agentserver.core import _tracing as core_tracing
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    monkeypatch.setattr(core_tracing, "_valid_session_id", lambda _v: None, raising=False)
+
+    observed: dict = {}
+
+    async def handle(_request):
+        observed["baggage_session"] = get_baggage("azure.ai.agentserver.session_id")
+        return JSONResponse({"ok": True})
+
+    app = ActivityAgentServerHost(request_handler=handle, configure_observability=None)
+    headers = {
+        "Authorization": "Bearer test-token",
+        "x-agent-session-id": "cust-public-01",
+        **extra_headers,
+    }
+
+    with caplog.at_level(logging.INFO, logger="azure.ai.agentserver.activity.host"):
+        async with asgi_client(app) as client:
+            resp = await client.post(
+                "/activity/messages?agent_session_id=query-x",
+                json={"type": "message", "text": "hello"},
+                headers=headers,
+            )
+            rej = await client.post(
+                "/activity/messages?agent_session_id=query-x",
+                content=b"{bad-json",
+                headers={**headers, "Content-Type": "application/json"},
+            )
+
+    assert resp.status_code == 200
+    assert resp.headers["x-agent-session-id"] == "query-x"
+    assert observed["baggage_session"] == "cust-public-01"
+    span = _find_invoke_span(span_collector)
+    assert span is not None
+    assert dict(span.attributes or {})["microsoft.session.id"] == "cust-public-01"
+
+    assert rej.status_code == 400
+    assert rej.headers["x-agent-session-id"] == "query-x"
+    rejected = [r for r in caplog.records if "Activity request rejected" in r.getMessage()]
+    assert rejected
+    assert getattr(rejected[0], "SessionId", None) == "cust-public-01"
+    assert "session_id=cust-public-01" in rejected[0].getMessage()
+
+
+def test_ac3_enrich_record_guards_non_str_baggage() -> None:
+    import logging
+    from opentelemetry import baggage as _otel_baggage, context as _otel_context
+    from azure.ai.agentserver.activity._activity import _enrich_record
+    from azure.ai.agentserver.core import (
+        FoundryAgentRequestContext,
+        reset_request_context,
+        set_request_context,
+    )
+
+    ctx_tok = set_request_context(FoundryAgentRequestContext(session_id="fallback-session"))
+    bag_tok = _otel_context.attach(
+        _otel_baggage.set_baggage("azure.ai.agentserver.session_id", 12345, context=_otel_context.get_current())
+    )
+    try:
+        record = logging.LogRecord("test", logging.INFO, __file__, 1, "msg", (), None)
+        _enrich_record(record)
+        assert getattr(record, "SessionId") == "fallback-session"
+    finally:
+        _otel_context.detach(bag_tok)
+        reset_request_context(ctx_tok)

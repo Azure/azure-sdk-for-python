@@ -1,4 +1,4 @@
 directory: specification/resources/resource-manager/Microsoft.Resources/deploymentStacks
-commit: 2d6a141062015bb3db923d5442af293954b36a38
+commit: 27731940fbefb9f976cc56b92e67d51983c471d6
 repo: Azure/azure-rest-api-specs
 additionalDirectories: 

@@ -10,6 +10,7 @@ Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python
 """
 from typing import Any, List, IO, Optional, Union, overload, MutableMapping
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 import jwt
 from azure.core.credentials import AzureKeyCredential
 from azure.core.rest import HttpRequest, HttpResponse
@@ -25,13 +26,30 @@ from azure.core.exceptions import (
     map_error,
 )
 from azure.core.utils import case_insensitive_dict
+from . import _operations
 from ._operations import (
     _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated,
     JSON,
-    _SERIALIZER,
     ClsType,
 )
+from .._utils.serialization import Serializer
 from ..models import GroupMember
+
+
+def _validate_path_parameter(name: str, value: str) -> None:
+    if value in (".", ".."):
+        raise ValueError(f"{name} cannot be '.' or '..'.")
+
+
+class _RequestSerializer(Serializer):
+    def url(self, name: str, data: Any, data_type: str, **kwargs: Any) -> str:
+        value = super().url(name, data, data_type, **kwargs)
+        _validate_path_parameter(name, value)
+        return value
+
+
+_SERIALIZER = _RequestSerializer()
+_SERIALIZER.client_side_validation = False
 
 
 def get_token_by_key(endpoint: str, path: str, hub: str, key: str, **kwargs: Any) -> str:
@@ -543,7 +561,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         # Switch from http(s) to ws(s) scheme
 
         client_endpoint = "ws" + endpoint[4:]
-        hub = self._config.hub
+        hub = self._serialize.url("hub", self._config.hub, "str")
         # Example URL for Default Client Type: https://<service-name>.webpubsub.azure.com/client/hubs/<hub>
         #                 MQTT Client Type: https://<service-name>.webpubsub.azure.com/clients/mqtt/hubs/<hub>
         #                 SocketIO Client Type: https://<service-name>.webpubsub.azure.com/clients/socketio/hubs/<hub>
@@ -583,6 +601,11 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
     get_client_access_token.metadata = {"url": "/api/hubs/{hub}/:generateToken"}  # type: ignore
 
+    @wraps(WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group)
+    def list_connections_in_group(self, group: str, **kwargs: Any) -> ItemPaged[GroupMember]:
+        _validate_path_parameter("group", group)
+        return super().list_connections_in_group(group, **kwargs)
+
     @distributed_trace
     def list_connections(self, *, group: str, top: Optional[int] = None, **kwargs: Any) -> ItemPaged[GroupMember]:
         """List connections in a group.
@@ -611,8 +634,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
                     assert member.connection_id is not None
 
         """
-        # Call the base implementation to get ItemPaged[dict]
-        paged_json = super().list_connections_in_group(group=group, top=top, **kwargs)
+        paged_json = self.list_connections_in_group(group=group, top=top, **kwargs)
 
         # Wrap the iterator to convert each item to GroupMember
         class GroupMemberPaged(ItemPaged):
@@ -1316,3 +1338,5 @@ def patch_sdk():
     you can't accomplish using the techniques described in
     https://aka.ms/azsdk/python/dpcodegen/python/customize
     """
+    # The generated request builders are shared by sync and async clients and use a module-level serializer.
+    _operations._SERIALIZER = _SERIALIZER  # pylint: disable=protected-access

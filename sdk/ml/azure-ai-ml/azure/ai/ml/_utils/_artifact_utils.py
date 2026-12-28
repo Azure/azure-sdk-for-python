@@ -5,30 +5,83 @@ import copy
 import errno
 import hashlib
 import logging
+import ntpath
 import os
 import re
 import shutil
 import subprocess
 import tempfile
 import time
-import zipfile
 import urllib.parse
+import zipfile
 from collections import defaultdict
 from io import BytesIO
 from pathlib import Path, PureWindowsPath
 from threading import Lock
-from typing import List, Optional, Sequence, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 from typing_extensions import Literal
 
+from azure.ai.ml.constants._common import DefaultOpenEncoding
 from azure.core.exceptions import AzureError, HttpResponseError
 
-from azure.ai.ml.constants._common import DefaultOpenEncoding
-
 from ._http_utils import HttpPipeline
-from .utils import get_base_directory_for_cache
+from .utils import ensure_private_directory, get_base_directory_for_cache, is_path_inside_directory
 
 _logger = logging.getLogger(__name__)
+
+
+def _is_reserved_windows_name(name: str) -> bool:
+    # pathlib.PurePath.is_reserved() is deprecated in Python 3.13 and removed in 3.15.
+    is_reserved = getattr(ntpath, "isreserved", None)  # cspell:ignore isreserved
+    if is_reserved is not None:
+        return bool(is_reserved(name))
+    return PureWindowsPath(name).is_reserved()  # pylint: disable=deprecated-method
+
+
+def _run_azure_cli(command: Sequence[str], *, encoding: Optional[str] = None) -> subprocess.CompletedProcess:
+    env = None
+    if os.name == "nt":
+        launcher = Path(command[0])
+        if launcher.suffix.lower() == ".exe":
+            command = [str(launcher.absolute()), *command[1:]]
+        else:
+            prefix, installer = _windows_azure_cli_python(launcher)
+            command = [*prefix, *command[1:]]
+            env = {**os.environ, "AZ_INSTALLER": installer}
+    return subprocess.run(
+        command, capture_output=True, encoding=encoding, errors="replace" if encoding else None, check=False, env=env
+    )
+
+
+def _windows_azure_cli_python(launcher: Path) -> Tuple[List[str], str]:
+    name = launcher.name.lower()
+    directory = launcher.parent
+    if name == "az.cmd" and directory.name.lower() == "shims":
+        # Scoop sets this to the installed ZIP's bin directory.
+        cli_path = os.environ.get("AZURE_CLI_PATH")
+        if cli_path:
+            candidate = Path(cli_path)
+            if candidate.is_absolute() and candidate.name.lower() == "bin" and (candidate / "az.cmd").is_file():
+                directory = candidate
+
+    layout = directory.name.lower()
+    python = (directory.parent / "python.exe").absolute()
+    installer = {"wbin": "MSI", "bin": "ZIP"}.get(layout)  # cspell:ignore wbin
+    # Match the MSI and ZIP entry points in Azure/azure-cli's build_scripts/windows/scripts.
+    if name == "az.cmd" and installer and python.is_file():
+        return [str(python), "-IBm", "azure.cli"], installer
+    if name == "az.bat" and layout == "scripts":
+        # Virtual environments put Python beside az.bat; conda puts it at the environment root.
+        adjacent_python = (directory / "python.exe").absolute()
+        if adjacent_python.is_file():
+            python = adjacent_python
+        if python.is_file():
+            return [str(python), "-Im", "azure.cli"], "PIP"
+    raise RuntimeError(
+        f"Unsupported Windows Azure CLI launcher: {launcher.absolute()}. "
+        "Put the Azure CLI MSI wbin or ZIP bin directory ahead of it on PATH."  # cspell:ignore wbin
+    )
 
 
 class ArtifactCache:
@@ -40,7 +93,8 @@ class ArtifactCache:
     """
 
     # artifact cache is shared across SDK versions and across workspaces/registries
-    DEFAULT_DISK_CACHE_DIRECTORY = get_base_directory_for_cache().joinpath(
+    _DEFAULT_CACHE_ROOT = get_base_directory_for_cache()
+    DEFAULT_DISK_CACHE_DIRECTORY = _DEFAULT_CACHE_ROOT.joinpath(
         "components",
         "additional_includes",
         "artifacts",
@@ -50,36 +104,42 @@ class ArtifactCache:
     _CACHE_PUBLISH_RETRY_DELAY = 0.1
     _instance_lock = Lock()
     _instance = None
+    _checked_az_executable: Optional[str] = None
 
     def __new__(cls):
         """Singleton creation disk cache."""
         if cls._instance is None:
             with cls._instance_lock:
                 if cls._instance is None:
-                    cls.check_artifact_extension()
                     cls._instance = object.__new__(cls)
         return cls._instance
 
-    @staticmethod
-    def check_artifact_extension():
-        # check az extension azure-devops installed. Install it if not installed.
-        az_executable = shutil.which("az")
-        if az_executable is None:
-            raise RuntimeError("Azure CLI is required to download Azure DevOps artifacts.")
-        result = subprocess.run(
-            [az_executable, "artifacts", "--help", "--yes"],
-            capture_output=True,
-            check=False,
-        )
-
-        if result.returncode != 0:
-            raise RuntimeError(
-                "Auto-installation failed. Please install azure-devops "
-                "extension by 'az extension add --name azure-devops'."
-            )
+    def check_artifact_extension(self, az_executable: str) -> None:
+        with self._instance_lock:
+            if self._checked_az_executable == az_executable:
+                return
+            result = _run_azure_cli([az_executable, "artifacts", "--help", "--yes"])
+            if result.returncode != 0:
+                raise RuntimeError(
+                    "Auto-installation failed. Please install azure-devops "
+                    "extension by 'az extension add --name azure-devops'."
+                )
+            self._checked_az_executable = az_executable
 
     def __init__(self, cache_directory=None):
         self._cache_directory = Path(cache_directory or self.DEFAULT_DISK_CACHE_DIRECTORY)
+        # The default path is built when this module is imported, and the base directory can change after that,
+        # for example when the temporary directory changes. Check every base directory that holds the cache.
+        for cache_root in dict.fromkeys((self._DEFAULT_CACHE_ROOT, get_base_directory_for_cache())):
+            if cache_root in self._cache_directory.parents and not (
+                ensure_private_directory(cache_root) and is_path_inside_directory(self._cache_directory, cache_root)
+            ):
+                setting = "LOCALAPPDATA" if os.name == "nt" else "TMPDIR"
+                raise RuntimeError(
+                    f"The artifact cache can't use {cache_root.as_posix()} because other users might be able to "
+                    "access it. Remove that folder, or make sure it is owned by the current user and no other user "
+                    f"can access it, or set {setting} to a folder that only the current user can access."
+                )
         self._cache_directory.mkdir(exist_ok=True, parents=True)
         self._artifacts_tool_path = None
         self._download_locks = defaultdict(Lock)
@@ -181,7 +241,7 @@ class ArtifactCache:
             raise ValueError(error_message)
         # Version selectors are valid CLI arguments, but not Windows filenames.
         cache_component = value.replace("%", "%25").replace("*", "%2A")
-        if PureWindowsPath(cache_component).is_reserved():
+        if _is_reserved_windows_name(cache_component):
             raise ValueError(error_message)
         return cache_component
 
@@ -355,12 +415,7 @@ class ArtifactCache:
                 _logger.debug("Details: %s", e)
 
             retries += 1
-            result = subprocess.run(
-                download_cmd,
-                capture_output=True,
-                encoding="utf-8",
-                check=False,
-            )
+            result = _run_azure_cli(download_cmd, encoding="utf-8")
 
             if result.returncode != 0:
                 error_msg = (
@@ -513,10 +568,15 @@ class ArtifactCache:
             org_val, project_val = self.get_organization_project_by_git()
             organization = org_val if organization is None else organization
             project = project_val if project is None else project
+        # Keep the validated URL spelling because the CLI looks up credentials by organization URL.
+        self._get_organization_name(organization)
+        if not isinstance(scope, str) or scope.lower() not in ("project", "organization"):
+            raise ValueError("Artifact scope must be 'project' or 'organization'.")
         artifact_package_path = self._get_cache_path(organization, project, feed, name, version)
         az_executable = shutil.which("az")
         if az_executable is None:
             raise RuntimeError("Azure CLI is required to download Azure DevOps artifacts.")
+        self.check_artifact_extension(az_executable)
         with tempfile.TemporaryDirectory(dir=self.cache_directory) as tempdir:
             download_path = Path(tempdir) / "package"
             download_path.mkdir()
@@ -532,7 +592,7 @@ class ArtifactCache:
                 "--version",
                 version,
                 "--scope",
-                scope,
+                scope.lower(),
                 "--path",
                 str(download_path),
                 "--org",
@@ -541,12 +601,7 @@ class ArtifactCache:
                 project,
             ]
             _logger.info("Start downloading artifacts %s:%s from %s.", name, version, feed)
-            result = subprocess.run(
-                download_cmd,
-                capture_output=True,
-                encoding="utf-8",
-                check=False,
-            )
+            result = _run_azure_cli(download_cmd, encoding="utf-8")
 
             if result.returncode != 0:
                 artifacts_tool_not_find_error_pattern = "No such file or directory: .*artifacttool"

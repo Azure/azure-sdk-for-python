@@ -278,6 +278,16 @@ class ReplicationState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Replication link is re-configuring due to a promotion event."""
 
 
+class ServiceManagedFailoverMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The service-managed failover modes for a cluster."""
+
+    ENABLED = "Enabled"
+    """The service automatically promotes a cross-region replica when it detects a regional outage on
+    the primary cluster. Writes not yet replicated to the replica cluster can be lost."""
+    DISABLED = "Disabled"
+    """The service does not automatically promote a cross-region replica during a regional outage."""
+
+
 class StorageType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The type of storage that a DocumentDB cluster can be provisioned with."""
 

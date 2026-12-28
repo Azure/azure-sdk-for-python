@@ -218,6 +218,29 @@ jobs:
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
 
+    - ${{ if and(eq(variables['System.TeamProject'], 'public'), eq(variables['Build.Reason'], 'PullRequest')) }}:
+      - bash: |
+          set -euo pipefail
+          python eng/scripts/stage_python_pr_api.py "$PACKAGE_ARTIFACTS" "$PR_API_REPORTS"
+          if [ -d "$PR_API_REPORTS" ]; then
+            echo '##vso[task.setvariable variable=HasPythonPrApiReports]true'
+          fi
+        displayName: Stage Python PR API reports
+        condition: and(succeeded(), eq(variables['Build.DefinitionName'], 'python - pullrequest'))
+        continueOnError: true
+        env:
+          PACKAGE_ARTIFACTS: $(Build.ArtifactStagingDirectory)
+          PR_API_REPORTS: $(Agent.TempDirectory)/python-pr-api
+
+      - task: 1ES.PublishPipelineArtifact@1
+        displayName: Publish Python PR API reports
+        condition: and(succeeded(), eq(variables['HasPythonPrApiReports'], 'true'))
+        continueOnError: true
+        inputs:
+          artifactName: python-pr-api
+          targetPath: $(Agent.TempDirectory)/python-pr-api
+          sbomEnabled: false
+
   - job: 'Build_Documentation'
     displayName: Build Docs
     dependsOn:
@@ -257,6 +280,9 @@ jobs:
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
         RunApiStubGen: false
+        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
+        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
+        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
         SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
 
   - job: 'Analyze'
@@ -292,6 +318,12 @@ jobs:
 
     - template: /eng/pipelines/templates/steps/use-venv.yml
 
+    - ${{ if parameters.InstallMsRustToolchain }}:
+      - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
+        parameters:
+          ToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
+          WorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
+
     - template: /eng/common/pipelines/templates/steps/check-spelling.yml
       parameters:
         ContinueOnError: false
@@ -317,6 +349,12 @@ jobs:
         Artifacts: ${{ parameters.Artifacts }}
         VerifyAutorest: ${{ parameters.VerifyAutorest }}
         GenerateApiReviewForManualOnly: ${{ parameters.GenerateApiReviewForManualOnly }}
+        EnvVars:
+          ${{ if parameters.InstallMsRustToolchain }}:
+            MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
+            MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+            CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+            CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 
   - template: /eng/common/pipelines/templates/jobs/generate-job-matrix.yml
     parameters:

@@ -50,6 +50,4 @@ with tracer.start_as_current_span(name="KeyVaultSecret"):
     secret_client = SecretClient(vault_url=vault_url, credential=credential)
     secret = secret_client.set_secret("secret-name", "secret-value")
 
-print(secret.name)
-print(secret.value)
-print(secret.properties.version)
+print(f"Secret enabled: {secret.properties.enabled}")

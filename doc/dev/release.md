@@ -1,7 +1,11 @@
 # Release process
 
+## Development builds - Azure Artifacts dev feed
+
+To publish a Python SDK development build to the Azure Artifacts dev feed, queue the internal Python pipeline from the branch containing your changes and set `SetDevVersion=true`. Run the `Build` and `Integration` stages. When `SetDevVersion=true`, the `Integration` stage publishes the build to the dev feed, and the PyPI release stages are automatically skipped.
+
 ## Prerequisites
-First, ensure your code on `main` is ready to publish.
+For a PyPI release, first ensure your code on `main` is ready to publish.
 
 For management (control plane) packages, start with this page: https://github.com/Azure/azure-sdk-for-python/blob/main/doc/dev/mgmt/mgmt_release.md
 

@@ -50,6 +50,7 @@ from .operations import (
     DatabaseVulnerabilityAssessmentsOperations,
     DatabasesOperations,
     DeletedServersOperations,
+    DistributedAvailabilityGroupsDatabaseOperationsOperations,
     DistributedAvailabilityGroupsOperations,
     ElasticPoolOperationsOperations,
     ElasticPoolsOperations,
@@ -83,6 +84,7 @@ from .operations import (
     ManagedBackupShortTermRetentionPoliciesOperations,
     ManagedDatabaseAdvancedThreatProtectionSettingsOperations,
     ManagedDatabaseColumnsOperations,
+    ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations,
     ManagedDatabaseMoveOperationsOperations,
     ManagedDatabaseQueriesOperations,
     ManagedDatabaseRecommendedSensitivityLabelsOperations,
@@ -103,10 +105,12 @@ from .operations import (
     ManagedInstanceDtcsOperations,
     ManagedInstanceEncryptionProtectorsOperations,
     ManagedInstanceKeysOperations,
+    ManagedInstanceLongTermRetentionBackupsOperations,
     ManagedInstanceLongTermRetentionPoliciesOperations,
     ManagedInstanceOperationsOperations,
     ManagedInstancePrivateEndpointConnectionsOperations,
     ManagedInstancePrivateLinkResourcesOperations,
+    ManagedInstanceServerProtectionSettingsOperations,
     ManagedInstanceTdeCertificatesOperations,
     ManagedInstanceVulnerabilityAssessmentsOperations,
     ManagedInstancesOperations,
@@ -119,12 +123,16 @@ from .operations import (
     OutboundFirewallRulesOperations,
     PrivateEndpointConnectionsOperations,
     PrivateLinkResourcesOperations,
+    ReaderEndpointsListOperations,
+    ReaderEndpointsOperations,
     RecommendedSensitivityLabelsOperations,
     RecoverableDatabasesOperations,
     RecoverableManagedDatabasesOperations,
     ReplicationLinksOperations,
     RestorableDroppedDatabasesOperations,
+    RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations,
     RestorableDroppedManagedDatabasesOperations,
+    RestorableDroppedManagedInstancesByLocationOperations,
     RestorePointsOperations,
     SensitivityLabelsOperations,
     ServerAdvancedThreatProtectionSettingsOperations,
@@ -139,6 +147,7 @@ from .operations import (
     ServerDnsAliasesOperations,
     ServerKeysOperations,
     ServerOperationsOperations,
+    ServerProtectionSettingsOperations,
     ServerSecurityAlertPoliciesOperations,
     ServerTrustCertificatesOperations,
     ServerTrustGroupsOperations,
@@ -163,6 +172,9 @@ from .operations import (
     SyncMembersOperations,
     TdeCertificatesOperations,
     TimeZonesOperations,
+    TopQueriesOperations,
+    TopQueriesQueryTextOperations,
+    TopQueryStatisticsOperations,
     TransparentDataEncryptionsOperations,
     UsagesOperations,
     VirtualClustersOperations,
@@ -200,6 +212,10 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
     :vartype sensitivity_labels: azure.mgmt.sql.aio.operations.SensitivityLabelsOperations
     :ivar databases: DatabasesOperations operations
     :vartype databases: azure.mgmt.sql.aio.operations.DatabasesOperations
+    :ivar top_query_statistics: TopQueryStatisticsOperations operations
+    :vartype top_query_statistics: azure.mgmt.sql.aio.operations.TopQueryStatisticsOperations
+    :ivar top_queries_query_text: TopQueriesQueryTextOperations operations
+    :vartype top_queries_query_text: azure.mgmt.sql.aio.operations.TopQueriesQueryTextOperations
     :ivar firewall_rules: FirewallRulesOperations operations
     :vartype firewall_rules: azure.mgmt.sql.aio.operations.FirewallRulesOperations
     :ivar replication_links: ReplicationLinksOperations operations
@@ -299,6 +315,10 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
     :vartype server_trust_groups: azure.mgmt.sql.aio.operations.ServerTrustGroupsOperations
     :ivar managed_instances: ManagedInstancesOperations operations
     :vartype managed_instances: azure.mgmt.sql.aio.operations.ManagedInstancesOperations
+    :ivar distributed_availability_groups_database_operations:
+     DistributedAvailabilityGroupsDatabaseOperationsOperations operations
+    :vartype distributed_availability_groups_database_operations:
+     azure.mgmt.sql.aio.operations.DistributedAvailabilityGroupsDatabaseOperationsOperations
     :ivar elastic_pools: ElasticPoolsOperations operations
     :vartype elastic_pools: azure.mgmt.sql.aio.operations.ElasticPoolsOperations
     :ivar encryption_protectors: EncryptionProtectorsOperations operations
@@ -307,6 +327,10 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
     :vartype endpoint_certificates: azure.mgmt.sql.aio.operations.EndpointCertificatesOperations
     :ivar failover_groups: FailoverGroupsOperations operations
     :vartype failover_groups: azure.mgmt.sql.aio.operations.FailoverGroupsOperations
+    :ivar reader_endpoints: ReaderEndpointsOperations operations
+    :vartype reader_endpoints: azure.mgmt.sql.aio.operations.ReaderEndpointsOperations
+    :ivar reader_endpoints_list: ReaderEndpointsListOperations operations
+    :vartype reader_endpoints_list: azure.mgmt.sql.aio.operations.ReaderEndpointsListOperations
     :ivar geo_backup_policies: GeoBackupPoliciesOperations operations
     :vartype geo_backup_policies: azure.mgmt.sql.aio.operations.GeoBackupPoliciesOperations
     :ivar instance_failover_groups: InstanceFailoverGroupsOperations operations
@@ -346,6 +370,10 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
      LongTermRetentionManagedInstanceBackupsOperations operations
     :vartype long_term_retention_managed_instance_backups:
      azure.mgmt.sql.aio.operations.LongTermRetentionManagedInstanceBackupsOperations
+    :ivar managed_instance_long_term_retention_backups:
+     ManagedInstanceLongTermRetentionBackupsOperations operations
+    :vartype managed_instance_long_term_retention_backups:
+     azure.mgmt.sql.aio.operations.ManagedInstanceLongTermRetentionBackupsOperations
     :ivar long_term_retention_policies: LongTermRetentionPoliciesOperations operations
     :vartype long_term_retention_policies:
      azure.mgmt.sql.aio.operations.LongTermRetentionPoliciesOperations
@@ -357,6 +385,22 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
      ManagedRestorableDroppedDatabaseBackupShortTermRetentionPoliciesOperations operations
     :vartype managed_restorable_dropped_database_backup_short_term_retention_policies:
      azure.mgmt.sql.aio.operations.ManagedRestorableDroppedDatabaseBackupShortTermRetentionPoliciesOperations
+    :ivar managed_database_from_dropped_managed_instance_backup_short_term_retention_policies:
+     ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations operations
+    :vartype managed_database_from_dropped_managed_instance_backup_short_term_retention_policies:
+     azure.mgmt.sql.aio.operations.ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations
+    :ivar restorable_dropped_managed_databases_from_dropped_managed_instance:
+     RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations operations
+    :vartype restorable_dropped_managed_databases_from_dropped_managed_instance:
+     azure.mgmt.sql.aio.operations.RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations
+    :ivar restorable_dropped_managed_databases: RestorableDroppedManagedDatabasesOperations
+     operations
+    :vartype restorable_dropped_managed_databases:
+     azure.mgmt.sql.aio.operations.RestorableDroppedManagedDatabasesOperations
+    :ivar restorable_dropped_managed_instances_by_location:
+     RestorableDroppedManagedInstancesByLocationOperations operations
+    :vartype restorable_dropped_managed_instances_by_location:
+     azure.mgmt.sql.aio.operations.RestorableDroppedManagedInstancesByLocationOperations
     :ivar managed_database_security_alert_policies: ManagedDatabaseSecurityAlertPoliciesOperations
      operations
     :vartype managed_database_security_alert_policies:
@@ -387,6 +431,10 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
      ManagedInstancePrivateEndpointConnectionsOperations operations
     :vartype managed_instance_private_endpoint_connections:
      azure.mgmt.sql.aio.operations.ManagedInstancePrivateEndpointConnectionsOperations
+    :ivar managed_instance_server_protection_settings:
+     ManagedInstanceServerProtectionSettingsOperations operations
+    :vartype managed_instance_server_protection_settings:
+     azure.mgmt.sql.aio.operations.ManagedInstanceServerProtectionSettingsOperations
     :ivar managed_instance_vulnerability_assessments:
      ManagedInstanceVulnerabilityAssessmentsOperations operations
     :vartype managed_instance_vulnerability_assessments:
@@ -417,10 +465,6 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
     :ivar restorable_dropped_databases: RestorableDroppedDatabasesOperations operations
     :vartype restorable_dropped_databases:
      azure.mgmt.sql.aio.operations.RestorableDroppedDatabasesOperations
-    :ivar restorable_dropped_managed_databases: RestorableDroppedManagedDatabasesOperations
-     operations
-    :vartype restorable_dropped_managed_databases:
-     azure.mgmt.sql.aio.operations.RestorableDroppedManagedDatabasesOperations
     :ivar server_azure_ad_administrators: ServerAzureADAdministratorsOperations operations
     :vartype server_azure_ad_administrators:
      azure.mgmt.sql.aio.operations.ServerAzureADAdministratorsOperations
@@ -441,6 +485,9 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
     :vartype server_dns_aliases: azure.mgmt.sql.aio.operations.ServerDnsAliasesOperations
     :ivar server_keys: ServerKeysOperations operations
     :vartype server_keys: azure.mgmt.sql.aio.operations.ServerKeysOperations
+    :ivar server_protection_settings: ServerProtectionSettingsOperations operations
+    :vartype server_protection_settings:
+     azure.mgmt.sql.aio.operations.ServerProtectionSettingsOperations
     :ivar server_security_alert_policies: ServerSecurityAlertPoliciesOperations operations
     :vartype server_security_alert_policies:
      azure.mgmt.sql.aio.operations.ServerSecurityAlertPoliciesOperations
@@ -488,6 +535,8 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
      azure.mgmt.sql.aio.operations.RecommendedSensitivityLabelsOperations
     :ivar synapse_link_workspaces: SynapseLinkWorkspacesOperations operations
     :vartype synapse_link_workspaces: azure.mgmt.sql.aio.operations.SynapseLinkWorkspacesOperations
+    :ivar top_queries: TopQueriesOperations operations
+    :vartype top_queries: azure.mgmt.sql.aio.operations.TopQueriesOperations
     :ivar server_operations: ServerOperationsOperations operations
     :vartype server_operations: azure.mgmt.sql.aio.operations.ServerOperationsOperations
     :ivar server_usages: ServerUsagesOperations operations
@@ -617,7 +666,7 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-08-01-preview" and None. Default value is None. If not set, the operation's default API
+     "2026-11-01-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str
@@ -686,6 +735,12 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
             self._client, self._config, self._serialize, self._deserialize
         )
         self.databases = DatabasesOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.top_query_statistics = TopQueryStatisticsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
+        self.top_queries_query_text = TopQueriesQueryTextOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
         self.firewall_rules = FirewallRulesOperations(self._client, self._config, self._serialize, self._deserialize)
         self.replication_links = ReplicationLinksOperations(
             self._client, self._config, self._serialize, self._deserialize
@@ -779,6 +834,11 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
         self.managed_instances = ManagedInstancesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
+        self.distributed_availability_groups_database_operations = (
+            DistributedAvailabilityGroupsDatabaseOperationsOperations(
+                self._client, self._config, self._serialize, self._deserialize
+            )
+        )
         self.elastic_pools = ElasticPoolsOperations(self._client, self._config, self._serialize, self._deserialize)
         self.encryption_protectors = EncryptionProtectorsOperations(
             self._client, self._config, self._serialize, self._deserialize
@@ -787,6 +847,12 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
             self._client, self._config, self._serialize, self._deserialize
         )
         self.failover_groups = FailoverGroupsOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.reader_endpoints = ReaderEndpointsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
+        self.reader_endpoints_list = ReaderEndpointsListOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
         self.geo_backup_policies = GeoBackupPoliciesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
@@ -824,6 +890,9 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
         self.long_term_retention_managed_instance_backups = LongTermRetentionManagedInstanceBackupsOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
+        self.managed_instance_long_term_retention_backups = ManagedInstanceLongTermRetentionBackupsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
         self.long_term_retention_policies = LongTermRetentionPoliciesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
@@ -834,6 +903,22 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
             ManagedRestorableDroppedDatabaseBackupShortTermRetentionPoliciesOperations(
                 self._client, self._config, self._serialize, self._deserialize
             )
+        )
+        self.managed_database_from_dropped_managed_instance_backup_short_term_retention_policies = (
+            ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations(
+                self._client, self._config, self._serialize, self._deserialize
+            )
+        )
+        self.restorable_dropped_managed_databases_from_dropped_managed_instance = (
+            RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations(
+                self._client, self._config, self._serialize, self._deserialize
+            )
+        )
+        self.restorable_dropped_managed_databases = RestorableDroppedManagedDatabasesOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
+        self.restorable_dropped_managed_instances_by_location = RestorableDroppedManagedInstancesByLocationOperations(
+            self._client, self._config, self._serialize, self._deserialize
         )
         self.managed_database_security_alert_policies = ManagedDatabaseSecurityAlertPoliciesOperations(
             self._client, self._config, self._serialize, self._deserialize
@@ -860,6 +945,9 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
             self._client, self._config, self._serialize, self._deserialize
         )
         self.managed_instance_private_endpoint_connections = ManagedInstancePrivateEndpointConnectionsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
+        self.managed_instance_server_protection_settings = ManagedInstanceServerProtectionSettingsOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
         self.managed_instance_vulnerability_assessments = ManagedInstanceVulnerabilityAssessmentsOperations(
@@ -892,9 +980,6 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
         self.restorable_dropped_databases = RestorableDroppedDatabasesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
-        self.restorable_dropped_managed_databases = RestorableDroppedManagedDatabasesOperations(
-            self._client, self._config, self._serialize, self._deserialize
-        )
         self.server_azure_ad_administrators = ServerAzureADAdministratorsOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
@@ -914,6 +999,9 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
             self._client, self._config, self._serialize, self._deserialize
         )
         self.server_keys = ServerKeysOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.server_protection_settings = ServerProtectionSettingsOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
         self.server_security_alert_policies = ServerSecurityAlertPoliciesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
@@ -959,6 +1047,7 @@ class SqlManagementClient:  # pylint: disable=too-many-instance-attributes,docst
         self.synapse_link_workspaces = SynapseLinkWorkspacesOperations(
             self._client, self._config, self._serialize, self._deserialize
         )
+        self.top_queries = TopQueriesOperations(self._client, self._config, self._serialize, self._deserialize)
         self.server_operations = ServerOperationsOperations(
             self._client, self._config, self._serialize, self._deserialize
         )

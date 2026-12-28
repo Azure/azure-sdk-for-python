@@ -127,8 +127,8 @@ class _ServiceTest(PerfStressTest):
             "--max-concurrency",
             nargs="?",
             type=int,
-            help="Maximum number of concurrent threads used for data transfer. Defaults to 1",
-            default=1,
+            help="Maximum number of concurrent threads used for data transfer. Defaults to SDK default.",
+            default=None,
         )
         parser.add_argument(
             "-s", "--size", nargs="?", type=int, help="Size of data to transfer.  Default is 10240.", default=10240

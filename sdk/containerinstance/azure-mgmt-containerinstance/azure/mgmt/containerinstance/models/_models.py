@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class ApiEntityReference(_Model):
+class ApiEntityReference(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The API entity reference.
 
     :ivar id: The ARM resource id in the form of
@@ -47,7 +47,7 @@ class ApiEntityReference(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationGateway(_Model):
+class ApplicationGateway(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Application Gateway the CG profile will use to interact with CGs in a backend pool.
 
     :ivar resource: The Application Gateway ARM resource Id.
@@ -83,7 +83,7 @@ class ApplicationGateway(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ApplicationGatewayBackendAddressPool(_Model):
+class ApplicationGatewayBackendAddressPool(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """NGroups application gateway backend address pool.
 
     :ivar resource: The application gateway backend address pool ARM resource Id.
@@ -139,7 +139,7 @@ class ArmResource(_Model):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class AzureFileVolume(_Model):
+class AzureFileVolume(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the Azure File volume. Azure File shares are mounted as volumes.
 
     :ivar share_name: The name of the Azure File share to be mounted as a volume. Required.
@@ -155,9 +155,9 @@ class AzureFileVolume(_Model):
     :ivar storage_account_key_reference: The reference to the storage account access key used to
      access the Azure File share.
     :vartype storage_account_key_reference: str
-    :ivar user_assigned_identity_client_id: The client id of the user-assigned managed identity
-     that has access to the Azure File share.
-    :vartype user_assigned_identity_client_id: str
+    :ivar user_managed_identity_client_id: The client id of the user-assigned managed identity that
+     has access to the Azure File share.
+    :vartype user_managed_identity_client_id: str
     """
 
     share_name: str = rest_field(name="shareName", visibility=["read", "create", "update", "delete", "query"])
@@ -176,8 +176,8 @@ class AzureFileVolume(_Model):
         name="storageAccountKeyReference", visibility=["read", "create", "update", "delete", "query"]
     )
     """The reference to the storage account access key used to access the Azure File share."""
-    user_assigned_identity_client_id: Optional[str] = rest_field(
-        name="userAssignedIdentityClientId", visibility=["read", "create", "update", "delete", "query"]
+    user_managed_identity_client_id: Optional[str] = rest_field(
+        name="userManagedIdentityClientId", visibility=["read", "create", "update", "delete", "query"]
     )
     """The client id of the user-assigned managed identity that has access to the Azure File share."""
 
@@ -190,7 +190,7 @@ class AzureFileVolume(_Model):
         read_only: Optional[bool] = None,
         storage_account_key: Optional[str] = None,
         storage_account_key_reference: Optional[str] = None,
-        user_assigned_identity_client_id: Optional[str] = None,
+        user_managed_identity_client_id: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -204,7 +204,7 @@ class AzureFileVolume(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CachedImages(_Model):
+class CachedImages(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The cached image and OS type.
 
     :ivar os_type: The OS type of the cached image. Required.
@@ -287,7 +287,7 @@ class CapabilitiesCapabilities(_Model):
     """The maximum allowed GPU count."""
 
 
-class CloudError(_Model):
+class CloudError(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An error response from the Container Instance service.
 
     :ivar error: An error response from the Container Instance service.
@@ -315,7 +315,7 @@ class CloudError(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CloudErrorBody(_Model):
+class CloudErrorBody(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An error response from the Container Instance service.
 
     :ivar code: An identifier for the error. Codes are invariant and are intended to be consumed
@@ -364,7 +364,7 @@ class CloudErrorBody(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ConfidentialComputeProperties(_Model):
+class ConfidentialComputeProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties for confidential container group.
 
     :ivar cce_policy: The base64 encoded confidential compute enforcement policy.
@@ -392,7 +392,7 @@ class ConfidentialComputeProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ConfigMap(_Model):
+class ConfigMap(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container config map.
 
     :ivar key_value_pairs: The key value pairs dictionary in the config map.
@@ -422,7 +422,7 @@ class ConfigMap(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Container(_Model):
+class Container(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A container instance.
 
     :ivar name: The user-provided name of the container instance. Required.
@@ -487,7 +487,7 @@ class Container(_Model):
             super().__setattr__(key, value)
 
 
-class ContainerAttachResponse(_Model):
+class ContainerAttachResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The information for the output stream from container attach.
 
     :ivar web_socket_uri: The uri for the output stream from the attach.
@@ -524,7 +524,7 @@ class ContainerAttachResponse(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerExec(_Model):
+class ContainerExec(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container execution command, for liveness or readiness probe.
 
     :ivar command: The commands to execute within the container.
@@ -552,7 +552,7 @@ class ContainerExec(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerExecRequest(_Model):
+class ContainerExecRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container exec request.
 
     :ivar command: The command to be executed.
@@ -587,7 +587,7 @@ class ContainerExecRequest(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerExecRequestTerminalSize(_Model):
+class ContainerExecRequestTerminalSize(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The size of the terminal.
 
     :ivar rows: The row size of the terminal.
@@ -620,7 +620,7 @@ class ContainerExecRequestTerminalSize(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerExecResponse(_Model):
+class ContainerExecResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The information for the container exec command.
 
     :ivar web_socket_uri: The uri for the exec websocket.
@@ -672,7 +672,7 @@ class ProxyResource(ArmResource):
     """
 
 
-class ContainerGroup(ProxyResource):
+class ContainerGroup(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A container group.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -778,7 +778,7 @@ class ContainerGroup(ProxyResource):
             super().__setattr__(key, value)
 
 
-class ContainerGroupDiagnostics(_Model):
+class ContainerGroupDiagnostics(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Container group diagnostic information.
 
     :ivar log_analytics: Container group log analytics information.
@@ -808,7 +808,7 @@ class ContainerGroupDiagnostics(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerGroupIdentity(_Model):
+class ContainerGroupIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Identity for the container group.
 
     :ivar principal_id: The principal id of the container group identity. This property will only
@@ -865,7 +865,7 @@ class ContainerGroupIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerGroupProfile(ProxyResource):
+class ContainerGroupProfile(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A container group profile object.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -961,7 +961,7 @@ class ContainerGroupProfile(ProxyResource):
             super().__setattr__(key, value)
 
 
-class ContainerGroupProfilePatch(_Model):
+class ContainerGroupProfilePatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of container group profile that need to be patched.
 
     :ivar tags: Resource tags.
@@ -989,7 +989,7 @@ class ContainerGroupProfilePatch(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerGroupProfileProperties(_Model):
+class ContainerGroupProfileProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container group profile properties.
 
     :ivar sku: The SKU for a container group. Known values are: "NotSpecified", "Standard",
@@ -1152,7 +1152,7 @@ class ContainerGroupProfileProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerGroupProfileReferenceDefinition(_Model):
+class ContainerGroupProfileReferenceDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container group profile reference.
 
     :ivar id: The container group profile reference id.This will be an ARM resource id in the form:
@@ -1187,7 +1187,7 @@ class ContainerGroupProfileReferenceDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerGroupProfileStub(_Model):
+class ContainerGroupProfileStub(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The object that contains a reference to a Container Group Profile and it's other related
     properties.
 
@@ -1249,7 +1249,7 @@ class ContainerGroupProfileStub(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerGroupProperties(_Model):
+class ContainerGroupProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container group properties.
 
     :ivar provisioning_state: The provisioning state of the container group. This only appears in
@@ -1452,7 +1452,7 @@ class ContainerGroupPropertiesInstanceView(_Model):
     """The state of the container group. Only valid in response."""
 
 
-class ContainerGroupSubnetId(_Model):
+class ContainerGroupSubnetId(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Container group subnet information.
 
     :ivar id: Resource ID of virtual network and subnet. Required.
@@ -1485,7 +1485,7 @@ class ContainerGroupSubnetId(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerHttpGet(_Model):
+class ContainerHttpGet(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container Http Get settings, for liveness or readiness probe.
 
     :ivar path: The path to probe.
@@ -1532,7 +1532,7 @@ class ContainerHttpGet(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerPort(_Model):
+class ContainerPort(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The port exposed on the container instance.
 
     :ivar protocol: The protocol associated with the port. Known values are: "TCP" and "UDP".
@@ -1567,7 +1567,7 @@ class ContainerPort(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerProbe(_Model):
+class ContainerProbe(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container probe, for liveness or readiness.
 
     :ivar exec_property: The execution command to probe.
@@ -1639,7 +1639,7 @@ class ContainerProbe(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ContainerProperties(_Model):
+class ContainerProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container instance properties.
 
     :ivar image: The name of the image used to create the container instance.
@@ -1785,7 +1785,7 @@ class ContainerState(_Model):
     """The human-readable status of the container instance state."""
 
 
-class DeploymentExtensionSpec(_Model):
+class DeploymentExtensionSpec(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Extension sidecars to be added to the deployment.
 
     :ivar name: Name of the extension. Required.
@@ -1840,7 +1840,7 @@ class DeploymentExtensionSpec(_Model):
             super().__setattr__(key, value)
 
 
-class DeploymentExtensionSpecProperties(_Model):
+class DeploymentExtensionSpecProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Extension specific properties.
 
     :ivar extension_type: Type of extension to be added. Required.
@@ -1885,7 +1885,7 @@ class DeploymentExtensionSpecProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class DnsConfiguration(_Model):
+class DnsConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """DNS configuration for the container group.
 
     :ivar name_servers: The DNS servers for the container group. Required.
@@ -1925,7 +1925,7 @@ class DnsConfiguration(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ElasticProfile(_Model):
+class ElasticProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the elastic profile of the NGroup.
 
     :ivar desired_count:
@@ -1976,7 +1976,7 @@ class ElasticProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ElasticProfileContainerGroupNamingPolicy(_Model):
+class ElasticProfileContainerGroupNamingPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Container Groups are named on a generic guid based naming scheme/policy. Customer can modify
     naming policy to add prefix to CG names during scale out operation.
 
@@ -2007,7 +2007,9 @@ class ElasticProfileContainerGroupNamingPolicy(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy(_Model):  # pylint: disable=name-too-long
+class ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy(
+    _Model
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
     """ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy.
 
     :ivar prefix: The prefix can be used when there are tooling limitations (e.g. on the Azure
@@ -2039,7 +2041,7 @@ class ElasticProfileContainerGroupNamingPolicyGuidNamingPolicy(_Model):  # pylin
         super().__init__(*args, **kwargs)
 
 
-class EncryptionProperties(_Model):
+class EncryptionProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The container group encryption properties.
 
     :ivar vault_base_url: The keyvault base url. Required.
@@ -2082,7 +2084,7 @@ class EncryptionProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class EnvironmentVariable(_Model):
+class EnvironmentVariable(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The environment variable to set within the container instance.
 
     :ivar name: The name of the environment variable. Required.
@@ -2173,7 +2175,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -2236,7 +2238,7 @@ class Event(_Model):
     """The event type."""
 
 
-class FileShare(_Model):
+class FileShare(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """File shares that can be mounted on container groups.
 
     :ivar name:
@@ -2281,7 +2283,7 @@ class FileShare(_Model):
         super().__init__(*args, **kwargs)
 
 
-class FileShareProperties(_Model):
+class FileShareProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """FileShareProperties.
 
     :ivar share_access_type: Specifies how Container Groups can access the Azure file share i.e.
@@ -2333,7 +2335,7 @@ class FileShareProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GitRepoVolume(_Model):
+class GitRepoVolume(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Represents a volume that is populated with the contents of a git repository.
 
     :ivar directory: Target directory name. Must not contain or start with '..'.  If '.' is
@@ -2375,7 +2377,7 @@ class GitRepoVolume(_Model):
         super().__init__(*args, **kwargs)
 
 
-class GpuResource(_Model):
+class GpuResource(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The GPU resource.
 
     :ivar count: The count of the GPU resource. Required.
@@ -2408,7 +2410,7 @@ class GpuResource(_Model):
         super().__init__(*args, **kwargs)
 
 
-class HttpHeader(_Model):
+class HttpHeader(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The HTTP header.
 
     :ivar name: The header name.
@@ -2441,7 +2443,7 @@ class HttpHeader(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IdentityAccessControl(_Model):
+class IdentityAccessControl(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The access control for an identity.
 
     :ivar access: The access level of the identity. Known values are: "All", "System", and "User".
@@ -2476,7 +2478,7 @@ class IdentityAccessControl(_Model):
         super().__init__(*args, **kwargs)
 
 
-class IdentityAcls(_Model):
+class IdentityAcls(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The access control levels of the identities.
 
     :ivar default_access: The default access level. Known values are: "All", "System", and "User".
@@ -2513,7 +2515,7 @@ class IdentityAcls(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ImageRegistryCredential(_Model):
+class ImageRegistryCredential(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Image registry credential.
 
     :ivar server: The Docker image registry server without a protocol such as "http" and "https".
@@ -2571,7 +2573,7 @@ class ImageRegistryCredential(_Model):
         super().__init__(*args, **kwargs)
 
 
-class InitContainerDefinition(_Model):
+class InitContainerDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The init container definition.
 
     :ivar name: The name for the init container. Required.
@@ -2633,7 +2635,7 @@ class InitContainerDefinition(_Model):
             super().__setattr__(key, value)
 
 
-class InitContainerPropertiesDefinition(_Model):
+class InitContainerPropertiesDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The init container definition properties.
 
     :ivar image: The image of the init container.
@@ -2717,7 +2719,7 @@ class InitContainerPropertiesDefinitionInstanceView(_Model):  # pylint: disable=
     """The events of the init container."""
 
 
-class IpAddress(_Model):
+class IpAddress(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """IP address for the container group.
 
     :ivar ports: The list of ports exposed on the container group. Required.
@@ -2794,7 +2796,7 @@ class IpAddress(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LoadBalancer(_Model):
+class LoadBalancer(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """LoadBalancer the CG profile will use to interact with CGs in a backend pool.
 
     :ivar backend_address_pools: List of Load Balancer Backend Address Pools.
@@ -2825,7 +2827,7 @@ class LoadBalancer(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LoadBalancerBackendAddressPool(_Model):
+class LoadBalancerBackendAddressPool(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """NGroups load balancer backend address pool.
 
     :ivar resource: The Load Balancer backend address pool ARM resource Id.
@@ -2853,7 +2855,7 @@ class LoadBalancerBackendAddressPool(_Model):
         super().__init__(*args, **kwargs)
 
 
-class LogAnalytics(_Model):
+class LogAnalytics(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Container group log analytics information.
 
     :ivar workspace_id: The workspace id for log analytics. Required.
@@ -2906,7 +2908,7 @@ class LogAnalytics(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Logs(_Model):
+class Logs(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The logs.
 
     :ivar content: The content of the log.
@@ -2934,7 +2936,7 @@ class Logs(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ManagedServiceIdentity(_Model):
+class ManagedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed service identity (system assigned and/or user assigned identities).
 
     :ivar principal_id: The service principal ID of the system assigned identity. This property
@@ -2986,7 +2988,7 @@ class ManagedServiceIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NetworkProfile(_Model):
+class NetworkProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A network profile for network settings of a ContainerGroupProfile. Used to manage load balancer
     and application gateway backend pools, specifically updating the IP addresses of CGs within the
     backend pool.
@@ -3027,7 +3029,7 @@ class NetworkProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NGroup(ProxyResource):
+class NGroup(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the NGroups resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3116,7 +3118,7 @@ class NGroup(ProxyResource):
             super().__setattr__(key, value)
 
 
-class NGroupCGPropertyContainer(_Model):
+class NGroupCGPropertyContainer(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Container properties that can be provided with NGroups object.
 
     :ivar name: container name.
@@ -3151,7 +3153,7 @@ class NGroupCGPropertyContainer(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NGroupCGPropertyContainerProperties(_Model):
+class NGroupCGPropertyContainerProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """container properties.
 
     :ivar volume_mounts:
@@ -3180,7 +3182,7 @@ class NGroupCGPropertyContainerProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NGroupCGPropertyVolume(_Model):
+class NGroupCGPropertyVolume(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Contains information about the volumes that can be mounted by Containers in the Container
     Groups.
 
@@ -3216,7 +3218,7 @@ class NGroupCGPropertyVolume(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NGroupContainerGroupProperties(_Model):
+class NGroupContainerGroupProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Container Group properties which can be set while creating or updating the NGroups.
 
     :ivar subnet_ids: Contains information about Virtual Network Subnet ARM Resource.
@@ -3263,7 +3265,7 @@ class NGroupContainerGroupProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NGroupIdentity(_Model):
+class NGroupIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Identity for the NGroup.
 
     :ivar principal_id: The principal id of the NGroup identity. This property will only be
@@ -3319,7 +3321,7 @@ class NGroupIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class NGroupPatch(_Model):
+class NGroupPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the NGroups resource.
 
     :ivar system_data: Metadata pertaining to creation and last modification of the resource.
@@ -3396,7 +3398,7 @@ class NGroupPatch(_Model):
             super().__setattr__(key, value)
 
 
-class NGroupProperties(_Model):
+class NGroupProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Describes the properties of the NGroups resource.
 
     :ivar elastic_profile: The elastic profile.
@@ -3465,7 +3467,7 @@ class NGroupProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Operation(_Model):
+class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """An operation for Azure Container Instance service.
 
     :ivar name: The name of the operation. Required.
@@ -3530,7 +3532,7 @@ class Operation(_Model):
             super().__setattr__(key, value)
 
 
-class OperationDisplay(_Model):
+class OperationDisplay(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The display information of the operation.
 
     :ivar provider: The name of the provider of the operation.
@@ -3573,7 +3575,7 @@ class OperationDisplay(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PlacementProfile(_Model):
+class PlacementProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Provides options w.r.t allocation and management w.r.t certain placement policies. These
     utilize capabilities provided by the underlying Azure infrastructure. They are typically used
     for high availability scenarios. E.g., distributing CGs across fault domains.
@@ -3607,7 +3609,7 @@ class PlacementProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Port(_Model):
+class Port(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The port exposed on the container group.
 
     :ivar protocol: The protocol associated with the port. Known values are: "TCP" and "UDP".
@@ -3642,7 +3644,7 @@ class Port(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Resource(_Model):
+class Resource(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The Resource model definition.
 
     :ivar id: The resource id.
@@ -3692,7 +3694,7 @@ class Resource(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ResourceLimits(_Model):
+class ResourceLimits(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The resource limits.
 
     :ivar memory_in_gb: The memory limit in GB of this container instance.
@@ -3732,7 +3734,7 @@ class ResourceLimits(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ResourceRequests(_Model):
+class ResourceRequests(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The resource requests.
 
     :ivar memory_in_gb: The memory request in GB of this container instance. Required.
@@ -3770,7 +3772,7 @@ class ResourceRequests(_Model):
         super().__init__(*args, **kwargs)
 
 
-class ResourceRequirements(_Model):
+class ResourceRequirements(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The resource requirements.
 
     :ivar requests: The resource requests of this container instance. Required.
@@ -3803,7 +3805,7 @@ class ResourceRequirements(_Model):
         super().__init__(*args, **kwargs)
 
 
-class TrackedResource(ArmResource):
+class TrackedResource(ArmResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3847,7 +3849,7 @@ class TrackedResource(ArmResource):
         super().__init__(*args, **kwargs)
 
 
-class SandboxGroup(TrackedResource):
+class SandboxGroup(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A SandboxGroup tracked resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3901,7 +3903,7 @@ class SandboxGroup(TrackedResource):
         super().__init__(*args, **kwargs)
 
 
-class SandboxGroupAccessToken(_Model):
+class SandboxGroupAccessToken(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The result of getting an access token for a SandboxGroup.
 
     :ivar endpoint: The endpoint URL to use with the access token. Required.
@@ -3941,7 +3943,7 @@ class SandboxGroupAccessToken(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SandboxGroupNetworkProfile(_Model):
+class SandboxGroupNetworkProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The network profile for a SandboxGroup.
 
     :ivar subnets: The list of subnets associated with the SandboxGroup.
@@ -3971,7 +3973,7 @@ class SandboxGroupNetworkProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SandboxGroupProperties(_Model):
+class SandboxGroupProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Properties of a SandboxGroup.
 
     :ivar provisioning_state: The status of the last operation. Known values are: "Succeeded",
@@ -4015,7 +4017,7 @@ class SandboxGroupProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SandboxGroupTagsUpdate(_Model):
+class SandboxGroupTagsUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The type used for updating a SandboxGroup resource.
 
     :ivar tags: Resource tags.
@@ -4050,7 +4052,7 @@ class SandboxGroupTagsUpdate(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SecretReference(_Model):
+class SecretReference(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A secret reference.
 
     :ivar name: The identifier of the secret reference. Required.
@@ -4092,7 +4094,7 @@ class SecretReference(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SecurityContextCapabilitiesDefinition(_Model):
+class SecurityContextCapabilitiesDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The capabilities to add or drop from a container.
 
     :ivar add: The capabilities to add to the container.
@@ -4125,7 +4127,7 @@ class SecurityContextCapabilitiesDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SecurityContextDefinition(_Model):
+class SecurityContextDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The security context for the container.
 
     :ivar privileged: The flag to determine if the container permissions is elevated to Privileged.
@@ -4191,7 +4193,7 @@ class SecurityContextDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class StandbyPoolProfileDefinition(_Model):
+class StandbyPoolProfileDefinition(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The standby pool profile reference.
 
     :ivar id: The standby pool profile reference id.This will be an ARM resource id in the form:
@@ -4230,7 +4232,7 @@ class StandbyPoolProfileDefinition(_Model):
         super().__init__(*args, **kwargs)
 
 
-class StorageProfile(_Model):
+class StorageProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Storage profile for storage related settings of a container group profile.
 
     :ivar file_shares:
@@ -4259,7 +4261,7 @@ class StorageProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SubnetReference(_Model):
+class SubnetReference(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """A reference to a subnet resource.
 
     :ivar id: The ARM resource ID of the subnet. The caller must have
@@ -4291,7 +4293,7 @@ class SubnetReference(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -4358,7 +4360,7 @@ class SystemData(_Model):
         super().__init__(*args, **kwargs)
 
 
-class UpdateProfile(_Model):
+class UpdateProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Used by the customer to specify the way to update the Container Groups in NGroup.
 
     :ivar update_mode: Known values are: "Manual" and "Rolling".
@@ -4397,7 +4399,7 @@ class UpdateProfile(_Model):
         super().__init__(*args, **kwargs)
 
 
-class UpdateProfileRollingUpdateProfile(_Model):
+class UpdateProfileRollingUpdateProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """This profile allows the customers to customize the rolling update.
 
     :ivar max_batch_percent: Maximum percentage of total Container Groups which can be updated
@@ -4531,7 +4533,7 @@ class UserAssignedIdentity(_Model):
     """The client ID of the assigned identity."""
 
 
-class Volume(_Model):
+class Volume(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the volume.
 
     :ivar name: The name of the volume. Required.
@@ -4540,9 +4542,13 @@ class Volume(_Model):
     :vartype azure_file: ~azure.mgmt.containerinstance.models.AzureFileVolume
     :ivar empty_dir: The empty directory volume.
     :vartype empty_dir: any
-    :ivar secret: The secret volume.
+    :ivar secret: Defines files for a secret volume. Dictionary keys are file names and values are
+     Base64-encoded secret data used as file contents. The values are sensitive, and the service
+     does not return the contents of this property in GET responses.
     :vartype secret: dict[str, str]
-    :ivar secret_reference: The secret reference volume.
+    :ivar secret_reference: Defines files for a secret reference volume. Dictionary keys are file
+     names and values identify entries in the container group's secretReferences collection. This
+     property contains reference names rather than secret values.
     :vartype secret_reference: dict[str, str]
     :ivar git_repo: The git repo volume.
     :vartype git_repo: ~azure.mgmt.containerinstance.models.GitRepoVolume
@@ -4557,11 +4563,15 @@ class Volume(_Model):
     empty_dir: Optional[Any] = rest_field(name="emptyDir", visibility=["read", "create", "update", "delete", "query"])
     """The empty directory volume."""
     secret: Optional[dict[str, str]] = rest_field(visibility=["read", "create", "update", "delete", "query"])
-    """The secret volume."""
+    """Defines files for a secret volume. Dictionary keys are file names and values are Base64-encoded
+     secret data used as file contents. The values are sensitive, and the service does not return
+     the contents of this property in GET responses."""
     secret_reference: Optional[dict[str, str]] = rest_field(
         name="secretReference", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The secret reference volume."""
+    """Defines files for a secret reference volume. Dictionary keys are file names and values identify
+     entries in the container group's secretReferences collection. This property contains reference
+     names rather than secret values."""
     git_repo: Optional["_models.GitRepoVolume"] = rest_field(
         name="gitRepo", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -4590,7 +4600,7 @@ class Volume(_Model):
         super().__init__(*args, **kwargs)
 
 
-class VolumeMount(_Model):
+class VolumeMount(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The properties of the volume mount.
 
     :ivar name: The name of the volume mount. Required.

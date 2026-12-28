@@ -7,7 +7,5 @@ extends:
     JobName: webpubsubchatservice
     ServiceDirectory: webpubsub
     Clouds: Public
-    MatrixReplace:
-      - TestSamples=.*/true
     TestResourceDirectories:
       - webpubsub/azure-messaging-webpubsubchatservice/

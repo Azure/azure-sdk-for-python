@@ -13,6 +13,7 @@ from typing import Any, Optional
 from unittest import mock
 
 import pytest
+import httpx
 from opentelemetry import baggage as _otel_baggage, context as _otel_context
 from opentelemetry._logs import LogRecord
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
@@ -20,6 +21,9 @@ from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogR
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.sdk.resources import Resource
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
 
 from azure.ai.agentserver.core import AgentServerHost
 from azure.ai.agentserver.core._config import (
@@ -50,6 +54,148 @@ class _CollectorExporter(SpanExporter):
 
     def force_flush(self, timeout_millis=30000):
         return True
+
+
+class TestErrorCapture:
+    @pytest.fixture()
+    def telemetry(self, monkeypatch):
+        monkeypatch.setattr(_tracing, "_configured_sensitive_data_capture", None, raising=False)
+        collector = _CollectorExporter()
+        provider = TracerProvider(resource=Resource.create({}))
+        provider.add_span_processor(SimpleSpanProcessor(collector))
+        with mock.patch.object(_tracing, "_setup_distro_export"):
+            try:
+                yield provider.get_tracer("test-error-capture"), collector
+            finally:
+                provider.shutdown()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [False, True])
+    @pytest.mark.parametrize("entry_point", ["record_error", "end_span", "trace_stream"])
+    async def test_error_details_follow_explicit_capture_policy(self, telemetry, monkeypatch, enabled, entry_point):
+        tracer, collector = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+        _tracing.configure_observability(enable_sensitive_data=enabled)
+        error = ValueError("private-error-marker")
+        span = tracer.start_span("failed-operation", attributes={"correlation.id": "request-123"})
+
+        if entry_point == "record_error":
+            _tracing.record_error(span, error)
+            span.end()
+        elif entry_point == "end_span":
+            _tracing.end_span(span, error)
+        else:
+
+            async def chunks():
+                yield b"first"
+                raise error
+
+            received = []
+            with pytest.raises(ValueError) as raised:
+                async for chunk in _tracing.trace_stream(chunks(), span):
+                    received.append(chunk)
+            assert raised.value is error
+            assert received == [b"first"]
+
+        assert len(collector.spans) == 1
+        exported = collector.spans[0]
+        assert exported.status.status_code.name == "ERROR"
+        assert exported.attributes["error.type"] == "ValueError"
+        assert exported.attributes["correlation.id"] == "request-123"
+        if enabled:
+            assert exported.status.description == "private-error-marker"
+            assert len(exported.events) == 1
+            assert exported.events[0].attributes["exception.message"] == "private-error-marker"
+            assert "exception.stacktrace" in exported.events[0].attributes
+        else:
+            assert exported.status.description is None
+            assert not exported.events
+            assert "private-error-marker" not in exported.to_json()
+
+    def test_environment_opt_out_without_observability_setup(self, telemetry, monkeypatch):
+        tracer, collector = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false")
+        span = tracer.start_span("failed-operation")
+        _tracing.end_span(span, ValueError("private-error-marker"))
+        assert collector.spans[0].status.status_code.name == "ERROR"
+        assert collector.spans[0].status.description is None
+        assert not collector.spans[0].events
+
+    def test_disabled_capture_never_formats_the_exception(self, telemetry):
+        class FormattingError(ValueError):
+            def __str__(self):
+                raise AssertionError("Exception text must not be evaluated")
+
+        tracer, collector = telemetry
+        _tracing.configure_observability(enable_sensitive_data=False)
+        span = tracer.start_span("failed-operation")
+        _tracing.end_span(span, FormattingError())
+        assert collector.spans[0].attributes["error.type"] == "FormattingError"
+        assert not collector.spans[0].events
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [False, True])
+    async def test_host_without_setup_inherits_existing_capture_policy(self, telemetry, monkeypatch, enabled):
+        tracer, collector = telemetry
+        _tracing.configure_observability(enable_sensitive_data=enabled)
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false" if enabled else "true")
+
+        async def handle(request: Request):
+            _tracing.end_span(tracer.start_span("failed-operation"), ValueError("private-error-marker"))
+            return JSONResponse({"ok": True})
+
+        host = AgentServerHost(routes=[Route("/", handle)], configure_observability=None)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=host), base_url="http://testserver") as client:
+            response = await client.get("/")
+        assert response.status_code == 200
+        assert collector.spans[0].status.status_code.name == "ERROR"
+        assert collector.spans[0].status.description == ("private-error-marker" if enabled else None)
+        assert bool(collector.spans[0].events) is enabled
+
+    @pytest.mark.asyncio
+    async def test_hosts_keep_capture_policy_isolated_during_overlapping_requests(self, telemetry, monkeypatch):
+        tracer, collector = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true")
+        disabled_entered = asyncio.Event()
+        enabled_finished = asyncio.Event()
+
+        def configure_disabled(**kwargs):
+            kwargs["enable_sensitive_data"] = False
+            _tracing.configure_observability(**kwargs)
+
+        async def disabled_handler(request: Request):
+            disabled_entered.set()
+            await enabled_finished.wait()
+            _tracing.end_span(tracer.start_span("disabled-host"), ValueError("private-error-marker"))
+            return JSONResponse({"ok": True})
+
+        async def enabled_handler(request: Request):
+            await disabled_entered.wait()
+            try:
+                _tracing.end_span(tracer.start_span("enabled-host"), ValueError("private-error-marker"))
+                return JSONResponse({"ok": True})
+            finally:
+                enabled_finished.set()
+
+        disabled_host = AgentServerHost(
+            routes=[Route("/", disabled_handler)],
+            configure_observability=configure_disabled,
+        )
+        enabled_host = AgentServerHost(routes=[Route("/", enabled_handler)])
+        async with (
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=disabled_host), base_url="http://disabled") as disabled,
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=enabled_host), base_url="http://enabled") as enabled,
+        ):
+            responses = await asyncio.gather(disabled.get("/"), enabled.get("/"))
+
+        assert all(response.status_code == 200 for response in responses)
+        spans = {span.name: span for span in collector.spans}
+        assert spans["disabled-host"].status.description is None
+        assert not spans["disabled-host"].events
+        assert spans["enabled-host"].status.description == "private-error-marker"
+        assert len(spans["enabled-host"].events) == 1
+        _tracing.end_span(tracer.start_span("outside-request"), ValueError("private-error-marker"))
+        assert collector.spans[-1].status.description == "private-error-marker"
 
 
 # ------------------------------------------------------------------ #
@@ -1227,3 +1373,233 @@ class TestScheduleFlushSpans:
             _tracing.schedule_flush_spans()
             await _tracing._bg_flush_task
         assert len(provider.calls) == 1
+
+
+# ------------------------------------------------------------------ #
+# Public session baggage propagation (C1-C4, C8)
+# ------------------------------------------------------------------ #
+
+
+class TestPublicSessionBaggageMiddleware:
+    """Verify TraceContextMiddleware HTTP/WebSocket session baggage overlay."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "headers,expected",
+        [
+            # Pooled: valid header overrides env
+            ([(b"x-agent-session-id", b"cust-public-01")], "cust-public-01"),
+            # Baggage-only: incoming session baggage preserved
+            (
+                [(b"baggage", b"azure.ai.agentserver.session_id=cust-public-01,caller.k=v1"), (b"x-request-id", b"r1")],
+                "cust-public-01",
+            ),
+            # Header over baggage
+            (
+                [
+                    (b"x-agent-session-id", b"cust-public-01"),
+                    (b"baggage", b"azure.ai.agentserver.session_id=other-value-01,keep=1"),
+                ],
+                "cust-public-01",
+            ),
+            # Invalid headers with valid baggage -> valid baggage wins
+            (
+                [(b"x-agent-session-id", b"a" * 257), (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01")],
+                "cust-public-01",
+            ),
+            (
+                [(b"x-agent-session-id", b"bad+id"), (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01")],
+                "cust-public-01",
+            ),
+            (
+                [(b"x-agent-session-id", b"bad\nid"), (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01")],
+                "cust-public-01",
+            ),
+            (
+                [
+                    (b"x-agent-session-id", "café".encode("latin-1")),
+                    (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01"),
+                ],
+                "cust-public-01",
+            ),
+            # Invalid header with no baggage -> none
+            ([(b"x-agent-session-id", b"bad+id")], None),
+            # Local: no header, no baggage -> none
+            ([], None),
+            # Invalid incoming baggage with no header -> passes through unchanged
+            ([(b"baggage", b"azure.ai.agentserver.session_id=bad%2Bval")], "bad+val"),
+        ],
+    )
+    async def test_http_session_baggage_shapes(self, headers, expected, caplog) -> None:
+        observed: dict[str, Any] = {}
+
+        async def app(scope, receive, send):
+            observed["session"] = _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID)
+            observed["all"] = dict(_otel_baggage.get_all())
+
+        middleware = _tracing.TraceContextMiddleware(app)
+        scope = {"type": "http", "headers": headers}
+        with caplog.at_level(logging.ERROR):
+            await middleware(scope, None, None)
+
+        assert observed["session"] == expected
+        if any(k == b"x-request-id" for k, _ in headers):
+            assert observed["all"].get("x_request_id") == "r1"
+            assert observed["all"].get("caller.k") == "v1"
+        if any(b"keep=1" in v for _, v in headers):
+            assert observed["all"].get("keep") == "1"
+        assert _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID) is None
+        assert "Failed to detach context" not in caplog.text
+
+    def test_valid_session_id_type_and_format_guards(self) -> None:
+        assert _tracing._valid_session_id("cust-public_01.a:b") == "cust-public_01.a:b"
+        assert _tracing._valid_session_id("a" * 256) == "a" * 256
+        assert _tracing._valid_session_id("a" * 257) is None
+        assert _tracing._valid_session_id("") is None
+        assert _tracing._valid_session_id("bad+id") is None
+        assert _tracing._valid_session_id("bad\nid") is None
+        assert _tracing._valid_session_id("cust-public-01\n") is None
+        assert _tracing._valid_session_id("café") is None
+        assert _tracing._valid_session_id(None) is None
+        assert _tracing._valid_session_id(123) is None
+        assert _tracing._valid_session_id(["cust-public-01"]) is None
+
+    @pytest.mark.asyncio
+    async def test_request_boundary_logs_carry_public_session(self, monkeypatch, caplog) -> None:
+        from starlette.responses import JSONResponse
+        from starlette.routing import Route
+        from starlette.testclient import TestClient
+        from azure.ai.agentserver.core import AgentServerHost
+
+        monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+
+        async def ping(_request):
+            return JSONResponse({"ok": True})
+
+        host = AgentServerHost(routes=[Route("/ping", ping)], configure_observability=None)
+        proc = _BaggageLogRecordProcessor(session_id="wp-native-01")
+        captured_attrs: list[tuple[str, dict[str, Any]]] = []
+
+        class _CapturingHandler(logging.Handler):
+            def emit(self, record: logging.LogRecord) -> None:
+                log_data = _FakeLogData({})
+                proc.on_emit(log_data)
+                captured_attrs.append((record.getMessage(), dict(log_data.log_record.attributes)))
+
+        req_logger = logging.getLogger("azure.ai.agentserver")
+        handler = _CapturingHandler()
+        req_logger.addHandler(handler)
+        prev_level = req_logger.level
+        req_logger.setLevel(logging.INFO)
+        try:
+            with caplog.at_level(logging.ERROR):
+                with TestClient(host) as client:
+                    resp = client.get("/ping", headers={"x-agent-session-id": "cust-public-01"})
+                    assert resp.status_code == 200
+        finally:
+            req_logger.removeHandler(handler)
+            req_logger.setLevel(prev_level)
+
+        ping_logs = [(msg, attrs) for msg, attrs in captured_attrs if "/ping" in msg]
+        assert len(ping_logs) >= 2
+        for _msg, attrs in ping_logs:
+            assert attrs["microsoft.session.id"] == "cust-public-01"
+        assert "Failed to detach context" not in caplog.text
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "headers,expected",
+        [
+            ([(b"x-agent-session-id", b"cust-public-01")], "cust-public-01"),
+            (
+                [
+                    (b"traceparent", b"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"),
+                    (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01"),
+                ],
+                "cust-public-01",
+            ),
+            (
+                [
+                    (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01"),
+                    (b"baggage", b"caller.key=value"),
+                ],
+                "cust-public-01",
+            ),
+            (
+                [
+                    (b"baggage", b"caller.key=value"),
+                    (b"baggage", b""),
+                    (b"baggage", b"azure.ai.agentserver.session_id=cust-public-01"),
+                ],
+                "cust-public-01",
+            ),
+            (
+                [(b"x-agent-session-id", b"cust-public-01"), (b"baggage", b"azure.ai.agentserver.session_id=other-01")],
+                "cust-public-01",
+            ),
+            ([(b"x-agent-session-id", b"bad+id")], None),
+            ([(b"baggage", b"azure.ai.agentserver.session_id=bad%2Bid")], None),
+            ([], None),
+        ],
+    )
+    async def test_websocket_session_only_overlay_and_clean_caller_context(self, headers, expected, caplog) -> None:
+        observed: dict[str, Any] = {}
+
+        async def app(scope, receive, send):
+            observed["session"] = _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID)
+            observed["span_valid"] = _tracing.trace.get_current_span().get_span_context().is_valid
+
+        middleware = _tracing.TraceContextMiddleware(app)
+        assert _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID) is None
+        with caplog.at_level(logging.ERROR):
+            await middleware({"type": "websocket", "headers": headers}, None, None)
+
+        assert observed["session"] == expected
+        assert observed["span_valid"] is False
+        assert _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID) is None
+        assert "Failed to detach context" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_lifespan_scope_passes_through(self) -> None:
+        called = False
+
+        async def app(scope, receive, send):
+            nonlocal called
+            called = scope["type"] == "lifespan"
+            assert _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID) is None
+
+        middleware = _tracing.TraceContextMiddleware(app)
+        await middleware({"type": "lifespan"}, None, None)
+        assert called
+
+    @pytest.mark.asyncio
+    async def test_concurrent_http_requests_isolate_session_baggage(self, caplog) -> None:
+        both_entered = asyncio.Event()
+        entered = 0
+        observed: dict[str, Any] = {}
+
+        async def app(scope, receive, send):
+            nonlocal entered
+            key = scope["req_key"]
+            before = _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID)
+            entered += 1
+            if entered == 2:
+                both_entered.set()
+            await both_entered.wait()
+            after = _otel_baggage.get_baggage(_tracing._BAGGAGE_SESSION_ID)
+            observed[key] = (before, after)
+
+        middleware = _tracing.TraceContextMiddleware(app)
+        with caplog.at_level(logging.ERROR):
+            await asyncio.gather(
+                middleware(
+                    {"type": "http", "req_key": "a", "headers": [(b"x-agent-session-id", b"cust-a")]}, None, None
+                ),
+                middleware(
+                    {"type": "http", "req_key": "b", "headers": [(b"x-agent-session-id", b"cust-b")]}, None, None
+                ),
+            )
+
+        assert observed["a"] == ("cust-a", "cust-a")
+        assert observed["b"] == ("cust-b", "cust-b")
+        assert "Failed to detach context" not in caplog.text

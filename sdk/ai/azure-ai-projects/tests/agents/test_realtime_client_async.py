@@ -17,6 +17,7 @@ import inspect
 import logging
 from contextlib import asynccontextmanager
 from copy import deepcopy
+from types import MappingProxyType
 from typing import Any, Mapping, get_args, get_type_hints
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -189,7 +190,8 @@ class TestAsyncRealtimeConnectionManagerEnter:
         _args, kwargs = fake_session.ws_connect.call_args
         assert kwargs["headers"]["User-Agent"] == "custom-user-agent"
 
-    async def test_enter_sends_structured_inputs_as_query_parameter(self):
+    @pytest.mark.parametrize("mapping_type", [dict, MappingProxyType], ids=["dict", "read-only"])
+    async def test_enter_sends_structured_inputs_as_query_parameter(self, mapping_type):
         # Regression test: structured_inputs used to be serialized into a custom
         # "x-ms-voice-structured-inputs" header, but the generated request builder
         # (build_beta_voice_agents_realtime_connect_voice_agent_request) defines this as the
@@ -197,7 +199,7 @@ class TestAsyncRealtimeConnectionManagerEnter:
         fake_ws = _make_fake_ws()
         patcher, fake_session = _patch_client_session(fake_ws)
         with patcher:
-            manager = _make_manager(structured_inputs={"greeting_name": "Alex"})
+            manager = _make_manager(structured_inputs=mapping_type({"greeting_name": "Alex"}))
             await manager.enter()
             await manager.__aexit__()
 
@@ -582,7 +584,8 @@ class TestAsyncRealtimeConnectionSend:
             finally:
                 await manager.__aexit__()
 
-    async def test_send_serializes_mapping(self):
+    @pytest.mark.parametrize("mapping_type", [dict, MappingProxyType], ids=["dict", "read-only"])
+    async def test_send_serializes_mapping(self, mapping_type):
         fake_ws = _make_fake_ws()
         fake_ws.send_str = AsyncMock()
         patcher, _ = _patch_client_session(fake_ws)
@@ -590,7 +593,7 @@ class TestAsyncRealtimeConnectionSend:
             manager = _make_manager()
             conn = await manager.enter()
             try:
-                await conn.send({"type": "response.cancel"})
+                await conn.send(mapping_type({"type": "response.cancel"}))
                 sent_raw = fake_ws.send_str.call_args[0][0]
                 assert json.loads(sent_raw) == {"type": "response.cancel"}
             finally:

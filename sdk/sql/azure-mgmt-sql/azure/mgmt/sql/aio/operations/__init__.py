@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -18,6 +19,8 @@ from ._operations import DatabaseColumnsOperations  # type: ignore
 from ._operations import RestorePointsOperations  # type: ignore
 from ._operations import SensitivityLabelsOperations  # type: ignore
 from ._operations import DatabasesOperations  # type: ignore
+from ._operations import TopQueryStatisticsOperations  # type: ignore
+from ._operations import TopQueriesQueryTextOperations  # type: ignore
 from ._operations import FirewallRulesOperations  # type: ignore
 from ._operations import ReplicationLinksOperations  # type: ignore
 from ._operations import ServersOperations  # type: ignore
@@ -51,10 +54,13 @@ from ._operations import DistributedAvailabilityGroupsOperations  # type: ignore
 from ._operations import ManagedDatabasesOperations  # type: ignore
 from ._operations import ServerTrustGroupsOperations  # type: ignore
 from ._operations import ManagedInstancesOperations  # type: ignore
+from ._operations import DistributedAvailabilityGroupsDatabaseOperationsOperations  # type: ignore
 from ._operations import ElasticPoolsOperations  # type: ignore
 from ._operations import EncryptionProtectorsOperations  # type: ignore
 from ._operations import EndpointCertificatesOperations  # type: ignore
 from ._operations import FailoverGroupsOperations  # type: ignore
+from ._operations import ReaderEndpointsOperations  # type: ignore
+from ._operations import ReaderEndpointsListOperations  # type: ignore
 from ._operations import GeoBackupPoliciesOperations  # type: ignore
 from ._operations import InstanceFailoverGroupsOperations  # type: ignore
 from ._operations import InstancePoolOperationsOperations  # type: ignore
@@ -72,9 +78,14 @@ from ._operations import JobTargetGroupsOperations  # type: ignore
 from ._operations import JobVersionsOperations  # type: ignore
 from ._operations import LongTermRetentionBackupsOperations  # type: ignore
 from ._operations import LongTermRetentionManagedInstanceBackupsOperations  # type: ignore
+from ._operations import ManagedInstanceLongTermRetentionBackupsOperations  # type: ignore
 from ._operations import LongTermRetentionPoliciesOperations  # type: ignore
 from ._operations import ManagedBackupShortTermRetentionPoliciesOperations  # type: ignore
 from ._operations import ManagedRestorableDroppedDatabaseBackupShortTermRetentionPoliciesOperations  # type: ignore
+from ._operations import ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations  # type: ignore
+from ._operations import RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations  # type: ignore
+from ._operations import RestorableDroppedManagedDatabasesOperations  # type: ignore
+from ._operations import RestorableDroppedManagedInstancesByLocationOperations  # type: ignore
 from ._operations import ManagedDatabaseSecurityAlertPoliciesOperations  # type: ignore
 from ._operations import ManagedInstanceAdministratorsOperations  # type: ignore
 from ._operations import ManagedInstanceAzureADOnlyAuthenticationsOperations  # type: ignore
@@ -84,6 +95,7 @@ from ._operations import ManagedInstanceKeysOperations  # type: ignore
 from ._operations import ManagedInstanceLongTermRetentionPoliciesOperations  # type: ignore
 from ._operations import ManagedInstanceOperationsOperations  # type: ignore
 from ._operations import ManagedInstancePrivateEndpointConnectionsOperations  # type: ignore
+from ._operations import ManagedInstanceServerProtectionSettingsOperations  # type: ignore
 from ._operations import ManagedInstanceVulnerabilityAssessmentsOperations  # type: ignore
 from ._operations import ManagedServerDnsAliasesOperations  # type: ignore
 from ._operations import ManagedServerSecurityAlertPoliciesOperations  # type: ignore
@@ -94,7 +106,6 @@ from ._operations import PrivateLinkResourcesOperations  # type: ignore
 from ._operations import RecoverableDatabasesOperations  # type: ignore
 from ._operations import RecoverableManagedDatabasesOperations  # type: ignore
 from ._operations import RestorableDroppedDatabasesOperations  # type: ignore
-from ._operations import RestorableDroppedManagedDatabasesOperations  # type: ignore
 from ._operations import ServerAzureADAdministratorsOperations  # type: ignore
 from ._operations import ServerAzureADOnlyAuthenticationsOperations  # type: ignore
 from ._operations import ServerConfigurationOptionsOperations  # type: ignore
@@ -102,6 +113,7 @@ from ._operations import ServerConnectionPoliciesOperations  # type: ignore
 from ._operations import ServerDevOpsAuditSettingsOperations  # type: ignore
 from ._operations import ServerDnsAliasesOperations  # type: ignore
 from ._operations import ServerKeysOperations  # type: ignore
+from ._operations import ServerProtectionSettingsOperations  # type: ignore
 from ._operations import ServerSecurityAlertPoliciesOperations  # type: ignore
 from ._operations import ServerTrustCertificatesOperations  # type: ignore
 from ._operations import ServerVulnerabilityAssessmentsOperations  # type: ignore
@@ -121,6 +133,7 @@ from ._operations import DatabaseOperationsOperations  # type: ignore
 from ._operations import DatabaseUsagesOperations  # type: ignore
 from ._operations import RecommendedSensitivityLabelsOperations  # type: ignore
 from ._operations import SynapseLinkWorkspacesOperations  # type: ignore
+from ._operations import TopQueriesOperations  # type: ignore
 from ._operations import ServerOperationsOperations  # type: ignore
 from ._operations import ServerUsagesOperations  # type: ignore
 from ._operations import TdeCertificatesOperations  # type: ignore
@@ -172,6 +185,8 @@ __all__ = [
     "RestorePointsOperations",
     "SensitivityLabelsOperations",
     "DatabasesOperations",
+    "TopQueryStatisticsOperations",
+    "TopQueriesQueryTextOperations",
     "FirewallRulesOperations",
     "ReplicationLinksOperations",
     "ServersOperations",
@@ -205,10 +220,13 @@ __all__ = [
     "ManagedDatabasesOperations",
     "ServerTrustGroupsOperations",
     "ManagedInstancesOperations",
+    "DistributedAvailabilityGroupsDatabaseOperationsOperations",
     "ElasticPoolsOperations",
     "EncryptionProtectorsOperations",
     "EndpointCertificatesOperations",
     "FailoverGroupsOperations",
+    "ReaderEndpointsOperations",
+    "ReaderEndpointsListOperations",
     "GeoBackupPoliciesOperations",
     "InstanceFailoverGroupsOperations",
     "InstancePoolOperationsOperations",
@@ -226,9 +244,14 @@ __all__ = [
     "JobVersionsOperations",
     "LongTermRetentionBackupsOperations",
     "LongTermRetentionManagedInstanceBackupsOperations",
+    "ManagedInstanceLongTermRetentionBackupsOperations",
     "LongTermRetentionPoliciesOperations",
     "ManagedBackupShortTermRetentionPoliciesOperations",
     "ManagedRestorableDroppedDatabaseBackupShortTermRetentionPoliciesOperations",
+    "ManagedDatabaseFromDroppedManagedInstanceBackupShortTermRetentionPoliciesOperations",
+    "RestorableDroppedManagedDatabasesFromDroppedManagedInstanceOperations",
+    "RestorableDroppedManagedDatabasesOperations",
+    "RestorableDroppedManagedInstancesByLocationOperations",
     "ManagedDatabaseSecurityAlertPoliciesOperations",
     "ManagedInstanceAdministratorsOperations",
     "ManagedInstanceAzureADOnlyAuthenticationsOperations",
@@ -238,6 +261,7 @@ __all__ = [
     "ManagedInstanceLongTermRetentionPoliciesOperations",
     "ManagedInstanceOperationsOperations",
     "ManagedInstancePrivateEndpointConnectionsOperations",
+    "ManagedInstanceServerProtectionSettingsOperations",
     "ManagedInstanceVulnerabilityAssessmentsOperations",
     "ManagedServerDnsAliasesOperations",
     "ManagedServerSecurityAlertPoliciesOperations",
@@ -248,7 +272,6 @@ __all__ = [
     "RecoverableDatabasesOperations",
     "RecoverableManagedDatabasesOperations",
     "RestorableDroppedDatabasesOperations",
-    "RestorableDroppedManagedDatabasesOperations",
     "ServerAzureADAdministratorsOperations",
     "ServerAzureADOnlyAuthenticationsOperations",
     "ServerConfigurationOptionsOperations",
@@ -256,6 +279,7 @@ __all__ = [
     "ServerDevOpsAuditSettingsOperations",
     "ServerDnsAliasesOperations",
     "ServerKeysOperations",
+    "ServerProtectionSettingsOperations",
     "ServerSecurityAlertPoliciesOperations",
     "ServerTrustCertificatesOperations",
     "ServerVulnerabilityAssessmentsOperations",
@@ -275,6 +299,7 @@ __all__ = [
     "DatabaseUsagesOperations",
     "RecommendedSensitivityLabelsOperations",
     "SynapseLinkWorkspacesOperations",
+    "TopQueriesOperations",
     "ServerOperationsOperations",
     "ServerUsagesOperations",
     "TdeCertificatesOperations",

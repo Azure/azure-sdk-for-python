@@ -38,11 +38,10 @@ class TestComputeWorkloadManagerMgmtRuntimeBindingsOperations(AzureMgmtRecordedT
             space_name="str",
             binding_name="str",
             resource={
-                "location": "str",
-                "id": "str",
                 "kind": "str",
-                "name": "str",
                 "properties": "runtime_binding_properties",
+                "id": "str",
+                "name": "str",
                 "systemData": {
                     "createdAt": "2020-02-20 00:00:00",
                     "createdBy": "str",
@@ -51,7 +50,6 @@ class TestComputeWorkloadManagerMgmtRuntimeBindingsOperations(AzureMgmtRecordedT
                     "lastModifiedBy": "str",
                     "lastModifiedByType": "str",
                 },
-                "tags": {"str": "str"},
                 "type": "str",
             },
         ).result()  # call '.result()' to poll until service return final result
@@ -70,8 +68,7 @@ class TestComputeWorkloadManagerMgmtRuntimeBindingsOperations(AzureMgmtRecordedT
                 "properties": {
                     "identityProfile": {"executionIdentity": {"scope": "str"}},
                     "networkProfile": {"egressMode": "str", "subnetResourceId": "str"},
-                },
-                "tags": {"str": "str"},
+                }
             },
         ).result()  # call '.result()' to poll until service return final result
 

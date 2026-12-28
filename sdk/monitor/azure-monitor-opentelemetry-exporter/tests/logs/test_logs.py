@@ -21,13 +21,13 @@ from opentelemetry.semconv.attributes.exception_attributes import (
     EXCEPTION_TYPE,
 )
 from opentelemetry.semconv._incubating.attributes import session_attributes
-from opentelemetry.sdk import _logs
-from opentelemetry.sdk._logs import ReadWriteLogRecord
-from opentelemetry._logs import LogRecord
+from opentelemetry.sdk import logs
+from opentelemetry.sdk.logs import ReadWriteLogRecord
+from opentelemetry.logs import LogRecord
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk._logs.export import LogRecordExportResult
-from opentelemetry._logs.severity import SeverityNumber
+from opentelemetry.sdk.logs.export import LogRecordExportResult
+from opentelemetry.logs import SeverityNumber
 from opentelemetry.trace import set_span_in_context, SpanContext, NonRecordingSpan
 
 from azure.monitor.opentelemetry.exporter.export._base import BaseExporter, ExportResult
@@ -52,9 +52,11 @@ from azure.monitor.opentelemetry.exporter._constants import (
     _DEFAULT_LOG_MESSAGE,
     _APPLICATION_ID_RESOURCE_KEY,
     _ONE_SETTINGS_FEATURE_LOCAL_STORAGE,
+    _SAMPLE_RATE_KEY,
 )
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import ContextTagKeys
 from azure.monitor.opentelemetry.exporter._storage import StorageExportResult
+from azure.monitor.opentelemetry.exporter._storage_directory import _open_storage_directory
 from azure.monitor.opentelemetry.exporter._utils import azure_monitor_context
 
 
@@ -80,6 +82,12 @@ class NotSerializeableClass:
 class TestAzureLogExporter(unittest.TestCase):
     _exporter_class = AzureMonitorLogExporter
 
+    def test_log_attribute_alone_does_not_set_envelope_sample_rate(self):
+        log = logs.ReadWriteLogRecord(LogRecord(attributes={_SAMPLE_RATE_KEY: 5}))
+        envelope = self._exporter._log_to_envelope(log)
+        self.assertIsNone(envelope.sample_rate)
+        self.assertEqual(envelope.data.base_data.properties[_SAMPLE_RATE_KEY], "5")
+
     @classmethod
     def setUpClass(cls):
         os.environ.pop("APPLICATIONINSIGHTS_STATSBEAT_DISABLED_ALL", None)
@@ -96,7 +104,7 @@ class TestAzureLogExporter(unittest.TestCase):
         )
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
-        cls._log_data = _logs.ReadWriteLogRecord(
+        cls._log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -111,7 +119,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_user_fields = _logs.ReadWriteLogRecord(
+        cls._log_data_user_fields = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -128,7 +136,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_empty = _logs.ReadWriteLogRecord(
+        cls._log_data_empty = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -143,7 +151,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_none = _logs.ReadWriteLogRecord(
+        cls._log_data_none = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -155,7 +163,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource", "microsoft.applicationId": "app_id"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_complex_body = _logs.ReadWriteLogRecord(
+        cls._log_data_complex_body = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -170,7 +178,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_complex_body_not_serializeable = _logs.ReadWriteLogRecord(
+        cls._log_data_complex_body_not_serializeable = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -182,7 +190,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_empty_with_whitespaces = _logs.ReadWriteLogRecord(
+        cls._log_data_empty_with_whitespaces = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -194,7 +202,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_event = _logs.ReadWriteLogRecord(
+        cls._log_data_event = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -209,7 +217,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_event_complex_body = _logs.ReadWriteLogRecord(
+        cls._log_data_event_complex_body = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -224,7 +232,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_event_complex_body_not_serializeable = _logs.ReadWriteLogRecord(
+        cls._log_data_event_complex_body_not_serializeable = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -238,7 +246,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._log_data_custom_event = _logs.ReadWriteLogRecord(
+        cls._log_data_custom_event = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -254,7 +262,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("custom-event-logger"),
         )
-        cls._exc_data = _logs.ReadWriteLogRecord(
+        cls._exc_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -271,7 +279,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._exc_data_with_exc_body = _logs.ReadWriteLogRecord(
+        cls._exc_data_with_exc_body = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -288,7 +296,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("test_name"),
         )
-        cls._exc_data_blank_exception = _logs.ReadWriteLogRecord(
+        cls._exc_data_blank_exception = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -305,7 +313,7 @@ class TestAzureLogExporter(unittest.TestCase):
             resource=Resource.create(attributes={"asd": "test_resource"}),
             instrumentation_scope=InstrumentationScope("blank_exception_logger"),
         )
-        cls._exc_data_empty = _logs.ReadWriteLogRecord(
+        cls._exc_data_empty = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -386,9 +394,7 @@ class TestAzureLogExporter(unittest.TestCase):
             "custom": "value",
             "microsoft.custom": "preserved",
         }
-        record = _logs.ReadWriteLogRecord(
-            LogRecord(body="message", attributes=attributes.copy()), resource=Resource({})
-        )
+        record = logs.ReadWriteLogRecord(LogRecord(body="message", attributes=attributes.copy()), resource=Resource({}))
         for routing in (False, True):
             with self.subTest(routing=routing):
                 with mock.patch.dict(
@@ -443,7 +449,7 @@ class TestAzureLogExporter(unittest.TestCase):
             for attributes in ([valid, *invalid, valid], invalid):
                 with self.subTest(routing=routing, attributes=attributes):
                     records = [
-                        _logs.ReadWriteLogRecord(LogRecord(body=str(index), attributes=item), resource=Resource({}))
+                        logs.ReadWriteLogRecord(LogRecord(body=str(index), attributes=item), resource=Resource({}))
                         for index, item in enumerate(attributes)
                     ]
                     with mock.patch(
@@ -547,7 +553,7 @@ class TestAzureLogExporter(unittest.TestCase):
         messages_value = "m" * messages_length
         oversized_messages_value = "o" * (4 * 1024 * 1024 + 1000)
         other_value = "t" * (1024 * 1024)
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -620,6 +626,19 @@ class TestAzureLogExporter(unittest.TestCase):
         self.assertNotIn("enduser.pseudo.id", envelope.data.base_data.properties)
         self.assertNotIn(session_attributes.SESSION_ID, envelope.data.base_data.properties)
         self.assertEqual(envelope.data.base_data.properties.get("logger_name"), "test_name")
+
+    def test_log_to_envelope_current_user_attributes(self):
+        for include_legacy in (False, True):
+            with self.subTest(include_legacy=include_legacy):
+                attributes = {"user.id": "current-user", "user.hash": "current-hash"}
+                if include_legacy:
+                    attributes.update({"enduser.id": "legacy-user", "enduser.pseudo.id": "legacy-hash"})
+                record = logs.ReadWriteLogRecord(LogRecord(body="test", attributes=attributes))
+                envelope = self._exporter._log_to_envelope(record)
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_AUTH_USER_ID], "current-user")
+                self.assertEqual(envelope.tags[ContextTagKeys.AI_USER_ID], "current-hash")
+                self.assertNotIn("user.id", envelope.data.base_data.properties)
+                self.assertNotIn("user.hash", envelope.data.base_data.properties)
 
     def test_log_to_envelope_log_none(self):
         exporter = self._exporter
@@ -788,7 +807,7 @@ class TestAzureLogExporter(unittest.TestCase):
         }
         for base_type, extra_attributes in cases.items():
             with self.subTest(base_type=base_type):
-                log_data = _logs.ReadWriteLogRecord(
+                log_data = logs.ReadWriteLogRecord(
                     LogRecord(
                         timestamp=1646865018558419456,
                         severity_text="INFO",
@@ -807,7 +826,7 @@ class TestAzureLogExporter(unittest.TestCase):
     def test_log_to_envelope_availability(self):
         exporter = self._exporter
         timestamp = 1646865018558419456
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=timestamp,
                 severity_text="INFO",
@@ -844,7 +863,7 @@ class TestAzureLogExporter(unittest.TestCase):
 
     def test_log_to_envelope_availability_preserves_empty_message(self):
         exporter = self._exporter
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -871,7 +890,7 @@ class TestAzureLogExporter(unittest.TestCase):
         exporter = self._exporter
         for availability_id in (None, ""):
             with self.subTest(availability_id=availability_id):
-                log_data = _logs.ReadWriteLogRecord(
+                log_data = logs.ReadWriteLogRecord(
                     LogRecord(
                         timestamp=1646865018558419456,
                         severity_text="INFO",
@@ -895,7 +914,7 @@ class TestAzureLogExporter(unittest.TestCase):
 
     def test_log_to_envelope_custom_event_precedes_availability(self):
         exporter = self._exporter
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -920,7 +939,7 @@ class TestAzureLogExporter(unittest.TestCase):
 
     def test_log_to_envelope_exception_precedes_availability(self):
         exporter = self._exporter
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 severity_text="INFO",
@@ -970,7 +989,7 @@ class TestAzureLogExporter(unittest.TestCase):
         )
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -1014,7 +1033,7 @@ class TestAzureLogExporter(unittest.TestCase):
         )
         span = NonRecordingSpan(span_context)
         ctx = set_span_in_context(span)
-        log_data = _logs.ReadWriteLogRecord(
+        log_data = logs.ReadWriteLogRecord(
             LogRecord(
                 timestamp=1646865018558419456,
                 context=ctx,
@@ -1891,6 +1910,197 @@ class TestMultiEndpointRouting(unittest.TestCase):
         self.assertEqual(len(exporter._route_exporters), 64)
         self.transport.close.assert_not_called()
 
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base.PeriodicTask")
+    def test_partition_limit_includes_previous_exporter_lifetimes(self, _worker):
+        exporter = self._exporter(disable_offline_storage=False, storage_min_retry_interval=3600)
+        records = [self._record(endpoint=f"https://old-{index}.example/") for index in range(64)]
+        self.transport.send.side_effect = lambda request, **kwargs: _Response(request, 429)
+        self.assertEqual(exporter.export(records), LogRecordExportResult.FAILURE)
+        root = Path(self.directory.name) / "host-routes"
+        partitions = set(root.iterdir())
+        pending = {path: path.read_bytes() for path in root.rglob("*.lock")}
+        self.assertEqual(len(partitions), 64)
+        self.assertEqual(len(pending), 64)
+        exporter.shutdown()
+
+        for lifetime in range(2):
+            restarted = self._exporter(disable_offline_storage=False)
+            self.assertEqual(
+                restarted.export([self._record(endpoint=f"https://new-{lifetime}.example/")]),
+                LogRecordExportResult.FAILURE,
+            )
+            self.assertEqual(set(root.iterdir()), partitions)
+            self.assertEqual({path: path.read_bytes() for path in root.rglob("*.lock")}, pending)
+            self.assertEqual(restarted._route_exporters, {})
+            restarted.shutdown()
+
+        reopened = self._exporter(disable_offline_storage=False)
+        self.transport.send.side_effect = lambda request, **kwargs: _Response(request)
+        self.assertEqual(
+            reopened.export([self._record(endpoint="HTTPS://OLD-0.EXAMPLE:443")]), LogRecordExportResult.SUCCESS
+        )
+        self.assertEqual(len(reopened._route_exporters), 1)
+        self.assertEqual(set(root.iterdir()), partitions)
+        self.assertEqual({path: path.read_bytes() for path in root.rglob("*.lock")}, pending)
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base.PeriodicTask")
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base._MAX_ROUTE_STORAGE_PARTITIONS", 1)
+    def test_partition_admission_is_shared_by_exporters(self, _worker):
+        exporters = [self._exporter(disable_offline_storage=False) for _ in range(2)]
+        root = Path(self.directory.name) / "host-routes"
+        reserving = threading.Event()
+        release = threading.Event()
+        second_started = threading.Event()
+        second_reservation = threading.Event()
+        first_path = None
+        results = []
+        self.transport.send.side_effect = lambda request, **kwargs: _Response(request, 429)
+
+        def create(path, *args, **kwargs):
+            nonlocal first_path
+            if Path(path).parent == root:
+                if first_path is None:
+                    first_path = Path(path)
+                    reserving.set()
+                    release.wait(5)
+                elif Path(path) != first_path:
+                    second_reservation.set()
+            return _open_storage_directory(path, *args, **kwargs)
+
+        def export(index):
+            if index == 1:
+                second_started.set()
+            results.append(exporters[index].export([self._record(endpoint=f"https://route-{index}.example/")]))
+
+        threads = [threading.Thread(target=export, args=(index,), daemon=True) for index in range(2)]
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter.export._base._open_storage_directory", side_effect=create
+        ):
+            try:
+                threads[0].start()
+                self.assertTrue(reserving.wait(2))
+                threads[1].start()
+                self.assertTrue(second_started.wait(2))
+                self.assertFalse(second_reservation.wait(0.1), "Both exporters attempted to reserve the last slot.")
+            finally:
+                release.set()
+                for thread in threads:
+                    if thread.ident is not None:
+                        thread.join(timeout=2)
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertEqual(results, [LogRecordExportResult.FAILURE] * 2)
+        self.assertEqual(len(list(root.iterdir())), 1)
+        self.assertEqual(sum(len(exporter._route_exporters) for exporter in exporters), 1)
+        self.assertEqual(len(list(root.rglob("*.lock"))), 1)
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base.PeriodicTask")
+    def test_over_limit_partition_root_preserves_existing_data(self, _worker):
+        exporter = self._exporter(disable_offline_storage=False, storage_min_retry_interval=3600)
+        records = [self._record(endpoint=f"https://old-{index}.example/") for index in range(3)]
+        self.transport.send.side_effect = lambda request, **kwargs: _Response(request, 429)
+        self.assertEqual(exporter.export(records), LogRecordExportResult.FAILURE)
+        root = Path(self.directory.name) / "host-routes"
+        partitions = set(root.iterdir())
+        pending = {path: path.read_bytes() for path in root.rglob("*.lock")}
+        self.assertEqual(len(partitions), 3)
+        self.assertEqual(len(pending), 3)
+        exporter.shutdown()
+
+        with mock.patch("azure.monitor.opentelemetry.exporter.export._base._MAX_ROUTE_STORAGE_PARTITIONS", 2):
+            restarted = self._exporter(disable_offline_storage=False)
+            self.assertEqual(
+                restarted.export([self._record(endpoint="https://new.example/")]), LogRecordExportResult.FAILURE
+            )
+            self.assertEqual(restarted._route_exporters, {})
+            self.transport.send.side_effect = lambda request, **kwargs: _Response(request)
+            self.assertEqual(restarted.export([records[0]]), LogRecordExportResult.SUCCESS)
+            self.assertEqual(len(restarted._route_exporters), 1)
+        self.assertEqual(set(root.iterdir()), partitions)
+        self.assertEqual({path: path.read_bytes() for path in root.rglob("*.lock")}, pending)
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base.PeriodicTask")
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base._MAX_ROUTE_STORAGE_PARTITIONS", 1)
+    def test_empty_partitions_count_but_files_do_not(self, _worker):
+        root = Path(self.directory.name) / "host-routes"
+        root.mkdir()
+        marker = root / "marker"
+        marker.write_bytes(b"keep")
+        exporter = self._exporter(disable_offline_storage=False)
+        self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+        self.assertEqual(len(exporter._route_exporters), 1)
+        partitions = {path for path in root.iterdir() if path.is_dir()}
+        self.assertEqual(len(partitions), 1)
+        self.assertTrue(all(not list(path.iterdir()) for path in partitions))
+        exporter.shutdown()
+
+        restarted = self._exporter(disable_offline_storage=False)
+        self.assertEqual(
+            restarted.export([self._record(endpoint="https://new.example/")]), LogRecordExportResult.SUCCESS
+        )
+        self.assertEqual(restarted._route_exporters, {})
+        self.assertEqual({path for path in root.iterdir() if path.is_dir()}, partitions)
+        self.assertEqual(marker.read_bytes(), b"keep")
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base.PeriodicTask")
+    def test_partition_admission_failure_uses_non_persisting_overflow(self, _worker):
+        for failure in ("scan", "root", "partition"):
+            with self.subTest(failure=failure):
+                directory = Path(self.directory.name) / failure
+                root = Path(str(directory) + "-routes")
+                exporter = self._exporter(disable_offline_storage=False, storage_directory=str(directory))
+
+                def create(path, *args, **kwargs):
+                    if (failure == "root" and Path(path) == root) or (
+                        failure == "partition" and Path(path).parent == root
+                    ):
+                        raise PermissionError("private-path")
+                    return _open_storage_directory(path, *args, **kwargs)
+
+                if failure == "scan":
+                    patch = mock.patch(
+                        "azure.monitor.opentelemetry.exporter.export._base.os.scandir",
+                        side_effect=PermissionError("private-path"),
+                    )
+                else:
+                    patch = mock.patch(
+                        "azure.monitor.opentelemetry.exporter.export._base._open_storage_directory",
+                        side_effect=create,
+                    )
+                with patch, self.assertLogs("azure.monitor.opentelemetry.exporter.export._base", level="ERROR") as logs:
+                    self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+                self.assertNotIn("private-path", "\n".join(logs.output))
+                self.assertEqual(exporter._route_exporters, {})
+                if root.exists():
+                    self.assertEqual(list(root.iterdir()), [])
+                self.transport.close.assert_not_called()
+
+    def test_partition_admission_skipped_for_single_endpoint_and_disabled_storage(self):
+        for routing, disabled in ((False, False), (True, True)):
+            with self.subTest(routing=routing, disabled=disabled):
+                exporter = self._exporter(routing=routing, disable_offline_storage=disabled)
+                with mock.patch.object(
+                    exporter, "_try_reserve_route_partition", side_effect=AssertionError("Unexpected admission")
+                ) as reserve:
+                    self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+                reserve.assert_not_called()
+                self.assertFalse((Path(self.directory.name) / "host-routes").exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows access lists")
+    def test_unknown_storage_access_rule_does_not_interrupt_export(self):
+        from azure.monitor.opentelemetry.exporter._storage_windows import _check_access_list
+
+        exporter = self._exporter(disable_offline_storage=False)
+        acl = mock.Mock()
+        acl.GetAceCount.return_value = 1
+        acl.GetAce.side_effect = NotImplementedError
+        with mock.patch(
+            "azure.monitor.opentelemetry.exporter._storage_windows._check_access_list",
+            side_effect=lambda *args, **kwargs: _check_access_list(acl, set(), leaf=True),
+        ):
+            self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+        self.transport.send.assert_called_once()
+        self.assertEqual(exporter._route_exporters, {})
+
     def test_shutdown_waits_for_short_lived_route_using_shared_transport(self):
         exporter = self._exporter()
         records = [self._record(endpoint=f"https://route-{index}.example/") for index in range(64)]
@@ -1942,6 +2152,199 @@ class TestMultiEndpointRouting(unittest.TestCase):
         self.assertEqual(exporter.export(records), LogRecordExportResult.SUCCESS)
         self.assertEqual(len(exporter._route_exporters), 64)
         close.assert_called_once()
+
+    def test_high_cardinality_batch_bounds_live_routed_clients(self):
+        exporter = self._exporter()
+        created = 0
+        closed = 0
+        peak = 0
+        get_route = exporter._get_route_exporter
+        close_route = exporter._close_temporary_route_exporter
+
+        def create(*args):
+            nonlocal created, peak
+            result = get_route(*args)
+            created += 1
+            peak = max(peak, created - closed)
+            return result
+
+        def close(route):
+            nonlocal closed
+            close_route(route)
+            closed += 1
+
+        records = [self._record(endpoint=f"https://route-{index}.example/") for index in range(70)]
+        with mock.patch.object(exporter, "_get_route_exporter", side_effect=create), mock.patch.object(
+            exporter, "_close_temporary_route_exporter", side_effect=close
+        ):
+            self.assertEqual(exporter.export(records), LogRecordExportResult.SUCCESS)
+        self.assertEqual(peak, 65)
+        self.assertEqual(len(exporter._route_exporters), 64)
+        self.assertEqual(closed, 6)
+        self.transport.close.assert_not_called()
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base._MAX_CACHED_ROUTE_EXPORTERS", 1)
+    def test_concurrent_overflow_clients_are_created_one_at_a_time(self):
+        exporter = self._exporter()
+        self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+        sending = threading.Event()
+        release = threading.Event()
+        second_started = threading.Event()
+        second_created = threading.Event()
+        results = []
+        get_route = exporter._get_route_exporter
+
+        def create(endpoint, is_aad):
+            route = get_route(endpoint, is_aad)
+            if endpoint == "https://second-overflow.example/":
+                second_created.set()
+            return route
+
+        def send(request, **kwargs):
+            if request.url.startswith("https://first-overflow.example/"):
+                sending.set()
+                release.wait(2)
+            return _Response(request)
+
+        def export_second():
+            second_started.set()
+            results.append(exporter.export([self._record(endpoint="https://second-overflow.example/")]))
+
+        first = threading.Thread(
+            target=lambda: results.append(exporter.export([self._record(endpoint="https://first-overflow.example/")])),
+            daemon=True,
+        )
+        second = threading.Thread(target=export_second, daemon=True)
+        self.transport.send.side_effect = send
+        with mock.patch.object(exporter, "_get_route_exporter", side_effect=create):
+            try:
+                first.start()
+                self.assertTrue(sending.wait(2))
+                second.start()
+                self.assertTrue(second_started.wait(2))
+                self.assertFalse(second_created.wait(0.1), "A second temporary client was constructed before cleanup.")
+            finally:
+                release.set()
+                for thread in (first, second):
+                    if thread.ident is not None:
+                        thread.join(timeout=2)
+        self.assertFalse(first.is_alive())
+        self.assertFalse(second.is_alive())
+        self.assertTrue(second_created.is_set())
+        self.assertEqual(results, [LogRecordExportResult.SUCCESS] * 2)
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base._MAX_CACHED_ROUTE_EXPORTERS", 1)
+    def test_shutdown_stops_exports_waiting_for_a_temporary_client(self):
+        exporter = self._exporter()
+        self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+        sending = threading.Event()
+        release = threading.Event()
+        second_started = threading.Event()
+        shutdown_done = threading.Event()
+        results = []
+
+        def send(request, **kwargs):
+            sending.set()
+            release.wait(2)
+            return _Response(request)
+
+        def export_second():
+            second_started.set()
+            results.append(exporter.export([self._record(endpoint="https://second-overflow.example/")]))
+
+        def shutdown():
+            exporter.shutdown()
+            shutdown_done.set()
+
+        first = threading.Thread(
+            target=lambda: exporter.export([self._record(endpoint="https://first-overflow.example/")]), daemon=True
+        )
+        second = threading.Thread(target=export_second, daemon=True)
+        shutdown_thread = threading.Thread(target=shutdown, daemon=True)
+        self.transport.send.side_effect = send
+        with mock.patch.object(exporter, "_get_route_exporter", wraps=exporter._get_route_exporter) as create:
+            try:
+                first.start()
+                self.assertTrue(sending.wait(2))
+                second.start()
+                self.assertTrue(second_started.wait(2))
+                shutdown_thread.start()
+                self.assertFalse(shutdown_done.wait(0.1))
+                self.assertTrue(exporter._routing_shutdown)
+                self.transport.close.assert_not_called()
+            finally:
+                release.set()
+                for thread in (first, second, shutdown_thread):
+                    if thread.ident is not None:
+                        thread.join(timeout=2)
+            self.assertEqual(create.call_count, 1)
+        self.assertTrue(shutdown_done.is_set())
+        self.assertTrue(all(not thread.is_alive() for thread in (first, second, shutdown_thread)))
+        self.assertEqual(results, [LogRecordExportResult.FAILURE])
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base._MAX_CACHED_ROUTE_EXPORTERS", 1)
+    def test_temporary_client_does_not_block_independent_cached_route(self):
+        exporter = self._exporter(transport=None)
+        with mock.patch.object(BaseExporter, "_transmit", return_value=ExportResult.SUCCESS):
+            self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+        sending = threading.Event()
+        release = threading.Event()
+        healthy_done = threading.Event()
+        results = []
+        healthy_route = next(iter(exporter._route_exporters.values()))
+
+        def send(route, envelopes):
+            if route is not healthy_route:
+                sending.set()
+                release.wait(5)
+            return ExportResult.SUCCESS
+
+        def export_healthy():
+            results.append(exporter.export([self._record()]))
+            healthy_done.set()
+
+        thread = threading.Thread(
+            target=lambda: results.append(exporter.export([self._record(endpoint="https://overflow.example/")])),
+            daemon=True,
+        )
+        healthy_thread = threading.Thread(target=export_healthy, daemon=True)
+        with mock.patch.object(BaseExporter, "_transmit", autospec=True, side_effect=send):
+            try:
+                thread.start()
+                self.assertTrue(sending.wait(2))
+                healthy_thread.start()
+                self.assertTrue(healthy_done.wait(2), "A temporary client blocked an independent cached route.")
+            finally:
+                release.set()
+                for worker in (thread, healthy_thread):
+                    if worker.ident is not None:
+                        worker.join(timeout=2)
+        self.assertTrue(all(not worker.is_alive() for worker in (thread, healthy_thread)))
+        self.assertEqual(results, [LogRecordExportResult.SUCCESS] * 2)
+
+    @mock.patch("azure.monitor.opentelemetry.exporter.export._base._MAX_CACHED_ROUTE_EXPORTERS", 1)
+    def test_temporary_client_slot_is_released_after_failures(self):
+        for failure in ("creation", "send", "close"):
+            with self.subTest(failure=failure):
+                exporter = self._exporter()
+                self.assertEqual(exporter.export([self._record()]), LogRecordExportResult.SUCCESS)
+                if failure == "creation":
+                    patch = mock.patch.object(exporter, "_get_route_exporter", side_effect=ValueError("test creation"))
+                elif failure == "send":
+                    patch = mock.patch.object(BaseExporter, "_transmit", side_effect=RuntimeError("test send"))
+                else:
+                    patch = mock.patch.object(
+                        exporter, "_close_temporary_route_exporter", side_effect=OSError("test close")
+                    )
+                with patch:
+                    self.assertEqual(
+                        exporter.export([self._record(endpoint="https://overflow.example/")]),
+                        LogRecordExportResult.FAILURE,
+                    )
+                self.assertFalse(exporter._temporary_route_lock.locked())
+                self.assertEqual(
+                    exporter.export([self._record(endpoint="https://next.example/")]), LogRecordExportResult.SUCCESS
+                )
 
     @mock.patch("azure.monitor.opentelemetry.exporter.export._rate_limiter.time.monotonic", return_value=0)
     def test_rate_limit_is_shared_by_routes(self, _monotonic):

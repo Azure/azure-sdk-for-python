@@ -31,6 +31,9 @@ from ._operations import EdgeMachinesOperations  # type: ignore
 from ._operations import EdgeMachineJobsOperations  # type: ignore
 from ._operations import OwnershipVouchersOperations  # type: ignore
 from ._operations import ClusterJobsOperations  # type: ignore
+from ._operations import CapacitySettingsOperations  # type: ignore
+from ._operations import EdgeMachineGpusOperations  # type: ignore
+from ._operations import EdgeMachineGpuJobsOperations  # type: ignore
 from ._operations import EdgeMachineNetworkAdaptersOperations  # type: ignore
 from ._operations import EdgeMachineNetworkAdapterJobsOperations  # type: ignore
 from ._operations import EdgeMachineDisksOperations  # type: ignore
@@ -65,6 +68,9 @@ __all__ = [
     "EdgeMachineJobsOperations",
     "OwnershipVouchersOperations",
     "ClusterJobsOperations",
+    "CapacitySettingsOperations",
+    "EdgeMachineGpusOperations",
+    "EdgeMachineGpuJobsOperations",
     "EdgeMachineNetworkAdaptersOperations",
     "EdgeMachineNetworkAdapterJobsOperations",
     "EdgeMachineDisksOperations",

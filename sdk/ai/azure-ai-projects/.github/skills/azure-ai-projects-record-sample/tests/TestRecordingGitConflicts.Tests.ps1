@@ -146,4 +146,42 @@ Describe "TestRecordingGitConflicts.ps1" {
 
         $caught.Exception.Message | Should Match "BaseBranch is required"
     }
+
+    It "checks the nested assets.json selected with AssetsJsonPath" {
+        $repos = New-GuardRepositories (Join-Path $TestDrive "nested-equal")
+        $nestedRoot = Join-Path $repos.PackageRoot "tests\recordings\agents"
+        New-Item -ItemType Directory -Path $nestedRoot -Force | Out-Null
+        Write-TestAssetsFile $nestedRoot "asset-base"
+        Invoke-TestGit $repos.SourceRoot add . | Out-Null
+        Invoke-TestGit $repos.SourceRoot commit -m "nested assets" | Out-Null
+
+        $actual = & $paths.RecordingConflictCheck -PackageRoot $repos.PackageRoot -BaseBranch main `
+            -AssetsJsonPath "tests\recordings\agents\assets.json" -AssetsRepositoryPath $repos.AssetsRoot -SkipFetch
+
+        $actual.SafeToRecord | Should Be $true
+        $actual.AssetsJson | Should Be "sdk/ai/azure-ai-projects/tests/recordings/agents/assets.json"
+    }
+
+    It "blocks a divergent nested asset tag even when the package asset tag matches" {
+        $repos = New-GuardRepositories (Join-Path $TestDrive "nested-divergent")
+        $nestedRoot = Join-Path $repos.PackageRoot "tests\recordings\agents"
+        New-Item -ItemType Directory -Path $nestedRoot -Force | Out-Null
+        Write-TestAssetsFile $nestedRoot "asset-base"
+        Invoke-TestGit $repos.SourceRoot add . | Out-Null
+        Invoke-TestGit $repos.SourceRoot commit -m "nested assets" | Out-Null
+        Invoke-TestGit $repos.AssetsRoot checkout --orphan divergent | Out-Null
+        Invoke-TestGit $repos.AssetsRoot rm -rf . | Out-Null
+        "divergent" | Set-Content -LiteralPath (Join-Path $repos.AssetsRoot "recording.txt") -Encoding UTF8
+        Invoke-TestGit $repos.AssetsRoot add . | Out-Null
+        Invoke-TestGit $repos.AssetsRoot commit -m "divergent recording" | Out-Null
+        Invoke-TestGit $repos.AssetsRoot tag asset-divergent | Out-Null
+        Write-TestAssetsFile $nestedRoot "asset-divergent"
+        $caught = $null
+        try {
+            & $paths.RecordingConflictCheck -PackageRoot $repos.PackageRoot -BaseBranch main `
+                -AssetsJsonPath (Join-Path $nestedRoot "assets.json") -AssetsRepositoryPath $repos.AssetsRoot -SkipFetch
+        } catch { $caught = $_ }
+
+        $caught.Exception.Message | Should Match "not descended from base tag"
+    }
 }

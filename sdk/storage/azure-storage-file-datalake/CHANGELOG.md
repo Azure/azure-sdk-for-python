@@ -2,8 +2,20 @@
 
 ## 12.28.0b1 (Unreleased)
 
+### Breaking Changes
+- Session-based authentication (introduced in 12.27.0b1):
+  - Removed the `session_provider` keyword argument.
+  - Removed `SessionProvider` and `ContainerSessionProvider`.
+
 ### Features Added
+- Added the `session_cache` keyword argument and `TokenCredentialSessionCache` for session-based authentication. A `TokenCredentialSessionCache` can be shared across clients via `session_cache` to reuse its sessions.
 - Added `disable_etag_lock` keyword to `download_file` to allow downloading a file that is being modified during the download, such as a file that is actively being written to. Set `disable_etag_lock=True` to enable this behavior (defaults to `False`).
+- Added `streaming_retry_total` and `streaming_retry_backoff` keywords to `download_file` to configure how many times, and how many seconds apart, a failed read of the download response body is retried (defaults to 2 retries, 1 second apart).
+
+### Bugs Fixed
+- Fixed an issue where `generate_file_system_sas`, `generate_directory_sas`, and `generate_file_sas` silently
+ignored `request_headers` and `request_query_params` when signing with an account key, producing a SAS without
+the requested restrictions. A `ValueError` is now raised; these keywords are only supported with a `user_delegation_key`.
 
 ## 12.27.0b1 (2026-11-05)
 

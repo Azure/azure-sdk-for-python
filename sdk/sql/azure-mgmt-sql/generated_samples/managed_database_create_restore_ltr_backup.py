@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -31,22 +32,20 @@ def main():
     )
 
     response = client.managed_databases.begin_create_or_update(
-        resource_group_name="Default-SQL-SouthEastAsia",
+        resource_group_name="Default-SQL-EastAsia",
         managed_instance_name="managedInstance",
         database_name="managedDatabase",
         parameters={
-            "location": "southeastasia",
+            "location": "EastAsia",
             "properties": {
-                "collation": "SQL_Latin1_General_CP1_CI_AS",
-                "createMode": "RestoreExternalBackup",
-                "storageContainerSasToken": "sv=2015-12-11&sr=c&sp=rl&sig=1234",
-                "storageContainerUri": "https://myaccountname.blob.core.windows.net/backups",
+                "createMode": "RestoreLongTermRetentionBackup",
+                "longTermRetentionBackupResourceId": "/subscriptions/00000000-1111-2222-3333-444444444444/resourceGroups/Default-SQL-EastAsia/providers/Microsoft.Sql/locations/EastAsia/longTermRetentionManagedInstances/managedInstance/longTermRetentionDatabases/managedDatabase/longTermRetentionManagedInstanceBackups/66349b17-1afa-47af-af39-82d2118bbab8;134269634640000000;Hot",
             },
         },
     ).result()
     print(response)
 
 
-# x-ms-original-file: 2026-08-01-preview/ManagedDatabaseCreateRestoreLtrBackup.json
+# x-ms-original-file: 2026-11-01-preview/ManagedDatabaseCreateRestoreLtrBackup.json
 if __name__ == "__main__":
     main()

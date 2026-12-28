@@ -36,7 +36,8 @@ Describe 'Cleanup script behavior with an isolated Azure CLI' {
             }
             exists = $true
             deletionFails = $false
-            deletionLeavesGroup = $false
+            deploymentHistoryDeletionFails = $false
+            deletionRequested = $false
             calls = [Collections.Generic.List[string]]::new()
         }
     }
@@ -68,10 +69,14 @@ Describe 'Cleanup script behavior with an isolated Azure CLI' {
                 if ($args[0] -eq 'group' -and $args[1] -eq 'show') { return ($fixture.group | ConvertTo-Json -Depth 5) }
                 if ($args[0] -eq 'group' -and $args[1] -eq 'delete') {
                     if ($fixture.deletionFails) { $global:LASTEXITCODE = 1; return }
-                    if (-not $fixture.deletionLeavesGroup) { $fixture.exists = $false }
+                    if ($args -notcontains '--no-wait') { throw 'Resource group deletion must not wait.' }
+                    $fixture.deletionRequested = $true
                     return
                 }
-                if ($args[0] -eq 'deployment' -and $args[1] -eq 'sub' -and $args[2] -eq 'delete') { return }
+                if ($args[0] -eq 'deployment' -and $args[1] -eq 'sub' -and $args[2] -eq 'delete') {
+                    if ($fixture.deploymentHistoryDeletionFails) { $global:LASTEXITCODE = 1; return }
+                    return
+                }
                 throw 'Unexpected native Azure command in isolated cleanup test.'
             }
             if ((Get-Command az).CommandType -ne 'Function') { throw 'Azure CLI isolation failed.' }
@@ -109,13 +114,18 @@ Describe 'Cleanup script behavior with an isolated Azure CLI' {
         $result.state.status | Should Be 'Ready'
     }
 
-    It 'deletes only the exact planned group and subscription deployment' {
+    It 'requests deletion of only the exact planned group without waiting' {
         $result = Invoke-IsolatedCleanup -Apply
         $result.failure | Should BeNullOrEmpty
         $result.deletes.Count | Should Be 2
-        $result.deletes[0] | Should Match ('^group delete --name ' + $script:fixture.state.plan.resourceGroup + ' --subscription ' + $env:AZURE_SUBSCRIPTION_ID + ' --yes ')
+        $result.deletes[0] | Should Match (
+            '^group delete --name ' + $script:fixture.state.plan.resourceGroup +
+                ' --subscription ' + $env:AZURE_SUBSCRIPTION_ID + ' --yes --no-wait '
+        )
         $result.deletes[1] | Should Match ('^deployment sub delete --name ' + $script:fixture.state.resourceGroupDeployment + ' --subscription ' + $env:AZURE_SUBSCRIPTION_ID + ' ')
-        $result.state.status | Should Be 'CleanedUp'
+        $script:fixture.deletionRequested | Should BeTrue
+        $script:fixture.exists | Should BeTrue
+        $result.state.status | Should Be 'CleanupRequested'
     }
 
     It 'preserves incomplete state if group deletion fails' {
@@ -126,11 +136,19 @@ Describe 'Cleanup script behavior with an isolated Azure CLI' {
         $result.state.status | Should Be 'Ready'
     }
 
-    It 'requires the group to be absent before recording completion' {
-        $script:fixture.deletionLeavesGroup = $true
+    It 'preserves the accepted request state if deployment history cleanup fails' {
+        $script:fixture.deploymentHistoryDeletionFails = $true
         $result = Invoke-IsolatedCleanup -Apply
-        $result.failure | Should Match 'still exists'
+        $result.failure | Should Match 'failed'
+        $result.deletes.Count | Should Be 2
+        $result.state.status | Should Be 'CleanupRequested'
+    }
+
+    It 'records completion when the resource group was already absent' {
+        $script:fixture.exists = $false
+        $result = Invoke-IsolatedCleanup -Apply
+        $result.failure | Should BeNullOrEmpty
         $result.deletes.Count | Should Be 1
-        $result.state.status | Should Be 'Ready'
+        $result.state.status | Should Be 'CleanedUp'
     }
 }

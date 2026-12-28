@@ -35,6 +35,6 @@ def main():
         print(item)
 
 
-# x-ms-original-file: 2025-10-01-preview/GetOperations.json
+# x-ms-original-file: 2026-12-01/GetOperations.json
 if __name__ == "__main__":
     main()

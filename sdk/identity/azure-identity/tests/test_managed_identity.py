@@ -989,6 +989,18 @@ def mock_service_fabric_request():
         yield session_get
 
 
+def assert_service_fabric_request(mock_request, endpoint, scope, secret):
+    mock_request.assert_called_once()
+    args, kwargs = mock_request.call_args
+    assert args == (endpoint,)
+    # newer msal versions disable redirects for Service Fabric requests
+    assert kwargs.pop("allow_redirects", False) is False
+    assert kwargs == {
+        "params": {"api-version": "2019-07-01-preview", "resource": scope},
+        "headers": {"Secret": secret},
+    }
+
+
 @pytest.mark.parametrize("get_token_method", GET_TOKEN_METHODS)
 def test_service_fabric(get_token_method, mock_service_fabric_request):
     """Service Fabric 2019-07-01-preview"""
@@ -1024,11 +1036,7 @@ def test_service_fabric(get_token_method, mock_service_fabric_request):
         assert token.token == access_token
         assert abs(token.expires_on - expires_on) <= 1
 
-    mock_service_fabric_request.assert_called_once_with(
-        endpoint,
-        params={"api-version": "2019-07-01-preview", "resource": scope},
-        headers={"Secret": secret},
-    )
+    assert_service_fabric_request(mock_service_fabric_request, endpoint, scope, secret)
 
 
 @pytest.mark.parametrize("get_token_method", GET_TOKEN_METHODS)
@@ -1068,11 +1076,7 @@ def test_service_fabric_tenant_id(get_token_method, mock_service_fabric_request)
         assert token.token == access_token
         assert abs(token.expires_on - expires_on) <= 1
 
-    mock_service_fabric_request.assert_called_once_with(
-        endpoint,
-        params={"api-version": "2019-07-01-preview", "resource": scope},
-        headers={"Secret": secret},
-    )
+    assert_service_fabric_request(mock_service_fabric_request, endpoint, scope, secret)
 
 
 @pytest.mark.parametrize("get_token_method", GET_TOKEN_METHODS)

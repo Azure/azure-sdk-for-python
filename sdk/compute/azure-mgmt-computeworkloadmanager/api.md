@@ -487,60 +487,93 @@ namespace azure.mgmt.computeworkloadmanager.aio.operations
 
 namespace azure.mgmt.computeworkloadmanager.models
 
-    class azure.mgmt.computeworkloadmanager.models.Capability(TrackedResource):
+    class azure.mgmt.computeworkloadmanager.models.AggregateOperationStatus(_Model):
+        capabilities: Optional[list[CapabilityDependencyStatus]]
+        kubernetes_binding: Optional[DependencyStatus]
+        runtime_link: Optional[DependencyStatus]
+        serverless_binding: Optional[DependencyStatus]
+
+
+    class azure.mgmt.computeworkloadmanager.models.Capability(ProxyResource):
         id: str
-        kind: Optional[Union[str, CapabilityKind]]
-        location: str
+        kind: Union[str, CapabilityKind]
         name: str
-        properties: Optional[CapabilityProperties]
+        properties: CapabilityProperties
         system_data: SystemData
-        tags: dict[str, str]
         type: str
 
         @overload
         def __init__(
                 self, 
                 *, 
-                kind: Optional[Union[str, CapabilityKind]] = ..., 
-                location: str, 
-                properties: Optional[CapabilityProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
+                kind: Union[str, CapabilityKind], 
+                properties: CapabilityProperties
             ) -> None: ...
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.computeworkloadmanager.models.CapabilityDependencyStatus(_Model):
+        message: Optional[str]
+        name: str
+        state: Union[str, DependencyState]
 
 
     class azure.mgmt.computeworkloadmanager.models.CapabilityKind(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         AGENT_SANDBOX = "AgentSandbox"
+        POD_SNAPSHOT_RESTORE = "PodSnapshotRestore"
 
 
     class azure.mgmt.computeworkloadmanager.models.CapabilityProperties(_Model):
-        effective_version: Optional[str]
+        message: Optional[str]
         provisioning_state: Optional[Union[str, ProvisioningState]]
-        version_policy: Union[str, VersionPolicy]
+        settings: Optional[list[CapabilitySetting]]
+        state: Optional[Union[str, CapabilityState]]
+        version_policy: Optional[Union[str, VersionPolicy]]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                version_policy: Union[str, VersionPolicy]
+                settings: Optional[list[CapabilitySetting]] = ..., 
+                version_policy: Optional[Union[str, VersionPolicy]] = ...
             ) -> None: ...
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.computeworkloadmanager.models.CapabilityUpdate(_Model):
-        properties: Optional[CapabilityUpdateProperties]
-        tags: Optional[dict[str, str]]
+    class azure.mgmt.computeworkloadmanager.models.CapabilitySetting(_Model):
+        name: str
+        value: str
 
         @overload
         def __init__(
                 self, 
                 *, 
-                properties: Optional[CapabilityUpdateProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
+                name: str, 
+                value: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.computeworkloadmanager.models.CapabilityState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        FAILED = "Failed"
+        PENDING = "Pending"
+        READY = "Ready"
+
+
+    class azure.mgmt.computeworkloadmanager.models.CapabilityUpdate(_Model):
+        properties: Optional[CapabilityUpdateProperties]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                properties: Optional[CapabilityUpdateProperties] = ...
             ) -> None: ...
 
         @overload
@@ -548,12 +581,14 @@ namespace azure.mgmt.computeworkloadmanager.models
 
 
     class azure.mgmt.computeworkloadmanager.models.CapabilityUpdateProperties(_Model):
+        settings: Optional[list[CapabilitySetting]]
         version_policy: Optional[Union[str, VersionPolicy]]
 
         @overload
         def __init__(
                 self, 
                 *, 
+                settings: Optional[list[CapabilitySetting]] = ..., 
                 version_policy: Optional[Union[str, VersionPolicy]] = ...
             ) -> None: ...
 
@@ -600,8 +635,23 @@ namespace azure.mgmt.computeworkloadmanager.models
         USER = "User"
 
 
+    class azure.mgmt.computeworkloadmanager.models.DependencyState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        FAILED = "Failed"
+        IN_PROGRESS = "InProgress"
+        NOT_REQUESTED = "NotRequested"
+        PENDING = "Pending"
+        SUCCEEDED = "Succeeded"
+
+
+    class azure.mgmt.computeworkloadmanager.models.DependencyStatus(_Model):
+        message: Optional[str]
+        provider_resource_id: Optional[str]
+        state: Union[str, DependencyState]
+
+
     class azure.mgmt.computeworkloadmanager.models.EgressMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         CUSTOMER_MANAGED = "CustomerManaged"
+        SERVICE_MANAGED = "ServiceManaged"
 
 
     class azure.mgmt.computeworkloadmanager.models.ErrorAdditionalInfo(_Model):
@@ -673,10 +723,13 @@ namespace azure.mgmt.computeworkloadmanager.models
     class azure.mgmt.computeworkloadmanager.models.ManagedRuntimeBindingProperties(RuntimeBindingProperties, discriminator='Managed'):
         identity_profile: RuntimeIdentityProfile
         managed_profile: ManagedRuntimeProfile
+        message: str
         network_profile: RuntimeNetworkProfile
+        ownership: Union[str, RuntimeOwnership]
         provider_resource_id: str
         provisioning_mode: Literal[RuntimeBindingProvisioningMode.MANAGED]
         provisioning_state: Union[str, ProvisioningState]
+        state: Union[str, RuntimeState]
 
         @overload
         def __init__(
@@ -717,6 +770,13 @@ namespace azure.mgmt.computeworkloadmanager.models
         UPDATING = "Updating"
 
 
+    class azure.mgmt.computeworkloadmanager.models.ProxyResource(Resource):
+        id: str
+        name: str
+        system_data: SystemData
+        type: str
+
+
     class azure.mgmt.computeworkloadmanager.models.ReferencedExecutionIdentity(ExecutionIdentity, discriminator='Referenced'):
         provisioning_mode: Literal[ExecutionIdentityProvisioningMode.REFERENCED]
         scope: Union[str, ExecutionIdentityScope]
@@ -736,11 +796,14 @@ namespace azure.mgmt.computeworkloadmanager.models
 
     class azure.mgmt.computeworkloadmanager.models.ReferencedRuntimeBindingProperties(RuntimeBindingProperties, discriminator='Referenced'):
         identity_profile: RuntimeIdentityProfile
+        message: str
         network_profile: RuntimeNetworkProfile
+        ownership: Union[str, RuntimeOwnership]
         provider_resource_id: str
         provisioning_mode: Literal[RuntimeBindingProvisioningMode.REFERENCED]
         provisioning_state: Union[str, ProvisioningState]
         resource_id: str
+        state: Union[str, RuntimeState]
 
         @overload
         def __init__(
@@ -762,24 +825,20 @@ namespace azure.mgmt.computeworkloadmanager.models
         type: Optional[str]
 
 
-    class azure.mgmt.computeworkloadmanager.models.RuntimeBinding(TrackedResource):
+    class azure.mgmt.computeworkloadmanager.models.RuntimeBinding(ProxyResource):
         id: str
-        kind: Optional[Union[str, RuntimeBindingKind]]
-        location: str
+        kind: Union[str, RuntimeBindingKind]
         name: str
-        properties: Optional[RuntimeBindingProperties]
+        properties: RuntimeBindingProperties
         system_data: SystemData
-        tags: dict[str, str]
         type: str
 
         @overload
         def __init__(
                 self, 
                 *, 
-                kind: Optional[Union[str, RuntimeBindingKind]] = ..., 
-                location: str, 
-                properties: Optional[RuntimeBindingProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
+                kind: Union[str, RuntimeBindingKind], 
+                properties: RuntimeBindingProperties
             ) -> None: ...
 
         @overload
@@ -793,10 +852,13 @@ namespace azure.mgmt.computeworkloadmanager.models
 
     class azure.mgmt.computeworkloadmanager.models.RuntimeBindingProperties(_Model):
         identity_profile: Optional[RuntimeIdentityProfile]
+        message: Optional[str]
         network_profile: Optional[RuntimeNetworkProfile]
+        ownership: Optional[Union[str, RuntimeOwnership]]
         provider_resource_id: Optional[str]
         provisioning_mode: str
         provisioning_state: Optional[Union[str, ProvisioningState]]
+        state: Optional[Union[str, RuntimeState]]
 
         @overload
         def __init__(
@@ -818,14 +880,12 @@ namespace azure.mgmt.computeworkloadmanager.models
 
     class azure.mgmt.computeworkloadmanager.models.RuntimeBindingUpdate(_Model):
         properties: Optional[RuntimeBindingUpdateProperties]
-        tags: Optional[dict[str, str]]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                properties: Optional[RuntimeBindingUpdateProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
+                properties: Optional[RuntimeBindingUpdateProperties] = ...
             ) -> None: ...
 
         @overload
@@ -849,13 +909,13 @@ namespace azure.mgmt.computeworkloadmanager.models
 
 
     class azure.mgmt.computeworkloadmanager.models.RuntimeIdentityProfile(_Model):
-        execution_identity: Optional[ExecutionIdentity]
+        execution_identity: ExecutionIdentity
 
         @overload
         def __init__(
                 self, 
                 *, 
-                execution_identity: Optional[ExecutionIdentity] = ...
+                execution_identity: ExecutionIdentity
             ) -> None: ...
 
         @overload
@@ -876,22 +936,18 @@ namespace azure.mgmt.computeworkloadmanager.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
-    class azure.mgmt.computeworkloadmanager.models.RuntimeLink(TrackedResource):
+    class azure.mgmt.computeworkloadmanager.models.RuntimeLink(ProxyResource):
         id: str
-        location: str
         name: str
-        properties: Optional[RuntimeLinkProperties]
+        properties: RuntimeLinkProperties
         system_data: SystemData
-        tags: dict[str, str]
         type: str
 
         @overload
         def __init__(
                 self, 
                 *, 
-                location: str, 
-                properties: Optional[RuntimeLinkProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
+                properties: RuntimeLinkProperties
             ) -> None: ...
 
         @overload
@@ -916,9 +972,12 @@ namespace azure.mgmt.computeworkloadmanager.models
         capacity_profile: Optional[CapacityProfile]
         execution_binding_resource_id: Optional[str]
         integration_profile: Optional[RuntimeLinkIntegrationProfile]
+        message: Optional[str]
         orchestrator_binding_resource_id: str
         provider_resource_id: Optional[str]
         provisioning_state: Optional[Union[str, ProvisioningState]]
+        state: Optional[Union[str, RuntimeState]]
+        subnet_resource_id: Optional[str]
 
         @overload
         def __init__(
@@ -927,7 +986,8 @@ namespace azure.mgmt.computeworkloadmanager.models
                 capacity_profile: Optional[CapacityProfile] = ..., 
                 execution_binding_resource_id: Optional[str] = ..., 
                 integration_profile: Optional[RuntimeLinkIntegrationProfile] = ..., 
-                orchestrator_binding_resource_id: str
+                orchestrator_binding_resource_id: str, 
+                subnet_resource_id: Optional[str] = ...
             ) -> None: ...
 
         @overload
@@ -936,14 +996,12 @@ namespace azure.mgmt.computeworkloadmanager.models
 
     class azure.mgmt.computeworkloadmanager.models.RuntimeLinkUpdate(_Model):
         properties: Optional[RuntimeLinkUpdateProperties]
-        tags: Optional[dict[str, str]]
 
         @overload
         def __init__(
                 self, 
                 *, 
-                properties: Optional[RuntimeLinkUpdateProperties] = ..., 
-                tags: Optional[dict[str, str]] = ...
+                properties: Optional[RuntimeLinkUpdateProperties] = ...
             ) -> None: ...
 
         @overload
@@ -980,6 +1038,18 @@ namespace azure.mgmt.computeworkloadmanager.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.computeworkloadmanager.models.RuntimeOwnership(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        CREATED = "Created"
+        REFERENCED = "Referenced"
+
+
+    class azure.mgmt.computeworkloadmanager.models.RuntimeState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        FAILED = "Failed"
+        PENDING = "Pending"
+        PROVISIONING = "Provisioning"
+        READY = "Ready"
+
+
     class azure.mgmt.computeworkloadmanager.models.ServiceManagedExecutionIdentity(ExecutionIdentity, discriminator='ServiceManaged'):
         provisioning_mode: Literal[ExecutionIdentityProvisioningMode.SERVICE_MANAGED]
         scope: Union[str, ExecutionIdentityScope]
@@ -994,6 +1064,27 @@ namespace azure.mgmt.computeworkloadmanager.models
 
         @overload
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.computeworkloadmanager.models.SystemAssignedServiceIdentity(_Model):
+        principal_id: Optional[str]
+        tenant_id: Optional[str]
+        type: Union[str, SystemAssignedServiceIdentityType]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                type: Union[str, SystemAssignedServiceIdentityType]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.computeworkloadmanager.models.SystemAssignedServiceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        NONE = "None"
+        SYSTEM_ASSIGNED = "SystemAssigned"
 
 
     class azure.mgmt.computeworkloadmanager.models.SystemData(_Model):
@@ -1046,6 +1137,7 @@ namespace azure.mgmt.computeworkloadmanager.models
 
     class azure.mgmt.computeworkloadmanager.models.WorkloadSpace(TrackedResource):
         id: str
+        identity: Optional[SystemAssignedServiceIdentity]
         location: str
         name: str
         properties: Optional[WorkloadSpaceProperties]
@@ -1057,6 +1149,7 @@ namespace azure.mgmt.computeworkloadmanager.models
         def __init__(
                 self, 
                 *, 
+                identity: Optional[SystemAssignedServiceIdentity] = ..., 
                 location: str, 
                 properties: Optional[WorkloadSpaceProperties] = ..., 
                 tags: Optional[dict[str, str]] = ...
@@ -1067,16 +1160,27 @@ namespace azure.mgmt.computeworkloadmanager.models
 
 
     class azure.mgmt.computeworkloadmanager.models.WorkloadSpaceProperties(_Model):
+        operation_status: Optional[AggregateOperationStatus]
         provisioning_state: Optional[Union[str, ProvisioningState]]
+        state: Optional[Union[str, WorkloadSpaceState]]
+
+
+    class azure.mgmt.computeworkloadmanager.models.WorkloadSpaceState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        DELETING = "Deleting"
+        FAILED = "Failed"
+        PENDING_CONFIGURATION = "PendingConfiguration"
+        READY = "Ready"
 
 
     class azure.mgmt.computeworkloadmanager.models.WorkloadSpaceUpdate(_Model):
+        identity: Optional[SystemAssignedServiceIdentity]
         tags: Optional[dict[str, str]]
 
         @overload
         def __init__(
                 self, 
                 *, 
+                identity: Optional[SystemAssignedServiceIdentity] = ..., 
                 tags: Optional[dict[str, str]] = ...
             ) -> None: ...
 
@@ -1510,41 +1614,67 @@ namespace azure.mgmt.computeworkloadmanager.operations
 
 namespace azure.mgmt.computeworkloadmanager.types
 
-    class azure.mgmt.computeworkloadmanager.types.Capability(TrackedResource):
+    class azure.mgmt.computeworkloadmanager.types.AggregateOperationStatus(TypedDict, total=False):
+        key "kubernetesBinding": ForwardRef('DependencyStatus', module='types')
+        key "runtimeLink": ForwardRef('DependencyStatus', module='types')
+        key "serverlessBinding": ForwardRef('DependencyStatus', module='types')
+        capabilities: list[CapabilityDependencyStatus]
+        kubernetesBinding: DependencyStatus
+        runtimeLink: DependencyStatus
+        serverlessBinding: DependencyStatus
+
+
+    class azure.mgmt.computeworkloadmanager.types.Capability(ProxyResource):
         key "id": str
-        key "kind": Union[str, CapabilityKind]
-        key "location": Required[str]
+        key "kind": Required[Union[str, CapabilityKind]]
         key "name": str
-        key "properties": ForwardRef('CapabilityProperties', module='types')
+        key "properties": Required[CapabilityProperties]
         key "systemData": ForwardRef('SystemData', module='types')
         key "type": str
         id: str
         kind: Union[str, CapabilityKind]
-        location: str
         name: str
         properties: CapabilityProperties
         systemData: SystemData
-        tags: dict[str, str]
         type: str
 
 
+    class azure.mgmt.computeworkloadmanager.types.CapabilityDependencyStatus(TypedDict, total=False):
+        key "message": str
+        key "name": Required[str]
+        key "state": Required[Union[str, DependencyState]]
+        message: str
+        name: str
+        state: Union[str, DependencyState]
+
+
     class azure.mgmt.computeworkloadmanager.types.CapabilityProperties(TypedDict, total=False):
-        key "effectiveVersion": str
+        key "message": str
         key "provisioningState": Union[str, ProvisioningState]
-        key "versionPolicy": Required[Union[str, VersionPolicy]]
-        effectiveVersion: str
+        key "state": Union[str, CapabilityState]
+        key "versionPolicy": Union[str, VersionPolicy]
+        message: str
         provisioningState: Union[str, ProvisioningState]
+        settings: list[CapabilitySetting]
+        state: Union[str, CapabilityState]
         versionPolicy: Union[str, VersionPolicy]
+
+
+    class azure.mgmt.computeworkloadmanager.types.CapabilitySetting(TypedDict, total=False):
+        key "name": Required[str]
+        key "value": Required[str]
+        name: str
+        value: str
 
 
     class azure.mgmt.computeworkloadmanager.types.CapabilityUpdate(TypedDict, total=False):
         key "properties": ForwardRef('CapabilityUpdateProperties', module='types')
         properties: CapabilityUpdateProperties
-        tags: dict[str, str]
 
 
     class azure.mgmt.computeworkloadmanager.types.CapabilityUpdateProperties(TypedDict, total=False):
         key "versionPolicy": Union[str, VersionPolicy]
+        settings: list[CapabilitySetting]
         versionPolicy: Union[str, VersionPolicy]
 
 
@@ -1562,6 +1692,15 @@ namespace azure.mgmt.computeworkloadmanager.types
         minimumNodes: int
 
 
+    class azure.mgmt.computeworkloadmanager.types.DependencyStatus(TypedDict, total=False):
+        key "message": str
+        key "providerResourceId": str
+        key "state": Required[Union[str, DependencyState]]
+        message: str
+        providerResourceId: str
+        state: Union[str, DependencyState]
+
+
     class azure.mgmt.computeworkloadmanager.types.ExecutionIdentityProvisioningMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         REFERENCED = "Referenced"
         SERVICE_MANAGED = "ServiceManaged"
@@ -1575,16 +1714,22 @@ namespace azure.mgmt.computeworkloadmanager.types
     class azure.mgmt.computeworkloadmanager.types.ManagedRuntimeBindingProperties(TypedDict, total=False):
         key "identityProfile": ForwardRef('RuntimeIdentityProfile', module='types')
         key "managedProfile": Required[ManagedRuntimeProfile]
+        key "message": str
         key "networkProfile": ForwardRef('RuntimeNetworkProfile', module='types')
+        key "ownership": Union[str, RuntimeOwnership]
         key "providerResourceId": str
         key "provisioningMode": Required[Literal[RuntimeBindingProvisioningMode.MANAGED]]
         key "provisioningState": Union[str, ProvisioningState]
+        key "state": Union[str, RuntimeState]
         identityProfile: RuntimeIdentityProfile
         managedProfile: ManagedRuntimeProfile
+        message: str
         networkProfile: RuntimeNetworkProfile
+        ownership: Union[str, RuntimeOwnership]
         providerResourceId: str
         provisioningMode: Literal[RuntimeBindingProvisioningMode.MANAGED]
         provisioningState: Union[str, ProvisioningState]
+        state: Union[str, RuntimeState]
 
 
     class azure.mgmt.computeworkloadmanager.types.ManagedRuntimeProfile(TypedDict, total=False):
@@ -1592,6 +1737,17 @@ namespace azure.mgmt.computeworkloadmanager.types
         key "provider": str
         offering: str
         provider: str
+
+
+    class azure.mgmt.computeworkloadmanager.types.ProxyResource(Resource):
+        key "id": str
+        key "name": str
+        key "systemData": ForwardRef('SystemData', module='types')
+        key "type": str
+        id: str
+        name: str
+        systemData: SystemData
+        type: str
 
 
     class azure.mgmt.computeworkloadmanager.types.ReferencedExecutionIdentity(TypedDict, total=False):
@@ -1605,17 +1761,23 @@ namespace azure.mgmt.computeworkloadmanager.types
 
     class azure.mgmt.computeworkloadmanager.types.ReferencedRuntimeBindingProperties(TypedDict, total=False):
         key "identityProfile": ForwardRef('RuntimeIdentityProfile', module='types')
+        key "message": str
         key "networkProfile": ForwardRef('RuntimeNetworkProfile', module='types')
+        key "ownership": Union[str, RuntimeOwnership]
         key "providerResourceId": str
         key "provisioningMode": Required[Literal[RuntimeBindingProvisioningMode.REFERENCED]]
         key "provisioningState": Union[str, ProvisioningState]
         key "resourceId": Required[str]
+        key "state": Union[str, RuntimeState]
         identityProfile: RuntimeIdentityProfile
+        message: str
         networkProfile: RuntimeNetworkProfile
+        ownership: Union[str, RuntimeOwnership]
         providerResourceId: str
         provisioningMode: Literal[RuntimeBindingProvisioningMode.REFERENCED]
         provisioningState: Union[str, ProvisioningState]
         resourceId: str
+        state: Union[str, RuntimeState]
 
 
     class azure.mgmt.computeworkloadmanager.types.Resource(TypedDict, total=False):
@@ -1629,21 +1791,18 @@ namespace azure.mgmt.computeworkloadmanager.types
         type: str
 
 
-    class azure.mgmt.computeworkloadmanager.types.RuntimeBinding(TrackedResource):
+    class azure.mgmt.computeworkloadmanager.types.RuntimeBinding(ProxyResource):
         key "id": str
-        key "kind": Union[str, RuntimeBindingKind]
-        key "location": Required[str]
+        key "kind": Required[Union[str, RuntimeBindingKind]]
         key "name": str
-        key "properties": ForwardRef('RuntimeBindingProperties', module='types')
+        key "properties": Required[RuntimeBindingProperties]
         key "systemData": ForwardRef('SystemData', module='types')
         key "type": str
         id: str
         kind: Union[str, RuntimeBindingKind]
-        location: str
         name: str
         properties: RuntimeBindingProperties
         systemData: SystemData
-        tags: dict[str, str]
         type: str
 
 
@@ -1655,7 +1814,6 @@ namespace azure.mgmt.computeworkloadmanager.types
     class azure.mgmt.computeworkloadmanager.types.RuntimeBindingUpdate(TypedDict, total=False):
         key "properties": ForwardRef('RuntimeBindingUpdateProperties', module='types')
         properties: RuntimeBindingUpdateProperties
-        tags: dict[str, str]
 
 
     class azure.mgmt.computeworkloadmanager.types.RuntimeBindingUpdateProperties(TypedDict, total=False):
@@ -1666,7 +1824,7 @@ namespace azure.mgmt.computeworkloadmanager.types
 
 
     class azure.mgmt.computeworkloadmanager.types.RuntimeIdentityProfile(TypedDict, total=False):
-        key "executionIdentity": ForwardRef('ExecutionIdentity', module='types')
+        key "executionIdentity": Required[ExecutionIdentity]
         executionIdentity: ExecutionIdentity
 
 
@@ -1675,19 +1833,16 @@ namespace azure.mgmt.computeworkloadmanager.types
         executionIdentity: ExecutionIdentityUpdate
 
 
-    class azure.mgmt.computeworkloadmanager.types.RuntimeLink(TrackedResource):
+    class azure.mgmt.computeworkloadmanager.types.RuntimeLink(ProxyResource):
         key "id": str
-        key "location": Required[str]
         key "name": str
-        key "properties": ForwardRef('RuntimeLinkProperties', module='types')
+        key "properties": Required[RuntimeLinkProperties]
         key "systemData": ForwardRef('SystemData', module='types')
         key "type": str
         id: str
-        location: str
         name: str
         properties: RuntimeLinkProperties
         systemData: SystemData
-        tags: dict[str, str]
         type: str
 
 
@@ -1700,21 +1855,26 @@ namespace azure.mgmt.computeworkloadmanager.types
         key "capacityProfile": ForwardRef('CapacityProfile', module='types')
         key "executionBindingResourceId": str
         key "integrationProfile": ForwardRef('RuntimeLinkIntegrationProfile', module='types')
+        key "message": str
         key "orchestratorBindingResourceId": Required[str]
         key "providerResourceId": str
         key "provisioningState": Union[str, ProvisioningState]
+        key "state": Union[str, RuntimeState]
+        key "subnetResourceId": str
         capacityProfile: CapacityProfile
         executionBindingResourceId: str
         integrationProfile: RuntimeLinkIntegrationProfile
+        message: str
         orchestratorBindingResourceId: str
         providerResourceId: str
         provisioningState: Union[str, ProvisioningState]
+        state: Union[str, RuntimeState]
+        subnetResourceId: str
 
 
     class azure.mgmt.computeworkloadmanager.types.RuntimeLinkUpdate(TypedDict, total=False):
         key "properties": ForwardRef('RuntimeLinkUpdateProperties', module='types')
         properties: RuntimeLinkUpdateProperties
-        tags: dict[str, str]
 
 
     class azure.mgmt.computeworkloadmanager.types.RuntimeLinkUpdateProperties(TypedDict, total=False):
@@ -1736,6 +1896,15 @@ namespace azure.mgmt.computeworkloadmanager.types
         provisioningMode: Literal[ExecutionIdentityProvisioningMode.SERVICE_MANAGED]
         scope: Union[str, ExecutionIdentityScope]
         userAssignedIdentityResourceId: str
+
+
+    class azure.mgmt.computeworkloadmanager.types.SystemAssignedServiceIdentity(TypedDict, total=False):
+        key "principalId": str
+        key "tenantId": str
+        key "type": Required[Union[str, SystemAssignedServiceIdentityType]]
+        principalId: str
+        tenantId: str
+        type: Union[str, SystemAssignedServiceIdentityType]
 
 
     class azure.mgmt.computeworkloadmanager.types.SystemData(TypedDict, total=False):
@@ -1769,12 +1938,14 @@ namespace azure.mgmt.computeworkloadmanager.types
 
     class azure.mgmt.computeworkloadmanager.types.WorkloadSpace(TrackedResource):
         key "id": str
+        key "identity": ForwardRef('SystemAssignedServiceIdentity', module='types')
         key "location": Required[str]
         key "name": str
         key "properties": ForwardRef('WorkloadSpaceProperties', module='types')
         key "systemData": ForwardRef('SystemData', module='types')
         key "type": str
         id: str
+        identity: SystemAssignedServiceIdentity
         location: str
         name: str
         properties: WorkloadSpaceProperties
@@ -1784,11 +1955,17 @@ namespace azure.mgmt.computeworkloadmanager.types
 
 
     class azure.mgmt.computeworkloadmanager.types.WorkloadSpaceProperties(TypedDict, total=False):
+        key "operationStatus": ForwardRef('AggregateOperationStatus', module='types')
         key "provisioningState": Union[str, ProvisioningState]
+        key "state": Union[str, WorkloadSpaceState]
+        operationStatus: AggregateOperationStatus
         provisioningState: Union[str, ProvisioningState]
+        state: Union[str, WorkloadSpaceState]
 
 
     class azure.mgmt.computeworkloadmanager.types.WorkloadSpaceUpdate(TypedDict, total=False):
+        key "identity": ForwardRef('SystemAssignedServiceIdentity', module='types')
+        identity: SystemAssignedServiceIdentity
         tags: dict[str, str]
 
 

@@ -31,31 +31,31 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.accounts.update(
+    response = client.accounts.begin_update(
         resource_group_name="myResourceGroup",
         account_name="myMapsAccount",
         maps_account_update_parameters={
             "identity": {
                 "type": "SystemAssigned, UserAssigned",
                 "userAssignedIdentities": {
-                    "/subscriptions/21a9967a-e8a9-4656-a70b-96ff1c4d05a0/resourceGroups/myResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identityName": {}
+                    "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/myResourceGroup/providers/Microsoft.ManagedIdentity/userAssignedIdentities/identityName": {}
                 },
             },
             "kind": "Gen2",
             "properties": {
                 "linkedResources": [
                     {
-                        "id": "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Storage/accounts/{storageName}",
+                        "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/myResourceGroup/providers/Microsoft.Storage/accounts/mystorageacc",
                         "uniqueName": "myBatchStorageAccount",
                     }
                 ]
             },
             "sku": {"name": "G2"},
         },
-    )
+    ).result()
     print(response)
 
 
-# x-ms-original-file: 2025-10-01-preview/UpdateAccountManagedIdentity.json
+# x-ms-original-file: 2026-12-01/UpdateAccountManagedIdentity.json
 if __name__ == "__main__":
     main()

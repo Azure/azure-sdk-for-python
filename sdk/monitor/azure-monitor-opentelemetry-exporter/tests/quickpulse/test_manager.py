@@ -15,8 +15,8 @@ from opentelemetry.sdk.metrics import (
     ObservableGauge,
 )
 from opentelemetry.sdk.resources import Resource
-from opentelemetry.semconv.resource import ResourceAttributes
-from opentelemetry.semconv.trace import SpanAttributes
+from opentelemetry.semconv.attributes.exception_attributes import EXCEPTION_MESSAGE, EXCEPTION_TYPE
+from opentelemetry.semconv.attributes.service_attributes import SERVICE_INSTANCE_ID, SERVICE_NAME
 from opentelemetry.trace import SpanKind
 
 from azure.monitor.opentelemetry.exporter._generated.exporter.models import ContextTagKeys
@@ -86,8 +86,8 @@ class TestQuickpulseManager(unittest.TestCase):
         cls.connection_string = "InstrumentationKey=4321abcd-5678-4efa-8abc-1234567890ac;LiveEndpoint=https://eastus.livediagnostics.monitor.azure.com/"  # pylint: disable=line-too-long
         cls.resource = Resource.create(
             {
-                ResourceAttributes.SERVICE_INSTANCE_ID: "test_instance",
-                ResourceAttributes.SERVICE_NAME: "test_service",
+                SERVICE_INSTANCE_ID: "test_instance",
+                SERVICE_NAME: "test_service",
             }
         )
 
@@ -161,8 +161,8 @@ class TestQuickpulseManager(unittest.TestCase):
         part_a_fields = _populate_part_a_fields(self.resource)
         resource2 = Resource.create(
             {
-                ResourceAttributes.SERVICE_INSTANCE_ID: "test_instance2",
-                ResourceAttributes.SERVICE_NAME: "test_service2",
+                SERVICE_INSTANCE_ID: "test_instance2",
+                SERVICE_NAME: "test_service2",
             }
         )
         qpm = _QuickpulseManager()
@@ -607,8 +607,8 @@ class TestQuickpulseManager(unittest.TestCase):
         )
         data_mock._from_log_record.return_value = data
         attributes = {
-            SpanAttributes.EXCEPTION_TYPE: "exc_type",
-            SpanAttributes.EXCEPTION_MESSAGE: "exc_msg",
+            EXCEPTION_TYPE: "exc_type",
+            EXCEPTION_MESSAGE: "exc_msg",
         }
         log_data_mock.log_record.attributes = attributes
         qpm = _QuickpulseManager()

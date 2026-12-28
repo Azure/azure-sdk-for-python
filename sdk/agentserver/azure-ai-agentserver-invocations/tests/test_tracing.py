@@ -3,15 +3,22 @@
 # ---------------------------------------------------------
 """Tests for OpenTelemetry tracing in the invocations protocol."""
 import os
+import logging
 import uuid
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pytest
+from httpx import ASGITransport, AsyncClient
+from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
 from starlette.testclient import TestClient
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from azure.ai.agentserver.invocations import InvocationAgentServerHost
+from azure.ai.agentserver.core import _tracing
+from azure.ai.agentserver.invocations import _invocation
 
 
 # ---------------------------------------------------------------------------
@@ -363,6 +370,189 @@ def test_streaming_iteration_exception_records_trace_error():
             mock_log_error.assert_called_once()
 
 
+class TestErrorTelemetry:
+    @pytest.fixture()
+    def telemetry(self, monkeypatch):
+        monkeypatch.setattr(_tracing, "_configured_sensitive_data_capture", None, raising=False)
+        span_exporter = InMemorySpanExporter()
+        span_provider = SdkTracerProvider()
+        span_provider.add_span_processor(SimpleSpanProcessor(span_exporter))
+        log_exporter = InMemoryLogRecordExporter()
+        log_provider = LoggerProvider()
+        log_provider.add_log_record_processor(SimpleLogRecordProcessor(log_exporter))
+        handler = LoggingHandler(level=logging.ERROR, logger_provider=log_provider)
+        sdk_logger = logging.getLogger("azure.ai.agentserver")
+        previous_level = sdk_logger.level
+        sdk_logger.setLevel(logging.ERROR)
+        sdk_logger.addHandler(handler)
+        try:
+            yield span_provider.get_tracer("test-error-capture"), span_exporter, log_exporter
+        finally:
+            sdk_logger.removeHandler(handler)
+            sdk_logger.setLevel(previous_level)
+            handler.close()
+            log_provider.shutdown()
+            span_provider.shutdown()
+
+    @staticmethod
+    def _assert_logs(log_exporter, enabled, exception_type):
+        records = [record.log_record for record in log_exporter.get_finished_logs()]
+        assert len(records) == 1
+        rendered = str(records[0].body) + str(dict(records[0].attributes))
+        if enabled:
+            assert "private-error-marker" in rendered
+        else:
+            assert "private-error-marker" not in rendered
+            assert exception_type in records[0].body
+            assert "exception.message" not in records[0].attributes
+            assert "exception.stacktrace" not in records[0].attributes
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [False, True])
+    @pytest.mark.parametrize("setting", ["environment", "callback"])
+    async def test_streaming_error_capture_preserves_propagation(self, telemetry, monkeypatch, enabled, setting):
+        tracer, span_exporter, log_exporter = telemetry
+        environment_enabled = enabled if setting == "environment" else not enabled
+        monkeypatch.setenv(
+            "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT",
+            "true" if environment_enabled else "false",
+        )
+        # Older supported core releases expose only the environment-based fallback.
+        expected_capture = enabled if hasattr(_tracing, "_is_sensitive_data_enabled") else environment_enabled
+
+        def configure(**kwargs):
+            kwargs["enable_sensitive_data"] = enabled
+            _tracing.configure_observability(**kwargs)
+
+        app = InvocationAgentServerHost(
+            **({"configure_observability": configure} if setting == "callback" else {}),
+        )
+        error = RuntimeError("private-error-marker")
+
+        @app.invoke_handler
+        async def handle(request: Request) -> StreamingResponse:
+            async def chunks():
+                yield b"first\n"
+                raise error
+
+            return StreamingResponse(chunks(), media_type="text/plain")
+
+        # Agent Server propagates context; the application's instrumentation creates spans.
+        route = next(route for route in app.routes if getattr(route, "path", None) == "/invocations")
+        route_app = route.app
+
+        async def traced_route(scope, receive, send):
+            with tracer.start_as_current_span(
+                "request",
+                record_exception=False,
+                set_status_on_exception=False,
+            ):
+                await route_app(scope, receive, send)
+
+        route.app = traced_route
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            with pytest.raises(RuntimeError) as raised:
+                await client.post("/invocations", headers={"x-agent-invocation-id": "inv-safe"})
+        assert raised.value is error
+
+        exported = span_exporter.get_finished_spans()
+        assert len(exported) == 1
+        assert exported[0].status.status_code == trace.StatusCode.ERROR
+        assert exported[0].attributes["error.type"] == "RuntimeError"
+        if expected_capture:
+            assert exported[0].status.description == "private-error-marker"
+            assert exported[0].events[0].attributes["exception.message"] == "private-error-marker"
+        else:
+            assert exported[0].status.description is None
+            assert not exported[0].events
+            assert "private-error-marker" not in exported[0].to_json()
+        self._assert_logs(log_exporter, expected_capture, "RuntimeError")
+
+    @pytest.mark.asyncio
+    async def test_streaming_opt_out_supports_older_core(self, telemetry, monkeypatch):
+        tracer, span_exporter, log_exporter = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "false")
+        app = InvocationAgentServerHost(configure_observability=None)
+        old_core = SimpleNamespace(record_error=Mock())
+        monkeypatch.setattr(_invocation, "_tracing", old_core)
+        error = RuntimeError("private-error-marker")
+
+        async def chunks():
+            yield b"first"
+            raise error
+
+        response = app._wrap_streaming_response(StreamingResponse(chunks()), "inv-safe", "session-safe")
+        with tracer.start_as_current_span("stream", record_exception=False, set_status_on_exception=False):
+            with pytest.raises(RuntimeError) as raised:
+                async for _ in response.body_iterator:
+                    pass
+        assert raised.value is error
+        old_core.record_error.assert_not_called()
+        exported = span_exporter.get_finished_spans()[0]
+        assert exported.status.status_code == trace.StatusCode.ERROR
+        assert exported.attributes["error.type"] == "RuntimeError"
+        assert not exported.events
+        self._assert_logs(log_exporter, False, "RuntimeError")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [False, True])
+    async def test_skipped_setup_error_logging_follows_supported_core_policy(self, telemetry, monkeypatch, enabled):
+        _, _, log_exporter = telemetry
+        _tracing.configure_observability(enable_sensitive_data=enabled)
+        environment_enabled = not enabled
+        monkeypatch.setenv(
+            "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true" if environment_enabled else "false"
+        )
+        expected_capture = enabled if hasattr(_tracing, "_is_sensitive_data_enabled") else environment_enabled
+        app = InvocationAgentServerHost(configure_observability=None)
+
+        @app.invoke_handler
+        async def handle(request: Request) -> Response:
+            raise ValueError("private-error-marker")
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            response = await client.post("/invocations")
+        assert response.status_code == 500
+        self._assert_logs(log_exporter, expected_capture, "ValueError")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("enabled", [False, True])
+    @pytest.mark.parametrize("operation", ["invoke", "get", "cancel", "not_implemented"])
+    async def test_http_error_capture_preserves_responses(self, telemetry, monkeypatch, enabled, operation):
+        _, _, log_exporter = telemetry
+        monkeypatch.setenv("OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT", "true" if enabled else "false")
+        app = InvocationAgentServerHost()
+
+        async def fail(request: Request) -> Response:
+            if operation == "not_implemented":
+                raise NotImplementedError("private-error-marker")
+            raise ValueError("private-error-marker")
+
+        app.invoke_handler(fail)
+        app.get_invocation_handler(fail)
+        app.cancel_invocation_handler(fail)
+        routes = {
+            "invoke": ("POST", "/invocations"),
+            "not_implemented": ("POST", "/invocations"),
+            "get": ("GET", "/invocations/inv-safe"),
+            "cancel": ("POST", "/invocations/inv-safe/cancel"),
+        }
+        method, path = routes[operation]
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            response = await client.request(method, path, headers={"x-agent-invocation-id": "inv-safe"})
+
+        assert response.headers["x-agent-invocation-id"] == "inv-safe"
+        if operation == "not_implemented":
+            assert response.status_code == 501
+            assert response.json()["error"] == {"code": "not_implemented", "message": "private-error-marker"}
+            exception_type = "NotImplementedError"
+        else:
+            assert response.status_code == 500
+            assert response.json()["error"] == {"code": "internal_error", "message": "Internal server error"}
+            exception_type = "ValueError"
+        self._assert_logs(log_exporter, enabled, exception_type)
+
+
 def test_streaming_wrapper_resets_contextvars():
     """Streaming wrapper resets the contextvar tokens it sets."""
     server = _make_streaming_tracing_server()
@@ -581,3 +771,217 @@ def test_incoming_baggage_stamped_on_handler_spans():
 def test_project_endpoint_env_var():
     """FOUNDRY_PROJECT_ENDPOINT constant matches the expected env var name."""
 
+
+# ---------------------------------------------------------------------------
+# Public session name telemetry tests (I1, I1b, I5, I6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"x-agent-session-id": "cust-public-01"},
+        {"baggage": "azure.ai.agentserver.session_id=cust-public-01"},
+        {
+            "x-agent-session-id": "cust-public-01",
+            "baggage": "azure.ai.agentserver.session_id=other-value-01",
+        },
+    ],
+)
+@pytest.mark.parametrize("streaming", [False, True])
+def test_i1_i1b_post_uses_public_session_for_telemetry_while_preserving_query(monkeypatch, caplog, headers, streaming):
+    """I1 & I1b: POST keeps query X for handler/state/context/response-header while
+    baggage and log-record session_id (handler + streaming body) carry public session."""
+    import logging
+    from opentelemetry import baggage as _otel_baggage
+    from starlette.responses import JSONResponse, StreamingResponse
+    from starlette.testclient import TestClient
+    from azure.ai.agentserver.core import get_request_context
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    app = InvocationAgentServerHost(configure_observability=None)
+    inv_logger = logging.getLogger("azure.ai.agentserver")
+    observed: dict = {}
+
+    @app.invoke_handler
+    async def handle(request):
+        observed["handler_baggage"] = _otel_baggage.get_baggage("azure.ai.agentserver.session_id")
+        observed["state_session"] = request.state.session_id
+        observed["ctx_session"] = get_request_context().session_id
+        inv_logger.info("i1-handler-log")
+        if streaming:
+
+            async def _gen():
+                observed["stream_baggage"] = _otel_baggage.get_baggage("azure.ai.agentserver.session_id")
+                inv_logger.info("i1-stream-body-log")
+                yield b"data: chunk1\n\n"
+
+            return StreamingResponse(_gen(), media_type="text/event-stream")
+        return JSONResponse({"ok": True})
+
+    with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+        with TestClient(app) as client:
+            resp = client.post(
+                "/invocations?agent_session_id=query-x",
+                json={"input": "hi"},
+                headers=headers,
+            )
+            assert resp.status_code == 200
+            _ = resp.text
+
+    assert resp.headers["x-agent-session-id"] == "query-x"
+    assert observed["state_session"] == "query-x"
+    assert observed["ctx_session"] == "query-x"
+    assert observed["handler_baggage"] == "cust-public-01"
+    handler_recs = [r for r in caplog.records if "i1-handler-log" in r.getMessage()]
+    assert handler_recs and getattr(handler_recs[0], "session_id", None) == "cust-public-01"
+    if streaming:
+        assert observed["stream_baggage"] == "cust-public-01"
+        stream_recs = [r for r in caplog.records if "i1-stream-body-log" in r.getMessage()]
+        assert stream_recs and getattr(stream_recs[0], "session_id", None) == "cust-public-01"
+    assert "Failed to detach context" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_i5_cold_start_durable_task_recovery_installs_filter_and_logs_public_session(
+    tmp_path, monkeypatch, caplog
+):
+    """I5: cold-start recovery with clean filter state and no preceding HTTP invocation
+    still logs record.session_id == public session via azure.ai.agentserver logger."""
+    import asyncio
+    import contextvars
+    import datetime as dt
+    import logging
+    import azure.ai.agentserver.core.tasks._manager as mgr_mod
+    import azure.ai.agentserver.invocations._invocation as inv_mod
+    from azure.ai.agentserver.core.tasks import TaskContext, task
+    from azure.ai.agentserver.core.tasks._local_provider import LocalFileTaskProvider
+    from azure.ai.agentserver.core.tasks._manager import TaskManager, _TELEMETRY_SESSION_KEY
+    from azure.ai.agentserver.core.tasks._models import TaskCreateRequest
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "wp-native-01")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "inv-agent")
+
+    inv_logger = logging.getLogger("azure.ai.agentserver")
+    saved_filters = list(inv_logger.filters)
+    saved_installed = inv_mod._log_filter_installed  # pylint: disable=protected-access
+    for flt in list(inv_logger.filters):
+        if isinstance(flt, inv_mod._InvocationLogFilter):  # pylint: disable=protected-access
+            inv_logger.removeFilter(flt)
+    inv_mod._log_filter_installed = False  # pylint: disable=protected-access
+
+    recovered_done = asyncio.Event()
+
+    @task(name="i5-recovered-task")
+    async def recovered_handler(ctx: TaskContext[dict]) -> str:
+        inv_logger.info("i5-recovered-body-log")
+        recovered_done.set()
+        return "ok"
+
+    provider = LocalFileTaskProvider(base_dir=tmp_path)
+    await provider.create(
+        TaskCreateRequest(
+            id="task-i5-cold",
+            agent_name="inv-agent",
+            session_id="wp-native-01",
+            status="in_progress",
+            title="i5",
+            payload={"input": {"k": "v"}, "schema_version": "1", _TELEMETRY_SESSION_KEY: "cust-public-01"},
+            source={"type": "agentserver.task", "name": "i5-recovered-task", "hosting_environment": ""},
+            lease_owner="inv-agent|session:wp-native-01",
+            lease_instance_id="old-inst",
+            lease_duration_seconds=60,
+        )
+    )
+    info = await provider.get("task-i5-cold")
+    assert info is not None and info.lease is not None
+    info.lease.expires_at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=300)).isoformat()
+    provider._write_task(info)  # pylint: disable=protected-access
+
+    try:
+        # Constructing host installs _InvocationLogFilter eagerly without any HTTP call
+        app = InvocationAgentServerHost(configure_observability=None)
+        assert inv_mod._log_filter_installed is True  # pylint: disable=protected-access
+
+        manager = TaskManager(config=app.config, provider=provider)
+        mgr_mod._manager = manager
+        manager.register_resume_callback(
+            "i5-recovered-task", recovered_handler._fn, recovered_handler._opts
+        )  # pylint: disable=protected-access
+        with caplog.at_level(logging.INFO, logger="azure.ai.agentserver"):
+            await contextvars.Context().run(asyncio.create_task, manager.startup())
+            await asyncio.wait_for(recovered_done.wait(), timeout=5.0)
+        await manager.shutdown()
+    finally:
+        mgr_mod._manager = None
+        for flt in list(inv_logger.filters):
+            if isinstance(flt, inv_mod._InvocationLogFilter):  # pylint: disable=protected-access
+                inv_logger.removeFilter(flt)
+        for flt in saved_filters:
+            if flt not in inv_logger.filters:
+                inv_logger.addFilter(flt)
+        inv_mod._log_filter_installed = saved_installed  # pylint: disable=protected-access
+
+    recs = [r for r in caplog.records if "i5-recovered-body-log" in r.getMessage()]
+    assert recs and getattr(recs[0], "session_id", None) == "cust-public-01"
+
+
+@pytest.mark.asyncio
+async def test_i6_invalid_header_falls_back_and_local_durable_task_persists_slot(tmp_path, monkeypatch):
+    """I6: invalid x-agent-session-id header is ignored; local durable task started
+    inside POST persists the session baggage into telemetry_session_id."""
+    import httpx
+    from opentelemetry import baggage as _otel_baggage
+    from starlette.responses import JSONResponse
+    import azure.ai.agentserver.core.tasks._manager as mgr_mod
+    from azure.ai.agentserver.core.tasks import (
+        TaskContext,
+        multi_turn_task,
+        resilient_tasks_enabled,
+        set_resilient_tasks_enabled,
+    )
+    from azure.ai.agentserver.core.tasks._local_provider import LocalFileTaskProvider
+    from azure.ai.agentserver.core.tasks._manager import TaskManager, _TELEMETRY_SESSION_KEY
+
+    monkeypatch.setenv("FOUNDRY_AGENT_SESSION_ID", "env-local-01")
+    monkeypatch.setenv("FOUNDRY_AGENT_NAME", "inv-local")
+
+    @multi_turn_task(name="i6-local-task")
+    async def local_task(ctx: TaskContext[dict]) -> str:
+        return "ok"
+
+    prev_enabled = resilient_tasks_enabled()
+    set_resilient_tasks_enabled(True)
+    provider = LocalFileTaskProvider(base_dir=tmp_path)
+    app = InvocationAgentServerHost(configure_observability=None)
+    observed: dict = {}
+
+    @app.invoke_handler
+    async def handle(request):
+        observed["baggage"] = _otel_baggage.get_baggage("azure.ai.agentserver.session_id")
+        run = await local_task.start(task_id="task-i6-local", input={"x": 1})
+        await run.result()
+        return JSONResponse({"ok": True})
+
+    manager = TaskManager(config=app.config, provider=provider)
+    mgr_mod._manager = manager
+    app._task_manager = manager  # pylint: disable=protected-access
+    await manager.startup()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/invocations",
+                json={},
+                headers={"x-agent-session-id": "bad+header"},
+            )
+            assert resp.status_code == 200
+            assert resp.headers["x-agent-session-id"] == "env-local-01"
+    finally:
+        await manager.shutdown()
+        mgr_mod._manager = None
+        set_resilient_tasks_enabled(prev_enabled)
+
+    assert observed["baggage"] == "env-local-01"
+    stored = await provider.get("task-i6-local")
+    assert stored is not None and (stored.payload or {}).get(_TELEMETRY_SESSION_KEY) == "env-local-01"
