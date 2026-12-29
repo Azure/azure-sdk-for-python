@@ -138,6 +138,10 @@ def test_acknowledged_batch_returns_result_after_the_time_limit(batch, monkeypat
 
 def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, monkeypatch):
     """A failed batch that was answered in time reports its real failure, not a timeout."""
+    operations = [
+        ("replace", ARGS["replace"], {"if_match_etag": "stale-version"}),
+        ("read", ARGS["read"]),
+    ]
     rows = [{"statusCode": 412}, {"statusCode": 424}]
 
     def reply_after_deadline(*args, **kwargs):
@@ -146,7 +150,7 @@ def test_failed_batch_reply_after_the_time_limit_raises_the_batch_error(batch, m
 
     batch.send.side_effect = reply_after_deadline
     with pytest.raises(CosmosBatchOperationError) as caught:
-        batch.call(timeout=1)
+        batch.call(operations, timeout=1)
     assert caught.value.error_index == 0 and caught.value.status_code == 412
     batch.send.assert_called_once()
 
