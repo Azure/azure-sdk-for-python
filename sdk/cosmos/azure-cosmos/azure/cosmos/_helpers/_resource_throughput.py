@@ -21,7 +21,7 @@ from .._backend._resource_request import (
     nested_options, prepare, request, request_async, resource_options,
 )
 from .._cosmos_responses import CosmosDict
-from .._diagnostic_logging import detached_operation, operation_logging
+from .._diagnostic_logging import attach_diagnostics, detached_operation, operation_logging
 from ..diagnostics import CosmosDiagnostics
 from ..exceptions import CosmosClientTimeoutError, CosmosHttpResponseError, CosmosResourceNotFoundError
 from ..http_constants import SubStatusCodes
@@ -49,17 +49,18 @@ class _OfferMetrics:
         if response.request_count is not None:
             self.requests = (self.requests or 0) + response.request_count
 
-    def polling_diagnostics(self, error=None):
+    def polling_diagnostics(self, error=None, failed_requests=None):
         status, sub_status = self.status, self.sub_status
         activity = self.headers.get("x-ms-activity-id")
         requests = self.requests
         if error is not None and not isinstance(error, CosmosHttpResponseError):
             # A failed read without a response must not inherit the previous offer's status or activity ID.
             status = sub_status = activity = None
-            if error.__cause__ is not None:
+            count = failed_requests
+            if count is None and error.__cause__ is not None:
                 count = getattr(error.__cause__, "_cosmos_request_count", None)
-                if count is not None:
-                    requests = (requests or 0) + count
+            if count is not None:
+                requests = (requests or 0) + count
         return CosmosDiagnostics(
             "begin_replace_throughput", round((time.monotonic() - self.started) * 1000, 2),
             status, sub_status, activity, requests,
@@ -136,15 +137,22 @@ class OfferOperation:
     def reporting(self):
         try:
             yield
-        except (AzureError, ValueError) as error:
-            partial = getattr(error.__cause__, "_cosmos_offer_metrics", None)
+        except Exception as error:
+            # A credential's own error carries these values itself. Other errors carry them on their cause.
+            attributes = BaseException.__dict__["__dict__"].__get__(error)
+            partial = attributes.pop("_cosmos_offer_metrics", None)
+            if partial is None:
+                partial = getattr(error.__cause__, "_cosmos_offer_metrics", None)
             if partial is not None:
                 charge, requests = partial
                 self.metrics.add_charge(charge)
                 self.metrics.requests = (self.metrics.requests or 0) + requests
-            if not hasattr(error, "headers"):
-                error.headers = CaseInsensitiveDict()
-            self.metrics.apply(error.headers)
+            # A credential can raise the same error for several operations, and its headers describe its own
+            # request. Never add this operation's charge to them; the diagnostics report it instead.
+            if isinstance(error, (AzureError, ValueError)) and attributes.get("_cosmos_credential_error") is not True:
+                if not hasattr(error, "headers"):
+                    error.headers = CaseInsensitiveDict()
+                self.metrics.apply(error.headers)
             raise
         finally:
             if self.metrics.status is not None or self.metrics.charge is not None:
@@ -203,7 +211,9 @@ class OfferOperation:
                 yield self.client_connection, "read_offer", self.identity.offer_link, None, self.options, kwargs
             except (ServiceRequestError, ServiceResponseError) as error:
                 attributes = BaseException.__dict__["__dict__"].__get__(error)
-                attributes.setdefault("diagnostics", self.metrics.polling_diagnostics(error))
+                # A credential's own error doesn't carry the request count, so read it from this operation.
+                failed_requests = summary.requests if attributes.get("_cosmos_credential_error") is True else None
+                attach_diagnostics(attributes, self.metrics.polling_diagnostics(error, failed_requests))
                 raise
         summary.finish(None)
 

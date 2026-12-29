@@ -23,7 +23,9 @@ from azure.core.utils import CaseInsensitiveDict
 
 from .._constants import _Constants
 from .._cosmos_responses import CosmosDict, CosmosList
-from .._diagnostic_logging import capture_log_diagnostics, record_response, record_transport_failure
+from .._diagnostic_logging import (
+    capture_log_diagnostics, discard_attached_diagnostics, record_response, record_transport_failure
+)
 from ..exceptions import (
     CosmosAccessConditionFailedError, CosmosClientTimeoutError, CosmosHttpResponseError,
     CosmosResourceExistsError, CosmosResourceNotFoundError,
@@ -248,6 +250,17 @@ class OperationContext:
         """
 
 
+def _record_credential_failure(attributes):
+    # The exception belongs to the credential, which may raise the same object again. Remove what an
+    # earlier operation left on it, and the values below so they can't be counted for a later operation.
+    # The throughput code reads and removes the offer values.
+    discard_attached_diagnostics(attributes)
+    count = attributes.pop("_cosmos_request_count", None)
+    snapshot = attributes.pop("_cosmos_log_diagnostics", None)
+    if count is not None:
+        record_transport_failure(count, snapshot, attributes.get("_cosmos_offer_metrics"))
+
+
 @contextmanager
 def _map_errors(extension, deadline, context):
     try:
@@ -282,9 +295,10 @@ def _map_errors(extension, deadline, context):
         raise response.error(query=context.operation == "query_items") from exc
     except (TimeoutError, asyncio.TimeoutError, FutureTimeoutError) as exc:
         attributes = BaseException.__dict__["__dict__"].__get__(exc)
-        if attributes.get("_cosmos_credential_error") is True or (
-            deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True
-        ):
+        if attributes.get("_cosmos_credential_error") is True:
+            _record_credential_failure(attributes)
+            raise
+        if deadline is None and attributes.get("_cosmos_client_operation_timeout") is not True:
             raise
         record_transport_failure(
             attributes.get("_cosmos_request_count"), attributes.get("_cosmos_log_diagnostics"),
@@ -296,6 +310,11 @@ def _map_errors(extension, deadline, context):
     except getattr(extension, "_UnsupportedQueryFeatureError", ()) as exc:
         if context.operation == "query_items":
             raise UnsupportedQueryError.from_driver(exc) from exc
+        raise
+    except Exception as exc:
+        attributes = BaseException.__dict__["__dict__"].__get__(exc)
+        if attributes.get("_cosmos_credential_error") is True:
+            _record_credential_failure(attributes)
         raise
 
 

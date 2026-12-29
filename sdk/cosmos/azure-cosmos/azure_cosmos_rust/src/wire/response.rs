@@ -439,7 +439,7 @@ fn record_response_diagnostics(
 
 /// Read the exception's own attribute dictionary directly, so a subclass that
 /// changes attribute access cannot change the result.
-fn exception_dict<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Bound<'py, PyDict>> {
+pub(super) fn exception_dict<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Bound<'py, PyDict>> {
     Ok(py
         .get_type::<PyBaseException>()
         .getattr("__dict__")?
@@ -448,13 +448,60 @@ fn exception_dict<'py>(py: Python<'py>, error: &PyErr) -> PyResult<Bound<'py, Py
         .cast_into::<PyDict>()?)
 }
 
+/// Mark the credential's own exception and add the facts Python records for the
+/// failed operation.
+fn mark_credential_exception(
+    py: Python<'_>,
+    original: &PyErr,
+    error: &CosmosError,
+) -> PyResult<()> {
+    let attributes = exception_dict(py, original)?;
+    attributes.set_item("_cosmos_credential_error", true)?;
+    if let Some(diagnostics) = error.diagnostics() {
+        attributes.set_item("_cosmos_request_count", diagnostics.request_count())?;
+        if capture_enabled() {
+            attributes.set_item(
+                "_cosmos_log_diagnostics",
+                Py::new(py, LogDiagnostics::new(diagnostics))?,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Put the total charge and request count of a failed throughput query on its
+/// exception. The charge is `None` when a page did not report one.
+fn attach_offer_metrics(
+    py: Python<'_>,
+    exception: &PyErr,
+    error: &CosmosError,
+    charge_complete: bool,
+) -> PyResult<()> {
+    if let Some(total) = error.diagnostics() {
+        exception_dict(py, exception)?.set_item(
+            "_cosmos_offer_metrics",
+            (
+                charge_complete.then(|| total.total_request_charge().to_string()),
+                total.request_count(),
+            ),
+        )?;
+    }
+    Ok(())
+}
+
 /// If the error came from the customer's credential, raise the original
 /// Python exception again, marked with `_cosmos_credential_error = True`.
 /// Python uses the mark to tell a credential time-out apart from an
-/// operation time-out. Returns `Ok(())` for any other error.
+/// operation time-out. The request count and log data are added too, so the
+/// operation's diagnostics still include them. Returns `Ok(())` for any other
+/// error.
+///
+/// The driver reports a failed token request with sub-status 20402 while the
+/// client starts, and with 20401 for every later request.
 fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult<()> {
     if error.response().is_some()
-        || error.status() != status_codes::AUTHENTICATION_TOKEN_ACQUISITION_FAILED
+        || (error.status() != status_codes::AUTHENTICATION_TOKEN_ACQUISITION_FAILED
+            && error.status() != status_codes::CLIENT_GENERATED_401)
     {
         return Ok(());
     }
@@ -464,10 +511,7 @@ fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult
         if let Some(original) = source.downcast_ref::<PyErr>() {
             // Write the mark directly into the attribute dictionary, so a
             // subclass that changes attribute access still keeps it.
-            if exception_dict(py, original)
-                .and_then(|attributes| attributes.set_item("_cosmos_credential_error", true))
-                .is_err()
-            {
+            if mark_credential_exception(py, original, error).is_err() {
                 const MESSAGE: &std::ffi::CStr =
                     c"The SDK could not mark this error as a credential error";
                 if PyErr::warn(py, &py.get_type::<PyRuntimeWarning>(), MESSAGE, 1).is_err() {
@@ -479,7 +523,7 @@ fn restore_credential_exception(py: Python<'_>, error: &CosmosError) -> PyResult
             count_responseless_attempts(error);
             return Err(original.clone_ref(py));
         }
-        // Account-key signing and Entra token acquisition share status 401/20402.
+        // Account-key signing and Entra token acquisition share the same statuses.
         if source.is::<base64::DecodeError>() {
             count_responseless_attempts(error);
             return Err(PyValueError::new_err(
@@ -724,8 +768,15 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
             error: cosmos_error,
             charge_complete,
         }) => {
-            if let Some(raw_http_error) = backend_response_tuple_from_feed_error(py, &cosmos_error)?
-            {
+            let converted = match backend_response_tuple_from_feed_error(py, &cosmos_error) {
+                Ok(converted) => converted,
+                Err(error) => {
+                    // A credential can fail after earlier pages were charged.
+                    attach_offer_metrics(py, &error, &cosmos_error, charge_complete)?;
+                    return Err(error);
+                }
+            };
+            if let Some(raw_http_error) = converted {
                 let charge = cosmos_error
                     .diagnostics()
                     .and_then(|d| charge_complete.then(|| d.total_request_charge().to_string()));
@@ -738,15 +789,7 @@ pub(super) fn tuple_from_offer_feed_result<'py>(
                         count_responseless_attempts(&cosmos_error);
                         transport_error(py, "Throughput lookup", &cosmos_error)?
                     };
-                if let Some(total) = cosmos_error.diagnostics() {
-                    error.value(py).setattr(
-                        "_cosmos_offer_metrics",
-                        (
-                            charge_complete.then(|| total.total_request_charge().to_string()),
-                            total.request_count(),
-                        ),
-                    )?;
-                }
+                attach_offer_metrics(py, &error, &cosmos_error, charge_complete)?;
                 Err(error)
             }
         }

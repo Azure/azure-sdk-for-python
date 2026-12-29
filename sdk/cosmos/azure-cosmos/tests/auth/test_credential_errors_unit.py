@@ -4,14 +4,17 @@
 
 The client must raise the credential's own error unchanged, must not report a credential
 timeout as the operation running out of time, and must ask the credential for the right
-token scope. Each test credential fails on purpose, so no request reaches
+token scope. Each test credential fails on purpose, and no request reaches
 a Cosmos DB account.
 """
 
 import asyncio
+import os
+import subprocess
 import time
 
 import pytest
+from azure.core.credentials import AccessToken
 from azure.core.exceptions import ClientAuthenticationError, HttpResponseError
 
 from azure.cosmos import CosmosClient
@@ -20,6 +23,8 @@ from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.exceptions import CosmosClientTimeoutError
 
 from common._stand_in_extension import FailingExtension, use_extension
+from common.local_cosmos_server import item_response, local_cosmos_server
+from common.sdk_subprocess import sdk_python_command
 
 pytest.importorskip("azure.cosmos._rust", reason="The compiled Cosmos extension is not installed.")
 
@@ -130,6 +135,158 @@ def test_credential_error_reaches_caller_unchanged(client_kind, error_type):
     assert str(error) == "AADSTS7000215: offline authentication failure"
     assert error.args == original_args
     assert error.__cause__ is original_cause
+
+
+class ExpiringCredential:
+    """A credential that works until ``error`` is set, then raises it.
+
+    Its tokens expire within the 5 minutes in which the client asks for a new one, so
+    the client asks again for every request.
+    """
+
+    def __init__(self):
+        self.error = None
+
+    def get_token(self, *scopes, **kwargs):
+        if self.error is not None:
+            raise self.error
+        return AccessToken("token", int(time.time()) + 60)
+
+
+class AsyncExpiringCredential(ExpiringCredential):
+    async def get_token(self, *scopes, **kwargs):
+        return super().get_token(*scopes, **kwargs)
+
+
+@pytest.mark.parametrize("client_kind", ["sync", "async-sync-credential", "async-credential"])
+def test_credential_error_after_a_successful_request_reaches_caller_unchanged(client_kind):
+    """A credential can stop working while the application runs, for example when its
+    secret expires. Reads, writes, queries and lists then raise the credential's own
+    error, the request is not sent, and the operation is still reported to the
+    diagnostics handler.
+    """
+    # Run in a new Python process so settings from other tests can't affect it.
+    result = subprocess.run(
+        sdk_python_command(
+            "from auth.test_credential_errors_unit import _check_error_after_successful_request\n"
+            "_check_error_after_successful_request(sys.argv[1])", client_kind,
+        ),
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+class ReadOnlyError(ClientAuthenticationError):
+    """An authentication error that rejects new attributes once it is complete."""
+
+    def __setattr__(self, name, value):
+        if name == "patch_tracking_id":
+            raise AttributeError(f"{name} cannot be set")
+        super().__setattr__(name, value)
+
+
+@pytest.mark.parametrize("client_kind", ["sync", "async-credential"])
+def test_failed_patch_keeps_the_credential_error(client_kind):
+    """A failed patch adds its tracking ID to the error. The credential's error must still
+    reach the application if it rejects that attribute, and it must not keep the ID of an
+    earlier patch.
+    """
+    result = subprocess.run(
+        sdk_python_command(
+            "from auth.test_credential_errors_unit import _check_failed_patch\n"
+            "_check_failed_patch(sys.argv[1])", client_kind,
+        ),
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _check_failed_patch(client_kind):
+    os.environ["AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED"] = "false"
+    from azure.cosmos import ConnectionPoolOptions, CosmosRuntime
+
+    async def finish(result):
+        return await result if hasattr(result, "__await__") else result
+
+    async def run(endpoint):
+        runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
+        credential = AsyncExpiringCredential() if client_kind == "async-credential" else ExpiringCredential()
+        client_type = AsyncCosmosClient if client_kind == "async-credential" else CosmosClient
+        client = client_type(endpoint, credential, runtime=runtime)
+        container = client.get_database_client("db").get_container_client("coll")
+        change = [{"op": "set", "path": "/status", "value": "Shipped"}]
+        # A server-side patch has no tracking ID, so the earlier one must be cleared.
+        patches = [("ClientSide", "11111111-1111-4111-8111-111111111111"),
+                   ("ClientSide", "22222222-2222-4222-8222-222222222222"), ("ServerSide", None)]
+        try:
+            await finish(container.create_item({"id": "order-42", "pk": "customer-17"}))
+            for error in (ReadOnlyError("expired"), ClientAuthenticationError("expired")):
+                credential.error = error
+                for strategy, tracking_id in patches:
+                    with pytest.raises(ClientAuthenticationError) as raised:
+                        await finish(container.patch_item(
+                            "order-42", "customer-17", change, patch_strategy=strategy,
+                            patch_tracking_id=tracking_id))
+                    assert raised.value is error
+                    assert error.patch_tracking_id == tracking_id
+        finally:
+            await finish(client.close())
+
+    with local_cosmos_server(item_response) as server:
+        asyncio.run(run(server.endpoint))
+
+
+def _check_error_after_successful_request(client_kind):
+    os.environ["AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED"] = "false"
+    from azure.cosmos import ConnectionPoolOptions, CosmosRuntime
+
+    runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
+    credential = AsyncExpiringCredential() if client_kind == "async-credential" else ExpiringCredential()
+    client_type = CosmosClient if client_kind == "sync" else AsyncCosmosClient
+    order = {"id": "order-42", "pk": "customer-17"}
+    seen = []
+
+    async def finish(result):
+        if hasattr(result, "__aiter__"):
+            return [item async for item in result]
+        if hasattr(result, "__await__"):
+            return await result
+        return list(result)
+
+    async def steps(endpoint, requests):
+        client = client_type(endpoint, credential, runtime=runtime, diagnostics_handler=seen.append)
+        container = client.get_database_client("db").get_container_client("coll")
+        calls = {
+            "read_item": lambda: container.read_item("order-42", "customer-17"),
+            "create_item": lambda: container.create_item(order),
+            "query_items": lambda: container.query_items("SELECT * FROM c", partition_key="customer-17"),
+            "list_databases": client.list_databases,
+        }
+        try:
+            await finish(calls["create_item"]())
+            for name, call in calls.items():
+                for error_type in (CustomAuthenticationError, CustomTimeoutError, ValueError):
+                    error = credential.error = error_type("AADSTS7000222: the client secret has expired")
+                    sent = len(requests)
+                    seen.clear()
+                    # Raise the same object twice, as a credential that keeps its last error would.
+                    for _ in range(2):
+                        with pytest.raises(error_type) as raised:
+                            await finish(call())
+                        assert raised.value is error, name
+                    assert len(requests) == sent, name
+                    assert [details.operation_name for details in seen] == [name] * 2
+                    assert seen[0].request_count is not None
+                    assert seen[0].request_count == seen[1].request_count
+                    left = BaseException.__dict__["__dict__"].__get__(error)
+                    assert not {"_cosmos_request_count", "_cosmos_log_diagnostics"} & set(left)
+        finally:
+            closed = client.close()
+            if closed is not None:
+                await closed
+
+    with local_cosmos_server(item_response) as server:
+        asyncio.run(steps(server.endpoint, server.requests))
 
 
 @pytest.mark.parametrize("client_kind", ["async-sync-credential", "async-credential"])

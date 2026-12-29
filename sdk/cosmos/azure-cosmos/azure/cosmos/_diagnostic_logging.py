@@ -603,8 +603,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             TimeoutError, asyncio.CancelledError, KeyboardInterrupt
         ):
             # Do not invoke customer-defined attribute hooks or replace their diagnostics during error handling.
-            attributes = BaseException.__dict__["__dict__"].__get__(result)
-            attributes.setdefault("diagnostics", details)
+            attach_diagnostics(BaseException.__dict__["__dict__"].__get__(result), details)
         settings, self.settings = self.settings, None
         latest, self._latest = self._latest, None
         self.pager = None
@@ -671,6 +670,26 @@ def record_no_requests() -> None:
         summary.requests = 0
 
 
+def attach_diagnostics(attributes: dict[str, Any], details: CosmosDiagnostics) -> None:
+    """Add diagnostics to an error that has none, and remember that they came from this client.
+
+    :param dict[str, Any] attributes: The error's own attribute dictionary.
+    :param ~azure.cosmos.CosmosDiagnostics details: The operation's diagnostics.
+    """
+    if "diagnostics" not in attributes:
+        attributes["diagnostics"] = attributes["_cosmos_attached_diagnostics"] = details
+
+
+def discard_attached_diagnostics(attributes: dict[str, Any]) -> None:
+    """Remove diagnostics that an earlier operation added. Diagnostics from any other source are kept.
+
+    :param dict[str, Any] attributes: The error's own attribute dictionary.
+    """
+    attached = attributes.pop("_cosmos_attached_diagnostics", None)
+    if attached is not None and attributes.get("diagnostics") is attached:
+        del attributes["diagnostics"]
+
+
 def record_transport_failure(
     count: Optional[int], snapshot: Optional[_LogDiagnostics] = None,
     offer_metrics: Optional[tuple[Optional[str], int]] = None,
@@ -725,7 +744,8 @@ def record_response(
 
 def _is_argument_error(error: Exception, summary: _Summary) -> bool:
     if isinstance(error, ValueError):
-        return summary.status is None
+        # A credential can also raise ValueError, after the operation has recorded its requests.
+        return summary.status is None and not summary.responses
     # Query argument validation can raise an HTTP 400 without a service response.
     return (
         isinstance(error, CosmosHttpResponseError) and error.status_code == 400

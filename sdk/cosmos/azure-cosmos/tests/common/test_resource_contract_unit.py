@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 
 from azure.core import MatchConditions
-from azure.core.exceptions import AzureError, DecodeError, ServiceResponseError
+from azure.core.exceptions import AzureError, DecodeError, ServiceRequestError, ServiceResponseError
 from azure.core.polling import AsyncLROPoller, LROPoller
 from azure.cosmos import PartitionKey, ThroughputProperties
 from azure.cosmos._backend.request_settings import _request_settings_schema
@@ -1122,6 +1122,30 @@ async def test_failed_poll_without_response_does_not_reuse_submission(case, monk
     assert (details.status_code, details.sub_status_code, details.activity_id) == (None, None, None)
     assert caught.value.continuation_token == poller.continuation_token()
     read.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_failed_poll_with_a_credential_error_counts_every_request(case, monkeypatch):
+    """The credential's own error reaches the application, with diagnostics for the whole change."""
+    monkeypatch.setattr("azure.cosmos._helpers._resource_throughput._POLL_INTERVAL", 0)
+    binding, _ = case.backend._acquire.return_value
+    failure = ServiceRequestError("the sign-in service is unreachable")
+    failure._cosmos_credential_error, failure._cosmos_request_count = True, 2
+    read = binding.read_offer_async if case.asynchronous else binding.read_offer
+    read.side_effect = failure
+    case.reply(DATABASE, headers={"x-ms-request-charge": "0"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "0"})
+    case.reply(status=202, headers={"x-ms-request-charge": "3"})
+    begin = case.database.begin_replace_throughput(900, timeout=5)
+    poller = await begin if case.asynchronous else begin
+    with pytest.raises(ServiceRequestError) as caught:
+        if case.asynchronous:
+            await poller.result(timeout=2)
+        else:
+            poller.result(timeout=2)
+    assert caught.value is failure and not hasattr(failure, "headers")
+    details = failure.diagnostics
+    assert (details.operation_name, details.request_count) == ("begin_replace_throughput", 5)
 
 
 @pytest.mark.asyncio

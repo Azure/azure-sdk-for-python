@@ -34,9 +34,9 @@ use super::request::{
     extract_partition_key_from_body, parse_container_link, with_request_ids,
     RequestHeadersAndOptions,
 };
-use super::response::tuple_from_result;
 #[cfg(feature = "test-probes")]
 use super::response::tuple_from_result_with_fault_diagnostics;
+use super::response::{exception_dict, tuple_from_result};
 
 /// Which item to use: by id, or by its `_self` link.
 #[derive(Clone)]
@@ -120,17 +120,19 @@ fn item_converter(
                 Err(error) => error.patch_tracking_id(),
             };
             let converted = tuple_from_result(py, result);
-            let Some(id) = id else { return converted };
             match converted {
                 Ok(tuple) => {
+                    let Some(id) = id else { return Ok(tuple) };
                     let mut fields: Vec<_> = tuple.iter().map(Bound::unbind).collect();
                     fields.push(id.to_string().into_pyobject(py)?.into_any().unbind());
                     PyTuple::new(py, fields)
                 }
                 Err(error) => {
-                    error
-                        .value(py)
-                        .setattr("patch_tracking_id", id.to_string())?;
+                    // This can be the credential's own exception, raised again for
+                    // another patch. Use its attribute dictionary so its own code
+                    // cannot fail here, and never leave an earlier patch's ID on it.
+                    exception_dict(py, &error)?
+                        .set_item("patch_tracking_id", id.map(|id| id.to_string()))?;
                     Err(error)
                 }
             }
