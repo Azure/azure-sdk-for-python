@@ -1,0 +1,2 @@
+# Dependencies for eng/scripts helpers that run before eng/ci_tools.txt is installed.
+tomli==2.2.1; python_version < "3.11"

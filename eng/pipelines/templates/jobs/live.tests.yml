@@ -160,11 +160,21 @@ jobs:
                 Pool: $(Pool)
                 ${{ insert }}: ${{ parameters.EnvVars }}
 
-      # This runs before build-test.yml installs eng/ci_tools.txt (and tomli), so reading TOML needs
-      # tomllib from Python 3.11+, the release-build Python. build-test.yml selects the matrix Python later.
+      # LiveTestBuildPythonVersion is an optional matrix variable (see the build Python steps below).
+      # Read build metadata with it when set, otherwise with the lane's PythonVersion.
+      - pwsh: |
+          $version = if ($env:LIVETESTBUILDPYTHONVERSION) { $env:LIVETESTBUILDPYTHONVERSION } else { $env:PYTHONVERSION }
+          Write-Host "Live-test build Python: $version"
+          Write-Host "##vso[task.setvariable variable=ResolvedLiveTestBuildPythonVersion]$version"
+        displayName: 'Resolve live-test build Python'
+
       - template: /eng/pipelines/templates/steps/use-python-version.yml
         parameters:
-          versionSpec: '3.11'
+          versionSpec: $(ResolvedLiveTestBuildPythonVersion)
+
+      # These steps run before build-test.yml installs eng/ci_tools.txt; this adds tomli on Python < 3.11.
+      - pwsh: python -m pip install -r "$(Build.SourcesDirectory)/eng/scripts/requirements.txt"
+        displayName: 'Install eng script requirements'
 
       # This is a heuristic to detect compiled requirements in the service 
       # directory. If compiled requirements are found, install dependencies for

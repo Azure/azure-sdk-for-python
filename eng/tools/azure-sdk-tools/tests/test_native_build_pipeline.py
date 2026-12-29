@@ -336,19 +336,34 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
 
     steps = live["jobs"][0]["steps"]
     (install,) = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
-    # TOML is read before tomli is installed, so it needs Python 3.11+ regardless of the lane.
+    # TOML is read with LiveTestBuildPythonVersion when the lane sets it, otherwise the lane's Python.
     python = steps.index(
         {
             "template": "/eng/pipelines/templates/steps/use-python-version.yml",
-            "parameters": {"versionSpec": "3.11"},
+            "parameters": {"versionSpec": "$(ResolvedLiveTestBuildPythonVersion)"},
         }
     )
+    resolve = next(
+        step for step in steps if isinstance(step, dict) and step.get("displayName") == "Resolve live-test build Python"
+    )
+    assert steps.index(resolve) < python
+    for matrix_version, expected in (("3.11", "3.11"), ("", "3.10")):
+        result = run_powershell(resolve["pwsh"], LIVETESTBUILDPYTHONVERSION=matrix_version, PYTHONVERSION="3.10")
+        assert result.returncode == 0, result.stderr
+        assert f"variable=ResolvedLiveTestBuildPythonVersion]{expected}" in result.stdout
+    # Python 3.10 lanes need tomli before build-test.yml installs eng/ci_tools.txt.
+    requirements = next(
+        step
+        for step in steps
+        if isinstance(step, dict) and step.get("displayName") == "Install eng script requirements"
+    )
+    assert "eng/scripts/requirements.txt" in requirements["pwsh"]
     detect = next(
         step
         for step in steps
         if isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
     )
-    assert python < steps.index(detect)
+    assert python < steps.index(requirements) < steps.index(detect)
     assert install["template"].endswith("install-rust-toolchain.yml")
     assert install["parameters"] == {
         "RustToolchain": "${{ parameters.RustToolchain }}",
