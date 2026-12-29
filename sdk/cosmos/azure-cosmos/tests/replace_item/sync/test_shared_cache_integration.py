@@ -9,6 +9,7 @@ import uuid
 import pytest
 
 from config import settings
+from config.resources import try_delete_database_with_id
 from azure.cosmos import CosmosClient, PartitionKey
 
 
@@ -22,8 +23,10 @@ class TestSharedCacheIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client1 = CosmosClient(cls.host, cls.master_key)
+        cls.addClassCleanup(cls.client1.close)
         cls.TEST_DATABASE_ID = "replace_shared_cache_" + uuid.uuid4().hex
         cls.db = cls.client1.create_database(cls.TEST_DATABASE_ID)
+        cls.addClassCleanup(try_delete_database_with_id, cls.client1, cls.TEST_DATABASE_ID)
         cls.container = cls.db.create_container(
             id="MultiPartitionTestContainer-" + str(uuid.uuid4()),
             partition_key=PartitionKey(path="/pk"),
@@ -32,14 +35,6 @@ class TestSharedCacheIntegration(unittest.TestCase):
         # Seed data
         for i in range(20):
             cls.container.upsert_item({"id": f"shared-cache-item-{i}", "pk": f"pk-{i % 5}", "value": i})
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.client1.delete_database(cls.TEST_DATABASE_ID)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        cls.client1.close()
 
     def test_crud_results(self):
         # Customer-visible CRUD assertions from the shared-cache test.

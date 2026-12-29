@@ -19,6 +19,7 @@ import pytest
 
 from azure.cosmos import PartitionKey, _rust
 from config.clients import create_data_client, create_setup_client
+from config.resources import try_delete_database_with_id
 
 
 request_throughput_bucket_number = 3
@@ -33,25 +34,19 @@ class TestHeaders(unittest.TestCase):
         # The key client provisions, the data
         # client (Microsoft Entra ID in the cosmosAAD* runs) backs data_container.
         cls.key_client = create_setup_client()
+        cls.addClassCleanup(cls.key_client.close)
         cls.client = create_data_client()
+        cls.addClassCleanup(cls.client.close)
         cls._db_id = "query_headers_" + uuid.uuid4().hex[:8]
         cls._container_id = "c_" + uuid.uuid4().hex[:8]
         cls.database = cls.key_client.create_database(cls._db_id)
+        cls.addClassCleanup(try_delete_database_with_id, cls.key_client, cls._db_id)
         cls.container = cls.database.create_container(
             id=cls._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
         cls.data_database = cls.client.get_database_client(cls._db_id)
         cls.data_container = cls.data_database.get_container_client(cls._container_id)
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            cls.key_client.delete_database(cls._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        cls.client.close()
-        cls.key_client.close()
 
     def test_correlated_activity_id(self):
         query = 'SELECT * from c ORDER BY c._ts'

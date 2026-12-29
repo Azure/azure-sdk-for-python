@@ -17,6 +17,7 @@ import uuid
 import pytest
 
 from config.clients import create_data_client, create_setup_client
+from config.resources import try_delete_database_with_id
 from config.settings import TestSettings
 
 import azure.cosmos.documents as documents
@@ -53,10 +54,8 @@ class TestAggregateQuery(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         try:
-            cls.key_client.delete_database(cls.database_id)
+            try_delete_database_with_id(cls.key_client, cls.database_id)
             print(f"\nDeleted owned aggregate database: {cls.database_id}")
-        except CosmosHttpResponseError:
-            pass
         finally:
             cls.client.close()
             cls.key_client.close()
@@ -101,9 +100,7 @@ class TestAggregateQuery(unittest.TestCase):
 
             cls._insert_doc(cls.created_collection, document_definitions)
         except Exception:
-            cls.key_client.delete_database(cls.database_id)
-            cls.client.close()
-            cls.key_client.close()
+            cls.tearDownClass()
             raise
 
     @classmethod

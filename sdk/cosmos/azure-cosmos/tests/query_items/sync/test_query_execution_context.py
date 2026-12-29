@@ -18,9 +18,9 @@ import uuid
 import pytest
 
 from config.clients import create_data_client, create_setup_client
+from config.resources import try_delete_database_with_id
 
 from azure.cosmos import CosmosClient
-from azure.cosmos.exceptions import CosmosHttpResponseError
 from azure.cosmos.partition_key import PartitionKey
 
 
@@ -64,18 +64,14 @@ class TestQueryExecutionContextEndToEnd(unittest.TestCase):
                 cls.document_definitions.append(d)
             cls.insert_doc(cls.document_definitions)
         except Exception:
-            cls.key_client.delete_database(cls.database_id)
-            cls.client.close()
-            cls.key_client.close()
+            cls.tearDownClass()
             raise
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.key_client.delete_database(cls.database_id)
+            try_delete_database_with_id(cls.key_client, cls.database_id)
             print(f"\nDeleted owned query execution context database: {cls.database_id}")
-        except CosmosHttpResponseError:
-            pass
         finally:
             cls.client.close()
             cls.key_client.close()

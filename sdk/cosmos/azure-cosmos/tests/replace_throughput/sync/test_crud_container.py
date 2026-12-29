@@ -16,8 +16,8 @@ confirm ``get_throughput`` reads 2500 back, and they confirm that a ``Throughput
 mixing fixed and autoscale settings raises ``ValueError`` before any write. Fixed absolute
 values (not read-then-add) keep the request deterministic.
 
-Self-contained: builds its own database + container in ``setUp`` and deletes them in
-``tearDown``. The container is created with dedicated throughput because
+Self-contained: builds its own database + container in ``setUp``.
+The container is created with dedicated throughput because
 ``begin_replace_throughput`` only has an offer to change when the container owns one.
 
 Run with::
@@ -46,20 +46,16 @@ class TestCRUDContainerOperations(unittest.TestCase):
 
     def setUp(self) -> None:
         self.client = CosmosClient(HOST, KEY)
+        self.addCleanup(self.client.close)
         self._db_id = "replace_tp_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = self.client.create_database(self._db_id)
+        self.addCleanup(self.client.delete_database, self._db_id)
         self.container = self.database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=400,
         )
-
-    def tearDown(self) -> None:
-        try:
-            self.client.delete_database(self._db_id)
-        finally:
-            self.client.close()
 
     def test_replace_throughput_offer_with_int(self):
         """Throughput can be changed by passing a plain number.

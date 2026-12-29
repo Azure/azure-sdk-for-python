@@ -73,22 +73,17 @@ class TestPartitionSplitQuery(unittest.TestCase):
     def setUpClass(cls):
         cls.TEST_DATABASE_ID = unique_database_id("query-split")
         cls.key_client = cosmos_client.CosmosClient(cls.host, cls.masterKey)
+        cls.addClassCleanup(cls.key_client.close)
         cls.key_database = cls.key_client.create_database(cls.TEST_DATABASE_ID)
+        cls.addClassCleanup(cls.key_client.delete_database, cls.TEST_DATABASE_ID)
         cls.key_container = cls.key_database.create_container(
             id=cls.TEST_CONTAINER_ID,
             partition_key=PartitionKey(path="/id"),
             offer_throughput=cls.throughput)
         cls.client = create_data_client()
+        cls.addClassCleanup(cls.client.close)
         cls.database = cls.client.get_database_client(cls.TEST_DATABASE_ID)
         cls.container = cls.database.get_container_client(cls.TEST_CONTAINER_ID)
-
-    @classmethod
-    def tearDownClass(cls) -> None:
-        try:
-            cls.key_client.delete_database(cls.TEST_DATABASE_ID)
-        finally:
-            cls.client.close()
-            cls.key_client.close()
 
     def test_partition_split_query(self):
         for i in range(100):

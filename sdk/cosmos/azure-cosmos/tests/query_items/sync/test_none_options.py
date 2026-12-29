@@ -2,8 +2,7 @@
 # Licensed under the MIT License.
 """Sync ``test_container_query_items_none_options_partition`` test.
 
-Self-contained: builds its own database + container in ``setUp``
-and deletes them in ``tearDown``.
+Self-contained: builds its own database + container in ``setUp``.
 
 Run with::
 
@@ -18,6 +17,7 @@ from common.partition_delete import check_partition_delete_http11 as check_parti
 
 from azure.cosmos import PartitionKey
 from config.clients import create_data_client, create_setup_client
+from config.resources import try_delete_database_with_id
 
 
 @pytest.mark.cosmosEmulator
@@ -27,24 +27,19 @@ class TestNoneOptions(unittest.TestCase):
         # The key client provisions, the data
         # client (Microsoft Entra ID in the cosmosAAD* runs) backs self.container.
         self.key_client = create_setup_client()
+        self.addCleanup(self.key_client.close)
         self.client = create_data_client()
+        self.addCleanup(self.client.close)
         self._db_id = "query_none_options_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.key_database = self.key_client.create_database(self._db_id)
+        self.addCleanup(try_delete_database_with_id, self.key_client, self._db_id)
         self.key_container = self.key_database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
         )
         self.database = self.client.get_database_client(self._db_id)
         self.container = self.database.get_container_client(self._container_id)
-
-    def tearDown(self) -> None:
-        try:
-            self.key_client.delete_database(self._db_id)
-        except Exception:  # pylint: disable=broad-except
-            pass
-        self.client.close()
-        self.key_client.close()
 
     def test_container_query_items_none_options_partition(self):
         """query_items accepts None for every optional argument.

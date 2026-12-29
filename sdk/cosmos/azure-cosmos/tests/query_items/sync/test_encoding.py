@@ -17,7 +17,7 @@ import pytest
 
 import azure.cosmos.cosmos_client as cosmos_client
 from azure.cosmos import DatabaseProxy, ContainerProxy, PartitionKey, _rust
-from config import clients
+from config import clients, resources
 from config.settings import TestSettings, unique_database_id
 
 _ITEM_WRITE_FUNCTIONS = ("create_item", "upsert_item", "replace_item", "patch_item", "execute_item_batch")
@@ -79,10 +79,7 @@ class TestEncoding(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            try:
-                cls.setup_client.delete_database(cls.TEST_DATABASE_ID)
-            except Exception:  # pylint: disable=broad-except
-                pass
+            resources.try_delete_database_with_id(cls.setup_client, cls.TEST_DATABASE_ID)
         finally:
             if cls.client is not None:
                 cls.client.close()

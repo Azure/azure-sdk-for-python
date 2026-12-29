@@ -15,8 +15,8 @@ It reads the offer, then checks the offer body has non-null ``id`` / ``_rid`` / 
 this container's link. Without this test, an offer-body regression would
 slip through.
 
-Self-contained: builds its own database + container in ``setUp`` and deletes them in
-``tearDown``. The container is created with dedicated throughput because ``get_throughput``
+Self-contained: builds its own database + container in ``setUp``.
+The container is created with dedicated throughput because ``get_throughput``
 only returns an offer when the container owns one.
 
 Run with::
@@ -44,20 +44,16 @@ class TestCRUDContainerOperations(unittest.TestCase):
 
     def setUp(self) -> None:
         self.client = CosmosClient(HOST, KEY)
+        self.addCleanup(self.client.close)
         self._db_id = "get_throughput_" + uuid.uuid4().hex[:8]
         self._container_id = "c_" + uuid.uuid4().hex[:8]
         self.database = self.client.create_database(self._db_id)
+        self.addCleanup(self.client.delete_database, self._db_id)
         self.container = self.database.create_container(
             id=self._container_id,
             partition_key=PartitionKey(path="/pk"),
             offer_throughput=400,
         )
-
-    def tearDown(self) -> None:
-        try:
-            self.client.delete_database(self._db_id)
-        finally:
-            self.client.close()
 
     def __ValidateOfferResponseBody(self, offer, expected_coll_link, expected_offer_type):
         self.assertIsNotNone(offer.properties['id'], 'Id cannot be null.')
