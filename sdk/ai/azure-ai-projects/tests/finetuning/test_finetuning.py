@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from test_base import (
     TestBase,
+    EnvVar,
     servicePreparer,
     SFT_JOB_TYPE,
     DPO_JOB_TYPE,
@@ -421,7 +422,7 @@ class TestFineTuning(TestBase):
             (RFT_JOB_TYPE, OPENAI_MODEL_TYPE, STANDARD_TRAINING_TYPE),
         ],
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_create_args
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_create_job(self, job_type, model_type, training_type, **kwargs):
@@ -450,7 +451,7 @@ class TestFineTuning(TestBase):
             (RFT_JOB_TYPE, OPENAI_MODEL_TYPE, DEVELOPER_TIER_TRAINING_TYPE),
         ],
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_create_args
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_create_job_live_extended(self, job_type, model_type, training_type, **kwargs):
@@ -463,7 +464,7 @@ class TestFineTuning(TestBase):
         else:
             raise ValueError(f"Unsupported job type: {job_type}")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @pytest.mark.parametrize(
         "job_type,expected_method_type",
         [
@@ -516,7 +517,7 @@ class TestFineTuning(TestBase):
         not is_live_and_not_recording() or os.getenv("RUN_EXTENDED_FINE_TUNING_LIVE_TESTS", "false").lower() != "true",
         reason="Skipped extended FT live tests. Those only run live, without recordings, when RUN_EXTENDED_FINE_TUNING_LIVE_TESTS=true",
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @pytest.mark.parametrize(
         "job_type,expected_method_type",
         [
@@ -566,7 +567,7 @@ class TestFineTuning(TestBase):
                 self._cleanup_test_file(openai_client, train_file.id)
                 self._cleanup_test_file(openai_client, validation_file.id)
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_finetuning_list_jobs(self, **kwargs):
         with self.create_client(**kwargs) as project_client:
@@ -590,7 +591,7 @@ class TestFineTuning(TestBase):
             (SFT_JOB_TYPE, OPENAI_MODEL_TYPE, STANDARD_TRAINING_TYPE, SUPERVISED_METHOD_TYPE),
         ],
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_cancel_args
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_cancel_job(self, job_type, model_type, training_type, expected_method_type, **kwargs):
@@ -614,13 +615,13 @@ class TestFineTuning(TestBase):
             (RFT_JOB_TYPE, OPENAI_MODEL_TYPE, DEVELOPER_TIER_TRAINING_TYPE, REINFORCEMENT_METHOD_TYPE),
         ],
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @_pass_cancel_args
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_cancel_job_live_extended(self, job_type, model_type, training_type, expected_method_type, **kwargs):
         self._test_cancel_job_helper(job_type, model_type, training_type, expected_method_type, **kwargs)
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_finetuning_list_events(self, **kwargs):
 
@@ -663,7 +664,7 @@ class TestFineTuning(TestBase):
         not is_live_and_not_recording() or os.getenv("RUN_EXTENDED_FINE_TUNING_LIVE_TESTS", "false").lower() != "true",
         reason="Skipped extended FT live tests. Those only run live, without recordings, when RUN_EXTENDED_FINE_TUNING_LIVE_TESTS=true",
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.running_fine_tuning_job_id)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_finetuning_pause_job(self, **kwargs):
         running_job_id = kwargs.get("running_fine_tuning_job_id")
@@ -697,7 +698,7 @@ class TestFineTuning(TestBase):
         not is_live_and_not_recording() or os.getenv("RUN_EXTENDED_FINE_TUNING_LIVE_TESTS", "false").lower() != "true",
         reason="Skipped extended FT live tests. Those only run live, without recordings, when RUN_EXTENDED_FINE_TUNING_LIVE_TESTS=true",
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.paused_fine_tuning_job_id)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_finetuning_resume_job(self, **kwargs):
         paused_job_id = kwargs.get("paused_fine_tuning_job_id")
@@ -726,7 +727,7 @@ class TestFineTuning(TestBase):
                 print(f"[test_finetuning_resume_job] Job status after resume: {resumed_job.status}")
                 print(f"[test_finetuning_resume_job] Successfully resumed and verified job: {paused_job_id}")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.completed_oai_model_sft_fine_tuning_job_id)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_finetuning_list_checkpoints(self, **kwargs):
         completed_job_id = kwargs.get("completed_oai_model_sft_fine_tuning_job_id")
@@ -778,7 +779,12 @@ class TestFineTuning(TestBase):
             ),
         ],
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.azure_resource_group,
+        EnvVar.azure_subscription_id,
+        EnvVar.completed_oai_model_sft_fine_tuning_job_id,
+    )
     @_pass_deploy_args
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_deploy_and_infer_job(
@@ -824,7 +830,14 @@ class TestFineTuning(TestBase):
             ),
         ],
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.azure_resource_group,
+        EnvVar.azure_subscription_id,
+        EnvVar.completed_oai_model_dpo_fine_tuning_job_id,
+        EnvVar.completed_oai_model_rft_fine_tuning_job_id,
+        EnvVar.completed_oss_model_sft_fine_tuning_job_id,
+    )
     @_pass_deploy_args
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_deploy_and_infer_job_live_extended(

@@ -8,7 +8,7 @@
 import time
 from typing import Final
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport, is_live, is_live_and_not_recording
 from azure.core.exceptions import ResourceNotFoundError
 from azure.ai.projects.models import (
@@ -24,7 +24,12 @@ class TestAgentMemorySearch(TestBase):
     @pytest.mark.skip(
         reason="Skipped until re-enabled and recorded on Foundry endpoint that supports the new versioning schema"
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.memory_store_chat_model_deployment_name,
+        EnvVar.memory_store_embedding_model_deployment_name,
+    )
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_memory_search(self, **kwargs):  # pylint: disable=too-many-statements
         """

@@ -20,7 +20,7 @@ import time
 from typing import Any, cast, Final, List, Tuple
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import is_live
 from azure.ai.projects.models import (
     RealtimeConversationItemFunctionCallOutput,
@@ -90,7 +90,7 @@ class TestVoiceAgentRealtimeLiveAsync(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_realtime_live_async.py::TestVoiceAgentRealtimeLiveAsync::test_realtime_session_lifecycle_async -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     async def test_realtime_session_lifecycle_async(self, **kwargs):
         """
         Test opening and cleanly closing a realtime WebSocket session, and receiving the initial
@@ -117,7 +117,7 @@ class TestVoiceAgentRealtimeLiveAsync(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_realtime_live_async.py::TestVoiceAgentRealtimeLiveAsync::test_realtime_text_turn_produces_audio_and_transcript_async -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     async def test_realtime_text_turn_produces_audio_and_transcript_async(self, **kwargs):
         """
         Test sending one typed user turn and receiving a streamed audio + transcript reply.
@@ -183,7 +183,7 @@ class TestVoiceAgentRealtimeLiveAsync(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_realtime_live_async.py::TestVoiceAgentRealtimeLiveAsync::test_realtime_function_tool_call_async -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     async def test_realtime_function_tool_call_async(self, **kwargs):
         """
         Test a client-executed function-tool round trip during a live realtime session.

@@ -12,7 +12,7 @@ within the context of conversations, testing conversation state management with 
 """
 
 import json
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from openai.types.responses.response_input_param import FunctionCallOutput, ResponseInputParam
 from azure.ai.projects.models import (
@@ -26,7 +26,7 @@ from azure.ai.projects.models import (
 
 class TestAgentToolsWithConversations(TestBase):
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_function_tool_with_conversation(self, **kwargs):  # pylint: disable=too-many-statements
         """
@@ -188,7 +188,7 @@ class TestAgentToolsWithConversations(TestBase):
             openai_client.conversations.delete(conversation_id=conversation.id)
             print("Cleanup completed")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_file_search_with_conversation(self, **kwargs):
         """
@@ -305,7 +305,7 @@ Widget C:
             openai_client.vector_stores.delete(vector_store.id)
             print("Cleanup completed")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_code_interpreter_with_conversation(self, **kwargs):
         """
@@ -387,7 +387,7 @@ Widget C:
 
     # To run this test only:
     # pytest tests/agents/tools/test_agent_tools_with_conversations.py::TestAgentToolsWithConversations::test_code_interpreter_with_file_in_conversation -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_code_interpreter_with_file_in_conversation(self, **kwargs):
         """

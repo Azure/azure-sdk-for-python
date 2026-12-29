@@ -51,6 +51,13 @@ PLAYBACK_LLM_VALIDATION_PROJECT_ENDPOINT = (
 PLAYBACK_LLM_VALIDATION_MODEL = "sanitized-model-deployment-name"
 
 
+def _get_llm_validation_target() -> tuple[str, str]:
+    """Return the endpoint and model for LLM validation: the same Foundry project and model the samples use."""
+    if is_live():
+        return os.environ["FOUNDRY_PROJECT_ENDPOINT"], os.environ["FOUNDRY_MODEL_NAME"]
+    return PLAYBACK_LLM_VALIDATION_PROJECT_ENDPOINT, PLAYBACK_LLM_VALIDATION_MODEL
+
+
 @overload
 def get_sample_paths(sub_folder: str, *, samples_to_test: list[str]) -> list:
     """Get sample paths for testing (whitelist mode).
@@ -778,13 +785,8 @@ class SyncSampleExecutor(BaseSampleExecutor):
     def validate_print_calls_by_llm(self, *, instructions: Optional[str] = None):
         """Validate captured print output using synchronous OpenAI client."""
         instructions = self._resolve_validation_instructions(instructions)
-        if is_live():
-            endpoint = os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"]
-            model = "gpt-5.2"
-        else:
-            endpoint = PLAYBACK_LLM_VALIDATION_PROJECT_ENDPOINT
-            model = PLAYBACK_LLM_VALIDATION_MODEL
-        print("For validating console output, using the configured LLM validation project.")
+        endpoint, model = _get_llm_validation_target()
+        print("For validating console output, using the Foundry project and model under test.")
         assert isinstance(self.tokenCredential, TokenCredential) or isinstance(
             self.tokenCredential, FakeTokenCredential
         )
@@ -981,13 +983,8 @@ class AsyncSampleExecutor(BaseSampleExecutor):
     ):
         """Validate captured print output using asynchronous OpenAI client."""
         instructions = self._resolve_validation_instructions(instructions)
-        if is_live():
-            endpoint = os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"]
-            model = "gpt-5.2"
-        else:
-            endpoint = PLAYBACK_LLM_VALIDATION_PROJECT_ENDPOINT
-            model = PLAYBACK_LLM_VALIDATION_MODEL
-        print("For validating console output, using the configured LLM validation project.")
+        endpoint, model = _get_llm_validation_target()
+        print("For validating console output, using the Foundry project and model under test.")
         assert isinstance(self.tokenCredential, AsyncTokenCredential) or isinstance(
             self.tokenCredential, AsyncFakeCredential
         )

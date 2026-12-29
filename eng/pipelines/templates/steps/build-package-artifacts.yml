@@ -26,18 +26,10 @@ parameters:
   - name: ExcludePaths
     type: object
     default: []
-  - name: InstallMsRustToolchain
-    type: boolean
-    default: false
-  - name: MsRustWorkingDirectory
+  - name: RustToolchain
     type: string
-    default: ''
-  - name: MsRustToolchainFeed
-    type: string
-    default: ''
-  - name: MsRustAdditionalTargets
-    type: string
-    default: ''
+    default: none
+    values: [none, ms, public]
 
 steps:
   - ${{ if endsWith(variables['Build.Repository.Name'], '-pr') }}:
@@ -133,13 +125,11 @@ steps:
     displayName: 'Install QEMU Dependencies'
     condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'))
 
-  - ${{ if parameters.InstallMsRustToolchain }}:
-    - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
+  - ${{ if ne(parameters.RustToolchain, 'none') }}:
+    - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
       parameters:
-        ToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
-        WorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
-        ${{ if eq(parameters.ArtifactSuffix, 'windows') }}:
-          AdditionalTargets: ${{ parameters.MsRustAdditionalTargets }}
+        RustToolchain: ${{ parameters.RustToolchain }}
+        ServiceDirectory: ${{ parameters.ServiceDirectory }}
         Condition: and(succeeded(), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
 
   # Windows: cibuildwheel fetches CPython from api.nuget.org, which is blocked.
@@ -155,13 +145,11 @@ steps:
       $cache = Join-Path "$(Agent.TempDirectory)" "cibw-cache"
       Write-Host "##vso[task.setvariable variable=CIBW_CACHE_PATH]$cache"
       Write-Host "##vso[task.setvariable variable=AZURESDK_PYTHON_NUGET_FEED]$feed"
-      if ($env:INSTALL_MS_RUST_TOOLCHAIN -eq 'true') {
+      if ($env:AZSDK_RUST_TOOLCHAIN) {
         Write-Host "##vso[task.setvariable variable=AZURESDK_PYTHON_ARM64_LIBS]true"
       }
     displayName: 'Pre-provision CPython for cibuildwheel'
     condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
-    env:
-      INSTALL_MS_RUST_TOOLCHAIN: ${{ format('{0}', parameters.InstallMsRustToolchain) }}
 
   # Linux: forward PIP_INDEX_URL into the build container so pip fetches build
   # dependencies from the Azure DevOps feed instead of PyPI. Using
@@ -171,37 +159,39 @@ steps:
   # Include every variable required by its Linux build hooks.
   - pwsh: |
       $passVariables = @('PIP_INDEX_URL')
-      if ($env:RUST_ENVIRONMENT_PASS) {
+      if ($env:AZSDK_RUST_TOOLCHAIN) {
         $passVariables += $env:RUST_ENVIRONMENT_PASS.Split(' ')
       }
       Write-Host "##vso[task.setvariable variable=CIBW_ENVIRONMENT_PASS_LINUX]$($passVariables -join ' ')"
     displayName: 'Forward build environment to cibuildwheel'
     condition: and(succeeded(), or(eq(variables['ENABLE_EXTENSION_BUILD'], 'true'), eq('${{ parameters.ArtifactSuffix }}', 'linux')))
     env:
-      ${{ if parameters.InstallMsRustToolchain }}:
-        RUST_ENVIRONMENT_PASS: MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+      ${{ if eq(parameters.RustToolchain, 'ms') }}:
+        RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN MSRUSTUP_TOOLCHAIN MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+      ${{ elseif eq(parameters.RustToolchain, 'public') }}:
+        RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
 
   # Linux Rust builds: keep the Cargo target directory between runs so unchanged dependencies
   # aren't recompiled (aarch64 compiles under QEMU). Every build container gets
   # CARGO_TARGET_DIR on the cache mount; x86_64 and aarch64 can share it because Cargo
   # hashes the host triple into each artifact's name. Internal (release) builds always
   # compile from scratch.
-  - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
+  - ${{ if eq(parameters.RustToolchain, 'public') }}:
     - pwsh: |
         $cache = Join-Path "$(Pipeline.Workspace)" "cargo-target-cache"
         New-Item -ItemType Directory -Force -Path $cache | Out-Null
         Write-Host "##vso[task.setvariable variable=CARGO_TARGET_CACHE]$cache"
         Write-Host "##vso[task.setvariable variable=CIBW_CONTAINER_ENGINE_LINUX]docker; create_args: '--volume=${cache}:/cargo-cache' --env=CARGO_TARGET_DIR=/cargo-cache/target"
       displayName: 'Mount Cargo target cache into build containers'
-      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['AZSDK_RUST_TOOLCHAIN'], 'public'))
 
     - task: Cache@2
       displayName: 'Cache Cargo target directories'
-      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+      condition: and(succeeded(), eq(variables['Agent.OS'], 'Linux'), eq(variables['AZSDK_RUST_TOOLCHAIN'], 'public'))
       inputs:
-        key: 'cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml'
+        key: 'cargo-target | public | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | sdk/${{ parameters.ServiceDirectory }}/**/Cargo.lock, sdk/${{ parameters.ServiceDirectory }}/**/rust-toolchain.toml'
         restoreKeys: |
-          cargo-target | v2 | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
+          cargo-target | public | "$(Agent.OS)" | "$(Agent.OSArchitecture)"
         path: $(CARGO_TARGET_CACHE)
 
   - pwsh: |
@@ -210,10 +200,6 @@ steps:
       exit $LASTEXITCODE
     displayName: 'Generate Packages'
     condition: and(succeeded(), or(eq(variables['ENABLE_EXTENSION_BUILD'], 'true'), eq('${{ parameters.ArtifactSuffix }}', 'linux')))
-    ${{ if parameters.InstallMsRustToolchain }}:
-      timeoutInMinutes: 210
-    ${{ else }}:
-      timeoutInMinutes: 80
     env:
       CIBW_BUILD_VERBOSITY: 3
       # Keep build temporary files under the agent temp directory, which the agent cleans between jobs.
@@ -224,18 +210,40 @@ steps:
       AZURESDK_REMOVE_CIBW_IMAGES: true
       # The platform resolver selects DEBUG to stream native build output.
       LOGLEVEL: $(SDK_BUILD_LOGLEVEL)
-      ${{ if parameters.InstallMsRustToolchain }}:
+      ${{ if eq(parameters.RustToolchain, 'ms') }}:
         # Map secret tokens explicitly for container feed access. Package hooks can read them;
         # enforce source-trust and credential permissions through external ADO controls.
         MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
         MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+        MSRUSTUP_TOOLCHAIN: $(MSRUSTUP_TOOLCHAIN)
+      ${{ if ne(parameters.RustToolchain, 'none') }}:
         # CargoAuthenticate exports the registry token and credential-provider variables.
+        CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
+        CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
+
+  - ${{ if ne(parameters.RustToolchain, 'none') }}:
+    - pwsh: |
+        python eng/scripts/check_rust_artifacts.py "$(Build.ArtifactStagingDirectory)" `
+          --toolchain ${{ parameters.RustToolchain }} --rust-package "$(RustWorkingDirectory)"
+        exit $LASTEXITCODE
+      displayName: 'Verify Rust toolchain in built artifacts'
+      condition: and(succeeded(), ne(variables['AZSDK_RUST_TOOLCHAIN'], ''))
+
+  - ${{ if eq(parameters.RustToolchain, 'public') }}:
+    - pwsh: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        python eng/scripts/run_with_1es_proxy_trust.py python eng/scripts/verify_public_rust_sdist.py `
+          "$(Build.ArtifactStagingDirectory)" "$(RustWorkingDirectory)" "$(Agent.TempDirectory)"
+      displayName: 'Rebuild Rust sdist with public sources'
+      condition: and(succeeded(), eq(variables['AZSDK_RUST_TOOLCHAIN'], 'public'))
+      env:
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
         CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 
   # Build containers write the cache as root. Give root-owned entries back to the agent so the
   # workspace can be cleaned. Cargo incremental state is disposable and can make the cache large.
-  - ${{ if and(parameters.InstallMsRustToolchain, ne(variables['System.TeamProject'], 'internal')) }}:
+  - ${{ if eq(parameters.RustToolchain, 'public') }}:
     - script: |
         set -eu
         if [ -d "$CACHE/target" ]; then
@@ -248,7 +256,7 @@ steps:
           du -sh "$CACHE" || true
         fi
       displayName: 'Prepare Cargo target cache'
-      condition: and(always(), eq(variables['Agent.OS'], 'Linux'), eq(variables['ENABLE_EXTENSION_BUILD'], 'true'))
+      condition: and(always(), eq(variables['Agent.OS'], 'Linux'), ne(variables['CARGO_TARGET_CACHE'], ''))
       env:
         CACHE: $(CARGO_TARGET_CACHE)
 

@@ -4,7 +4,7 @@
 # Licensed under the MIT License.
 # ------------------------------------
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy
 from azure.ai.projects.models import ConnectionType, CredentialType, CustomCredential
 import azure.ai.projects.models as _models
@@ -15,7 +15,7 @@ class TestConnections(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\connections\test_connections.py::TestConnections::test_connections -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy
     def test_connections(self, **kwargs):
 

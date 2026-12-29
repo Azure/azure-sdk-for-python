@@ -26,9 +26,8 @@ $scanner = Join-Path $PackageRoot '.github/skills/azure-ai-projects-record-sampl
 $required = @()
 $runnable = @()
 $rejected = @()
-# Bicep outputs plus values the provisioning script adds; the validation endpoint is a pipeline variable and never enters state.
-$stateBindings = @(Get-SampleEnvironmentNames)
-$provided = @($stateBindings + 'LLM_VALIDATION_PROJECT_ENDPOINT')
+# Bicep outputs plus values the provisioning script adds.
+$provided = @(Get-SampleEnvironmentNames)
 # Validate test compatibility only; selection never changes the resource bundle or its bindings.
 foreach ($test in @($manifest.tests)) {
     $names = @(& $scanner -SamplePath @($test.sample_path) -PackageRoot $PackageRoot)
@@ -73,7 +72,7 @@ Write-Host ('New resource group: {0}; identity resource IDs and region will be r
 Write-Host ('Test queue: {0}. Local shared-identity Standard variant: new account/project, Storage, Cosmos DB, Search and capability hosts.' -f $QueueName)
 Write-Host 'Shared UAMIs and Azure service-role grants must already exist. Only native Cosmos data roles are created per run.'
 Write-Host ('Sample model: {0} ({1}).' -f $ModelName, $ModelVersion)
-Write-Host 'Output validation uses an existing project supplied by the LLM_VALIDATION_PROJECT_ENDPOINT environment variable; no validator is provisioned.'
+Write-Host 'Output validation uses this queue''s Foundry project and sample model deployment; no validator is provisioned.'
 Write-Host 'GitHub MCP connection: always provisioned; the PAT is never stored in this plan.'
 Write-Host 'Function App, hosting plan, queues and handler code: always provisioned for every active queue.'
 Write-Host 'Public networking. Resources incur charges until cleanup completes.'

@@ -152,15 +152,46 @@ for call in (node for node in ast.walk(tree) if isinstance(node, ast.Call)):
 option_map: dict[str, str] = {}
 test_base_path = root / "tests" / "test_base.py"
 if test_base_path.is_file():
-    for node in parse(test_base_path).body:
-        if not isinstance(node, ast.Assign):
+    test_base = parse(test_base_path)
+    string_enums = {
+        # A member is either a string constant or `auto()`, which the enum maps to the member name.
+        node.name: {
+            statement.targets[0].id: (
+                statement.value.value if isinstance(statement.value, ast.Constant) else statement.targets[0].id
+            )
+            for statement in node.body
+            if isinstance(statement, ast.Assign)
+            and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+            and (
+                (isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str))
+                or (
+                    isinstance(statement.value, ast.Call)
+                    and isinstance(statement.value.func, ast.Name)
+                    and statement.value.func.id == "auto"
+                )
+            )
+        }
+        for node in test_base.body
+        if isinstance(node, ast.ClassDef)
+    }
+    # The package conftest accepts one option per key of the `envVars` dict, keyed by `EnvVar.<member>`.
+    for node in test_base.body:
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        else:
             continue
-        if not any(isinstance(target, ast.Name) and target.id == "servicePreparer" for target in node.targets):
+        if not any(isinstance(target, ast.Name) and target.id == "envVars" for target in targets):
             continue
-        if isinstance(node.value, ast.Call):
-            for keyword in node.value.keywords:
-                if keyword.arg:
-                    option_map[keyword.arg.upper()] = keyword.arg
+        if not isinstance(node.value, ast.Dict):
+            continue
+        for key in node.value.keys:
+            if isinstance(key, ast.Attribute) and isinstance(key.value, ast.Name):
+                value = string_enums.get(key.value.id, {}).get(key.attr)
+                if value:
+                    option_map[value.upper()] = value
 
 print(
     json.dumps(

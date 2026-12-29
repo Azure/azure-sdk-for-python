@@ -26,7 +26,7 @@ parameters:
     displayName: 'Resource group ID with the shared identities; sets the test subscription and tenant (e.g. /subscriptions/<subscription-guid>/resourceGroups/rg-azsdk-identities-westus3-102826_164519)'
     type: string
   - name: modelName
-    displayName: 'Sample model (validation uses the existing project from an environment variable)'
+    displayName: 'Sample model (also used to validate sample output)'
     type: string
     default: gpt-5.2
   - name: modelVersion
@@ -310,7 +310,6 @@ extends:
                 PYTEST_ADDOPTS: >-
                   --sample-attachments-dir=$(Pipeline.Workspace)/sample-results/$(QueueName)/attachments
                   -o junit_logging=system-out -o junit_log_passing_tests=true -o log_cli=false --capture=fd
-                LLM_VALIDATION_PROJECT_ENDPOINT: $(LLM_VALIDATION_PROJECT_ENDPOINT)
                 SAMPLE_QUEUE_NAME: $(QueueName)
               PreSteps:
                 - task: DownloadPipelineArtifact@2
@@ -336,22 +335,6 @@ extends:
                     if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
                   workingDirectory: $(packageRoot)
                   displayName: 'Prepare Python for provisioning and project readiness checks'
-                - task: AzureCLI@2
-                  displayName: 'Validate this queue and external output-validation project before provisioning'
-                  inputs:
-                    azureSubscription: ${{ variables.azureServiceConnection }}
-                    scriptType: pscore
-                    scriptLocation: inlineScript
-                    inlineScript: |
-                      . '$(packageRoot)/tests/samples/ci/shared/SampleCiHelpers.ps1'
-                      $planPath = '$(Pipeline.Workspace)/sample-plan/$(QueueName)/deployment-plan.json'
-                      $samplePlan = Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json -AsHashtable
-                      $null = Set-SampleSubscriptionContext -Plan $samplePlan
-                      python '$(packageRoot)/tests/samples/ci/run_samples.py' --check-validation-config
-                      if ($LASTEXITCODE -ne 0) { throw 'The existing validation-project environment variable is missing or invalid; no resources were provisioned.' }
-                  env:
-                    LLM_VALIDATION_PROJECT_ENDPOINT: $(LLM_VALIDATION_PROJECT_ENDPOINT)
-                    SAMPLE_QUEUE_NAME: $(QueueName)
                 - task: AzureCLI@2
                   displayName: 'Provision this queue using the package Foundry Bicep bundle'
                   inputs:
@@ -383,7 +366,6 @@ extends:
                   env:
                     AZURE_TEST_RUN_LIVE: 'true'
                     AZURE_SKIP_LIVE_RECORDING: 'true'
-                    LLM_VALIDATION_PROJECT_ENDPOINT: $(LLM_VALIDATION_PROJECT_ENDPOINT)
                     SAMPLE_QUEUE_NAME: $(QueueName)
               PostSteps:
                 - task: AzureCLI@2

@@ -232,16 +232,20 @@ Describe 'Per-sample rejection of unsupported environment variables' {
         $manifest = & $script:writeManifest @('supported', 'unsupported', 'validated')
         & $script:planScript -SelectionManifest $manifest @script:arguments
         $plan = Get-Content -LiteralPath (Join-Path $script:planDirectory 'deployment-plan.json') -Raw | ConvertFrom-Json -AsHashtable
-        @($plan.selectedTests).Count | Should Be 2
-        @($plan.selectedTests | ForEach-Object { $_.sample_path } | Sort-Object) -join ',' | Should Be 'samples/supported.py,samples/validated.py'
-        @($plan.requiredEnvironment) -join ',' | Should Be 'FOUNDRY_PROJECT_ENDPOINT,LLM_VALIDATION_PROJECT_ENDPOINT'
-        $rejected = @(Get-Content -LiteralPath (Join-Path $script:planDirectory 'rejected-tests.json') -Raw | ConvertFrom-Json -AsHashtable)
-        $rejected.Count | Should Be 1
+        @($plan.selectedTests).Count | Should Be 1
+        @($plan.selectedTests | ForEach-Object { $_.sample_path }) -join ',' | Should Be 'samples/supported.py'
+        @($plan.requiredEnvironment) -join ',' | Should Be 'FOUNDRY_PROJECT_ENDPOINT'
+        $rejected = @(Get-Content -LiteralPath (Join-Path $script:planDirectory 'rejected-tests.json') -Raw | ConvertFrom-Json -AsHashtable |
+            Sort-Object { $_.sample_path })
+        $rejected.Count | Should Be 2
         $rejected[0].sample_path | Should Be 'samples/unsupported.py'
         @($rejected[0].unsupported) -join ',' | Should Be 'UNIT_UNSUPPORTED_SETTING'
+        # No external validation project is supplied any more, so samples that read its endpoint are rejected.
+        $rejected[1].sample_path | Should Be 'samples/validated.py'
+        @($rejected[1].unsupported) -join ',' | Should Be 'LLM_VALIDATION_PROJECT_ENDPOINT'
     }
 
-    It 'derives the saved bindings from the Bicep output and excludes the validation endpoint' {
+    It 'derives the saved bindings from the Bicep output' {
         $manifest = & $script:writeManifest @('supported')
         & $script:planScript -SelectionManifest $manifest @script:arguments
         $plan = Get-Content -LiteralPath (Join-Path $script:planDirectory 'deployment-plan.json') -Raw | ConvertFrom-Json -AsHashtable

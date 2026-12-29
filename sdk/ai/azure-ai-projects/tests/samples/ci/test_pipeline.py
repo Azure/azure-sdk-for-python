@@ -94,7 +94,7 @@ def test_run_form_uses_project_mi_without_connection_group_or_region_fields(pipe
     assert all("variables" not in stage for stage in stages)
     admission = next(job for job in live_stages(pipeline)[0]["jobs"] if job.get("job") == "AdmitTestQueues")
     azure_tasks = [step for step in admission["steps"] + worker(pipeline)["steps"] if step.get("task") == "AzureCLI@2"]
-    assert len(azure_tasks) == 5
+    assert len(azure_tasks) == 4
     assert all(step["inputs"]["azureSubscription"] == "${{ variables.azureServiceConnection }}" for step in azure_tasks)
 
 
@@ -145,27 +145,17 @@ def test_shared_live_job_publishes_sample_log_attachments(pipeline):
     assert "PYTEST_ADDOPTS" not in {entry.get("name") for entry in pipeline["variables"]}
 
 
-def test_external_validator_is_env_only_and_checked_before_provisioning(pipeline):
+def test_no_external_validation_project_is_required(pipeline):
     parameters = {parameter["name"] for parameter in pipeline["parameters"]}
     assert {
         "LLM_VALIDATION_PROJECT_ENDPOINT",
         "validationModelVersion",
         "validationModelCapacity",
     }.isdisjoint(parameters)
-    steps = worker(pipeline)["steps"]
-    validation_steps = [step for step in steps if "LLM_VALIDATION_PROJECT_ENDPOINT" in step.get("env", {})]
-    assert len(validation_steps) == 2
-    preflight = next(step for step in validation_steps if "--check-validation-config" in str(step))
-    readiness = next(step for step in validation_steps if "live_test_job.py" in str(step))
-    provisioning = next(step for step in steps if "Invoke-SampleProvisioning.ps1" in str(step))
-    for step in validation_steps:
-        assert step["env"]["LLM_VALIDATION_PROJECT_ENDPOINT"] == "$(LLM_VALIDATION_PROJECT_ENDPOINT)"
-    assert "LLM_VALIDATION_PROJECT_ENDPOINT" not in provisioning.get("env", {})
-    assert steps.index(preflight) < steps.index(provisioning) < steps.index(readiness)
-    assert preflight["task"] == "AzureCLI@2"
-    assert preflight["inputs"]["azureSubscription"] == provisioning["inputs"]["azureSubscription"]
-    assert "Set-SampleSubscriptionContext" in preflight["inputs"]["inlineScript"]
-    assert "MCP_GITHUB_PAT" not in preflight.get("env", {})
+    params = worker(pipeline)
+    assert "LLM_VALIDATION_PROJECT_ENDPOINT" not in params["EnvVars"]
+    assert all("LLM_VALIDATION_PROJECT_ENDPOINT" not in step.get("env", {}) for step in params["steps"])
+    assert "--check-validation-config" not in str(params["steps"])
 
 
 def test_rejected_samples_skip_only_themselves_then_fail_the_run(pipeline):
@@ -205,13 +195,11 @@ def test_target_ids_come_from_the_identity_resource_group_id_not_library_variabl
     assert all(variable not in step.get("env", {}) for stage in stages for job in stage["jobs"] for step in job.get("steps", []))
     assert variable not in worker(pipeline)["EnvVars"]
     azure_tasks = [step for step in worker(pipeline)["steps"] if step.get("task") == "AzureCLI@2"]
-    assert len(azure_tasks) == 4
+    assert len(azure_tasks) == 3
     for step in azure_tasks:
         assert variable not in step.get("env", {})
     assert variable not in {parameter["name"] for parameter in pipeline["parameters"]}
     assert variable not in pipeline["variables"]
-    preflight = next(step for step in azure_tasks if "--check-validation-config" in str(step))
-    assert "Set-SampleSubscriptionContext -Plan" in preflight["inputs"]["inlineScript"]
     readiness = next(step for step in azure_tasks if "live_test_job.py" in str(step))
     assert "Set-SampleSubscriptionContext -Plan" in readiness["inputs"]["inlineScript"]
 

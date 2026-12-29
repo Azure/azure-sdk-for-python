@@ -45,6 +45,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2025-10-01-preview/AccountListSAS.json
+# x-ms-original-file: 2026-12-01/AccountListSAS.json
 if __name__ == "__main__":
     main()
