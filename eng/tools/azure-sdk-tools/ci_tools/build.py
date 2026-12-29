@@ -2,7 +2,7 @@ import argparse, sys, os, logging, glob, shutil
 
 from subprocess import run
 
-from typing import List, Optional
+from typing import FrozenSet, List, Optional, Set, Tuple
 from ci_tools.functions import discover_targeted_packages, process_requires, get_pip_list_output
 from ci_tools.parsing import ParsedSetup, parse_require
 from ci_tools.variables import DEFAULT_BUILD_ID, str_to_bool, discover_repo_root, get_artifact_directory
@@ -10,6 +10,13 @@ from ci_tools.versioning.version_shared import set_version_py, set_dev_classifie
 from ci_tools.versioning.version_set_dev import get_dev_version, format_build_id
 from ci_tools.logging import logger, configure_logging, run_logged
 from ci_tools.windows_wheels import windows_wheel_config
+from ci_tools.linux_wheels import (
+    cleanup_enabled,
+    cleanup_build_images,
+    container_engine_config_with_owner,
+    linux_image_cleanup,
+    plan_image_retention,
+)
 
 
 def build_package() -> None:
@@ -196,30 +203,82 @@ def build_packages(
 ):
     logger.info(f"Generating {targeted_packages} using python{sys.version}")
 
-    for package_root in targeted_packages:
-        setup_parsed = ParsedSetup.from_path(package_root)
-        package_name_in_artifacts = os.path.join(os.path.basename(package_root))
+    retention_plan = None
+    if cleanup_enabled():
+        compiled_packages = [root for root in targeted_packages if _is_compiled(ParsedSetup.from_path(root))]
+        retention_plan = plan_image_retention(compiled_packages)
+    pulled_images = set() if retention_plan is not None else None
 
-        if distribution_directory:
-            dist_dir = os.path.join(distribution_directory, package_name_in_artifacts)
-        else:
-            dist_dir = package_name_in_artifacts
+    try:
+        for package_root in targeted_packages:
+            setup_parsed = ParsedSetup.from_path(package_root)
+            package_name_in_artifacts = os.path.join(os.path.basename(package_root))
 
-        if is_dev_build:
-            process_requires(package_root, True)
+            if distribution_directory:
+                dist_dir = os.path.join(distribution_directory, package_name_in_artifacts)
+            else:
+                dist_dir = package_name_in_artifacts
 
-            new_version = get_dev_version(setup_parsed.version, build_id)
+            if is_dev_build:
+                process_requires(package_root, True)
 
-            logger.debug(f"{setup_parsed.name}: {setup_parsed.version} -> {new_version}")
+                new_version = get_dev_version(setup_parsed.version, build_id)
 
-            set_version_py(setup_parsed.setup_filename, new_version)
-            set_dev_classifier(setup_parsed.setup_filename, new_version)
+                logger.debug(f"{setup_parsed.name}: {setup_parsed.version} -> {new_version}")
 
-        create_package(package_root, dist_dir, enable_wheel, enable_sdist)
+                set_version_py(setup_parsed.setup_filename, new_version)
+                set_dev_classifier(setup_parsed.setup_filename, new_version)
+
+            images_needed_later = retention_plan.get(package_root, frozenset()) if retention_plan is not None else None
+            create_package(
+                package_root,
+                dist_dir,
+                enable_wheel,
+                enable_sdist,
+                retained_images=images_needed_later,
+                pulled_images=pulled_images,
+            )
+        if pulled_images is not None:
+            cleanup_build_images(pulled_images)
+    except Exception:
+        if pulled_images is not None:
+            cleanup_build_images(pulled_images)
+        raise
+
+
+def _is_compiled(setup_parsed) -> bool:
+    # Backends such as Maturin compile extensions without declaring setuptools ext_modules.
+    # Honor their cibuildwheel matrix instead of building only a host wheel.
+    return bool(setup_parsed.ext_modules) or setup_parsed.uses_cibuildwheel
+
+
+def _build_compiled_wheel(package_dir, dist, should_log_build_output, retained_images, pulled_images):
+    with (
+        linux_image_cleanup(package_dir, retained_images, pulled_images) as temp_directory,
+        windows_wheel_config(package_dir) as (arguments, run_options),
+    ):
+        if temp_directory is not None:
+            run_options["env"] = {**run_options.get("env", os.environ), "TMPDIR": temp_directory}
+            if cleanup_enabled() and retained_images is not None:
+                engine_config = container_engine_config_with_owner(package_dir=package_dir)
+                if engine_config is not None:
+                    run_options["env"]["CIBW_CONTAINER_ENGINE_LINUX"] = engine_config
+        run_logged(
+            [sys.executable, "-m", "cibuildwheel", "--output-dir", dist, *arguments],
+            cwd=package_dir,
+            check=True,
+            should_stream_to_console=should_log_build_output,
+            **run_options,
+        )
 
 
 def create_package(
-    setup_directory_or_file: str, dest_folder: str, enable_wheel: bool = True, enable_sdist: bool = True
+    setup_directory_or_file: str,
+    dest_folder: str,
+    enable_wheel: bool = True,
+    enable_sdist: bool = True,
+    retained_images: Optional[FrozenSet[Tuple[str, str]]] = frozenset(),
+    pulled_images: Optional[Set[Tuple[str, str]]] = None,
 ):
     """
     Builds a wheel and/or sdist file given a setup.py, pyproject.toml, or directory containing either.
@@ -238,23 +297,16 @@ def create_package(
     setup_parsed = ParsedSetup.from_path(setup_directory_or_file)
 
     should_log_build_output = logger.getEffectiveLevel() <= logging.DEBUG
-    # Backends such as Maturin compile extensions without declaring setuptools ext_modules.
-    # Honor their cibuildwheel matrix instead of building only a host wheel.
-    is_compiled = bool(setup_parsed.ext_modules) or setup_parsed.uses_cibuildwheel
+    is_compiled = _is_compiled(setup_parsed)
 
     if setup_parsed.is_pyproject:
         # when building with pyproject, check if package has compiled extensions
         if is_compiled:
             if enable_wheel:
                 # Use cibuildwheel for compiled extensions (respects [tool.cibuildwheel] config)
-                with windows_wheel_config(setup_parsed.folder) as (arguments, environment):
-                    run_logged(
-                        [sys.executable, "-m", "cibuildwheel", "--output-dir", dist, *arguments],
-                        cwd=setup_parsed.folder,
-                        check=True,
-                        should_stream_to_console=should_log_build_output,
-                        **environment,
-                    )
+                _build_compiled_wheel(
+                    setup_parsed.folder, dist, should_log_build_output, retained_images, pulled_images
+                )
             if enable_sdist:
                 # Build isolation installs package-specific backends such as Maturin.
                 run_logged(
@@ -297,14 +349,9 @@ def create_package(
     else:
         if enable_wheel:
             if is_compiled:
-                with windows_wheel_config(setup_parsed.folder) as (arguments, environment):
-                    run_logged(
-                        [sys.executable, "-m", "cibuildwheel", "--output-dir", dist, *arguments],
-                        cwd=setup_parsed.folder,
-                        check=True,
-                        should_stream_to_console=should_log_build_output,
-                        **environment,
-                    )
+                _build_compiled_wheel(
+                    setup_parsed.folder, dist, should_log_build_output, retained_images, pulled_images
+                )
             else:
                 run_logged(
                     [sys.executable, "setup.py", "bdist_wheel", "-d", dist],

@@ -67,11 +67,11 @@ class DataLakeDirectoryClient(PathClient):
         a short-lived session credential obtained from the service instead
         of the provided TokenCredential. Only supported with a TokenCredential;
         TypeError is raised otherwise. Defaults to False.
-    :keyword session_provider: Creates, caches, and invalidates the session credentials used for
-        session-based authentication. Supply a shared instance to reuse the session cache across
+    :keyword session_cache: Creates, caches, and invalidates the session credentials used for
+        session-based authentication. Supply a shared instance to reuse its sessions across
         multiple clients; when omitted, one is created and scoped to this client. Only has an
         effect when `use_session` is True.
-    :paramtype session_provider: ~azure.storage.filedatalake.SessionProvider
+    :paramtype session_cache: ~azure.storage.filedatalake._session.SessionCache
     :keyword str session_account_name: The storage account name used to sign session-authenticated
         requests. If omitted, it is derived from the account URL. Required when using a custom
         endpoint, where the account name cannot be determined from the URL.
@@ -383,13 +383,16 @@ class DataLakeDirectoryClient(PathClient):
         :param str new_name:
             the new directory name the user want to rename to.
             The value must have the following format: "{filesystem}/{directory}/{subdirectory}".
-        :keyword source_lease:
-            A lease ID for the source path. If specified,
-            the source path must have an active lease and the lease ID must
-            match.
+        :keyword source_lease: A lease ID for the source path. If specified,
+            the source path must have an active lease and the lease ID must match. The lease
+            remains on the directory after it is renamed. If a DataLakeLeaseClient is provided,
+            it will still point to the original path and cannot be used to release the lease
+            after the rename. To manage the lease after renaming, create a new lease client
+            from the returned client, e.g. ``DataLakeLeaseClient(new_client, lease_id=lease.id)``.
         :paramtype source_lease: ~azure.storage.filedatalake.DataLakeLeaseClient or str
         :keyword lease:
-            Required if the file/directory has an active lease. Value can be a LeaseClient object
+            Required if the destination file/directory has an active lease. This lease will
+            automatically be broken by the rename. Value can be a LeaseClient object
             or the lease ID as a string.
         :paramtype lease: ~azure.storage.filedatalake.DataLakeLeaseClient or str
         :keyword ~datetime.datetime if_modified_since:

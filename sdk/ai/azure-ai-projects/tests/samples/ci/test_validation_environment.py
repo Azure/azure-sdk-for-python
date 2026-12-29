@@ -21,7 +21,23 @@ def isolated_configuration_environment(monkeypatch):
     monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", "fixture-endpoint")
 
 
-def load_cli_environment_hooks():
+class FakePluginManager:
+    def __init__(self):
+        self.plugins = {}
+
+    def has_plugin(self, name):
+        return name in self.plugins
+
+    def register(self, plugin, name):
+        self.plugins[name] = plugin
+
+
+def live_test_config(attachments_dir="attachments", junit_logging="system-out"):
+    options = {"sample_attachments_dir": attachments_dir}
+    return SimpleNamespace(getoption=options.get, getini={"junit_logging": junit_logging}.get)
+
+
+def load_cli_environment_hooks(live_test_state=None):
     """Load the real option registry and hooks without importing proxy fixtures or dotenv."""
     path = Path(__file__).resolve().parents[2] / "conftest.py"
     module = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -43,7 +59,14 @@ def load_cli_environment_hooks():
         "sys": sys,
         "json": json,
         "re": re,
-        "_CLI_ENV_MODE": True,
+        "Path": Path,
+        "pytest": pytest,
+        "_CLI_ENV_MODE": live_test_state is None,
+        "_LIVE_TEST_STATE_PATH": None if live_test_state is None else "state.json",
+        "_LIVE_TEST_NODES": set(),
+        "_LIVE_TEST_PASSED": set(),
+        "_import_live_test_job": lambda: SimpleNamespace(load_live_test_state=lambda _path: live_test_state),
+        "_import_sample_ci_module": lambda name: SimpleNamespace(__name__=name),
         "_SERVICE_PREPARER_DEFAULTS": {
             "llm_validation_project_endpoint": "https://sanitized.services.ai.azure.com/api/projects/sanitized",
             "foundry_model_name": "sanitized-model",
@@ -57,7 +80,7 @@ def test_future_resource_binding_is_registered_without_a_python_option_mapping(m
     monkeypatch.setenv("AZURE_AI_PROJECTS_TEST_ENVIRONMENT_NAMES", '["NEW_RESOURCE_ENDPOINT"]')
     hooks = load_cli_environment_hooks()
     parser = pytest.Parser(_ispytest=True)
-    hooks["pytest_addoption"](parser)
+    hooks["pytest_addoption"](parser, FakePluginManager())
     options = vars(parser.parse(["--new-resource-endpoint=https://example.invalid/new"]))
     hooks["pytest_configure"](SimpleNamespace(getoption=options.get))
     assert os.environ["NEW_RESOURCE_ENDPOINT"] == "https://example.invalid/new"
@@ -80,7 +103,7 @@ def test_dynamic_options_do_not_inject_sanitized_defaults(monkeypatch, existing)
         monkeypatch.setenv("NEW_RESOURCE_ENDPOINT", existing)
     hooks = load_cli_environment_hooks()
     parser = pytest.Parser(_ispytest=True)
-    hooks["pytest_addoption"](parser)
+    hooks["pytest_addoption"](parser, FakePluginManager())
     options = vars(parser.parse([]))
     hooks["pytest_configure"](SimpleNamespace(getoption=options.get))
     assert os.environ.get("NEW_RESOURCE_ENDPOINT") == existing
@@ -111,7 +134,7 @@ def test_function_cli_options_are_registered_and_applied(separator, monkeypatch)
     monkeypatch.setenv("AZURE_AI_PROJECTS_TEST_ENVIRONMENT_NAMES", json.dumps(list(environment)))
     hooks = load_cli_environment_hooks()
     parser = pytest.Parser(_ispytest=True)
-    hooks["pytest_addoption"](parser)
+    hooks["pytest_addoption"](parser, FakePluginManager())
     arguments = [f"--{name.lower().replace('_', separator)}={value}" for name, value in environment.items()]
     for name in environment:
         monkeypatch.setenv(name, "old-value")
@@ -149,3 +172,43 @@ def test_playback_default_remains_available_without_secret(monkeypatch):
 def test_other_unspecified_options_still_use_preparer_defaults():
     configure_cli_environment({})
     assert os.environ["FOUNDRY_MODEL_NAME"] == "sanitized-model"
+
+
+def test_live_test_state_fills_only_missing_preparer_keys(monkeypatch):
+    monkeypatch.delenv("LLM_VALIDATION_PROJECT_ENDPOINT", raising=False)
+    state = {
+        "environment": {"FOUNDRY_MODEL_NAME": "gpt-5.2"},
+        "plan": {"selectedTests": [{"node_id": "tests/samples/test_samples.py::TestSamples::test_a"}]},
+    }
+    hooks = load_cli_environment_hooks(live_test_state=state)
+    hooks["pytest_configure"](live_test_config())
+    assert os.environ["FOUNDRY_MODEL_NAME"] == "gpt-5.2"
+    assert (
+        os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"]
+        == "https://sanitized.services.ai.azure.com/api/projects/sanitized"
+    )
+    assert hooks["_LIVE_TEST_NODES"] == {"tests/samples/test_samples.py::TestSamples::test_a"}
+
+
+def test_live_test_state_registers_attachment_plugin_without_pythonpath():
+    hooks = load_cli_environment_hooks(live_test_state={})
+    pluginmanager = FakePluginManager()
+    hooks["pytest_addoption"](pytest.Parser(_ispytest=True), pluginmanager)
+    assert pluginmanager.plugins["sample_ci_attachments"].__name__ == "sample_ci_attachments"
+    existing = pluginmanager.plugins["sample_ci_attachments"]
+    hooks["pytest_addoption"](pytest.Parser(_ispytest=True), pluginmanager)
+    assert pluginmanager.plugins["sample_ci_attachments"] is existing
+
+
+def test_cli_mode_does_not_register_attachment_plugin():
+    pluginmanager = FakePluginManager()
+    load_cli_environment_hooks()["pytest_addoption"](pytest.Parser(_ispytest=True), pluginmanager)
+    assert not pluginmanager.plugins
+
+
+@pytest.mark.parametrize("config", [live_test_config(attachments_dir=None), live_test_config(junit_logging="no")])
+def test_live_test_state_requires_attachment_options(config):
+    state = {"environment": {}, "plan": {"selectedTests": []}}
+    hooks = load_cli_environment_hooks(live_test_state=state)
+    with pytest.raises(pytest.UsageError, match="sample log attachments"):
+        hooks["pytest_configure"](config)

@@ -120,5 +120,6 @@
         "azure.mgmt.resource.deploymentstacks.aio.operations.DeploymentStacksOperations.begin_delete_at_management_group": "Microsoft.Resources.DeploymentStacks.DeploymentStacksAtManagementGroup.delete",
         "azure.mgmt.resource.deploymentstacks.operations.DeploymentStacksOperations.export_template_at_management_group": "Microsoft.Resources.DeploymentStacks.DeploymentStacksAtManagementGroup.exportTemplate",
         "azure.mgmt.resource.deploymentstacks.aio.operations.DeploymentStacksOperations.export_template_at_management_group": "Microsoft.Resources.DeploymentStacks.DeploymentStacksAtManagementGroup.exportTemplate"
-    }
+    },
+    "CrossLanguageVersion": "03e941ae65ae"
 }

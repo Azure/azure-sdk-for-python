@@ -7,11 +7,12 @@
 from copy import deepcopy
 
 import yaml
-from marshmallow import INCLUDE, fields, post_dump, post_load
+from marshmallow import INCLUDE, fields, post_dump, post_load, validates
 
 from azure.ai.ml._schema.assets.asset import AnonymousAssetSchema
 from azure.ai.ml._schema.component.component import ComponentSchema
 from azure.ai.ml._schema.core.fields import FileRefField, StringTransformedEnum
+from azure.ai.ml._utils._path_containment import validate_additional_include_in_spec_dir
 from azure.ai.ml.constants._common import BASE_PATH_CONTEXT_KEY
 from azure.ai.ml.constants._component import ComponentSource, NodeType
 
@@ -21,6 +22,11 @@ from ..job.parameterized_spark import ParameterizedSparkSchema
 class SparkComponentSchema(ComponentSchema, ParameterizedSparkSchema):
     type = StringTransformedEnum(allowed_values=[NodeType.SPARK])
     additional_includes = fields.List(fields.Str())
+
+    @validates("additional_includes")
+    def validate_additional_includes_in_spec_dir(self, value, **kwargs):
+        for include in value or []:
+            validate_additional_include_in_spec_dir(include, self.context[BASE_PATH_CONTEXT_KEY])
 
     @post_dump
     def remove_unnecessary_fields(self, component_schema_dict, **kwargs):

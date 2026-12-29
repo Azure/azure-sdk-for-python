@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 from unittest.mock import MagicMock
 
-from opentelemetry.sdk._logs import ReadWriteLogRecord
+from opentelemetry.sdk.logs import ReadWriteLogRecord
 from opentelemetry.sdk.trace import ReadableSpan
 
 from azure.monitor.opentelemetry.exporter._performance_counters._processor import (

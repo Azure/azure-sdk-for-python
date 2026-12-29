@@ -16,6 +16,7 @@ from ._enums import (
     DeviceKind,
     DiskJobType,
     EdgeDeviceKind,
+    EdgeMachineGpuJobType,
     EdgeMachineJobType,
     HciEdgeDeviceJobType,
     HciJobType,
@@ -65,6 +66,65 @@ class AddServerJobServerDetails(_Model):  # pylint: disable=docstring-keyword-sh
         host_ipv4_address: str,
         server_resource_id: str,
         local_availability_zone_name: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AppliedCapacityPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Cluster-wide placement policy used by capacity calculations. Day Zero values are hydrated from
+    Deployment Settings; missing values are filled in with service defaults. Day N updates use
+    PATCH on the Capacity Settings singleton.
+
+    :ivar cpu_overcommit_ratio: Cluster-wide CPU overcommit ratio used to calculate effective vCPU
+     capacity. Default: 1.0.
+    :vartype cpu_overcommit_ratio: float
+    :ivar system_reservation_ratio: Cluster-wide system reservation ratio that holds back a
+     fraction of effective capacity for platform and system overhead. Default: 0.05.
+    :vartype system_reservation_ratio: float
+    :ivar failure_domain_reservation_count: Number of failure domains to reserve for n+1/n+2 style
+     placement planning. Default: 0.
+    :vartype failure_domain_reservation_count: int
+    :ivar reserved_nodes: Explicit node names or machine references held back from placement for
+     upgrade or maintenance. Empty by default.
+    :vartype reserved_nodes: list[str]
+    """
+
+    cpu_overcommit_ratio: Optional[float] = rest_field(
+        name="cpuOvercommitRatio", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Cluster-wide CPU overcommit ratio used to calculate effective vCPU capacity. Default: 1.0."""
+    system_reservation_ratio: Optional[float] = rest_field(
+        name="systemReservationRatio", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Cluster-wide system reservation ratio that holds back a fraction of effective capacity for
+     platform and system overhead. Default: 0.05."""
+    failure_domain_reservation_count: Optional[int] = rest_field(
+        name="failureDomainReservationCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Number of failure domains to reserve for n+1/n+2 style placement planning. Default: 0."""
+    reserved_nodes: Optional[list[str]] = rest_field(
+        name="reservedNodes", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Explicit node names or machine references held back from placement for upgrade or maintenance.
+     Empty by default."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        cpu_overcommit_ratio: Optional[float] = None,
+        system_reservation_ratio: Optional[float] = None,
+        failure_domain_reservation_count: Optional[int] = None,
+        reserved_nodes: Optional[list[str]] = None,
     ) -> None: ...
 
     @overload
@@ -195,7 +255,7 @@ class ApplyConfigurationNetworkAdapterJobProperties(
     :vartype reported_properties:
      ~azure.mgmt.azurestackhci.models.NetworkAdapterJobReportedProperties
     :ivar job_type: Job type. Required. Apply configuration to the network adapter.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.APPLY_CONFIGURATION
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.NetworkAdapterJobType
     :ivar target_configuration: The desired network configuration to apply. Required.
     :vartype target_configuration: ~azure.mgmt.azurestackhci.models.NetworkAdapterConfiguration
     """
@@ -673,6 +733,602 @@ class AssemblyInfoPayload(_Model):
     """Url of assembly package for Validated Solution Recipe for AzureStackHCI Cluster."""
 
 
+class CapacityCpuSnapshot(_Model):
+    """Cluster-wide CPU capacity summary. Useful for fleet reporting and coarse filtering; not a
+    single-workload fit signal. Final placement must evaluate machines[] with workload-specific
+    constraints.
+
+    :ivar physical_core_count: Physical CPU core count (P-core count) aggregated across cluster
+     machines.
+    :vartype physical_core_count: int
+    :ivar logical_core_count: Logical CPU core count (L-core count) aggregated across cluster
+     machines.
+    :vartype logical_core_count: int
+    :ivar processor_count: Processor package count aggregated across cluster machines.
+    :vartype processor_count: int
+    :ivar socket_count: CPU socket count aggregated across cluster machines.
+    :vartype socket_count: int
+    :ivar cpu_overcommit_ratio: Effective cluster policy value mirrored from
+     appliedPolicy.cpuOvercommitRatio.
+    :vartype cpu_overcommit_ratio: float
+    :ivar total_effective_virtual_cpu_capacity: Total cluster vCPU supply after applying
+     cpuOvercommitRatio, before allocation and reservation. For v1 this is calculated from
+     logicalCoreCount * cpuOvercommitRatio.
+    :vartype total_effective_virtual_cpu_capacity: int
+    :ivar workload_allocated_virtual_cpu: vCPU already allocated to workloads. This is not runtime
+     CPU utilization.
+    :vartype workload_allocated_virtual_cpu: int
+    :ivar policy_reserved_virtual_cpu: vCPU withheld by reserved nodes, failure-domain reservation
+     policy, upgrade, or maintenance policy.
+    :vartype policy_reserved_virtual_cpu: int
+    :ivar system_reserved_virtual_cpu: vCPU reserved at the machine level for the host OS and Azure
+     Local platform services before workload allocation and policy reservation.
+    :vartype system_reserved_virtual_cpu: int
+    :ivar aggregate_available_virtual_cpu: Total remaining vCPU across nodes, derived from
+     node-level availability after machine-level system reserve, workload allocation, and policy
+     reservation. This is a summed value and must not be treated as the largest VM that can fit.
+    :vartype aggregate_available_virtual_cpu: int
+    :ivar last_updated: Last CPU inventory or consumption update.
+    :vartype last_updated: ~datetime.datetime
+    """
+
+    physical_core_count: Optional[int] = rest_field(name="physicalCoreCount", visibility=["read"])
+    """Physical CPU core count (P-core count) aggregated across cluster machines."""
+    logical_core_count: Optional[int] = rest_field(name="logicalCoreCount", visibility=["read"])
+    """Logical CPU core count (L-core count) aggregated across cluster machines."""
+    processor_count: Optional[int] = rest_field(name="processorCount", visibility=["read"])
+    """Processor package count aggregated across cluster machines."""
+    socket_count: Optional[int] = rest_field(name="socketCount", visibility=["read"])
+    """CPU socket count aggregated across cluster machines."""
+    cpu_overcommit_ratio: Optional[float] = rest_field(name="cpuOvercommitRatio", visibility=["read"])
+    """Effective cluster policy value mirrored from appliedPolicy.cpuOvercommitRatio."""
+    total_effective_virtual_cpu_capacity: Optional[int] = rest_field(
+        name="totalEffectiveVirtualCpuCapacity", visibility=["read"]
+    )
+    """Total cluster vCPU supply after applying cpuOvercommitRatio, before allocation and reservation.
+     For v1 this is calculated from logicalCoreCount * cpuOvercommitRatio."""
+    workload_allocated_virtual_cpu: Optional[int] = rest_field(name="workloadAllocatedVirtualCpu", visibility=["read"])
+    """vCPU already allocated to workloads. This is not runtime CPU utilization."""
+    policy_reserved_virtual_cpu: Optional[int] = rest_field(name="policyReservedVirtualCpu", visibility=["read"])
+    """vCPU withheld by reserved nodes, failure-domain reservation policy, upgrade, or maintenance
+     policy."""
+    system_reserved_virtual_cpu: Optional[int] = rest_field(name="systemReservedVirtualCpu", visibility=["read"])
+    """vCPU reserved at the machine level for the host OS and Azure Local platform services before
+     workload allocation and policy reservation."""
+    aggregate_available_virtual_cpu: Optional[int] = rest_field(
+        name="aggregateAvailableVirtualCpu", visibility=["read"]
+    )
+    """Total remaining vCPU across nodes, derived from node-level availability after machine-level
+     system reserve, workload allocation, and policy reservation. This is a summed value and must
+     not be treated as the largest VM that can fit."""
+    last_updated: Optional[datetime.datetime] = rest_field(name="lastUpdated", visibility=["read"], format="rfc3339")
+    """Last CPU inventory or consumption update."""
+
+
+class CapacityGpuGroup(_Model):
+    """GPU capacity for devices grouped by type, mode, and partition size.
+
+    :ivar type: GPU type represented by the group.
+    :vartype type: str
+    :ivar mode: GPU assignment mode represented by the group.
+    :vartype mode: str
+    :ivar partition_size_in_mb: Partition size in megabytes, represented as a decimal string.
+    :vartype partition_size_in_mb: str
+    :ivar total_assignable_gpu_count: Total number of assignable GPUs, represented as a decimal
+     string.
+    :vartype total_assignable_gpu_count: str
+    :ivar reserved_assignable_gpu_count: Number of assignable GPUs reserved by policy, represented
+     as a decimal string.
+    :vartype reserved_assignable_gpu_count: str
+    :ivar consumed_assignable_gpu_count: Number of assignable GPUs consumed by workloads,
+     represented as a decimal string.
+    :vartype consumed_assignable_gpu_count: str
+    :ivar total_partitionable_gpu_count: Total number of partitionable GPUs, represented as a
+     decimal string.
+    :vartype total_partitionable_gpu_count: str
+    :ivar reserved_partitionable_gpu_count: Number of partitionable GPUs reserved by policy,
+     represented as a decimal string.
+    :vartype reserved_partitionable_gpu_count: str
+    :ivar consumed_partitionable_gpu_count: Number of partitionable GPUs consumed by workloads,
+     represented as a decimal string.
+    :vartype consumed_partitionable_gpu_count: str
+    """
+
+    type: Optional[str] = rest_field(visibility=["read"])
+    """GPU type represented by the group."""
+    mode: Optional[str] = rest_field(visibility=["read"])
+    """GPU assignment mode represented by the group."""
+    partition_size_in_mb: Optional[str] = rest_field(name="partitionSizeInMB", visibility=["read"])
+    """Partition size in megabytes, represented as a decimal string."""
+    total_assignable_gpu_count: Optional[str] = rest_field(name="totalAssignableGpuCount", visibility=["read"])
+    """Total number of assignable GPUs, represented as a decimal string."""
+    reserved_assignable_gpu_count: Optional[str] = rest_field(name="reservedAssignableGpuCount", visibility=["read"])
+    """Number of assignable GPUs reserved by policy, represented as a decimal string."""
+    consumed_assignable_gpu_count: Optional[str] = rest_field(name="consumedAssignableGpuCount", visibility=["read"])
+    """Number of assignable GPUs consumed by workloads, represented as a decimal string."""
+    total_partitionable_gpu_count: Optional[str] = rest_field(name="totalPartitionableGpuCount", visibility=["read"])
+    """Total number of partitionable GPUs, represented as a decimal string."""
+    reserved_partitionable_gpu_count: Optional[str] = rest_field(
+        name="reservedPartitionableGpuCount", visibility=["read"]
+    )
+    """Number of partitionable GPUs reserved by policy, represented as a decimal string."""
+    consumed_partitionable_gpu_count: Optional[str] = rest_field(
+        name="consumedPartitionableGpuCount", visibility=["read"]
+    )
+    """Number of partitionable GPUs consumed by workloads, represented as a decimal string."""
+
+
+class CapacityGpuSnapshot(_Model):
+    """Cluster-wide GPU capacity summary. Per-GPU details remain available through the EdgeMachineGpu
+    resource tree.
+
+    :ivar total_gpu_count: Total GPU resources discovered across edge machines.
+    :vartype total_gpu_count: int
+    :ivar assignable_gpu_count: Count of GPUs where properties.assignable is true.
+    :vartype assignable_gpu_count: int
+    :ivar consumed_gpu_count: Count of GPUs assigned in DDA mode or otherwise consumed by
+     workloads.
+    :vartype consumed_gpu_count: int
+    :ivar total_partition_count: Sum of GPU-P partitionDetails.totalPartitions across GPUs in
+     partitioned mode.
+    :vartype total_partition_count: int
+    :ivar consumed_partition_count: Sum of GPU-P partitionDetails.assignedPartitions across GPUs in
+     partitioned mode.
+    :vartype consumed_partition_count: int
+    :ivar effective_available_partition_count: GPU-P partitions available for placement after
+     assignments and reservation policy.
+    :vartype effective_available_partition_count: int
+    :ivar groups: GPU capacity grouped by type, mode, and partition size.
+    :vartype groups: list[~azure.mgmt.azurestackhci.models.CapacityGpuGroup]
+    :ivar last_updated: Last GPU inventory update time.
+    :vartype last_updated: ~datetime.datetime
+    """
+
+    total_gpu_count: Optional[int] = rest_field(name="totalGpuCount", visibility=["read"])
+    """Total GPU resources discovered across edge machines."""
+    assignable_gpu_count: Optional[int] = rest_field(name="assignableGpuCount", visibility=["read"])
+    """Count of GPUs where properties.assignable is true."""
+    consumed_gpu_count: Optional[int] = rest_field(name="consumedGpuCount", visibility=["read"])
+    """Count of GPUs assigned in DDA mode or otherwise consumed by workloads."""
+    total_partition_count: Optional[int] = rest_field(name="totalPartitionCount", visibility=["read"])
+    """Sum of GPU-P partitionDetails.totalPartitions across GPUs in partitioned mode."""
+    consumed_partition_count: Optional[int] = rest_field(name="consumedPartitionCount", visibility=["read"])
+    """Sum of GPU-P partitionDetails.assignedPartitions across GPUs in partitioned mode."""
+    effective_available_partition_count: Optional[int] = rest_field(
+        name="effectiveAvailablePartitionCount", visibility=["read"]
+    )
+    """GPU-P partitions available for placement after assignments and reservation policy."""
+    groups: Optional[list["_models.CapacityGpuGroup"]] = rest_field(visibility=["read"])
+    """GPU capacity grouped by type, mode, and partition size."""
+    last_updated: Optional[datetime.datetime] = rest_field(name="lastUpdated", visibility=["read"], format="rfc3339")
+    """Last GPU inventory update time."""
+
+
+class CapacityMachineSnapshot(_Model):
+    """Per-machine capacity breakdown. Includes identifiers, node state, connectivity, and the CPU,
+    memory, and GPU facts upper-layer placement systems need for fit-aware decisions.
+
+    :ivar machine_name: Cluster node name as reported by Arc (properties.displayName).
+    :vartype machine_name: str
+    :ivar edge_machine_resource_id: ARM resource ID of the corresponding EdgeMachine resource when
+     available.
+    :vartype edge_machine_resource_id: str
+    :ivar arc_machine_resource_id: ARM resource ID of the corresponding Arc for Server machine
+     resource when available.
+    :vartype arc_machine_resource_id: str
+    :ivar machine_state: Cluster-perspective state of the machine, such as whether it is active,
+     reserved, draining, or excluded from placement. Known values are: "Active", "Reserved",
+     "Draining", "Maintenance", "Excluded", and "Unknown".
+    :vartype machine_state: str or ~azure.mgmt.azurestackhci.models.CapacityMachineState
+    :ivar connectivity_status: Connectivity status reported by Arc for the underlying machine.
+     Known values are: "Connected", "Disconnected", "Expired", and "Unknown".
+    :vartype connectivity_status: str or
+     ~azure.mgmt.azurestackhci.models.CapacityMachineConnectivityStatus
+    :ivar cpu: Node-local CPU capacity breakdown.
+    :vartype cpu: ~azure.mgmt.azurestackhci.models.MachineCpuCapacity
+    :ivar memory: Node-local memory capacity breakdown.
+    :vartype memory: ~azure.mgmt.azurestackhci.models.MachineMemoryCapacity
+    :ivar gpu: Node-local GPU capacity breakdown.
+    :vartype gpu: ~azure.mgmt.azurestackhci.models.MachineGpuCapacity
+    """
+
+    machine_name: Optional[str] = rest_field(name="machineName", visibility=["read"])
+    """Cluster node name as reported by Arc (properties.displayName)."""
+    edge_machine_resource_id: Optional[str] = rest_field(name="edgeMachineResourceId", visibility=["read"])
+    """ARM resource ID of the corresponding EdgeMachine resource when available."""
+    arc_machine_resource_id: Optional[str] = rest_field(name="arcMachineResourceId", visibility=["read"])
+    """ARM resource ID of the corresponding Arc for Server machine resource when available."""
+    machine_state: Optional[Union[str, "_models.CapacityMachineState"]] = rest_field(
+        name="machineState", visibility=["read"]
+    )
+    """Cluster-perspective state of the machine, such as whether it is active, reserved, draining, or
+     excluded from placement. Known values are: \"Active\", \"Reserved\", \"Draining\",
+     \"Maintenance\", \"Excluded\", and \"Unknown\"."""
+    connectivity_status: Optional[Union[str, "_models.CapacityMachineConnectivityStatus"]] = rest_field(
+        name="connectivityStatus", visibility=["read"]
+    )
+    """Connectivity status reported by Arc for the underlying machine. Known values are:
+     \"Connected\", \"Disconnected\", \"Expired\", and \"Unknown\"."""
+    cpu: Optional["_models.MachineCpuCapacity"] = rest_field(visibility=["read"])
+    """Node-local CPU capacity breakdown."""
+    memory: Optional["_models.MachineMemoryCapacity"] = rest_field(visibility=["read"])
+    """Node-local memory capacity breakdown."""
+    gpu: Optional["_models.MachineGpuCapacity"] = rest_field(visibility=["read"])
+    """Node-local GPU capacity breakdown."""
+
+
+class CapacityMemorySnapshot(_Model):
+    """Cluster-wide memory capacity summary. Useful for reporting and coarse filtering; not a
+    single-workload fit guarantee.
+
+    :ivar total_bytes: Total memory across cluster machines, in bytes.
+    :vartype total_bytes: int
+    :ivar workload_allocated_bytes: Memory allocated to workloads across the cluster. This is not
+     runtime memory pressure.
+    :vartype workload_allocated_bytes: int
+    :ivar policy_reserved_bytes: Memory withheld for host OS, Azure Local platform services,
+     reserved nodes, failure-domain reservation policy, upgrade, or maintenance policy.
+    :vartype policy_reserved_bytes: int
+    :ivar system_reserved_bytes: Memory reserved at the machine level for the host OS and Azure
+     Local platform services before workload allocation as well as policy reservation, in bytes.
+    :vartype system_reserved_bytes: int
+    :ivar aggregate_available_bytes: Total remaining memory across nodes after workload allocation
+     and policy/platform reservation. Summed value; not a per-node fit guarantee.
+    :vartype aggregate_available_bytes: int
+    :ivar last_updated: Last memory update time.
+    :vartype last_updated: ~datetime.datetime
+    """
+
+    total_bytes: Optional[int] = rest_field(name="totalBytes", visibility=["read"])
+    """Total memory across cluster machines, in bytes."""
+    workload_allocated_bytes: Optional[int] = rest_field(name="workloadAllocatedBytes", visibility=["read"])
+    """Memory allocated to workloads across the cluster. This is not runtime memory pressure."""
+    policy_reserved_bytes: Optional[int] = rest_field(name="policyReservedBytes", visibility=["read"])
+    """Memory withheld for host OS, Azure Local platform services, reserved nodes, failure-domain
+     reservation policy, upgrade, or maintenance policy."""
+    system_reserved_bytes: Optional[int] = rest_field(name="systemReservedBytes", visibility=["read"])
+    """Memory reserved at the machine level for the host OS and Azure Local platform services before
+     workload allocation as well as policy reservation, in bytes."""
+    aggregate_available_bytes: Optional[int] = rest_field(name="aggregateAvailableBytes", visibility=["read"])
+    """Total remaining memory across nodes after workload allocation and policy/platform reservation.
+     Summed value; not a per-node fit guarantee."""
+    last_updated: Optional[datetime.datetime] = rest_field(name="lastUpdated", visibility=["read"], format="rfc3339")
+    """Last memory update time."""
+
+
+class CapacityNetworkingSnapshot(_Model):
+    """Cluster-wide workload networking capacity summary. Represents workload logical networks and the
+    static IP address pools VMs can attach to. Infrastructure logical networks are excluded.
+
+    :ivar total_logical_network_count: Count of workload logical networks known to the cluster.
+     Infrastructure logical networks are excluded.
+    :vartype total_logical_network_count: int
+    :ivar available_logical_network_count: Count of workload logical networks that can accept new
+     VM network interfaces. For static IP networks, this requires at least one available static IP
+     address.
+    :vartype available_logical_network_count: int
+    :ivar static_logical_network_count: Count of workload logical networks using static IP address
+     pools.
+    :vartype static_logical_network_count: int
+    :ivar dhcp_logical_network_count: Count of workload logical networks using DHCP address
+     assignment. DHCP IP pool capacity is not calculated in v1.
+    :vartype dhcp_logical_network_count: int
+    :ivar total_static_ip_address_count: Total allocatable static IP addresses across workload
+     logical network IP pools.
+    :vartype total_static_ip_address_count: int
+    :ivar allocated_static_ip_address_count: Static IP addresses already assigned or reserved for
+     VM network interfaces across workload logical networks.
+    :vartype allocated_static_ip_address_count: int
+    :ivar effective_available_static_ip_address_count: Remaining allocatable static IP addresses
+     across workload logical networks after assignments and reservations.
+    :vartype effective_available_static_ip_address_count: int
+    :ivar last_updated: Last logical network or IP pool capacity update time.
+    :vartype last_updated: ~datetime.datetime
+    """
+
+    total_logical_network_count: Optional[int] = rest_field(name="totalLogicalNetworkCount", visibility=["read"])
+    """Count of workload logical networks known to the cluster. Infrastructure logical networks are
+     excluded."""
+    available_logical_network_count: Optional[int] = rest_field(
+        name="availableLogicalNetworkCount", visibility=["read"]
+    )
+    """Count of workload logical networks that can accept new VM network interfaces. For static IP
+     networks, this requires at least one available static IP address."""
+    static_logical_network_count: Optional[int] = rest_field(name="staticLogicalNetworkCount", visibility=["read"])
+    """Count of workload logical networks using static IP address pools."""
+    dhcp_logical_network_count: Optional[int] = rest_field(name="dhcpLogicalNetworkCount", visibility=["read"])
+    """Count of workload logical networks using DHCP address assignment. DHCP IP pool capacity is not
+     calculated in v1."""
+    total_static_ip_address_count: Optional[int] = rest_field(name="totalStaticIpAddressCount", visibility=["read"])
+    """Total allocatable static IP addresses across workload logical network IP pools."""
+    allocated_static_ip_address_count: Optional[int] = rest_field(
+        name="allocatedStaticIpAddressCount", visibility=["read"]
+    )
+    """Static IP addresses already assigned or reserved for VM network interfaces across workload
+     logical networks."""
+    effective_available_static_ip_address_count: Optional[int] = rest_field(
+        name="effectiveAvailableStaticIpAddressCount", visibility=["read"]
+    )
+    """Remaining allocatable static IP addresses across workload logical networks after assignments
+     and reservations."""
+    last_updated: Optional[datetime.datetime] = rest_field(name="lastUpdated", visibility=["read"], format="rfc3339")
+    """Last logical network or IP pool capacity update time."""
+
+
+class CapacitySetting(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Capacity Settings singleton child resource of a cluster. Exposes placement-oriented
+    capacity information for Azure Local clusters, including the applied capacity policy
+    and the latest reported capacity snapshot collated by the service.
+
+    The resource is hydrated by the service during cluster deployment with the
+    conventional singleton name ``default``. The v1 API supports GET (single), LIST,
+    PUT (createOrUpdate), PATCH (for Day N policy edits), and DELETE.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.azurestackhci.models.SystemData
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.azurestackhci.models.CapacitySettingProperties
+    """
+
+    properties: Optional["_models.CapacitySettingProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.CapacitySettingProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CapacitySettingPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Patch shape for Day N edits to Capacity Settings. Only appliedPolicy fields are updatable;
+    reportedCapacity, provisioningState, and lastUpdated remain service-owned.
+
+    :ivar properties: The patchable properties of the Capacity Settings resource.
+    :vartype properties: ~azure.mgmt.azurestackhci.models.CapacitySettingPatchProperties
+    """
+
+    properties: Optional["_models.CapacitySettingPatchProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The patchable properties of the Capacity Settings resource."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.CapacitySettingPatchProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CapacitySettingPatchProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Patchable properties of the Capacity Settings resource for Day N edits.
+
+    :ivar applied_policy: Updated placement policy to apply to capacity calculations.
+    :vartype applied_policy: ~azure.mgmt.azurestackhci.models.AppliedCapacityPolicy
+    """
+
+    applied_policy: Optional["_models.AppliedCapacityPolicy"] = rest_field(
+        name="appliedPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Updated placement policy to apply to capacity calculations."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        applied_policy: Optional["_models.AppliedCapacityPolicy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CapacitySettingProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties of the Capacity Settings singleton child resource. Capacity Settings is hydrated by
+    the service during cluster deployment and surfaces the applied capacity policy plus the latest
+    reported capacity snapshot collated from cluster services and edge machines.
+
+    :ivar applied_policy: Placement settings currently applied to capacity calculations.
+     Service-hydrated during cluster deployment and updatable through PATCH for Day N edits.
+    :vartype applied_policy: ~azure.mgmt.azurestackhci.models.AppliedCapacityPolicy
+    :ivar reported_capacity: The latest aggregate capacity snapshot reported by the cluster, with
+     effective availability already adjusted by the applied policy. Read-only.
+    :vartype reported_capacity: ~azure.mgmt.azurestackhci.models.ReportedCapacitySnapshot
+    :ivar provisioning_state: Provisioning state of the Capacity Settings resource. Known values
+     are: "NotSpecified", "Error", "Succeeded", "Failed", "Canceled", "Connected", "Disconnected",
+     "Deleted", "Creating", "Updating", "Deleting", "Moving", "PartiallySucceeded",
+     "PartiallyConnected", "InProgress", "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioning_state: str or ~azure.mgmt.azurestackhci.models.ProvisioningState
+    :ivar last_updated: Last time the top-level Capacity Settings projection was refreshed by the
+     service.
+    :vartype last_updated: ~datetime.datetime
+    """
+
+    applied_policy: Optional["_models.AppliedCapacityPolicy"] = rest_field(
+        name="appliedPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Placement settings currently applied to capacity calculations. Service-hydrated during cluster
+     deployment and updatable through PATCH for Day N edits."""
+    reported_capacity: Optional["_models.ReportedCapacitySnapshot"] = rest_field(
+        name="reportedCapacity", visibility=["read"]
+    )
+    """The latest aggregate capacity snapshot reported by the cluster, with effective availability
+     already adjusted by the applied policy. Read-only."""
+    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """Provisioning state of the Capacity Settings resource. Known values are: \"NotSpecified\",
+     \"Error\", \"Succeeded\", \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\",
+     \"Deleted\", \"Creating\", \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\",
+     \"PartiallyConnected\", \"InProgress\", \"Accepted\", \"Provisioning\", and
+     \"DisableInProgress\"."""
+    last_updated: Optional[datetime.datetime] = rest_field(name="lastUpdated", visibility=["read"], format="rfc3339")
+    """Last time the top-level Capacity Settings projection was refreshed by the service."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        applied_policy: Optional["_models.AppliedCapacityPolicy"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CapacityStorageSnapshot(_Model):
+    """Cluster-wide storage capacity aggregate derived from eligible user volumes projected by the
+    Cluster Volume resource.
+
+    :ivar total_bytes: Sum of reportedProperties.sizeInBytes across user volumes.
+    :vartype total_bytes: int
+    :ivar consumed_bytes: Sum of sizeInBytes minus sizeRemainingInBytes across user volumes.
+    :vartype consumed_bytes: int
+    :ivar effective_available_bytes: Sum of reportedProperties.sizeRemainingInBytes across user
+     volumes.
+    :vartype effective_available_bytes: int
+    :ivar volumes: Capacity details for volumes reported by the cluster.
+    :vartype volumes: list[~azure.mgmt.azurestackhci.models.CapacityVolumeSnapshot]
+    :ivar last_updated: Last storage update time.
+    :vartype last_updated: ~datetime.datetime
+    """
+
+    total_bytes: Optional[int] = rest_field(name="totalBytes", visibility=["read"])
+    """Sum of reportedProperties.sizeInBytes across user volumes."""
+    consumed_bytes: Optional[int] = rest_field(name="consumedBytes", visibility=["read"])
+    """Sum of sizeInBytes minus sizeRemainingInBytes across user volumes."""
+    effective_available_bytes: Optional[int] = rest_field(name="effectiveAvailableBytes", visibility=["read"])
+    """Sum of reportedProperties.sizeRemainingInBytes across user volumes."""
+    volumes: Optional[list["_models.CapacityVolumeSnapshot"]] = rest_field(visibility=["read"])
+    """Capacity details for volumes reported by the cluster."""
+    last_updated: Optional[datetime.datetime] = rest_field(name="lastUpdated", visibility=["read"], format="rfc3339")
+    """Last storage update time."""
+
+
+class CapacityVolumeSnapshot(_Model):
+    """Capacity details for a volume reported by the cluster.
+
+    :ivar id: Unique identifier of the volume.
+    :vartype id: str
+    :ivar path: Path of the volume.
+    :vartype path: str
+    :ivar size_in_bytes: Total size of the volume in bytes, represented as a decimal string.
+    :vartype size_in_bytes: str
+    :ivar size_remaining_in_bytes: Remaining size of the volume in bytes, represented as a decimal
+     string.
+    :vartype size_remaining_in_bytes: str
+    :ivar size_consumed_in_bytes: Consumed size of the volume in bytes, represented as a decimal
+     string.
+    :vartype size_consumed_in_bytes: str
+    """
+
+    id: Optional[str] = rest_field(visibility=["read"])
+    """Unique identifier of the volume."""
+    path: Optional[str] = rest_field(visibility=["read"])
+    """Path of the volume."""
+    size_in_bytes: Optional[str] = rest_field(name="sizeInBytes", visibility=["read"])
+    """Total size of the volume in bytes, represented as a decimal string."""
+    size_remaining_in_bytes: Optional[str] = rest_field(name="sizeRemainingInBytes", visibility=["read"])
+    """Remaining size of the volume in bytes, represented as a decimal string."""
+    size_consumed_in_bytes: Optional[str] = rest_field(name="sizeConsumedInBytes", visibility=["read"])
+    """Consumed size of the volume in bytes, represented as a decimal string."""
+
+
+class CapacityWorkloadConsumption(_Model):
+    """Placement-relevant workload allocation record, collated from EdgeMachine workload inventory
+    reported by the device management extension. For v1 this is intentionally VM-shaped and does
+    not distinguish between standalone Hyper-V VMs, Azure-created VMs, or VMs that back AKS nodes.
+
+    :ivar workload_id: Stable device-reported workload identifier, such as the Hyper-V VM ID when
+     available.
+    :vartype workload_id: str
+    :ivar workload_name: Hyper-V VM name reported by the node.
+    :vartype workload_name: str
+    :ivar resource_id: Optional ARM resource ID when the service can map the local VM to an ARM
+     resource.
+    :vartype resource_id: str
+    :ivar workload_type: Workload type. For v1 this should be VirtualMachine.
+    :vartype workload_type: str
+    :ivar machine_name: Cluster node name that currently hosts the workload.
+    :vartype machine_name: str
+    :ivar workload_state: Hyper-V VM state reported by the node.
+    :vartype workload_state: str
+    :ivar virtual_cpu: Configured virtual processor count from Hyper-V used for vCPU allocation
+     accounting.
+    :vartype virtual_cpu: int
+    :ivar memory_bytes: Maximum memory the VM can consume, in bytes, used for memory allocation
+     accounting. For a dynamic memory VM this is the Hyper-V maximum memory value; for a fixed
+     memory VM this is the configured startup memory.
+    :vartype memory_bytes: int
+    """
+
+    workload_id: Optional[str] = rest_field(name="workloadId", visibility=["read"])
+    """Stable device-reported workload identifier, such as the Hyper-V VM ID when available."""
+    workload_name: Optional[str] = rest_field(name="workloadName", visibility=["read"])
+    """Hyper-V VM name reported by the node."""
+    resource_id: Optional[str] = rest_field(name="resourceId", visibility=["read"])
+    """Optional ARM resource ID when the service can map the local VM to an ARM resource."""
+    workload_type: Optional[str] = rest_field(name="workloadType", visibility=["read"])
+    """Workload type. For v1 this should be VirtualMachine."""
+    machine_name: Optional[str] = rest_field(name="machineName", visibility=["read"])
+    """Cluster node name that currently hosts the workload."""
+    workload_state: Optional[str] = rest_field(name="workloadState", visibility=["read"])
+    """Hyper-V VM state reported by the node."""
+    virtual_cpu: Optional[int] = rest_field(name="virtualCpu", visibility=["read"])
+    """Configured virtual processor count from Hyper-V used for vCPU allocation accounting."""
+    memory_bytes: Optional[int] = rest_field(name="memoryBytes", visibility=["read"])
+    """Maximum memory the VM can consume, in bytes, used for memory allocation accounting. For a
+     dynamic memory VM this is the Hyper-V maximum memory value; for a fixed memory VM this is the
+     configured startup memory."""
+
+
 class CheckUpdatesRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Request body for the check updates action on update summaries.
 
@@ -813,10 +1469,12 @@ class Cluster(TrackedResource):  # pylint: disable=docstring-keyword-should-matc
         "resource_provider_object_id",
         "secrets_locations",
         "cluster_pattern",
+        "confidential_vm_properties",
         "sdn_properties",
         "local_availability_zones",
         "identity_provider",
         "storage_type",
+        "use_managed_identity_for_witness",
         "principal_id",
         "tenant_id",
         "type",
@@ -1044,11 +1702,13 @@ class ClusterJobProperties(_Model):  # pylint: disable=docstring-keyword-should-
     """Cluster Job properties.
 
     You probably want to use the sub-classes and not this class directly. Known sub-classes are:
-    HciAddServerJobProperties, HciConfigureSdnIntegrationJobProperties,
-    HciRepairServerJobProperties
+    HciAddServerJobProperties, HciConfigureCvmJobProperties,
+    HciConfigureLocalAvailabilityZoneJobProperties, HciConfigureSdnIntegrationJobProperties,
+    GpuCreatePartitionJobProperties, HciRepairServerJobProperties
 
     :ivar job_type: Job Type to support polymorphic resource. Required. Known values are:
-     "AddServer", "RepairServer", and "ConfigureSdnIntegration".
+     "AddServer", "RepairServer", "GpuCreatePartition", "ConfigureCVM", "ConfigureSdnIntegration",
+     and "ConfigureLocalAvailabilityZone".
     :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciJobType
     :ivar deployment_mode: Deployment mode to trigger job. Known values are: "Validate" and
      "Deploy".
@@ -1075,7 +1735,8 @@ class ClusterJobProperties(_Model):  # pylint: disable=docstring-keyword-should-
     __mapping__: dict[str, _Model] = {}
     job_type: str = rest_discriminator(name="jobType", visibility=["read", "create"])
     """Job Type to support polymorphic resource. Required. Known values are: \"AddServer\",
-     \"RepairServer\", and \"ConfigureSdnIntegration\"."""
+     \"RepairServer\", \"GpuCreatePartition\", \"ConfigureCVM\", \"ConfigureSdnIntegration\", and
+     \"ConfigureLocalAvailabilityZone\"."""
     deployment_mode: Optional[Union[str, "_models.DeploymentMode"]] = rest_field(
         name="deploymentMode", visibility=["read", "create", "update", "delete", "query"]
     )
@@ -1158,6 +1819,11 @@ class ClusterNode(_Model):
     :ivar oem_activation: OEM activation status of the node. Known values are: "Disabled" and
      "Enabled".
     :vartype oem_activation: str or ~azure.mgmt.azurestackhci.models.OemActivation
+    :ivar node_state: Failover cluster membership state of the node, as most recently reported by
+     the cluster agent. This reflects the last reported state and is not a live health probe. The
+     value is ``Unknown`` when the cluster agent does not report a state or reports an unrecognized
+     state. Known values are: "Unknown", "NodeUp", "NodeDown", "NodePaused", and "NodeJoining".
+    :vartype node_state: str or ~azure.mgmt.azurestackhci.models.ClusterNodeState
     """
 
     name: Optional[str] = rest_field(visibility=["read"])
@@ -1196,6 +1862,11 @@ class ClusterNode(_Model):
         name="oemActivation", visibility=["read"]
     )
     """OEM activation status of the node. Known values are: \"Disabled\" and \"Enabled\"."""
+    node_state: Optional[Union[str, "_models.ClusterNodeState"]] = rest_field(name="nodeState", visibility=["read"])
+    """Failover cluster membership state of the node, as most recently reported by the cluster agent.
+     This reflects the last reported state and is not a live health probe. The value is ``Unknown``
+     when the cluster agent does not report a state or reports an unrecognized state. Known values
+     are: \"Unknown\", \"NodeUp\", \"NodeDown\", \"NodePaused\", and \"NodeJoining\"."""
 
 
 class ClusterPatch(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -1392,6 +2063,9 @@ class ClusterProperties(_Model):  # pylint: disable=docstring-keyword-should-mat
     :ivar cluster_pattern: Supported Storage Type for HCI Cluster. Known values are: "Standard" and
      "RackAware".
     :vartype cluster_pattern: str or ~azure.mgmt.azurestackhci.models.ClusterPattern
+    :ivar confidential_vm_properties: Represents the Confidential Virtual Machine (CVM) support
+     intent and current status for the cluster resource.
+    :vartype confidential_vm_properties: ~azure.mgmt.azurestackhci.models.ConfidentialVmProperties
     :ivar sdn_properties: Software Defined Networking Properties of the cluster.
     :vartype sdn_properties: ~azure.mgmt.azurestackhci.models.ClusterSdnProperties
     :ivar local_availability_zones: Local Availability Zone information for HCI cluster.
@@ -1403,6 +2077,9 @@ class ClusterProperties(_Model):  # pylint: disable=docstring-keyword-should-mat
     :ivar storage_type: Storage type of the cluster. Indicates whether the cluster uses S2D, SAN,
      or a combination. Known values are: "S2D", "SAN", and "SANS2D".
     :vartype storage_type: str or ~azure.mgmt.azurestackhci.models.StorageType
+    :ivar use_managed_identity_for_witness: Indicates this cluster uses a managed identity (MSI /
+     passwordless) cloud witness rather than a storage account access key.
+    :vartype use_managed_identity_for_witness: bool
     """
 
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
@@ -1508,6 +2185,11 @@ class ClusterProperties(_Model):  # pylint: disable=docstring-keyword-should-mat
         name="clusterPattern", visibility=["read"]
     )
     """Supported Storage Type for HCI Cluster. Known values are: \"Standard\" and \"RackAware\"."""
+    confidential_vm_properties: Optional["_models.ConfidentialVmProperties"] = rest_field(
+        name="confidentialVmProperties", visibility=["read"]
+    )
+    """Represents the Confidential Virtual Machine (CVM) support intent and current status for the
+     cluster resource."""
     sdn_properties: Optional["_models.ClusterSdnProperties"] = rest_field(name="sdnProperties", visibility=["read"])
     """Software Defined Networking Properties of the cluster."""
     local_availability_zones: Optional[list["_models.LocalAvailabilityZones"]] = rest_field(
@@ -1521,6 +2203,11 @@ class ClusterProperties(_Model):  # pylint: disable=docstring-keyword-should-mat
     storage_type: Optional[Union[str, "_models.StorageType"]] = rest_field(name="storageType", visibility=["read"])
     """Storage type of the cluster. Indicates whether the cluster uses S2D, SAN, or a combination.
      Known values are: \"S2D\", \"SAN\", and \"SANS2D\"."""
+    use_managed_identity_for_witness: Optional[bool] = rest_field(
+        name="useManagedIdentityForWitness", visibility=["read"]
+    )
+    """Indicates this cluster uses a managed identity (MSI / passwordless) cloud witness rather than a
+     storage account access key."""
 
     @overload
     def __init__(  # pylint: disable=too-many-locals
@@ -1586,6 +2273,9 @@ class ClusterReportedProperties(_Model):  # pylint: disable=docstring-keyword-sh
     :ivar hardware_class: Hardware class of the cluster. Known values are: "Small", "Medium", and
      "Large".
     :vartype hardware_class: str or ~azure.mgmt.azurestackhci.models.HardwareClass
+    :ivar local_availability_zone_count: Number of local availability zones configured in the
+     cluster.
+    :vartype local_availability_zone_count: int
     """
 
     cluster_name: Optional[str] = rest_field(name="clusterName", visibility=["read"])
@@ -1628,6 +2318,8 @@ class ClusterReportedProperties(_Model):  # pylint: disable=docstring-keyword-sh
         name="hardwareClass", visibility=["read"]
     )
     """Hardware class of the cluster. Known values are: \"Small\", \"Medium\", and \"Large\"."""
+    local_availability_zone_count: Optional[int] = rest_field(name="localAvailabilityZoneCount", visibility=["read"])
+    """Number of local availability zones configured in the cluster."""
 
     @overload
     def __init__(
@@ -1682,6 +2374,228 @@ class ClusterSdnProperties(_Model):
     )
     """Indicates whether Software Defined Networking (SDN) integration should be enabled or disabled
      for this deployment. Known values are: \"Enable\" and \"Disable\"."""
+
+
+class ConfidentialVmProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Represents the Confidential Virtual Machine (CVM) configuration status for an edge device. It
+    includes the current IGVM support state and detailed component-level status information.
+
+    :ivar igvm_status: Indicates whether Independent Guest Virtual Machine (IGVM) support is
+     available on the device. This will be 'Enabled' if the device supports CVMs, 'Disabled' if not,
+     and 'Unknown' if the status cannot be determined. Known values are: "Unknown", "Enabled", and
+     "Disabled".
+    :vartype igvm_status: str or ~azure.mgmt.azurestackhci.models.IgvmStatus
+    :ivar status_details: Provides detailed status entries for IGVM-related components, including
+     deployment status, compatibility checks, and error diagnostics.
+    :vartype status_details: list[~azure.mgmt.azurestackhci.models.IgvmStatusDetail]
+    """
+
+    igvm_status: Optional[Union[str, "_models.IgvmStatus"]] = rest_field(name="igvmStatus", visibility=["read"])
+    """Indicates whether Independent Guest Virtual Machine (IGVM) support is available on the device.
+     This will be 'Enabled' if the device supports CVMs, 'Disabled' if not, and 'Unknown' if the
+     status cannot be determined. Known values are: \"Unknown\", \"Enabled\", and \"Disabled\"."""
+    status_details: Optional[list["_models.IgvmStatusDetail"]] = rest_field(
+        name="statusDetails", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Provides detailed status entries for IGVM-related components, including deployment status,
+     compatibility checks, and error diagnostics."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        status_details: Optional[list["_models.IgvmStatusDetail"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ConfidentialVmProperties(_Model):
+    """Represents the Confidential Virtual Machine (CVM) support intent and current status for the
+    cluster resource.
+
+    :ivar confidential_vm_intent: Captures the customer's intent to enable or disable CVM support
+     on the cluster, either during initial deployment (Day-0) or at a later stage (Day-N). Known
+     values are: "Enable" and "Disable".
+    :vartype confidential_vm_intent: str or ~azure.mgmt.azurestackhci.models.ConfidentialVmIntent
+    :ivar confidential_vm_status: Captures the current status of CVM support on the cluster. Known
+     values are: "Enabled", "PartiallyEnabled", and "Disabled".
+    :vartype confidential_vm_status: str or ~azure.mgmt.azurestackhci.models.ConfidentialVmStatus
+    :ivar confidential_vm_status_summary: Additional context about CVM support on the cluster, such
+     as reasons for partial enablement or hardware constraints.
+    :vartype confidential_vm_status_summary: str
+    """
+
+    confidential_vm_intent: Optional[Union[str, "_models.ConfidentialVmIntent"]] = rest_field(
+        name="confidentialVmIntent", visibility=["read"]
+    )
+    """Captures the customer's intent to enable or disable CVM support on the cluster, either during
+     initial deployment (Day-0) or at a later stage (Day-N). Known values are: \"Enable\" and
+     \"Disable\"."""
+    confidential_vm_status: Optional[Union[str, "_models.ConfidentialVmStatus"]] = rest_field(
+        name="confidentialVmStatus", visibility=["read"]
+    )
+    """Captures the current status of CVM support on the cluster. Known values are: \"Enabled\",
+     \"PartiallyEnabled\", and \"Disabled\"."""
+    confidential_vm_status_summary: Optional[str] = rest_field(name="confidentialVmStatusSummary", visibility=["read"])
+    """Additional context about CVM support on the cluster, such as reasons for partial enablement or
+     hardware constraints."""
+
+
+class EdgeMachineGpuJobProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """EdgeMachine GPU Job properties.
+
+    You probably want to use the sub-classes and not this class directly. Known sub-classes are:
+    CreatePartitionGpuJobProperties
+
+    :ivar gpu_id: The ID of the GPU on which the job is to be performed.
+    :vartype gpu_id: str
+    :ivar job_type: Type of GPU job to be performed. Required. "CreatePartition"
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.EdgeMachineGpuJobType
+    :ivar deployment_mode: Deployment mode for the GPU job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deployment_mode: str or ~azure.mgmt.azurestackhci.models.DeploymentMode
+    :ivar provisioning_state: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioning_state: str or ~azure.mgmt.azurestackhci.models.ProvisioningState
+    :ivar job_id: Unique, immutable job id.
+    :vartype job_id: str
+    :ivar start_time_utc: The UTC date and time at which the job started.
+    :vartype start_time_utc: ~datetime.datetime
+    :ivar end_time_utc: The UTC date and time at which the job completed.
+    :vartype end_time_utc: ~datetime.datetime
+    :ivar status: Status of GPU job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: str or ~azure.mgmt.azurestackhci.models.JobStatus
+    :ivar error: Error details.
+    :vartype error: ~azure.mgmt.azurestackhci.models.ErrorDetail
+    :ivar reported_properties: Reported properties specific to the GPU job.
+    :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
+    """
+
+    __mapping__: dict[str, _Model] = {}
+    gpu_id: Optional[str] = rest_field(name="gpuId", visibility=["read"])
+    """The ID of the GPU on which the job is to be performed."""
+    job_type: str = rest_discriminator(name="jobType", visibility=["read", "create"])
+    """Type of GPU job to be performed. Required. \"CreatePartition\""""
+    deployment_mode: Optional[Union[str, "_models.DeploymentMode"]] = rest_field(
+        name="deploymentMode", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Deployment mode for the GPU job. Known values are: \"Validate\" and \"Deploy\"."""
+    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """Job provisioning state. Known values are: \"NotSpecified\", \"Error\", \"Succeeded\",
+     \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\", \"Deleted\", \"Creating\",
+     \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\", \"PartiallyConnected\",
+     \"InProgress\", \"Accepted\", \"Provisioning\", and \"DisableInProgress\"."""
+    job_id: Optional[str] = rest_field(name="jobId", visibility=["read"])
+    """Unique, immutable job id."""
+    start_time_utc: Optional[datetime.datetime] = rest_field(name="startTimeUtc", visibility=["read"], format="rfc3339")
+    """The UTC date and time at which the job started."""
+    end_time_utc: Optional[datetime.datetime] = rest_field(name="endTimeUtc", visibility=["read"], format="rfc3339")
+    """The UTC date and time at which the job completed."""
+    status: Optional[Union[str, "_models.JobStatus"]] = rest_field(visibility=["read"])
+    """Status of GPU job. Known values are: \"NotSpecified\", \"ValidationInProgress\",
+     \"ValidationSuccess\", \"ValidationFailed\", \"DeploymentInProgress\", \"DeploymentFailed\",
+     \"DeploymentSuccess\", \"Succeeded\", \"Failed\", \"Canceled\", \"Paused\", and \"Scheduled\"."""
+    error: Optional["_models.ErrorDetail"] = rest_field(visibility=["read"])
+    """Error details."""
+    reported_properties: Optional["_models.JobReportedProperties"] = rest_field(
+        name="reportedProperties", visibility=["read"]
+    )
+    """Reported properties specific to the GPU job."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        job_type: str,
+        deployment_mode: Optional[Union[str, "_models.DeploymentMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class CreatePartitionGpuJobProperties(
+    EdgeMachineGpuJobProperties, discriminator="CreatePartition"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties for creating GPU partitions for virtualization and workload isolation.
+
+    :ivar gpu_id: The ID of the GPU on which the job is to be performed.
+    :vartype gpu_id: str
+    :ivar deployment_mode: Deployment mode for the GPU job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deployment_mode: str or ~azure.mgmt.azurestackhci.models.DeploymentMode
+    :ivar provisioning_state: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioning_state: str or ~azure.mgmt.azurestackhci.models.ProvisioningState
+    :ivar job_id: Unique, immutable job id.
+    :vartype job_id: str
+    :ivar start_time_utc: The UTC date and time at which the job started.
+    :vartype start_time_utc: ~datetime.datetime
+    :ivar end_time_utc: The UTC date and time at which the job completed.
+    :vartype end_time_utc: ~datetime.datetime
+    :ivar status: Status of GPU job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: str or ~azure.mgmt.azurestackhci.models.JobStatus
+    :ivar error: Error details.
+    :vartype error: ~azure.mgmt.azurestackhci.models.ErrorDetail
+    :ivar reported_properties: Reported properties specific to the GPU job.
+    :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
+    :ivar job_type: Type of GPU job to be performed. Required. Create GPU partitions for
+     virtualization and workload isolation.
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.EdgeMachineGpuJobType
+    :ivar partition_count: Number of partitions to be created on the GPU. Required.
+    :vartype partition_count: int
+    """
+
+    job_type: Literal[EdgeMachineGpuJobType.CREATE_PARTITION] = rest_discriminator(name="jobType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """Type of GPU job to be performed. Required. Create GPU partitions for virtualization and
+     workload isolation."""
+    partition_count: int = rest_field(name="partitionCount", visibility=["read", "create", "update", "delete", "query"])
+    """Number of partitions to be created on the GPU. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        partition_count: int,
+        deployment_mode: Optional[Union[str, "_models.DeploymentMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.job_type = EdgeMachineGpuJobType.CREATE_PARTITION  # type: ignore
 
 
 class EdgeMachineDiskJobProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -1796,7 +2710,7 @@ class CreateVolumeJobProperties(
     :ivar reported_properties: Properties reported by the job execution.
     :vartype reported_properties: ~azure.mgmt.azurestackhci.models.DiskJobReportedProperties
     :ivar job_type: Job type. Required. Job to create a volume on the disk.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.CREATE_VOLUME
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.DiskJobType
     :ivar size_in_bytes: Size of the volume to create in bytes. Required.
     :vartype size_in_bytes: str
     :ivar path: Absolute path where the volume should be mounted. Required.
@@ -1842,6 +2756,21 @@ class CreateVolumeJobProperties(
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.job_type = DiskJobType.CREATE_VOLUME  # type: ignore
+
+
+class DdaDetails(_Model):
+    """Represents the details of the GPU specifically in DDA mode.
+
+    :ivar dda_pool: It is a resource pool on each server containing the clustered GPU resources.
+    :vartype dda_pool: str
+    :ivar workload_detail: The workload to which this GPU is assigned.
+    :vartype workload_detail: ~azure.mgmt.azurestackhci.models.WorkloadDetails
+    """
+
+    dda_pool: Optional[str] = rest_field(name="ddaPool", visibility=["read"])
+    """It is a resource pool on each server containing the clustered GPU resources."""
+    workload_detail: Optional["_models.WorkloadDetails"] = rest_field(name="workloadDetail", visibility=["read"])
+    """The workload to which this GPU is assigned."""
 
 
 class DefaultExtensionDetails(_Model):
@@ -1969,7 +2898,7 @@ class DeleteVolumeJobProperties(
     :ivar reported_properties: Properties reported by the job execution.
     :vartype reported_properties: ~azure.mgmt.azurestackhci.models.DiskJobReportedProperties
     :ivar job_type: Job type. Required. Job to delete a volume from the disk.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.DELETE_VOLUME
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.PrivilegedJobType
     :ivar volume_path: The mount path of the volume to delete. Required.
     :vartype volume_path: str
     :ivar confirm_deletion: Confirmation flag that must be set to true to proceed with deletion.
@@ -2006,6 +2935,63 @@ class DeleteVolumeJobProperties(
         self.job_type = PrivilegedJobType.DELETE_VOLUME  # type: ignore
 
 
+class DeploymentCapacityPolicy(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Day Zero capacity placement policy supplied via Deployment Settings. Mirrors the patchable
+    shape of AppliedCapacityPolicy so the values can be plumbed into the Capacity Settings
+    singleton at cluster creation time.
+
+    :ivar cpu_overcommit_ratio: Cluster-wide CPU overcommit ratio used to calculate effective vCPU
+     capacity.
+    :vartype cpu_overcommit_ratio: float
+    :ivar system_reservation_ratio: Cluster-wide system reservation ratio that holds back a
+     fraction of effective capacity for platform and system overhead. Default: 0.05.
+    :vartype system_reservation_ratio: float
+    :ivar failure_domain_reservation_count: Number of failure domains to reserve for n+1/n+2 style
+     placement planning.
+    :vartype failure_domain_reservation_count: int
+    :ivar reserved_nodes: Explicit node names held back from placement for upgrade or maintenance.
+    :vartype reserved_nodes: list[str]
+    """
+
+    cpu_overcommit_ratio: Optional[float] = rest_field(
+        name="cpuOvercommitRatio", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Cluster-wide CPU overcommit ratio used to calculate effective vCPU capacity."""
+    system_reservation_ratio: Optional[float] = rest_field(
+        name="systemReservationRatio", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Cluster-wide system reservation ratio that holds back a fraction of effective capacity for
+     platform and system overhead. Default: 0.05."""
+    failure_domain_reservation_count: Optional[int] = rest_field(
+        name="failureDomainReservationCount", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Number of failure domains to reserve for n+1/n+2 style placement planning."""
+    reserved_nodes: Optional[list[str]] = rest_field(
+        name="reservedNodes", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Explicit node names held back from placement for upgrade or maintenance."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        cpu_overcommit_ratio: Optional[float] = None,
+        system_reservation_ratio: Optional[float] = None,
+        failure_domain_reservation_count: Optional[int] = None,
+        reserved_nodes: Optional[list[str]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class DeploymentCluster(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """AzureStackHCI Cluster deployment properties.
 
@@ -2031,6 +3017,14 @@ class DeploymentCluster(_Model):  # pylint: disable=docstring-keyword-should-mat
     :vartype hardware_class: str or ~azure.mgmt.azurestackhci.models.HardwareClass
     :ivar cluster_pattern: Cluster Pattern supported. Known values are: "Standard" and "RackAware".
     :vartype cluster_pattern: str or ~azure.mgmt.azurestackhci.models.ClusterPattern
+    :ivar witness_lun_id: Witness volume LUN ID (e.g. PURE1234567890ABCDEF). Required when
+     witnessType is ClusterWitnessDisk. Minimum LUN size is 1 GB.
+    :vartype witness_lun_id: str
+    :ivar use_managed_identity_for_witness: Indicates the cluster's cloud witness authenticates
+     using each node's managed identity (MSI) instead of a storage account access key. Set by the
+     resource provider from the Validated Solution Recipe; read by the device to configure the
+     witness in identity (passwordless) mode.
+    :vartype use_managed_identity_for_witness: bool
     """
 
     name: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -2063,6 +3057,17 @@ class DeploymentCluster(_Model):  # pylint: disable=docstring-keyword-should-mat
         name="clusterPattern", visibility=["read", "create", "update", "delete", "query"]
     )
     """Cluster Pattern supported. Known values are: \"Standard\" and \"RackAware\"."""
+    witness_lun_id: Optional[str] = rest_field(
+        name="witnessLunId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Witness volume LUN ID (e.g. PURE1234567890ABCDEF). Required when witnessType is
+     ClusterWitnessDisk. Minimum LUN size is 1 GB."""
+    use_managed_identity_for_witness: Optional[bool] = rest_field(
+        name="useManagedIdentityForWitness", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Indicates the cluster's cloud witness authenticates using each node's managed identity (MSI)
+     instead of a storage account access key. Set by the resource provider from the Validated
+     Solution Recipe; read by the device to configure the witness in identity (passwordless) mode."""
 
     @overload
     def __init__(
@@ -2074,6 +3079,8 @@ class DeploymentCluster(_Model):  # pylint: disable=docstring-keyword-should-mat
         cloud_account_name: Optional[str] = None,
         azure_service_endpoint: Optional[str] = None,
         cluster_pattern: Optional[Union[str, "_models.ClusterPattern"]] = None,
+        witness_lun_id: Optional[str] = None,
+        use_managed_identity_for_witness: Optional[bool] = None,
     ) -> None: ...
 
     @overload
@@ -3373,7 +4380,7 @@ class DownloadOsJobProperties(
     :vartype error: ~azure.mgmt.azurestackhci.models.ErrorDetail
     :ivar job_type: Job Type to support polymorphic resource. Required. Job to download OS packages
      on to the device.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.DOWNLOAD_OS
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.EdgeMachineJobType
     :ivar download_request: Download OS request. Required.
     :vartype download_request: ~azure.mgmt.azurestackhci.models.DownloadRequest
     :ivar reported_properties: Reported Properties for Download Os job.
@@ -3885,7 +4892,7 @@ class EdgeMachineCollectLogJobProperties(
     :vartype error: ~azure.mgmt.azurestackhci.models.ErrorDetail
     :ivar job_type: ClusterJob Type to support polymorphic resource. Required. Job to collect logs
      from the device.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.COLLECT_LOG
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.EdgeMachineJobType
     :ivar from_date: From date for log collection. Required.
     :vartype from_date: ~datetime.datetime
     :ivar to_date: To date for log collection. Required.
@@ -4306,6 +5313,176 @@ class EdgeMachineDiskProperties(_Model):  # pylint: disable=docstring-keyword-sh
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class EdgeMachineGpu(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Details of a particular GPU in an EdgeMachine.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.azurestackhci.models.SystemData
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.azurestackhci.models.EdgeMachineGpuProperties
+    """
+
+    properties: Optional["_models.EdgeMachineGpuProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.EdgeMachineGpuProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class EdgeMachineGpuJob(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Details of a GPU Job on an Edge Machine GPU.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar system_data: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype system_data: ~azure.mgmt.azurestackhci.models.SystemData
+    :ivar properties: The resource-specific properties for this resource.
+    :vartype properties: ~azure.mgmt.azurestackhci.models.EdgeMachineGpuJobProperties
+    """
+
+    properties: Optional["_models.EdgeMachineGpuJobProperties"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The resource-specific properties for this resource."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        properties: Optional["_models.EdgeMachineGpuJobProperties"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class EdgeMachineGpuProperties(_Model):
+    """GPU resource properties.
+
+    :ivar provisioning_state: The provisioning state of the GPU. Known values are: "NotSpecified",
+     "Error", "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioning_state: str or ~azure.mgmt.azurestackhci.models.ProvisioningState
+    :ivar gpu_id: Represents the instance Id of the GPU.
+    :vartype gpu_id: str
+    :ivar manufacturer: The vendor of the GPU.
+    :vartype manufacturer: str
+    :ivar model: The model of the GPU.
+    :vartype model: str
+    :ivar status: The status of the GPU.
+    :vartype status: str
+    :ivar pci_location: The PCI location of the GPU.
+    :vartype pci_location: str
+    :ivar assignable: Indicates whether the GPU is assignable.
+    :vartype assignable: bool
+    :ivar partitionable: Indicates whether the GPU is partitionable.
+    :vartype partitionable: bool
+    :ivar host_driver_version: This is the host driver for the host on which GPU is assigned, only
+     for DDA.
+    :vartype host_driver_version: str
+    :ivar assignment_status: This is the assignment status of the GPU.
+    :vartype assignment_status: str
+    :ivar gpu_mode: Specified by admin whether this GPU can be used as DDA, GPU-P with LM. Can only
+     be updated when the GPU is not attached to any VM. Known values are: "Unknown", "GPUP", and
+     "DDA".
+    :vartype gpu_mode: str or ~azure.mgmt.azurestackhci.models.GpuMode
+    :ivar dda_details: Details of the workload using DDA mode.
+    :vartype dda_details: ~azure.mgmt.azurestackhci.models.DdaDetails
+    :ivar partition_details: Details of the GPU specifically in GPU-P mode.
+    :vartype partition_details: ~azure.mgmt.azurestackhci.models.GpuPartitionDetails
+    :ivar accelerator_type: The type of the accelerator.
+    :vartype accelerator_type: str
+    :ivar memory_model: The memory model of the GPU. Possible values are 'Dedicated VRAM', 'Unified
+     (Shared System Memory)', and 'Unified (SoC LPDDR)'.
+    :vartype memory_model: str
+    :ivar total_memory_in_bytes: The total memory of the GPU in bytes.
+    :vartype total_memory_in_bytes: str
+    """
+
+    provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
+        name="provisioningState", visibility=["read"]
+    )
+    """The provisioning state of the GPU. Known values are: \"NotSpecified\", \"Error\",
+     \"Succeeded\", \"Failed\", \"Canceled\", \"Connected\", \"Disconnected\", \"Deleted\",
+     \"Creating\", \"Updating\", \"Deleting\", \"Moving\", \"PartiallySucceeded\",
+     \"PartiallyConnected\", \"InProgress\", \"Accepted\", \"Provisioning\", and
+     \"DisableInProgress\"."""
+    gpu_id: Optional[str] = rest_field(name="gpuId", visibility=["read"])
+    """Represents the instance Id of the GPU."""
+    manufacturer: Optional[str] = rest_field(visibility=["read"])
+    """The vendor of the GPU."""
+    model: Optional[str] = rest_field(visibility=["read"])
+    """The model of the GPU."""
+    status: Optional[str] = rest_field(visibility=["read"])
+    """The status of the GPU."""
+    pci_location: Optional[str] = rest_field(name="pciLocation", visibility=["read"])
+    """The PCI location of the GPU."""
+    assignable: Optional[bool] = rest_field(visibility=["read"])
+    """Indicates whether the GPU is assignable."""
+    partitionable: Optional[bool] = rest_field(visibility=["read"])
+    """Indicates whether the GPU is partitionable."""
+    host_driver_version: Optional[str] = rest_field(name="hostDriverVersion", visibility=["read"])
+    """This is the host driver for the host on which GPU is assigned, only for DDA."""
+    assignment_status: Optional[str] = rest_field(name="assignmentStatus", visibility=["read"])
+    """This is the assignment status of the GPU."""
+    gpu_mode: Optional[Union[str, "_models.GpuMode"]] = rest_field(name="gpuMode", visibility=["read"])
+    """Specified by admin whether this GPU can be used as DDA, GPU-P with LM. Can only be updated when
+     the GPU is not attached to any VM. Known values are: \"Unknown\", \"GPUP\", and \"DDA\"."""
+    dda_details: Optional["_models.DdaDetails"] = rest_field(name="ddaDetails", visibility=["read"])
+    """Details of the workload using DDA mode."""
+    partition_details: Optional["_models.GpuPartitionDetails"] = rest_field(
+        name="partitionDetails", visibility=["read"]
+    )
+    """Details of the GPU specifically in GPU-P mode."""
+    accelerator_type: Optional[str] = rest_field(name="acceleratorType", visibility=["read"])
+    """The type of the accelerator."""
+    memory_model: Optional[str] = rest_field(name="memoryModel", visibility=["read"])
+    """The memory model of the GPU. Possible values are 'Dedicated VRAM', 'Unified (Shared System
+     Memory)', and 'Unified (SoC LPDDR)'."""
+    total_memory_in_bytes: Optional[str] = rest_field(name="totalMemoryInBytes", visibility=["read"])
+    """The total memory of the GPU in bytes."""
 
 
 class EdgeMachineHostNetwork(_Model):
@@ -4906,7 +6083,7 @@ class EdgeMachineRemoteSupportJobProperties(
     :vartype error: ~azure.mgmt.azurestackhci.models.ErrorDetail
     :ivar job_type: Job Type to support polymorphic resource. Required. Job to provide remote
      support to the device.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.REMOTE_SUPPORT
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.EdgeMachineJobType
     :ivar access_level: Remote support access level. Required. Known values are: "None",
      "Diagnostics", and "DiagnosticsAndRepair".
     :vartype access_level: str or ~azure.mgmt.azurestackhci.models.RemoteSupportAccessLevel
@@ -5038,6 +6215,8 @@ class EdgeMachineReportedProperties(_Model):
     :vartype sbe_deployment_package_info: ~azure.mgmt.azurestackhci.models.SbeDeploymentPackageInfo
     :ivar extension_profile: Extension details for edge machine.
     :vartype extension_profile: ~azure.mgmt.azurestackhci.models.ExtensionProfile
+    :ivar confidential_vm_profile: CVM (Confidential VM) support details for the edge machine.
+    :vartype confidential_vm_profile: ~azure.mgmt.azurestackhci.models.ConfidentialVmProfile
     :ivar workload_inventory: Read-only Hyper-V VM inventory reported by the device management
      extension for VMs visible on this node.
     :vartype workload_inventory:
@@ -5068,6 +6247,10 @@ class EdgeMachineReportedProperties(_Model):
     """Solution builder extension (SBE) deployment package information."""
     extension_profile: Optional["_models.ExtensionProfile"] = rest_field(name="extensionProfile", visibility=["read"])
     """Extension details for edge machine."""
+    confidential_vm_profile: Optional["_models.ConfidentialVmProfile"] = rest_field(
+        name="confidentialVmProfile", visibility=["read"]
+    )
+    """CVM (Confidential VM) support details for the edge machine."""
     workload_inventory: Optional[list["_models.EdgeMachineWorkloadInventoryItem"]] = rest_field(
         name="workloadInventory", visibility=["read"]
     )
@@ -6090,7 +7273,7 @@ class ForcePushNetworkAdapterJobProperties(
     :vartype reported_properties:
      ~azure.mgmt.azurestackhci.models.NetworkAdapterJobReportedProperties
     :ivar job_type: Job type. Required. Force push configuration to the network adapter.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.FORCE_PUSH
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.NetworkAdapterJobType
     """
 
     job_type: Literal[NetworkAdapterJobType.FORCE_PUSH] = rest_discriminator(name="jobType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
@@ -6115,6 +7298,137 @@ class ForcePushNetworkAdapterJobProperties(
         self.job_type = NetworkAdapterJobType.FORCE_PUSH  # type: ignore
 
 
+class GpuCreatePartitionJobProperties(
+    ClusterJobProperties, discriminator="GpuCreatePartition"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Properties for creating GPU partitions for virtualization and workload isolation.
+
+    :ivar deployment_mode: Deployment mode to trigger job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deployment_mode: str or ~azure.mgmt.azurestackhci.models.DeploymentMode
+    :ivar provisioning_state: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioning_state: str or ~azure.mgmt.azurestackhci.models.ProvisioningState
+    :ivar job_id: Unique, immutable job id.
+    :vartype job_id: str
+    :ivar start_time_utc: The UTC date and time at which the job started.
+    :vartype start_time_utc: ~datetime.datetime
+    :ivar end_time_utc: The UTC date and time at which the job completed.
+    :vartype end_time_utc: ~datetime.datetime
+    :ivar status: Status of Cluster job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: str or ~azure.mgmt.azurestackhci.models.JobStatus
+    :ivar reported_properties: Reported properties for job.
+    :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
+    :ivar job_type: ClusterJob Type to support polymorphic resource. Required. Job to create GPU
+     partitions for the cluster.
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciJobType
+    :ivar partition_count: Number of partitions to be created on the GPU. Required.
+    :vartype partition_count: int
+    """
+
+    job_type: Literal[HciJobType.GPU_CREATE_PARTITION] = rest_discriminator(name="jobType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """ClusterJob Type to support polymorphic resource. Required. Job to create GPU partitions for the
+     cluster."""
+    partition_count: int = rest_field(name="partitionCount", visibility=["read", "create", "update", "delete", "query"])
+    """Number of partitions to be created on the GPU. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        partition_count: int,
+        deployment_mode: Optional[Union[str, "_models.DeploymentMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.job_type = HciJobType.GPU_CREATE_PARTITION  # type: ignore
+
+
+class GpuPartitionDetails(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Represents the details of the GPU specifically in GPU-P mode.
+
+    :ivar partitionable_gpu_name: The name used by Hyper-V commandlets for GPU partitioning.
+    :vartype partitionable_gpu_name: str
+    :ivar partition_size_mb: Reported partition size in MB (default: 0 for DDA) For e.g. 2, 4, etc.
+    :vartype partition_size_mb: str
+    :ivar total_partitions: This is the count of total partitions.
+    :vartype total_partitions: int
+    :ivar available_partitions: The number of available partitions.
+    :vartype available_partitions: int
+    :ivar assigned_partitions: This is the count of assigned partitions.
+    :vartype assigned_partitions: int
+    :ivar available_encode: It is the available processing power to encode video.
+    :vartype available_encode: str
+    :ivar available_decode: It is the available processing power to decode video.
+    :vartype available_decode: str
+    :ivar available_vram: It is a high-speed memory which drivers allow the GPU to borrow from
+     system memory.
+    :vartype available_vram: str
+    :ivar total_vram: VRAM (Video Random-Access Memory) is the total RAM that is plugged into your
+     GPU and acts as temporary storage for data related to graphics rendering.
+    :vartype total_vram: str
+    :ivar valid_partition_count: IA set of valid partition counts that's predefined to configure.
+    :vartype valid_partition_count: list[str]
+    :ivar partitions: partition details to which GPU is assigned.
+    :vartype partitions: list[~azure.mgmt.azurestackhci.models.PartitionDetails]
+    """
+
+    partitionable_gpu_name: Optional[str] = rest_field(
+        name="partitionableGpuName", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The name used by Hyper-V commandlets for GPU partitioning."""
+    partition_size_mb: Optional[str] = rest_field(name="partitionSizeMb", visibility=["read"])
+    """Reported partition size in MB (default: 0 for DDA) For e.g. 2, 4, etc."""
+    total_partitions: Optional[int] = rest_field(name="totalPartitions", visibility=["read"])
+    """This is the count of total partitions."""
+    available_partitions: Optional[int] = rest_field(name="availablePartitions", visibility=["read"])
+    """The number of available partitions."""
+    assigned_partitions: Optional[int] = rest_field(name="assignedPartitions", visibility=["read"])
+    """This is the count of assigned partitions."""
+    available_encode: Optional[str] = rest_field(name="availableEncode", visibility=["read"])
+    """It is the available processing power to encode video."""
+    available_decode: Optional[str] = rest_field(name="availableDecode", visibility=["read"])
+    """It is the available processing power to decode video."""
+    available_vram: Optional[str] = rest_field(name="availableVram", visibility=["read"])
+    """It is a high-speed memory which drivers allow the GPU to borrow from system memory."""
+    total_vram: Optional[str] = rest_field(name="totalVram", visibility=["read"])
+    """VRAM (Video Random-Access Memory) is the total RAM that is plugged into your GPU and acts as
+     temporary storage for data related to graphics rendering."""
+    valid_partition_count: Optional[list[str]] = rest_field(name="validPartitionCount", visibility=["read"])
+    """IA set of valid partition counts that's predefined to configure."""
+    partitions: Optional[list["_models.PartitionDetails"]] = rest_field(visibility=["read"])
+    """partition details to which GPU is assigned."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        partitionable_gpu_name: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class HardwareProfile(_Model):
     """Hardware profile for the machine.
 
@@ -6135,6 +7449,9 @@ class HardwareProfile(_Model):
     :ivar architecture: CPU architecture of the machine, for example amd64 or arm64. Known values
      are: "amd64" and "arm64".
     :vartype architecture: str or ~azure.mgmt.azurestackhci.models.Architecture
+    :ivar logical_core_count: Number of logical (SMT/hyper-threaded) cores in the machine,
+     synchronized from Arc Machine DetectedProperties.
+    :vartype logical_core_count: int
     """
 
     cpu_cores: Optional[int] = rest_field(name="cpuCores", visibility=["read"])
@@ -6154,6 +7471,9 @@ class HardwareProfile(_Model):
     architecture: Optional[Union[str, "_models.Architecture"]] = rest_field(visibility=["read"])
     """CPU architecture of the machine, for example amd64 or arm64. Known values are: \"amd64\" and
      \"arm64\"."""
+    logical_core_count: Optional[int] = rest_field(name="logicalCoreCount", visibility=["read"])
+    """Number of logical (SMT/hyper-threaded) cores in the machine, synchronized from Arc Machine
+     DetectedProperties."""
 
 
 class HciAddServerJobProperties(
@@ -6183,7 +7503,7 @@ class HciAddServerJobProperties(
     :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
     :ivar job_type: ClusterJob Type to support polymorphic resource. Required. Job to add a server
      to the cluster.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.ADD_SERVER
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciJobType
     :ivar add_server_job_server_details: Details of servers to be added to the cluster. Required.
     :vartype add_server_job_server_details:
      list[~azure.mgmt.azurestackhci.models.AddServerJobServerDetails]
@@ -6332,7 +7652,7 @@ class HciCollectLogJobProperties(
     :vartype reported_properties: ~azure.mgmt.azurestackhci.models.LogCollectionReportedProperties
     :ivar job_type: Job Type to support polymorphic resource. Required. Job to collect logs from
      the device.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.COLLECT_LOG
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciEdgeDeviceJobType
     """
 
     from_date: datetime.datetime = rest_field(
@@ -6375,6 +7695,130 @@ class HciCollectLogJobProperties(
         self.job_type = HciEdgeDeviceJobType.COLLECT_LOG  # type: ignore
 
 
+class HciConfigureCvmJobProperties(
+    ClusterJobProperties, discriminator="ConfigureCVM"
+):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Defines the customer's intent for updating confidential VM properties.
+
+    :ivar deployment_mode: Deployment mode to trigger job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deployment_mode: str or ~azure.mgmt.azurestackhci.models.DeploymentMode
+    :ivar provisioning_state: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioning_state: str or ~azure.mgmt.azurestackhci.models.ProvisioningState
+    :ivar job_id: Unique, immutable job id.
+    :vartype job_id: str
+    :ivar start_time_utc: The UTC date and time at which the job started.
+    :vartype start_time_utc: ~datetime.datetime
+    :ivar end_time_utc: The UTC date and time at which the job completed.
+    :vartype end_time_utc: ~datetime.datetime
+    :ivar status: Status of Cluster job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: str or ~azure.mgmt.azurestackhci.models.JobStatus
+    :ivar reported_properties: Reported properties for job.
+    :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
+    :ivar job_type: ClusterJob Type to support polymorphic resource. Required. Job to CVM  intent
+     for the cluster.
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciJobType
+    :ivar confidential_vm_intent: Defines the customer's intent for updating confidential VM
+     properties. Required. Known values are: "Enable" and "Disable".
+    :vartype confidential_vm_intent: str or ~azure.mgmt.azurestackhci.models.ConfidentialVmIntent
+    """
+
+    job_type: Literal[HciJobType.CONFIGURE_CVM] = rest_discriminator(name="jobType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """ClusterJob Type to support polymorphic resource. Required. Job to CVM  intent for the cluster."""
+    confidential_vm_intent: Union[str, "_models.ConfidentialVmIntent"] = rest_field(
+        name="confidentialVmIntent", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Defines the customer's intent for updating confidential VM properties. Required. Known values
+     are: \"Enable\" and \"Disable\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        confidential_vm_intent: Union[str, "_models.ConfidentialVmIntent"],
+        deployment_mode: Optional[Union[str, "_models.DeploymentMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.job_type = HciJobType.CONFIGURE_CVM  # type: ignore
+
+
+class HciConfigureLocalAvailabilityZoneJobProperties(
+    ClusterJobProperties, discriminator="ConfigureLocalAvailabilityZone"
+):  # pylint: disable=name-too-long,docstring-keyword-should-match-keyword-only
+    """Properties for configuring local availability zones in the cluster.
+
+    :ivar deployment_mode: Deployment mode to trigger job. Known values are: "Validate" and
+     "Deploy".
+    :vartype deployment_mode: str or ~azure.mgmt.azurestackhci.models.DeploymentMode
+    :ivar provisioning_state: Job provisioning state. Known values are: "NotSpecified", "Error",
+     "Succeeded", "Failed", "Canceled", "Connected", "Disconnected", "Deleted", "Creating",
+     "Updating", "Deleting", "Moving", "PartiallySucceeded", "PartiallyConnected", "InProgress",
+     "Accepted", "Provisioning", and "DisableInProgress".
+    :vartype provisioning_state: str or ~azure.mgmt.azurestackhci.models.ProvisioningState
+    :ivar job_id: Unique, immutable job id.
+    :vartype job_id: str
+    :ivar start_time_utc: The UTC date and time at which the job started.
+    :vartype start_time_utc: ~datetime.datetime
+    :ivar end_time_utc: The UTC date and time at which the job completed.
+    :vartype end_time_utc: ~datetime.datetime
+    :ivar status: Status of Cluster job. Known values are: "NotSpecified", "ValidationInProgress",
+     "ValidationSuccess", "ValidationFailed", "DeploymentInProgress", "DeploymentFailed",
+     "DeploymentSuccess", "Succeeded", "Failed", "Canceled", "Paused", and "Scheduled".
+    :vartype status: str or ~azure.mgmt.azurestackhci.models.JobStatus
+    :ivar reported_properties: Reported properties for job.
+    :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
+    :ivar job_type: ClusterJob Type to support polymorphic resource. Required. Job to configure
+     local availability zones for the cluster.
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciJobType
+    :ivar local_availability_zone_configuration: Configuration for local availability zones
+     including naming prefix and zone-to-node mappings. Required.
+    :vartype local_availability_zone_configuration:
+     ~azure.mgmt.azurestackhci.models.LocalAvailabilityZoneConfiguration
+    """
+
+    job_type: Literal[HciJobType.CONFIGURE_LOCAL_AVAILABILITY_ZONE] = rest_discriminator(name="jobType", visibility=["read", "create", "update", "delete", "query"])  # type: ignore
+    """ClusterJob Type to support polymorphic resource. Required. Job to configure local availability
+     zones for the cluster."""
+    local_availability_zone_configuration: "_models.LocalAvailabilityZoneConfiguration" = rest_field(
+        name="localAvailabilityZoneConfiguration", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Configuration for local availability zones including naming prefix and zone-to-node mappings.
+     Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        local_availability_zone_configuration: "_models.LocalAvailabilityZoneConfiguration",
+        deployment_mode: Optional[Union[str, "_models.DeploymentMode"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.job_type = HciJobType.CONFIGURE_LOCAL_AVAILABILITY_ZONE  # type: ignore
+
+
 class HciConfigureSdnIntegrationJobProperties(
     ClusterJobProperties, discriminator="ConfigureSdnIntegration"
 ):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -6402,7 +7846,7 @@ class HciConfigureSdnIntegrationJobProperties(
     :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
     :ivar job_type: ClusterJob Type to support polymorphic resource. Required. Job to configure SDN
      (Software Defined Networking) integration for the cluster.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.CONFIGURE_SDN_INTEGRATION
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciJobType
     :ivar sdn_integration_intent: Defines the customer's intent for configuring SDN integration.
      Required. Known values are: "Enable" and "Disable".
     :vartype sdn_integration_intent: str or ~azure.mgmt.azurestackhci.models.SdnIntegrationIntent
@@ -6464,7 +7908,7 @@ class HciEdgeDevice(EdgeDevice, discriminator="HCI"):  # pylint: disable=docstri
     :vartype properties: ~azure.mgmt.azurestackhci.models.HciEdgeDeviceProperties
     :ivar kind: Device kind to support polymorphic resource. Required. Arc-enabled edge device with
      HCI OS.
-    :vartype kind: str or ~azure.mgmt.azurestackhci.models.HCI
+    :vartype kind: str or ~azure.mgmt.azurestackhci.models.DeviceKind
     """
 
     properties: Optional["_models.HciEdgeDeviceProperties"] = rest_field(
@@ -6706,7 +8150,7 @@ class HciEdgeDeviceJob(
     :vartype properties: ~azure.mgmt.azurestackhci.models.HciEdgeDeviceJobProperties
     :ivar kind: Edge Solution type to support polymorphic resource. Required. Arc-enabled edge
      device with HCI OS.
-    :vartype kind: str or ~azure.mgmt.azurestackhci.models.HCI
+    :vartype kind: str or ~azure.mgmt.azurestackhci.models.EdgeDeviceKind
     """
 
     properties: "_models.HciEdgeDeviceJobProperties" = rest_field(
@@ -7000,7 +8444,7 @@ class HciRemoteSupportJobProperties(
      ~azure.mgmt.azurestackhci.models.RemoteSupportJobReportedProperties
     :ivar job_type: Job Type to support polymorphic resource. Required. Job to provide remote
      support to the device.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.REMOTE_SUPPORT
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciEdgeDeviceJobType
     """
 
     access_level: Union[str, "_models.RemoteSupportAccessLevel"] = rest_field(
@@ -7073,7 +8517,7 @@ class HciRepairServerJobProperties(
     :vartype reported_properties: ~azure.mgmt.azurestackhci.models.JobReportedProperties
     :ivar job_type: ClusterJob Type to support polymorphic resource. Required. Job to repair a
      server in the cluster.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.REPAIR_SERVER
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.HciJobType
     :ivar repair_server_job_server_details: Details of servers to be repaired in the cluster.
      Required.
     :vartype repair_server_job_server_details:
@@ -7125,6 +8569,8 @@ class ReportedProperties(_Model):
     :vartype extension_profile: ~azure.mgmt.azurestackhci.models.ExtensionProfile
     :ivar last_sync_timestamp: Most recent edge device sync timestamp in UTC.
     :vartype last_sync_timestamp: ~datetime.datetime
+    :ivar confidential_vm_profile: CVM support details for edge device.
+    :vartype confidential_vm_profile: ~azure.mgmt.azurestackhci.models.ConfidentialVmProfile
     """
 
     device_state: Optional[Union[str, "_models.DeviceState"]] = rest_field(name="deviceState", visibility=["read"])
@@ -7136,6 +8582,10 @@ class ReportedProperties(_Model):
         name="lastSyncTimestamp", visibility=["read"], format="rfc3339"
     )
     """Most recent edge device sync timestamp in UTC."""
+    confidential_vm_profile: Optional["_models.ConfidentialVmProfile"] = rest_field(
+        name="confidentialVmProfile", visibility=["read"]
+    )
+    """CVM support details for edge device."""
 
 
 class HciReportedProperties(ReportedProperties):
@@ -7148,6 +8598,8 @@ class HciReportedProperties(ReportedProperties):
     :vartype extension_profile: ~azure.mgmt.azurestackhci.models.ExtensionProfile
     :ivar last_sync_timestamp: Most recent edge device sync timestamp in UTC.
     :vartype last_sync_timestamp: ~datetime.datetime
+    :ivar confidential_vm_profile: CVM support details for edge device.
+    :vartype confidential_vm_profile: ~azure.mgmt.azurestackhci.models.ConfidentialVmProfile
     :ivar network_profile: HCI device network information.
     :vartype network_profile: ~azure.mgmt.azurestackhci.models.HciNetworkProfile
     :ivar os_profile: HCI device OS specific information.
@@ -7199,6 +8651,24 @@ class HciValidationFailureDetail(_Model):
 
     exception: Optional[str] = rest_field(visibility=["read"])
     """Exception details while installing extension."""
+
+
+class IgvmStatusDetail(_Model):
+    """Provides component-level status information related to IGVM enablement on the device.
+
+    :ivar code: A machine-readable status code indicating the result or condition of a specific
+     IGVM-related check or operation.
+    :vartype code: str
+    :ivar message: A human-readable message providing context or explanation for the associated
+     status code.
+    :vartype message: str
+    """
+
+    code: Optional[str] = rest_field(visibility=["read"])
+    """A machine-readable status code indicating the result or condition of a specific IGVM-related
+     check or operation."""
+    message: Optional[str] = rest_field(visibility=["read"])
+    """A human-readable message providing context or explanation for the associated status code."""
 
 
 class InfrastructureNetwork(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -7656,7 +9126,7 @@ class LifecycleStage(_Model):
     :ivar description: Description of the stage. Required.
     :vartype description: str
     :ivar status: Status of the stage. Required. Known values are: "NotStarted", "InProgress",
-     "Completed", and "Failed".
+     "Completed", "Skipped", and "Failed".
     :vartype status: str or ~azure.mgmt.azurestackhci.models.LifecycleOperationStatus
     :ivar start_time_utc: Start time of the stage.
     :vartype start_time_utc: ~datetime.datetime
@@ -7676,7 +9146,7 @@ class LifecycleStage(_Model):
     """Description of the stage. Required."""
     status: Union[str, "_models.LifecycleOperationStatus"] = rest_field(visibility=["read"])
     """Status of the stage. Required. Known values are: \"NotStarted\", \"InProgress\", \"Completed\",
-     and \"Failed\"."""
+     \"Skipped\", and \"Failed\"."""
     start_time_utc: Optional[datetime.datetime] = rest_field(name="startTimeUtc", visibility=["read"], format="rfc3339")
     """Start time of the stage."""
     end_time_utc: Optional[datetime.datetime] = rest_field(name="endTimeUtc", visibility=["read"], format="rfc3339")
@@ -7721,6 +9191,77 @@ class LifecycleStatus(_Model):
     """Message to provide more details on lifecycle status, especially in case of failures."""
     recommended_steps: Optional[list[str]] = rest_field(name="recommendedSteps", visibility=["read"])
     """Recommended steps to resolve failures."""
+
+
+class LocalAvailabilityZoneConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Configuration for local availability zones, including the naming prefix and zone-to-node
+    mappings.
+
+    :ivar prefix: Naming prefix used to generate local availability zone names (Prefix1..PrefixN).
+     Required.
+    :vartype prefix: str
+    :ivar zones: Array of zone-to-node mappings. Each entry specifies the nodes belonging to one
+     local availability zone. Maximum 8 zones allowed. Each zone must contain at least one node.
+     Every cluster node must be assigned to exactly one zone. Required.
+    :vartype zones: list[~azure.mgmt.azurestackhci.models.LocalAvailabilityZoneEntry]
+    """
+
+    prefix: str = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Naming prefix used to generate local availability zone names (Prefix1..PrefixN). Required."""
+    zones: list["_models.LocalAvailabilityZoneEntry"] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Array of zone-to-node mappings. Each entry specifies the nodes belonging to one local
+     availability zone. Maximum 8 zones allowed. Each zone must contain at least one node. Every
+     cluster node must be assigned to exactly one zone. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        prefix: str,
+        zones: list["_models.LocalAvailabilityZoneEntry"],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class LocalAvailabilityZoneEntry(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """A single local availability zone entry containing the list of nodes belonging to it.
+
+    :ivar nodes: List of node names assigned to this local availability zone. All cluster nodes
+     must appear exactly once across all zone entries. Required.
+    :vartype nodes: list[str]
+    """
+
+    nodes: list[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """List of node names assigned to this local availability zone. All cluster nodes must appear
+     exactly once across all zone entries. Required."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        nodes: list[str],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class LocalAvailabilityZones(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -7985,6 +9526,138 @@ class LogCollectionSession(_Model):
         name="logCollectionError", visibility=["read"]
     )
     """Log Collection Error details of the cluster."""
+
+
+class MachineCpuCapacity(_Model):
+    """Node-local CPU capacity values used for fit-aware placement. CPU overcommit remains a
+    cluster-level policy and is not exposed per machine; effective vCPU values here already reflect
+    that policy.
+
+    :ivar physical_core_count: Physical CPU core count on the machine.
+    :vartype physical_core_count: int
+    :ivar logical_core_count: Logical CPU core count on the machine.
+    :vartype logical_core_count: int
+    :ivar processor_count: Processor package count on the machine.
+    :vartype processor_count: int
+    :ivar socket_count: CPU socket count on the machine.
+    :vartype socket_count: int
+    :ivar effective_virtual_cpu_capacity: Node-local vCPU supply after applying the cluster-level
+     CPU overcommit policy.
+    :vartype effective_virtual_cpu_capacity: int
+    :ivar system_reserved_virtual_cpu: Service-computed vCPU-equivalent host and platform reserve
+     on this machine. The initial implementation may compute this as a percentage of the machine's
+     effective vCPU capacity; later implementations can replace the rule with CPU model-aware
+     calculation while preserving this field.
+    :vartype system_reserved_virtual_cpu: int
+    :ivar workload_allocated_virtual_cpu: vCPU already allocated to workloads on this machine.
+    :vartype workload_allocated_virtual_cpu: int
+    :ivar policy_reserved_virtual_cpu: vCPU withheld from this machine because the node or its
+     failure domain is reserved.
+    :vartype policy_reserved_virtual_cpu: int
+    :ivar available_virtual_cpu: Node-local vCPU available for placement after system reserve,
+     workload allocation, and policy reservation. Upper-layer systems should use this value with
+     memory and other constraints to evaluate VM fit.
+    :vartype available_virtual_cpu: int
+    """
+
+    physical_core_count: Optional[int] = rest_field(name="physicalCoreCount", visibility=["read"])
+    """Physical CPU core count on the machine."""
+    logical_core_count: Optional[int] = rest_field(name="logicalCoreCount", visibility=["read"])
+    """Logical CPU core count on the machine."""
+    processor_count: Optional[int] = rest_field(name="processorCount", visibility=["read"])
+    """Processor package count on the machine."""
+    socket_count: Optional[int] = rest_field(name="socketCount", visibility=["read"])
+    """CPU socket count on the machine."""
+    effective_virtual_cpu_capacity: Optional[int] = rest_field(name="effectiveVirtualCpuCapacity", visibility=["read"])
+    """Node-local vCPU supply after applying the cluster-level CPU overcommit policy."""
+    system_reserved_virtual_cpu: Optional[int] = rest_field(name="systemReservedVirtualCpu", visibility=["read"])
+    """Service-computed vCPU-equivalent host and platform reserve on this machine. The initial
+     implementation may compute this as a percentage of the machine's effective vCPU capacity; later
+     implementations can replace the rule with CPU model-aware calculation while preserving this
+     field."""
+    workload_allocated_virtual_cpu: Optional[int] = rest_field(name="workloadAllocatedVirtualCpu", visibility=["read"])
+    """vCPU already allocated to workloads on this machine."""
+    policy_reserved_virtual_cpu: Optional[int] = rest_field(name="policyReservedVirtualCpu", visibility=["read"])
+    """vCPU withheld from this machine because the node or its failure domain is reserved."""
+    available_virtual_cpu: Optional[int] = rest_field(name="availableVirtualCpu", visibility=["read"])
+    """Node-local vCPU available for placement after system reserve, workload allocation, and policy
+     reservation. Upper-layer systems should use this value with memory and other constraints to
+     evaluate VM fit."""
+
+
+class MachineGpuCapacity(_Model):
+    """Node-local GPU capacity values used for placement. Per-GPU details remain available through the
+    EdgeMachineGpu resource tree under each machine.
+
+    :ivar total_gpu_count: Total GPUs on this machine.
+    :vartype total_gpu_count: int
+    :ivar assignable_gpu_count: Count of GPUs on this machine where properties.assignable is true.
+    :vartype assignable_gpu_count: int
+    :ivar consumed_gpu_count: Count of GPUs on this machine assigned in DDA mode or otherwise
+     consumed by workloads.
+    :vartype consumed_gpu_count: int
+    :ivar total_partition_count: Sum of GPU-P partitionDetails.totalPartitions across GPUs on this
+     machine in partitioned mode.
+    :vartype total_partition_count: int
+    :ivar consumed_partition_count: Sum of GPU-P partitionDetails.assignedPartitions across GPUs on
+     this machine in partitioned mode.
+    :vartype consumed_partition_count: int
+    :ivar effective_available_partition_count: GPU-P partitions available for placement on this
+     machine after assignments and reservation policy.
+    :vartype effective_available_partition_count: int
+    :ivar groups: GPU capacity on this machine grouped by type, mode, and partition size.
+    :vartype groups: list[~azure.mgmt.azurestackhci.models.CapacityGpuGroup]
+    """
+
+    total_gpu_count: Optional[int] = rest_field(name="totalGpuCount", visibility=["read"])
+    """Total GPUs on this machine."""
+    assignable_gpu_count: Optional[int] = rest_field(name="assignableGpuCount", visibility=["read"])
+    """Count of GPUs on this machine where properties.assignable is true."""
+    consumed_gpu_count: Optional[int] = rest_field(name="consumedGpuCount", visibility=["read"])
+    """Count of GPUs on this machine assigned in DDA mode or otherwise consumed by workloads."""
+    total_partition_count: Optional[int] = rest_field(name="totalPartitionCount", visibility=["read"])
+    """Sum of GPU-P partitionDetails.totalPartitions across GPUs on this machine in partitioned mode."""
+    consumed_partition_count: Optional[int] = rest_field(name="consumedPartitionCount", visibility=["read"])
+    """Sum of GPU-P partitionDetails.assignedPartitions across GPUs on this machine in partitioned
+     mode."""
+    effective_available_partition_count: Optional[int] = rest_field(
+        name="effectiveAvailablePartitionCount", visibility=["read"]
+    )
+    """GPU-P partitions available for placement on this machine after assignments and reservation
+     policy."""
+    groups: Optional[list["_models.CapacityGpuGroup"]] = rest_field(visibility=["read"])
+    """GPU capacity on this machine grouped by type, mode, and partition size."""
+
+
+class MachineMemoryCapacity(_Model):
+    """Node-local memory capacity values used for fit-aware placement.
+
+    :ivar total_bytes: Total memory on the machine, in bytes.
+    :vartype total_bytes: int
+    :ivar system_reserved_bytes: Memory withheld for host OS and Azure Local platform services on
+     this machine.
+    :vartype system_reserved_bytes: int
+    :ivar workload_allocated_bytes: Memory allocated to workloads on this machine.
+    :vartype workload_allocated_bytes: int
+    :ivar policy_reserved_bytes: Memory withheld from this machine because the node or its failure
+     domain is reserved.
+    :vartype policy_reserved_bytes: int
+    :ivar available_bytes: Node-local memory available for placement after system reserve, workload
+     allocation, and policy reservation.
+    :vartype available_bytes: int
+    """
+
+    total_bytes: Optional[int] = rest_field(name="totalBytes", visibility=["read"])
+    """Total memory on the machine, in bytes."""
+    system_reserved_bytes: Optional[int] = rest_field(name="systemReservedBytes", visibility=["read"])
+    """Memory withheld for host OS and Azure Local platform services on this machine."""
+    workload_allocated_bytes: Optional[int] = rest_field(name="workloadAllocatedBytes", visibility=["read"])
+    """Memory allocated to workloads on this machine."""
+    policy_reserved_bytes: Optional[int] = rest_field(name="policyReservedBytes", visibility=["read"])
+    """Memory withheld from this machine because the node or its failure domain is reserved."""
+    available_bytes: Optional[int] = rest_field(name="availableBytes", visibility=["read"])
+    """Node-local memory available for placement after system reserve, workload allocation, and policy
+     reservation."""
 
 
 class ManagedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -9050,18 +10723,36 @@ class OptionalServices(_Model):  # pylint: disable=docstring-keyword-should-matc
 
     :ivar custom_location: The name of custom location.
     :vartype custom_location: str
+    :ivar capacity_policy: Optional Day Zero capacity policy used to seed the cluster's Capacity
+     Settings singleton during deployment. When omitted, the service uses its own defaults.
+    :vartype capacity_policy: ~azure.mgmt.azurestackhci.models.DeploymentCapacityPolicy
+    :ivar confidential_vm_intent: Captures the customer's intent to enable or disable Confidential
+     VM (CVM) support on the AzureStackHCI Cluster. Known values are: "Enable" and "Disable".
+    :vartype confidential_vm_intent: str or ~azure.mgmt.azurestackhci.models.ConfidentialVmIntent
     """
 
     custom_location: Optional[str] = rest_field(
         name="customLocation", visibility=["read", "create", "update", "delete", "query"]
     )
     """The name of custom location."""
+    capacity_policy: Optional["_models.DeploymentCapacityPolicy"] = rest_field(
+        name="capacityPolicy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Optional Day Zero capacity policy used to seed the cluster's Capacity Settings singleton during
+     deployment. When omitted, the service uses its own defaults."""
+    confidential_vm_intent: Optional[Union[str, "_models.ConfidentialVmIntent"]] = rest_field(
+        name="confidentialVmIntent", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Captures the customer's intent to enable or disable Confidential VM (CVM) support on the
+     AzureStackHCI Cluster. Known values are: \"Enable\" and \"Disable\"."""
 
     @overload
     def __init__(
         self,
         *,
         custom_location: Optional[str] = None,
+        capacity_policy: Optional["_models.DeploymentCapacityPolicy"] = None,
+        confidential_vm_intent: Optional[Union[str, "_models.ConfidentialVmIntent"]] = None,
     ) -> None: ...
 
     @overload
@@ -9462,6 +11153,37 @@ class PackageVersionInfo(_Model):  # pylint: disable=docstring-keyword-should-ma
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class PartitionDetails(_Model):
+    """Represents the GPU partition details.
+
+    :ivar unique_id: Unique identifier for the partition.
+    :vartype unique_id: str
+    :ivar partition_id: The partition number that is being used by the workload.
+    :vartype partition_id: int
+    :ivar current_vram: The current vRAM that is used by the partition.
+    :vartype current_vram: str
+    :ivar current_encode: The current encode that is used by the partition.
+    :vartype current_encode: str
+    :ivar current_decode: The current decode that is used by the partition.
+    :vartype current_decode: str
+    :ivar workload_detail: The workload to which this partition is assigned.
+    :vartype workload_detail: ~azure.mgmt.azurestackhci.models.WorkloadDetails
+    """
+
+    unique_id: Optional[str] = rest_field(name="uniqueId", visibility=["read"])
+    """Unique identifier for the partition."""
+    partition_id: Optional[int] = rest_field(name="partitionId", visibility=["read"])
+    """The partition number that is being used by the workload."""
+    current_vram: Optional[str] = rest_field(name="currentVram", visibility=["read"])
+    """The current vRAM that is used by the partition."""
+    current_encode: Optional[str] = rest_field(name="currentEncode", visibility=["read"])
+    """The current encode that is used by the partition."""
+    current_decode: Optional[str] = rest_field(name="currentDecode", visibility=["read"])
+    """The current decode that is used by the partition."""
+    workload_detail: Optional["_models.WorkloadDetails"] = rest_field(name="workloadDetail", visibility=["read"])
+    """The workload to which this partition is assigned."""
 
 
 class PasswordCredential(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -9953,7 +11675,7 @@ class ProvisionOsJobProperties(
     :vartype error: ~azure.mgmt.azurestackhci.models.ErrorDetail
     :ivar job_type: Job Type to support polymorphic resource. Required. Job to provision operating
      system in the device.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.PROVISION_OS
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.EdgeMachineJobType
     :ivar provisioning_request: Os Provisioning request. Required.
     :vartype provisioning_request: ~azure.mgmt.azurestackhci.models.ProvisioningRequest
     :ivar reported_properties: Reported Properties for Provision Os job.
@@ -10260,7 +11982,7 @@ class RemoteSupportProperties(_Model):
     :vartype remote_support_session_details:
      list[~azure.mgmt.azurestackhci.models.PerNodeRemoteSupportSession]
     :ivar remote_support_provisioning_state: Remote Support Provisioning State. Known values are:
-     "None", "GrantInProgress", "RevokeInProgress", "Succeeded", and "Failed".
+     "None", "GrantInProgress", "RevokeInProgress", "Succeeded", "PartiallySucceeded", and "Failed".
     :vartype remote_support_provisioning_state: str or
      ~azure.mgmt.azurestackhci.models.RemoteSupportProvisioningState
     """
@@ -10285,7 +12007,7 @@ class RemoteSupportProperties(_Model):
         name="remoteSupportProvisioningState", visibility=["read"]
     )
     """Remote Support Provisioning State. Known values are: \"None\", \"GrantInProgress\",
-     \"RevokeInProgress\", \"Succeeded\", and \"Failed\"."""
+     \"RevokeInProgress\", \"Succeeded\", \"PartiallySucceeded\", and \"Failed\"."""
 
 
 class RemoteSupportRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -10431,6 +12153,55 @@ class RepairServerJobServerDetails(_Model):  # pylint: disable=docstring-keyword
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class ReportedCapacitySnapshot(_Model):
+    """Aggregate, placement-oriented capacity snapshot reported by the cluster. All properties are
+    read-only and reflect the latest service-collated view.
+
+    :ivar last_updated: Last time the aggregate snapshot was updated.
+    :vartype last_updated: ~datetime.datetime
+    :ivar storage: Storage capacity aggregated from eligible user Cluster Volume resources.
+     Infrastructure volumes are excluded.
+    :vartype storage: ~azure.mgmt.azurestackhci.models.CapacityStorageSnapshot
+    :ivar cpu: CPU capacity summary including P-core, L-core, policy-adjusted vCPU, and
+     consumption.
+    :vartype cpu: ~azure.mgmt.azurestackhci.models.CapacityCpuSnapshot
+    :ivar memory: Memory capacity summary including supply, allocation, and policy reservation.
+    :vartype memory: ~azure.mgmt.azurestackhci.models.CapacityMemorySnapshot
+    :ivar gpu: GPU capacity summary including device, mode, partition, and assignment data.
+    :vartype gpu: ~azure.mgmt.azurestackhci.models.CapacityGpuSnapshot
+    :ivar networking: Workload networking capacity summary covering workload logical networks and
+     static IP address pools. Infrastructure logical networks are excluded.
+    :vartype networking: ~azure.mgmt.azurestackhci.models.CapacityNetworkingSnapshot
+    :ivar machines: Per-machine capacity breakdown for cluster nodes. Upper-layer placement systems
+     should use this list, with workload-specific constraints, to evaluate VM fit.
+    :vartype machines: list[~azure.mgmt.azurestackhci.models.CapacityMachineSnapshot]
+    :ivar workloads: Placement-relevant workload allocation records collated from EdgeMachine
+     workload inventory across the cluster.
+    :vartype workloads: list[~azure.mgmt.azurestackhci.models.CapacityWorkloadConsumption]
+    """
+
+    last_updated: Optional[datetime.datetime] = rest_field(name="lastUpdated", visibility=["read"], format="rfc3339")
+    """Last time the aggregate snapshot was updated."""
+    storage: Optional["_models.CapacityStorageSnapshot"] = rest_field(visibility=["read"])
+    """Storage capacity aggregated from eligible user Cluster Volume resources. Infrastructure volumes
+     are excluded."""
+    cpu: Optional["_models.CapacityCpuSnapshot"] = rest_field(visibility=["read"])
+    """CPU capacity summary including P-core, L-core, policy-adjusted vCPU, and consumption."""
+    memory: Optional["_models.CapacityMemorySnapshot"] = rest_field(visibility=["read"])
+    """Memory capacity summary including supply, allocation, and policy reservation."""
+    gpu: Optional["_models.CapacityGpuSnapshot"] = rest_field(visibility=["read"])
+    """GPU capacity summary including device, mode, partition, and assignment data."""
+    networking: Optional["_models.CapacityNetworkingSnapshot"] = rest_field(visibility=["read"])
+    """Workload networking capacity summary covering workload logical networks and static IP address
+     pools. Infrastructure logical networks are excluded."""
+    machines: Optional[list["_models.CapacityMachineSnapshot"]] = rest_field(visibility=["read"])
+    """Per-machine capacity breakdown for cluster nodes. Upper-layer placement systems should use this
+     list, with workload-specific constraints, to evaluate VM fit."""
+    workloads: Optional[list["_models.CapacityWorkloadConsumption"]] = rest_field(visibility=["read"])
+    """Placement-relevant workload allocation records collated from EdgeMachine workload inventory
+     across the cluster."""
 
 
 class SanAdapterIPConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -11705,10 +13476,16 @@ class StorageProfile(_Model):
 
     :ivar poolable_disks_count: Number of storage disks in the device with $CanPool as true.
     :vartype poolable_disks_count: int
+    :ivar local_availability_zone_name: Local availability zone name assigned to this edge machine
+     after a ConfigureLocalAvailabilityZone job succeeds.
+    :vartype local_availability_zone_name: str
     """
 
     poolable_disks_count: Optional[int] = rest_field(name="poolableDisksCount", visibility=["read"])
     """Number of storage disks in the device with $CanPool as true."""
+    local_availability_zone_name: Optional[str] = rest_field(name="localAvailabilityZoneName", visibility=["read"])
+    """Local availability zone name assigned to this edge machine after a
+     ConfigureLocalAvailabilityZone job succeeds."""
 
 
 class StorageS2dConfig(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -11856,7 +13633,7 @@ class SyncConfigurationJobProperties(
     :vartype reported_properties: ~azure.mgmt.azurestackhci.models.DiskJobReportedProperties
     :ivar job_type: Job type. Required. Job to resolve configuration drift between desired and
      reported state.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.SYNC_CONFIGURATION
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.DiskJobType
     :ivar resolution_strategy: The strategy to use for resolving the configuration drift. Required.
      Known values are: "ApplyDesired" and "AcceptReported".
     :vartype resolution_strategy: str or ~azure.mgmt.azurestackhci.models.ResolutionStrategy
@@ -11921,7 +13698,7 @@ class SyncConfigurationNetworkAdapterJobProperties(
      ~azure.mgmt.azurestackhci.models.NetworkAdapterJobReportedProperties
     :ivar job_type: Job type. Required. Job to resolve configuration drift between desired and
      reported state.
-    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.SYNC_CONFIGURATION
+    :vartype job_type: str or ~azure.mgmt.azurestackhci.models.NetworkAdapterJobType
     :ivar resolution_strategy: The strategy to use for resolving the configuration drift. Required.
      Known values are: "ApplyDesired" and "AcceptReported".
     :vartype resolution_strategy: str or ~azure.mgmt.azurestackhci.models.ResolutionStrategy
@@ -13750,3 +15527,31 @@ class WifiSecret(_Model):  # pylint: disable=docstring-keyword-should-match-keyw
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+
+
+class WorkloadDetails(_Model):
+    """Represents the details of a workload.
+
+    :ivar workload_id: workload Id to which GPU is assigned.
+    :vartype workload_id: str
+    :ivar workload_name: This gives information about workload name (VM/AKS) specifically the VM
+     Name or AKS Name.
+    :vartype workload_name: str
+    :ivar workload_status: This gives information about workload status, running or down.
+    :vartype workload_status: str
+    :ivar workload_type: This tells if workload is VM, AKS, etc.
+    :vartype workload_type: str
+    :ivar slot_location: This is the unique instance path for a workload using GPU-P.
+    :vartype slot_location: str
+    """
+
+    workload_id: Optional[str] = rest_field(name="workloadId", visibility=["read"])
+    """workload Id to which GPU is assigned."""
+    workload_name: Optional[str] = rest_field(name="workloadName", visibility=["read"])
+    """This gives information about workload name (VM/AKS) specifically the VM Name or AKS Name."""
+    workload_status: Optional[str] = rest_field(name="workloadStatus", visibility=["read"])
+    """This gives information about workload status, running or down."""
+    workload_type: Optional[str] = rest_field(name="workloadType", visibility=["read"])
+    """This tells if workload is VM, AKS, etc."""
+    slot_location: Optional[str] = rest_field(name="slotLocation", visibility=["read"])
+    """This is the unique instance path for a workload using GPU-P."""

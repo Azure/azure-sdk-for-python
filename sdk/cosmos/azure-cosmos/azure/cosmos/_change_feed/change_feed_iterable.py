@@ -56,7 +56,14 @@ class ChangeFeedIterable(PageIterator):
         self._client = client
         self.retry_options = client.connection_policy.RetryOptions
         self._options = options
-        self._fetch_function = fetch_function
+        self._response_headers: dict[str, Any] = {}
+
+        def capture_fetch(options):
+            items, headers = fetch_function(options)
+            self._response_headers = headers
+            return items, headers
+
+        self._fetch_function = capture_fetch
         self._collection_link = collection_link
         self._change_feed_fetcher: Optional[Union[ChangeFeedFetcherV1, ChangeFeedFetcherV2]] = None
 
@@ -89,9 +96,7 @@ class ChangeFeedIterable(PageIterator):
             continuation_token=continuation_token)
 
     def _unpack(self, block: list[dict[str, Any]]) -> Tuple[Optional[str], list[dict[str, Any]]]:
-        continuation: Optional[str] = None
-        if self._client.last_response_headers:
-            continuation = self._client.last_response_headers.get('etag')
+        continuation: Optional[str] = self._response_headers.get('etag')
 
         if block:
             self._did_a_call_already = False

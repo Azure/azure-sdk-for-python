@@ -39,6 +39,7 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 import logging
 import os
+import re
 import threading
 from typing import Any, Optional
 
@@ -48,6 +49,7 @@ from opentelemetry import baggage as _otel_baggage, context as _otel_context, tr
 from . import _config
 from ._constants import Constants
 from ._experimental import experimental
+from ._platform_headers import SESSION_ID as _HEADER_SESSION_ID
 from ._types import StreamContent
 
 # GenAI semantic convention attribute keys
@@ -74,6 +76,34 @@ _ATTR_MICROSOFT_FOUNDRY = "microsoft.foundry"
 _BAGGAGE_SESSION_ID = "azure.ai.agentserver.session_id"
 _BAGGAGE_CONVERSATION_ID = "azure.ai.agentserver.conversation_id"
 _BAGGAGE_INVOCATION_ID = "azure.ai.agentserver.invocation_id"
+
+_VALID_SESSION_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,256}")
+
+
+def _valid_session_id(value: Any) -> Optional[str]:
+    """Return *value* if it is a valid platform session identifier, else ``None``.
+
+    :param value: Candidate session identifier.
+    :type value: Any
+    :return: The validated session identifier, or ``None`` if invalid.
+    :rtype: str or None
+    """
+    if isinstance(value, str) and _VALID_SESSION_ID_RE.fullmatch(value):
+        return value
+    return None
+
+
+def _telemetry_session_id(context: Any = None) -> Optional[str]:
+    """Return the validated session ID from OTel baggage in *context* (or current).
+
+    :param context: Optional OpenTelemetry context to inspect. Defaults to current.
+    :type context: Any
+    :return: The validated session identifier from baggage, or ``None``.
+    :rtype: str or None
+    """
+    ctx = context if context is not None else _otel_context.get_current()
+    return _valid_session_id(_otel_baggage.get_baggage(_BAGGAGE_SESSION_ID, context=ctx))
+
 
 _ATTR_INVOCATION_ID = "azure.ai.agentserver.invocations.invocation_id"
 _A2A_INSTRUMENTATION_SCOPE = "Azure.AI.AgentServer.A2A"
@@ -542,36 +572,87 @@ class TraceContextMiddleware:
         self.app = app
 
     async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
-        if scope["type"] != "http":
-            await self.app(scope, receive, send)
+        scope_type = scope["type"]
+        if scope_type == "http":
+            raw_headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in raw_headers}
+
+            # Use the global propagator to extract trace context + baggage
+            from opentelemetry.propagate import extract  # pylint: disable=import-outside-toplevel
+
+            ctx = extract(carrier=headers)
+
+            # Add x-request-id as baggage for downstream propagation
+            x_request_id = headers.get("x-request-id")
+            if x_request_id:
+                ctx = _otel_baggage.set_baggage(
+                    "x_request_id",
+                    x_request_id,
+                    context=ctx,
+                )
+
+            # Platform x-agent-session-id header overrides incoming session baggage
+            session_id = _valid_session_id(headers.get(_HEADER_SESSION_ID))
+            if session_id is not None:
+                ctx = _otel_baggage.set_baggage(
+                    _BAGGAGE_SESSION_ID,
+                    session_id,
+                    context=ctx,
+                )
+
+            token = _otel_context.attach(ctx)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _otel_context.detach(token)
             return
 
-        # Build a simple dict of headers for the propagators
-        raw_headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
-        headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in raw_headers}
+        if scope_type == "websocket":
+            raw_ws_headers: list[tuple[bytes, bytes]] = scope.get("headers", [])
+            ws_headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in raw_ws_headers}
+            ws_session_id = _valid_session_id(ws_headers.get(_HEADER_SESSION_ID))
+            if ws_session_id is None:
+                raw_baggage_values = [
+                    v.decode("latin-1")
+                    for k, v in raw_ws_headers
+                    if k.decode("latin-1").lower() == "baggage" and v
+                ]
+                if raw_baggage_values:
+                    try:
+                        from opentelemetry.baggage.propagation import (  # pylint: disable=import-outside-toplevel
+                            W3CBaggagePropagator,
+                        )
 
-        # Use the global propagator to extract trace context + baggage
-        from opentelemetry.propagate import extract  # pylint: disable=import-outside-toplevel
+                        baggage_ctx = W3CBaggagePropagator().extract(
+                            carrier={"baggage": ",".join(raw_baggage_values)},
+                            context=_otel_context.Context(),
+                        )
+                        ws_session_id = _telemetry_session_id(baggage_ctx)
+                    except Exception:  # pylint: disable=broad-exception-caught
+                        ws_session_id = None
 
-        ctx = extract(carrier=headers)
+            if ws_session_id is None:
+                await self.app(scope, receive, send)
+                return
 
-        # Add x-request-id as baggage for downstream propagation
-        x_request_id = headers.get("x-request-id")
-        if x_request_id:
-            ctx = _otel_baggage.set_baggage(
-                "x_request_id",
-                x_request_id,
-                context=ctx,
-            )
-
-        token = _otel_context.attach(ctx)
-        try:
-            await self.app(scope, receive, send)
-        finally:
+            ws_token: Any = None
             try:
-                _otel_context.detach(token)
-            except ValueError:
-                pass
+                ws_ctx = _otel_baggage.set_baggage(
+                    _BAGGAGE_SESSION_ID,
+                    ws_session_id,
+                    context=_otel_context.get_current(),
+                )
+                ws_token = _otel_context.attach(ws_ctx)
+            except Exception:  # pylint: disable=broad-exception-caught
+                ws_token = None
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                if ws_token is not None:
+                    _otel_context.detach(ws_token)
+            return
+
+        await self.app(scope, receive, send)
 
 
 def end_span(span: Any, exc: Optional[BaseException] = None) -> None:

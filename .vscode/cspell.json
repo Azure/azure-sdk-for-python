@@ -620,6 +620,16 @@
       ]
     },
     {
+      "filename": [
+        "sdk/ai/azure-ai-projects/api.md",
+        "sdk/ai/azure-ai-projects/azure/ai/projects/models/_models.py"
+      ],
+      "words": [
+        "destello",
+        "luciernaga"
+      ]
+    },
+    {
       "filename": "doc/sphinx/generate_doc.py",
       "words": [
         "undoc"

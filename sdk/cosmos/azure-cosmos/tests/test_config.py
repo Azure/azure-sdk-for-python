@@ -382,6 +382,30 @@ class TestConfig(object):
                 raise e
 
     @classmethod
+    async def try_delete_database_with_id_async(cls, client, database_id):
+        try:
+            await retry_control_plane_async(client.delete_database, database_id)
+        except exceptions.CosmosHttpResponseError as error:
+            if error.status_code != StatusCodes.NOT_FOUND:
+                raise
+
+    @classmethod
+    def try_delete_container_with_id(cls, database, container_id):
+        try:
+            retry_control_plane(database.delete_container, container_id)
+        except exceptions.CosmosHttpResponseError as error:
+            if error.status_code != StatusCodes.NOT_FOUND:
+                raise
+
+    @classmethod
+    async def try_delete_container_with_id_async(cls, database, container_id):
+        try:
+            await retry_control_plane_async(database.delete_container, container_id)
+        except exceptions.CosmosHttpResponseError as error:
+            if error.status_code != StatusCodes.NOT_FOUND:
+                raise
+
+    @classmethod
     async def _validate_distinct_on_different_types_and_field_orders(cls, collection, query, expected_results):
         query_iterable = collection.query_items(query)
         results = [item async for item in query_iterable]

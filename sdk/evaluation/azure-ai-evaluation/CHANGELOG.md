@@ -2,6 +2,10 @@
 
 ## 1.18.13 (Unreleased)
 
+### Bugs Fixed
+
+- Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
+
 ### Other Changes
 
 - Added WARNING-level diagnostics for malformed JSON, missing or unusable judge output, including a cause and SDK-controlled response metadata when available. Diagnostics do not log model response content. JSON-decoding, invalid-output, and score-validation exception messages now include the cause and metadata; existing score fallbacks and exception types are unchanged.

@@ -48,6 +48,11 @@ from ...operations._operations import (
     build_arc_settings_list_by_cluster_request,
     build_arc_settings_reconcile_request,
     build_arc_settings_update_request,
+    build_capacity_settings_create_or_update_request,
+    build_capacity_settings_delete_request,
+    build_capacity_settings_get_request,
+    build_capacity_settings_list_by_clusters_request,
+    build_capacity_settings_update_request,
     build_cluster_jobs_create_or_update_request,
     build_cluster_jobs_delete_request,
     build_cluster_jobs_get_request,
@@ -93,6 +98,14 @@ from ...operations._operations import (
     build_edge_machine_disks_delete_request,
     build_edge_machine_disks_get_request,
     build_edge_machine_disks_list_request,
+    build_edge_machine_gpu_jobs_create_or_update_request,
+    build_edge_machine_gpu_jobs_delete_request,
+    build_edge_machine_gpu_jobs_get_request,
+    build_edge_machine_gpu_jobs_list_request,
+    build_edge_machine_gpus_create_or_update_request,
+    build_edge_machine_gpus_delete_request,
+    build_edge_machine_gpus_get_request,
+    build_edge_machine_gpus_list_request,
     build_edge_machine_jobs_create_or_update_request,
     build_edge_machine_jobs_delete_request,
     build_edge_machine_jobs_get_request,
@@ -186,7 +199,7 @@ class OsImagesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "location", "os_image_name", "accept"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(self, location: str, os_image_name: str, **kwargs: Any) -> _models.OsImage:
         """Get a os image.
@@ -260,7 +273,7 @@ class OsImagesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "location", "accept"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list_by_subscription_location_resource(self, location: str, **kwargs: Any) -> AsyncItemPaged["_models.OsImage"]:
         """List all os images.
@@ -9257,7 +9270,7 @@ class UpdatesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-04-30": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "update_name"]
         },
-        api_versions_list=["2026-04-30", "2026-10-01"],
+        api_versions_list=["2026-04-30", "2026-10-01", "2027-01-01"],
     )
     async def _prepare_initial(
         self, resource_group_name: str, cluster_name: str, update_name: str, **kwargs: Any
@@ -9327,7 +9340,7 @@ class UpdatesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-04-30": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "update_name"]
         },
-        api_versions_list=["2026-04-30", "2026-10-01"],
+        api_versions_list=["2026-04-30", "2026-10-01", "2027-01-01"],
     )
     async def begin_prepare(
         self, resource_group_name: str, cluster_name: str, update_name: str, **kwargs: Any
@@ -9413,7 +9426,7 @@ class UpdateSummariesOperationGroupOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-04-30": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "content_type"]
         },
-        api_versions_list=["2026-04-30", "2026-10-01"],
+        api_versions_list=["2026-04-30", "2026-10-01", "2027-01-01"],
     )
     async def _check_updates_initial(
         self,
@@ -9577,7 +9590,7 @@ class UpdateSummariesOperationGroupOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-04-30": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "content_type"]
         },
-        api_versions_list=["2026-04-30", "2026-10-01"],
+        api_versions_list=["2026-04-30", "2026-10-01", "2027-01-01"],
     )
     async def begin_check_updates(
         self,
@@ -9651,7 +9664,7 @@ class UpdateSummariesOperationGroupOperations:  # pylint: disable=docstring-miss
     @api_version_validation(
         method_added_on="2026-04-30",
         params_added_on={"2026-04-30": ["api_version", "subscription_id", "resource_group_name", "cluster_name"]},
-        api_versions_list=["2026-04-30", "2026-10-01"],
+        api_versions_list=["2026-04-30", "2026-10-01", "2027-01-01"],
     )
     async def _check_health_initial(
         self, resource_group_name: str, cluster_name: str, **kwargs: Any
@@ -9718,7 +9731,7 @@ class UpdateSummariesOperationGroupOperations:  # pylint: disable=docstring-miss
     @api_version_validation(
         method_added_on="2026-04-30",
         params_added_on={"2026-04-30": ["api_version", "subscription_id", "resource_group_name", "cluster_name"]},
-        api_versions_list=["2026-04-30", "2026-10-01"],
+        api_versions_list=["2026-04-30", "2026-10-01", "2027-01-01"],
     )
     async def begin_check_health(
         self, resource_group_name: str, cluster_name: str, **kwargs: Any
@@ -9990,7 +10003,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(self, resource_group_name: str, edge_machine_name: str, **kwargs: Any) -> _models.EdgeMachine:
         """Get an edge machine.
@@ -10073,7 +10086,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -10249,7 +10262,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -10338,7 +10351,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _update_initial(
         self,
@@ -10512,7 +10525,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_update(
         self,
@@ -10592,7 +10605,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -10659,7 +10672,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -10723,7 +10736,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "resource_group_name", "accept"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list_by_resource_group(self, resource_group_name: str, **kwargs: Any) -> AsyncItemPaged["_models.EdgeMachine"]:
         """List all edge machines in a resource group.
@@ -10825,7 +10838,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "accept"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged["_models.EdgeMachine"]:
         """List all edge machines in a subscription.
@@ -10931,7 +10944,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _validate_initial(
         self,
@@ -11108,7 +11121,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_validate(
         self,
@@ -11189,7 +11202,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _refresh_security_settings_initial(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -11256,7 +11269,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_refresh_security_settings(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -11320,7 +11333,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _refresh_applicable_updates_initial(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -11387,7 +11400,7 @@ class EdgeMachinesOperations:  # pylint: disable=docstring-missing-param
     @api_version_validation(
         method_added_on="2026-10-01",
         params_added_on={"2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name"]},
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_refresh_applicable_updates(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -11479,7 +11492,7 @@ class EdgeMachineJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, jobs_name: str, **kwargs: Any
@@ -11568,7 +11581,7 @@ class EdgeMachineJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -11756,7 +11769,7 @@ class EdgeMachineJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -11842,7 +11855,7 @@ class EdgeMachineJobsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "jobs_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, jobs_name: str, **kwargs: Any
@@ -11912,7 +11925,7 @@ class EdgeMachineJobsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "jobs_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, jobs_name: str, **kwargs: Any
@@ -11981,7 +11994,7 @@ class EdgeMachineJobsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -12200,7 +12213,7 @@ class OwnershipVouchersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def validate(
         self,
@@ -12325,7 +12338,7 @@ class ClusterJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, cluster_name: str, jobs_name: str, **kwargs: Any
@@ -12414,7 +12427,7 @@ class ClusterJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -12602,7 +12615,7 @@ class ClusterJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -12688,7 +12701,7 @@ class ClusterJobsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "jobs_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, cluster_name: str, jobs_name: str, **kwargs: Any
@@ -12758,7 +12771,7 @@ class ClusterJobsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "jobs_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, cluster_name: str, jobs_name: str, **kwargs: Any
@@ -12827,7 +12840,7 @@ class ClusterJobsOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(self, resource_group_name: str, cluster_name: str, **kwargs: Any) -> AsyncItemPaged["_models.ClusterJob"]:
         """List ClusterJob resources by Clusters.
@@ -12929,6 +12942,2200 @@ class ClusterJobsOperations:  # pylint: disable=docstring-missing-param
         return AsyncItemPaged(get_next, extract_data)
 
 
+class CapacitySettingsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.azurestackhci.aio.AzureStackHCIClient`'s
+        :attr:`capacity_settings` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: AzureStackHCIClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cluster_name",
+                "capacity_settings_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def get(
+        self, resource_group_name: str, cluster_name: str, capacity_settings_name: str, **kwargs: Any
+    ) -> _models.CapacitySetting:
+        """Get the Capacity Settings singleton for a cluster.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :return: CapacitySetting. The CapacitySetting is compatible with MutableMapping
+        :rtype: ~azure.mgmt.azurestackhci.models.CapacitySetting
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.CapacitySetting] = kwargs.pop("cls", None)
+
+        _request = build_capacity_settings_get_request(
+            resource_group_name=resource_group_name,
+            cluster_name=cluster_name,
+            capacity_settings_name=capacity_settings_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.CapacitySetting, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": ["api_version", "subscription_id", "resource_group_name", "cluster_name", "accept"]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    def list_by_clusters(
+        self, resource_group_name: str, cluster_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.CapacitySetting"]:
+        """List the Capacity Settings singletons under a cluster. The collection contains the single
+        ``default`` resource.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :return: An iterator like instance of CapacitySetting
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.azurestackhci.models.CapacitySetting]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.CapacitySetting]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_capacity_settings_list_by_clusters_request(
+                    resource_group_name=resource_group_name,
+                    cluster_name=cluster_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.CapacitySetting],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cluster_name",
+                "capacity_settings_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        resource: Union[_models.CapacitySetting, _types.CapacitySetting, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_capacity_settings_create_or_update_request(
+            resource_group_name=resource_group_name,
+            cluster_name=cluster_name,
+            capacity_settings_name=capacity_settings_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        resource: _models.CapacitySetting,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.CapacitySetting]:
+        """Create or update the Capacity Settings singleton for a cluster. Only ``appliedPolicy`` fields
+        are client-settable; reported capacity and provisioning state remain service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.azurestackhci.models.CapacitySetting
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns CapacitySetting. The CapacitySetting is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.CapacitySetting]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        resource: _types.CapacitySetting,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.CapacitySetting]:
+        """Create or update the Capacity Settings singleton for a cluster. Only ``appliedPolicy`` fields
+        are client-settable; reported capacity and provisioning state remain service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.azurestackhci.types.CapacitySetting
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns CapacitySetting. The CapacitySetting is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.CapacitySetting]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.CapacitySetting]:
+        """Create or update the Capacity Settings singleton for a cluster. Only ``appliedPolicy`` fields
+        are client-settable; reported capacity and provisioning state remain service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns CapacitySetting. The CapacitySetting is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.CapacitySetting]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cluster_name",
+                "capacity_settings_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        resource: Union[_models.CapacitySetting, _types.CapacitySetting, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.CapacitySetting]:
+        """Create or update the Capacity Settings singleton for a cluster. Only ``appliedPolicy`` fields
+        are client-settable; reported capacity and provisioning state remain service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param resource: Resource create parameters. Is either a CapacitySetting type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.azurestackhci.models.CapacitySetting or
+         ~azure.mgmt.azurestackhci.types.CapacitySetting or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns CapacitySetting. The CapacitySetting is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.CapacitySetting]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.CapacitySetting] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                cluster_name=cluster_name,
+                capacity_settings_name=capacity_settings_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.CapacitySetting, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.CapacitySetting].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.CapacitySetting](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @overload
+    async def update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        properties: _models.CapacitySettingPatch,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.CapacitySetting:
+        """Update the applied capacity policy on the Capacity Settings singleton (Day N edits). Only
+        ``appliedPolicy`` fields are updatable; reported capacity and provisioning state remain
+        service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.azurestackhci.models.CapacitySettingPatch
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: CapacitySetting. The CapacitySetting is compatible with MutableMapping
+        :rtype: ~azure.mgmt.azurestackhci.models.CapacitySetting
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        properties: _types.CapacitySettingPatch,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.CapacitySetting:
+        """Update the applied capacity policy on the Capacity Settings singleton (Day N edits). Only
+        ``appliedPolicy`` fields are updatable; reported capacity and provisioning state remain
+        service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: ~azure.mgmt.azurestackhci.types.CapacitySettingPatch
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: CapacitySetting. The CapacitySetting is compatible with MutableMapping
+        :rtype: ~azure.mgmt.azurestackhci.models.CapacitySetting
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        properties: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> _models.CapacitySetting:
+        """Update the applied capacity policy on the Capacity Settings singleton (Day N edits). Only
+        ``appliedPolicy`` fields are updatable; reported capacity and provisioning state remain
+        service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param properties: The resource properties to be updated. Required.
+        :type properties: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: CapacitySetting. The CapacitySetting is compatible with MutableMapping
+        :rtype: ~azure.mgmt.azurestackhci.models.CapacitySetting
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cluster_name",
+                "capacity_settings_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def update(
+        self,
+        resource_group_name: str,
+        cluster_name: str,
+        capacity_settings_name: str,
+        properties: Union[_models.CapacitySettingPatch, _types.CapacitySettingPatch, IO[bytes]],
+        **kwargs: Any
+    ) -> _models.CapacitySetting:
+        """Update the applied capacity policy on the Capacity Settings singleton (Day N edits). Only
+        ``appliedPolicy`` fields are updatable; reported capacity and provisioning state remain
+        service-owned.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :param properties: The resource properties to be updated. Is either a CapacitySettingPatch type
+         or a IO[bytes] type. Required.
+        :type properties: ~azure.mgmt.azurestackhci.models.CapacitySettingPatch or
+         ~azure.mgmt.azurestackhci.types.CapacitySettingPatch or IO[bytes]
+        :return: CapacitySetting. The CapacitySetting is compatible with MutableMapping
+        :rtype: ~azure.mgmt.azurestackhci.models.CapacitySetting
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.CapacitySetting] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(properties, (IOBase, bytes)):
+            _content = properties
+        else:
+            _content = json.dumps(properties, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_capacity_settings_update_request(
+            resource_group_name=resource_group_name,
+            cluster_name=cluster_name,
+            capacity_settings_name=capacity_settings_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.CapacitySetting, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cluster_name",
+                "capacity_settings_name",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def _delete_initial(
+        self, resource_group_name: str, cluster_name: str, capacity_settings_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_capacity_settings_delete_request(
+            resource_group_name=resource_group_name,
+            cluster_name=cluster_name,
+            capacity_settings_name=capacity_settings_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "cluster_name",
+                "capacity_settings_name",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def begin_delete(
+        self, resource_group_name: str, cluster_name: str, capacity_settings_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Delete the Capacity Settings singleton for a cluster.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param cluster_name: The name of the cluster. Required.
+        :type cluster_name: str
+        :param capacity_settings_name: Name of the Capacity Settings singleton. Always ``default`` in
+         v1. Required.
+        :type capacity_settings_name: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._delete_initial(
+                resource_group_name=resource_group_name,
+                cluster_name=cluster_name,
+                capacity_settings_name=capacity_settings_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+
+class EdgeMachineGpusOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.azurestackhci.aio.AzureStackHCIClient`'s
+        :attr:`edge_machine_gpus` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: AzureStackHCIClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def get(
+        self, resource_group_name: str, edge_machine_name: str, gpu_name: str, **kwargs: Any
+    ) -> _models.EdgeMachineGpu:
+        """Get a specific GPU on an Edge Machine.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :return: EdgeMachineGpu. The EdgeMachineGpu is compatible with MutableMapping
+        :rtype: ~azure.mgmt.azurestackhci.models.EdgeMachineGpu
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.EdgeMachineGpu] = kwargs.pop("cls", None)
+
+        _request = build_edge_machine_gpus_get_request(
+            resource_group_name=resource_group_name,
+            edge_machine_name=edge_machine_name,
+            gpu_name=gpu_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.EdgeMachineGpu, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    def list(
+        self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.EdgeMachineGpu"]:
+        """List all GPUs on an Edge Machine.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :return: An iterator like instance of EdgeMachineGpu
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.azurestackhci.models.EdgeMachineGpu]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.EdgeMachineGpu]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_edge_machine_gpus_list_request(
+                    resource_group_name=resource_group_name,
+                    edge_machine_name=edge_machine_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.EdgeMachineGpu],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        resource: Union[_models.EdgeMachineGpu, _types.EdgeMachineGpu, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_edge_machine_gpus_create_or_update_request(
+            resource_group_name=resource_group_name,
+            edge_machine_name=edge_machine_name,
+            gpu_name=gpu_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        resource: _models.EdgeMachineGpu,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpu]:
+        """Create or update a GPU on an Edge Machine.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.azurestackhci.models.EdgeMachineGpu
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpu. The EdgeMachineGpu is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpu]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        resource: _types.EdgeMachineGpu,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpu]:
+        """Create or update a GPU on an Edge Machine.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.azurestackhci.types.EdgeMachineGpu
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpu. The EdgeMachineGpu is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpu]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpu]:
+        """Create or update a GPU on an Edge Machine.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpu. The EdgeMachineGpu is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpu]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        resource: Union[_models.EdgeMachineGpu, _types.EdgeMachineGpu, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpu]:
+        """Create or update a GPU on an Edge Machine.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param resource: Resource create parameters. Is either a EdgeMachineGpu type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.azurestackhci.models.EdgeMachineGpu or
+         ~azure.mgmt.azurestackhci.types.EdgeMachineGpu or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpu. The EdgeMachineGpu is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpu]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.EdgeMachineGpu] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                edge_machine_name=edge_machine_name,
+                gpu_name=gpu_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.EdgeMachineGpu, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.EdgeMachineGpu].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.EdgeMachineGpu](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "gpu_name"]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def _delete_initial(
+        self, resource_group_name: str, edge_machine_name: str, gpu_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_edge_machine_gpus_delete_request(
+            resource_group_name=resource_group_name,
+            edge_machine_name=edge_machine_name,
+            gpu_name=gpu_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "gpu_name"]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def begin_delete(
+        self, resource_group_name: str, edge_machine_name: str, gpu_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Delete a EdgeMachineGpu.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._delete_initial(
+                resource_group_name=resource_group_name,
+                edge_machine_name=edge_machine_name,
+                gpu_name=gpu_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+
+class EdgeMachineGpuJobsOperations:  # pylint: disable=docstring-missing-param
+    """
+    .. warning::
+        **DO NOT** instantiate this class directly.
+
+        Instead, you should access the following operations through
+        :class:`~azure.mgmt.azurestackhci.aio.AzureStackHCIClient`'s
+        :attr:`edge_machine_gpu_jobs` attribute.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        input_args = list(args)
+        self._client: AsyncPipelineClient = input_args.pop(0) if input_args else kwargs.pop("client")
+        self._config: AzureStackHCIClientConfiguration = input_args.pop(0) if input_args else kwargs.pop("config")
+        self._serialize: Serializer = input_args.pop(0) if input_args else kwargs.pop("serializer")
+        self._deserialize: Deserializer = input_args.pop(0) if input_args else kwargs.pop("deserializer")
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "jobs_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def get(
+        self, resource_group_name: str, edge_machine_name: str, gpu_name: str, jobs_name: str, **kwargs: Any
+    ) -> _models.EdgeMachineGpuJob:
+        """Get a specific GPU Job on an Edge Machine GPU.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param jobs_name: Name of EdgeMachineGpuJob. Required.
+        :type jobs_name: str
+        :return: EdgeMachineGpuJob. The EdgeMachineGpuJob is compatible with MutableMapping
+        :rtype: ~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[_models.EdgeMachineGpuJob] = kwargs.pop("cls", None)
+
+        _request = build_edge_machine_gpu_jobs_get_request(
+            resource_group_name=resource_group_name,
+            edge_machine_name=edge_machine_name,
+            gpu_name=gpu_name,
+            jobs_name=jobs_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = kwargs.pop("stream", False)
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200]:
+            if _stream:
+                try:
+                    await response.read()  # Load the body in memory and close the socket
+                except (StreamConsumedError, StreamClosedError):
+                    pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        if _stream:
+            deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+        else:
+            deserialized = _deserialize(_models.EdgeMachineGpuJob, response.json())
+
+        if cls:
+            return cls(pipeline_response, deserialized, {})  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "jobs_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def _create_or_update_initial(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        jobs_name: str,
+        resource: Union[_models.EdgeMachineGpuJob, _types.EdgeMachineGpuJob, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        content_type = content_type or "application/json"
+        _content = None
+        if isinstance(resource, (IOBase, bytes)):
+            _content = resource
+        else:
+            _content = json.dumps(resource, cls=SdkJSONEncoder, exclude_readonly=True)  # type: ignore
+
+        _request = build_edge_machine_gpu_jobs_create_or_update_request(
+            resource_group_name=resource_group_name,
+            edge_machine_name=edge_machine_name,
+            gpu_name=gpu_name,
+            jobs_name=jobs_name,
+            subscription_id=self._config.subscription_id,
+            content_type=content_type,
+            api_version=self._config.api_version,
+            content=_content,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [200, 201]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 201:
+            response_headers["Azure-AsyncOperation"] = self._deserialize(
+                "str", response.headers.get("Azure-AsyncOperation")
+            )
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        jobs_name: str,
+        resource: _models.EdgeMachineGpuJob,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpuJob]:
+        """Create or update a GPU Job on an Edge Machine GPU.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param jobs_name: Name of EdgeMachineGpuJob. Required.
+        :type jobs_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpuJob. The EdgeMachineGpuJob is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        jobs_name: str,
+        resource: _types.EdgeMachineGpuJob,
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpuJob]:
+        """Create or update a GPU Job on an Edge Machine GPU.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param jobs_name: Name of EdgeMachineGpuJob. Required.
+        :type jobs_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: ~azure.mgmt.azurestackhci.types.EdgeMachineGpuJob
+        :keyword content_type: Body Parameter content-type. Content type parameter for JSON body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpuJob. The EdgeMachineGpuJob is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @overload
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        jobs_name: str,
+        resource: IO[bytes],
+        *,
+        content_type: str = "application/json",
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpuJob]:
+        """Create or update a GPU Job on an Edge Machine GPU.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param jobs_name: Name of EdgeMachineGpuJob. Required.
+        :type jobs_name: str
+        :param resource: Resource create parameters. Required.
+        :type resource: IO[bytes]
+        :keyword content_type: Body Parameter content-type. Content type parameter for binary body.
+         Default value is "application/json".
+        :paramtype content_type: str
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpuJob. The EdgeMachineGpuJob is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "jobs_name",
+                "content_type",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def begin_create_or_update(
+        self,
+        resource_group_name: str,
+        edge_machine_name: str,
+        gpu_name: str,
+        jobs_name: str,
+        resource: Union[_models.EdgeMachineGpuJob, _types.EdgeMachineGpuJob, IO[bytes]],
+        **kwargs: Any
+    ) -> AsyncLROPoller[_models.EdgeMachineGpuJob]:
+        """Create or update a GPU Job on an Edge Machine GPU.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param jobs_name: Name of EdgeMachineGpuJob. Required.
+        :type jobs_name: str
+        :param resource: Resource create parameters. Is either a EdgeMachineGpuJob type or a IO[bytes]
+         type. Required.
+        :type resource: ~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob or
+         ~azure.mgmt.azurestackhci.types.EdgeMachineGpuJob or IO[bytes]
+        :return: An instance of AsyncLROPoller that returns EdgeMachineGpuJob. The EdgeMachineGpuJob is
+         compatible with MutableMapping
+        :rtype: ~azure.core.polling.AsyncLROPoller[~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+        _params = kwargs.pop("params", {}) or {}
+
+        content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
+        cls: ClsType[_models.EdgeMachineGpuJob] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._create_or_update_initial(
+                resource_group_name=resource_group_name,
+                edge_machine_name=edge_machine_name,
+                gpu_name=gpu_name,
+                jobs_name=jobs_name,
+                resource=resource,
+                content_type=content_type,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):
+            response = pipeline_response.http_response
+            deserialized = _deserialize(_models.EdgeMachineGpuJob, response.json())
+            if cls:
+                return cls(pipeline_response, deserialized, {})  # type: ignore
+            return deserialized
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[_models.EdgeMachineGpuJob].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[_models.EdgeMachineGpuJob](
+            self._client, raw_result, get_long_running_output, polling_method  # type: ignore
+        )
+
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "jobs_name",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def _delete_initial(
+        self, resource_group_name: str, edge_machine_name: str, gpu_name: str, jobs_name: str, **kwargs: Any
+    ) -> AsyncIterator[bytes]:
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[AsyncIterator[bytes]] = kwargs.pop("cls", None)
+
+        _request = build_edge_machine_gpu_jobs_delete_request(
+            resource_group_name=resource_group_name,
+            edge_machine_name=edge_machine_name,
+            gpu_name=gpu_name,
+            jobs_name=jobs_name,
+            subscription_id=self._config.subscription_id,
+            api_version=self._config.api_version,
+            headers=_headers,
+            params=_params,
+        )
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+        _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+        _decompress = kwargs.pop("decompress", True)
+        _stream = True
+        pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+            _request, stream=_stream, **kwargs
+        )
+
+        response = pipeline_response.http_response
+
+        if response.status_code not in [202, 204]:
+            try:
+                await response.read()  # Load the body in memory and close the socket
+            except (StreamConsumedError, StreamClosedError):
+                pass
+            map_error(status_code=response.status_code, response=response, error_map=error_map)
+            error = _failsafe_deserialize(
+                _models.ErrorResponse,
+                response,
+            )
+            raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+        response_headers = {}
+        if response.status_code == 202:
+            response_headers["Location"] = self._deserialize("str", response.headers.get("Location"))
+            response_headers["Retry-After"] = self._deserialize("int", response.headers.get("Retry-After"))
+
+        deserialized = response.iter_bytes() if _decompress else response.iter_raw()
+
+        if cls:
+            return cls(pipeline_response, deserialized, response_headers)  # type: ignore
+
+        return deserialized  # type: ignore
+
+    @distributed_trace_async
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "jobs_name",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    async def begin_delete(
+        self, resource_group_name: str, edge_machine_name: str, gpu_name: str, jobs_name: str, **kwargs: Any
+    ) -> AsyncLROPoller[None]:
+        """Delete a specific GPU Job on an Edge Machine GPU.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :param jobs_name: Name of EdgeMachineGpuJob. Required.
+        :type jobs_name: str
+        :return: An instance of AsyncLROPoller that returns None
+        :rtype: ~azure.core.polling.AsyncLROPoller[None]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[None] = kwargs.pop("cls", None)
+        polling: Union[bool, AsyncPollingMethod] = kwargs.pop("polling", True)
+        lro_delay = kwargs.pop("polling_interval", self._config.polling_interval)
+        cont_token: Optional[str] = kwargs.pop("continuation_token", None)
+        if cont_token is None:
+            raw_result = await self._delete_initial(
+                resource_group_name=resource_group_name,
+                edge_machine_name=edge_machine_name,
+                gpu_name=gpu_name,
+                jobs_name=jobs_name,
+                cls=lambda x, y, z: x,
+                headers=_headers,
+                params=_params,
+                **kwargs
+            )
+            await raw_result.http_response.read()  # type: ignore
+        kwargs.pop("error_map", None)
+
+        def get_long_running_output(pipeline_response):  # pylint: disable=inconsistent-return-statements
+            if cls:
+                return cls(pipeline_response, None, {})  # type: ignore
+
+        path_format_arguments = {
+            "endpoint": self._serialize.url("self._config.base_url", self._config.base_url, "str", skip_quote=True),
+        }
+
+        if polling is True:
+            polling_method: AsyncPollingMethod = cast(
+                AsyncPollingMethod, AsyncARMPolling(lro_delay, path_format_arguments=path_format_arguments, **kwargs)
+            )
+        elif polling is False:
+            polling_method = cast(AsyncPollingMethod, AsyncNoPolling())
+        else:
+            polling_method = polling
+        if cont_token:
+            return AsyncLROPoller[None].from_continuation_token(
+                polling_method=polling_method,
+                continuation_token=cont_token,
+                client=self._client,
+                deserialization_callback=get_long_running_output,
+            )
+        return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
+
+    @distributed_trace
+    @api_version_validation(
+        method_added_on="2027-01-01",
+        params_added_on={
+            "2027-01-01": [
+                "api_version",
+                "subscription_id",
+                "resource_group_name",
+                "edge_machine_name",
+                "gpu_name",
+                "accept",
+            ]
+        },
+        api_versions_list=["2027-01-01"],
+    )
+    def list(
+        self, resource_group_name: str, edge_machine_name: str, gpu_name: str, **kwargs: Any
+    ) -> AsyncItemPaged["_models.EdgeMachineGpuJob"]:
+        """List EdgeMachineGpuJob resources by EdgeMachineGpu.
+
+        :param resource_group_name: The name of the resource group. The name is case insensitive.
+         Required.
+        :type resource_group_name: str
+        :param edge_machine_name: Name of Device. Required.
+        :type edge_machine_name: str
+        :param gpu_name: The name of the EdgeMachineGpu. Required.
+        :type gpu_name: str
+        :return: An iterator like instance of EdgeMachineGpuJob
+        :rtype:
+         ~azure.core.async_paging.AsyncItemPaged[~azure.mgmt.azurestackhci.models.EdgeMachineGpuJob]
+        :raises ~azure.core.exceptions.HttpResponseError:
+        """
+        _headers = kwargs.pop("headers", {}) or {}
+        _params = kwargs.pop("params", {}) or {}
+
+        cls: ClsType[List[_models.EdgeMachineGpuJob]] = kwargs.pop("cls", None)
+
+        error_map: MutableMapping = {
+            401: ClientAuthenticationError,
+            404: ResourceNotFoundError,
+            409: ResourceExistsError,
+            304: ResourceNotModifiedError,
+        }
+        error_map.update(kwargs.pop("error_map", {}) or {})
+
+        def prepare_request(next_link=None):
+            if not next_link:
+
+                _request = build_edge_machine_gpu_jobs_list_request(
+                    resource_group_name=resource_group_name,
+                    edge_machine_name=edge_machine_name,
+                    gpu_name=gpu_name,
+                    subscription_id=self._config.subscription_id,
+                    api_version=self._config.api_version,
+                    headers=_headers,
+                    params=_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            else:
+                # make call to next link with the client's api-version
+                _parsed_next_link = urllib.parse.urlparse(next_link)
+                _next_request_params = case_insensitive_dict(
+                    {
+                        key: [urllib.parse.quote(v) for v in value]
+                        for key, value in urllib.parse.parse_qs(_parsed_next_link.query).items()
+                    }
+                )
+                _next_request_params["api-version"] = self._config.api_version
+                _request = HttpRequest(
+                    "GET",
+                    urllib.parse.urljoin(next_link, _parsed_next_link.path),
+                    headers=_headers,
+                    params=_next_request_params,
+                )
+                path_format_arguments = {
+                    "endpoint": self._serialize.url(
+                        "self._config.base_url", self._config.base_url, "str", skip_quote=True
+                    ),
+                }
+                _request.url = self._client.format_url(_request.url, **path_format_arguments)
+
+            return _request
+
+        async def extract_data(pipeline_response):
+            deserialized = pipeline_response.http_response.json()
+            list_of_elem = _deserialize(
+                List[_models.EdgeMachineGpuJob],
+                deserialized.get("value", []),
+            )
+            if cls:
+                list_of_elem = cls(list_of_elem)  # type: ignore
+            return deserialized.get("nextLink") or None, AsyncList(list_of_elem)
+
+        async def get_next(next_link=None):
+            _request = prepare_request(next_link)
+
+            _stream = False
+            pipeline_response: PipelineResponse = await self._client._pipeline.run(  # pylint: disable=protected-access
+                _request, stream=_stream, **kwargs
+            )
+            response = pipeline_response.http_response
+
+            if response.status_code not in [200]:
+                map_error(status_code=response.status_code, response=response, error_map=error_map)
+                error = _failsafe_deserialize(
+                    _models.ErrorResponse,
+                    response,
+                )
+                raise HttpResponseError(response=response, model=error, error_format=ARMErrorFormat)
+
+            return pipeline_response
+
+        return AsyncItemPaged(get_next, extract_data)
+
+
 class EdgeMachineNetworkAdaptersOperations:  # pylint: disable=docstring-missing-param
     """
     .. warning::
@@ -12959,7 +15166,7 @@ class EdgeMachineNetworkAdaptersOperations:  # pylint: disable=docstring-missing
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, network_adapter_name: str, **kwargs: Any
@@ -13042,7 +15249,7 @@ class EdgeMachineNetworkAdaptersOperations:  # pylint: disable=docstring-missing
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -13178,7 +15385,7 @@ class EdgeMachineNetworkAdapterJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, network_adapter_name: str, job_name: str, **kwargs: Any
@@ -13271,7 +15478,7 @@ class EdgeMachineNetworkAdapterJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(
         self, resource_group_name: str, edge_machine_name: str, network_adapter_name: str, **kwargs: Any
@@ -13392,7 +15599,7 @@ class EdgeMachineNetworkAdapterJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -13595,7 +15802,7 @@ class EdgeMachineNetworkAdapterJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -13693,7 +15900,7 @@ class EdgeMachineNetworkAdapterJobsOperations:  # pylint: disable=docstring-miss
                 "job_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, network_adapter_name: str, job_name: str, **kwargs: Any
@@ -13771,7 +15978,7 @@ class EdgeMachineNetworkAdapterJobsOperations:  # pylint: disable=docstring-miss
                 "job_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, network_adapter_name: str, job_name: str, **kwargs: Any
@@ -13868,7 +16075,7 @@ class EdgeMachineDisksOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, **kwargs: Any
@@ -13950,7 +16157,7 @@ class EdgeMachineDisksOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -14067,7 +16274,7 @@ class EdgeMachineDisksOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -14255,7 +16462,7 @@ class EdgeMachineDisksOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -14341,7 +16548,7 @@ class EdgeMachineDisksOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "disk_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, **kwargs: Any
@@ -14411,7 +16618,7 @@ class EdgeMachineDisksOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "disk_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, **kwargs: Any
@@ -14505,7 +16712,7 @@ class EdgeMachineVolumesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, volume_name: str, **kwargs: Any
@@ -14587,7 +16794,7 @@ class EdgeMachineVolumesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -14704,7 +16911,7 @@ class EdgeMachineVolumesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -14892,7 +17099,7 @@ class EdgeMachineVolumesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -14978,7 +17185,7 @@ class EdgeMachineVolumesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "volume_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, volume_name: str, **kwargs: Any
@@ -15048,7 +17255,7 @@ class EdgeMachineVolumesOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "volume_name"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, volume_name: str, **kwargs: Any
@@ -15143,7 +17350,7 @@ class EdgeMachineDiskJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, job_name: str, **kwargs: Any
@@ -15235,7 +17442,7 @@ class EdgeMachineDiskJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, **kwargs: Any
@@ -15356,7 +17563,7 @@ class EdgeMachineDiskJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -15556,7 +17763,7 @@ class EdgeMachineDiskJobsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -15653,7 +17860,7 @@ class EdgeMachineDiskJobsOperations:  # pylint: disable=docstring-missing-param
                 "job_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, job_name: str, **kwargs: Any
@@ -15731,7 +17938,7 @@ class EdgeMachineDiskJobsOperations:  # pylint: disable=docstring-missing-param
                 "job_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, job_name: str, **kwargs: Any
@@ -15829,7 +18036,7 @@ class EdgeMachineDiskPrivilegedJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, privileged_job_name: str, **kwargs: Any
@@ -15922,7 +18129,7 @@ class EdgeMachineDiskPrivilegedJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, **kwargs: Any
@@ -16043,7 +18250,7 @@ class EdgeMachineDiskPrivilegedJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -16246,7 +18453,7 @@ class EdgeMachineDiskPrivilegedJobsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -16344,7 +18551,7 @@ class EdgeMachineDiskPrivilegedJobsOperations:  # pylint: disable=docstring-miss
                 "privileged_job_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, privileged_job_name: str, **kwargs: Any
@@ -16422,7 +18629,7 @@ class EdgeMachineDiskPrivilegedJobsOperations:  # pylint: disable=docstring-miss
                 "privileged_job_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, disk_name: str, privileged_job_name: str, **kwargs: Any
@@ -16519,7 +18726,7 @@ class EdgeMachineSecuritySettingsOperationsOperations:  # pylint: disable=docstr
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, security_settings_name: str, **kwargs: Any
@@ -16609,7 +18816,7 @@ class EdgeMachineSecuritySettingsOperationsOperations:  # pylint: disable=docstr
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -16800,7 +19007,7 @@ class EdgeMachineSecuritySettingsOperationsOperations:  # pylint: disable=docstr
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -16893,7 +19100,7 @@ class EdgeMachineSecuritySettingsOperationsOperations:  # pylint: disable=docstr
                 "security_settings_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, security_settings_name: str, **kwargs: Any
@@ -16969,7 +19176,7 @@ class EdgeMachineSecuritySettingsOperationsOperations:  # pylint: disable=docstr
                 "security_settings_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, security_settings_name: str, **kwargs: Any
@@ -17038,7 +19245,7 @@ class EdgeMachineSecuritySettingsOperationsOperations:  # pylint: disable=docstr
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list_by_edge_machine(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any
@@ -17173,7 +19380,7 @@ class EdgeMachineDeploymentSettingsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def get(
         self, resource_group_name: str, edge_machine_name: str, deployment_setting_name: str, **kwargs: Any
@@ -17263,7 +19470,7 @@ class EdgeMachineDeploymentSettingsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _create_or_update_initial(
         self,
@@ -17454,7 +19661,7 @@ class EdgeMachineDeploymentSettingsOperations:  # pylint: disable=docstring-miss
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_create_or_update(
         self,
@@ -17547,7 +19754,7 @@ class EdgeMachineDeploymentSettingsOperations:  # pylint: disable=docstring-miss
                 "deployment_setting_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def _delete_initial(
         self, resource_group_name: str, edge_machine_name: str, deployment_setting_name: str, **kwargs: Any
@@ -17623,7 +19830,7 @@ class EdgeMachineDeploymentSettingsOperations:  # pylint: disable=docstring-miss
                 "deployment_setting_name",
             ]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     async def begin_delete(
         self, resource_group_name: str, edge_machine_name: str, deployment_setting_name: str, **kwargs: Any
@@ -17692,7 +19899,7 @@ class EdgeMachineDeploymentSettingsOperations:  # pylint: disable=docstring-miss
         params_added_on={
             "2026-10-01": ["api_version", "subscription_id", "resource_group_name", "edge_machine_name", "accept"]
         },
-        api_versions_list=["2026-10-01"],
+        api_versions_list=["2026-10-01", "2027-01-01"],
     )
     def list_by_edge_machine(
         self, resource_group_name: str, edge_machine_name: str, **kwargs: Any

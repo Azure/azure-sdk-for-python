@@ -10,7 +10,7 @@ from urllib.parse import parse_qs
 
 import pytest
 
-from azure.storage.blob import generate_blob_sas
+from azure.storage.blob import generate_blob_sas, generate_container_sas
 
 
 @pytest.mark.parametrize(
@@ -42,3 +42,36 @@ def test_generate_blob_sas_expiry(expiry, expected):
         expiry=expiry,
     )
     assert parse_qs(sas)["se"] == [expected]
+
+
+@pytest.mark.parametrize(
+    "generator, args",
+    [
+        (generate_blob_sas, ("account", "container", "blob")),
+        (generate_container_sas, ("account", "container")),
+    ],
+)
+@pytest.mark.parametrize(
+    "bindings",
+    [
+        {"request_headers": {"h": "v"}},
+        {"request_query_params": {"q": ""}},
+    ],
+)
+def test_sas_request_bindings_require_user_delegation_key(generator, args, bindings):
+    with pytest.raises(ValueError):
+        generator(*args, account_key="a2V5", permission="r", expiry=datetime.utcnow() + timedelta(hours=1), **bindings)
+
+
+def test_sas_empty_request_bindings_with_account_key():
+    token = generate_blob_sas(
+        "account",
+        "container",
+        "blob",
+        account_key="a2V5",
+        permission="r",
+        expiry=datetime.utcnow() + timedelta(hours=1),
+        request_headers={},
+        request_query_params=None,
+    )
+    assert "sig=" in token

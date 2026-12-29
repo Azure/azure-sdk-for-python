@@ -7,6 +7,7 @@ import itertools
 import logging
 import typing
 from functools import partial
+from os import PathLike
 from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional, Union, cast
 
@@ -23,6 +24,7 @@ from azure.ai.ml._restclient.arm_ml_service.models import PipelineJob as RestPip
 from azure.ai.ml._schema import PathAwareSchema
 from azure.ai.ml._schema.pipeline.pipeline_job import PipelineJobSchema
 from azure.ai.ml._utils._arm_id_utils import get_resource_name_from_arm_id_safe
+from azure.ai.ml._utils._path_containment import validate_job_input_path_in_spec_dir
 from azure.ai.ml._utils.utils import (
     camel_to_snake,
     is_data_binding_expression,
@@ -706,11 +708,21 @@ class PipelineJob(Job, YamlTranslatableMixin, PipelineJobIOMixin, PathAwareSchem
                 job.task = job._component.task
                 # parallel.task.code is based on parallel._component.base_path, so need to update it
                 job._base_path = job._component.base_path
+        # top-level inputs are deserialized without a base path, so check them against the pipeline job's base path
+        cls._validate_input_paths_in_spec_dir(loaded_schema.get("inputs"), context[BASE_PATH_CONTEXT_KEY])
         return PipelineJob(
             base_path=context[BASE_PATH_CONTEXT_KEY],
             _source=ComponentSource.YAML_JOB,
             **loaded_schema,
         )
+
+    @classmethod
+    def _validate_input_paths_in_spec_dir(cls, inputs: Any, base_path: Union[str, PathLike]) -> None:
+        if isinstance(inputs, Input):
+            validate_job_input_path_in_spec_dir(inputs.path, base_path, "inputs.path")
+        elif isinstance(inputs, dict):
+            for value in inputs.values():
+                cls._validate_input_paths_in_spec_dir(value, base_path)
 
     def __str__(self) -> str:
         try:

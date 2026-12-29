@@ -36,12 +36,11 @@ def main():
         space_name="managed-agents-prod",
         link_name="default",
         resource={
-            "location": "eastus2",
             "properties": {
                 "capacityProfile": {"maximumNodes": 100, "minimumNodes": 1},
                 "executionBindingResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workload/providers/Microsoft.Compute/workloadSpaces/managed-agents-prod/runtimeBindings/serverless-default",
                 "orchestratorBindingResourceId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-workload/providers/Microsoft.Compute/workloadSpaces/managed-agents-prod/runtimeBindings/kubernetes-default",
-            },
+            }
         },
     ).result()
     print(response)

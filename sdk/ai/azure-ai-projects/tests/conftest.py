@@ -11,10 +11,12 @@ import mimetypes
 mimetypes.add_type("text/csv", ".csv")
 mimetypes.add_type("text/markdown", ".md")
 
+import importlib
 import json
 import os
 import re
 import sys
+from pathlib import Path
 import pytest
 from dotenv import find_dotenv, load_dotenv
 from devtools_testutils import (
@@ -27,7 +29,6 @@ from devtools_testutils import (
     add_remove_header_sanitizer,
 )
 from devtools_testutils.proxy_startup import test_proxy
-from agent_insights.sanitizers import add_agent_insights_sanitizers
 from test_base import servicePreparer
 
 _SERVICE_PREPARER_DEFAULTS = servicePreparer.keywords or {}
@@ -61,13 +62,16 @@ def _has_cli_env_options() -> bool:
 
 
 _CLI_ENV_MODE = _has_cli_env_options()
-if _CLI_ENV_MODE:
+_LIVE_TEST_STATE_PATH = os.environ.get("AZURE_AI_PROJECTS_LIVE_TEST_STATE")
+_LIVE_TEST_NODES = set()
+_LIVE_TEST_PASSED = set()
+if _CLI_ENV_MODE or _LIVE_TEST_STATE_PATH is not None:
     os.environ["PYTHON_DOTENV_DISABLED"] = "true"
 elif not load_dotenv(find_dotenv(), override=True):
     print("Did not find a .env file. Using default environment variable values for tests.")
 
 
-def pytest_addoption(parser):
+def pytest_addoption(parser, pluginmanager):
     group = parser.getgroup("azure-ai-projects environment")
     for option_name in _CLI_ENV_OPTIONS:
         group.addoption(
@@ -76,9 +80,45 @@ def pytest_addoption(parser):
             dest=option_name,
             help=f"Set the {option_name.upper()} environment variable.",
         )
+    # azpysdk drops PYTHONPATH before starting pytest, so `-p sample_ci_attachments` cannot import the plugin there.
+    if _LIVE_TEST_STATE_PATH is not None and not pluginmanager.has_plugin("sample_ci_attachments"):
+        pluginmanager.register(_import_sample_ci_module("sample_ci_attachments"), "sample_ci_attachments")
+
+
+def _import_sample_ci_module(name):
+    # The sample CI modules are not on sys.path when pytest runs from the package root.
+    ci_dir = str(Path(__file__).resolve().parent / "samples" / "ci")
+    if ci_dir not in sys.path:
+        sys.path.insert(0, ci_dir)
+    return importlib.import_module(name)
+
+
+def _import_live_test_job():
+    return _import_sample_ci_module("live_test_job")
 
 
 def pytest_configure(config):
+    global _LIVE_TEST_NODES
+    _LIVE_TEST_PASSED.clear()
+    if _LIVE_TEST_STATE_PATH is not None:
+        load_live_test_state = _import_live_test_job().load_live_test_state
+
+        try:
+            state = load_live_test_state(Path(_LIVE_TEST_STATE_PATH))
+            os.environ.update(state["environment"])
+            _LIVE_TEST_NODES = {test["node_id"] for test in state["plan"]["selectedTests"]}
+        except (KeyError, OSError, TypeError, ValueError) as error:
+            raise pytest.UsageError(f"Invalid Foundry live-test deployment state: {error}") from None
+        # Without these options the run passes but silently publishes no API/print log attachments.
+        if not config.getoption("sample_attachments_dir") or config.getini("junit_logging") != "system-out":
+            raise pytest.UsageError(
+                "Foundry live tests require PYTEST_ADDOPTS with --sample-attachments-dir and "
+                "-o junit_logging=system-out to publish sample log attachments."
+            )
+        # Live EnvironmentVariableLoader requires every servicePreparer key, including ones the selected sample never uses.
+        for option_name, default in _SERVICE_PREPARER_DEFAULTS.items():
+            os.environ.setdefault(option_name.upper(), default)
+
     if not _CLI_ENV_MODE:
         return
 
@@ -92,7 +132,24 @@ def pytest_configure(config):
             os.environ[environment_variable] = value
 
 
-def pytest_collection_modifyitems(items):
+def pytest_collection_modifyitems(config, items):
+    if _LIVE_TEST_STATE_PATH is not None:
+        normalize_collected_node = _import_live_test_job().normalize_collected_node
+
+        package_root = Path(__file__).resolve().parents[1]
+        selected, seen, deselected = [], set(), []
+        for item in items:
+            node_id = normalize_collected_node(Path(item.path), item.nodeid, package_root)
+            if node_id in _LIVE_TEST_NODES:
+                selected.append(item)
+                seen.add(node_id)
+            else:
+                deselected.append(item)
+        if seen != _LIVE_TEST_NODES or len(selected) != len(_LIVE_TEST_NODES):
+            raise pytest.UsageError("The queue deployment plan must match exactly the collected sample tests.")
+        config.hook.pytest_deselected(items=deselected)
+        items[:] = selected
+
     if os.environ.get("AZURE_TEST_RUN_LIVE") == "true":
         return
     for item in items:
@@ -107,6 +164,28 @@ def pytest_collection_modifyitems(items):
                     reason="Skip running Evaluations tests in PR pipeline until we can sort out the failures related to Microsoft Foundry project settings"
                 )
             )
+
+
+def pytest_runtest_logreport(report):
+    if _LIVE_TEST_STATE_PATH is None or report.when != "call" or not report.passed:
+        return
+    matched = [node for node in _LIVE_TEST_NODES if report.nodeid.endswith(node)]
+    if len(matched) == 1:
+        _LIVE_TEST_PASSED.add(matched[0])
+
+
+def pytest_sessionfinish(session):
+    if _LIVE_TEST_STATE_PATH is None or session.config.option.collectonly:
+        return
+    missing = _LIVE_TEST_NODES - _LIVE_TEST_PASSED
+    if not missing:
+        return
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if reporter is not None:
+        reporter.write_sep("=", "selected live samples did not all pass")
+        for node in sorted(missing):
+            reporter.write_line(node)
+    session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 class SanitizedValues:
@@ -149,6 +228,29 @@ def start_proxy(test_proxy):
 def sanitizer_configuration():
     """Expose this package's sanitizer setup without importing a conftest module."""
     return add_sanitizers.__wrapped__
+
+
+def add_agent_insights_sanitizers() -> None:
+    add_general_regex_sanitizer(
+        regex=r"\bmonitor_[0-9a-f-]{32,36}\b",
+        value="monitor_00000000000000000000000000000000",
+    )
+    add_general_regex_sanitizer(
+        regex=r"\brun_[0-9a-f-]{32,36}\b",
+        value="run_00000000000000000000000000000000",
+    )
+    add_general_regex_sanitizer(
+        regex=r"\binsight_[0-9a-f]{24,64}\b",
+        value="insight_000000000000000000000000",
+    )
+    add_body_key_sanitizer(
+        json_path="$..trace_id",
+        value="00000000000000000000000000000000",
+    )
+    add_general_regex_sanitizer(
+        regex=r"https://(?:agent-insights|Sanitized)\.[a-z0-9-]+\.hyena\.infra\.ai\.azure\.com",
+        value="https://sanitized-agent-insights.azure.com",
+    )
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -203,6 +305,14 @@ def add_sanitizers(test_proxy, sanitized_values):
     # Sanitize checkpoint IDs in URLs and response bodies
     add_general_regex_sanitizer(regex=r"ftchkpt-[a-f0-9]+", value="sanitized-checkpoint-id")
 
+    # Shared by Agent Insights and Voice Agents. Campaign tests sanitize IDs separately
+    # to keep the response header and follow-up GET URL in sync.
+    add_header_regex_sanitizer(
+        key="Operation-Id",
+        regex=r".+",
+        value="00000000-0000-0000-0000-000000000000",
+        condition={"uriRegex": r"^(?!.*?/telephony_campaigns(?:[/?]|$))"},
+    )
     add_agent_insights_sanitizers()
 
     # Sanitize eval dataset names with timestamps (e.g., eval-data-2026-01-19_040648_UTC)
