@@ -101,12 +101,16 @@ parameters:
   - name: EnvVars
     type: object
     default: {}
+  - name: UsePermissiveNetworkIsolation
+    type: boolean
+    default: false
 
 extends:
   template: /eng/pipelines/templates/stages/1es-redirect.yml
   parameters:
     oneESTemplateTag: ${{ parameters.oneESTemplateTag }}
     EnableCompiledCodeql: ${{ parameters.EnableCompiledCodeql }}
+    UsePermissiveNetworkIsolation: ${{ parameters.UsePermissiveNetworkIsolation }}
     stages:
       - ${{ if and(eq(parameters.SkipPrValidation, true), eq(variables['Build.Reason'], 'Manual')) }}:
         - stage: NoOp

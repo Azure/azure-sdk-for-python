@@ -46,6 +46,8 @@ extends:
     # must be scanned
     EnableCompiledCodeql: true
     UseRust: true
+    # cibuildwheel downloads Windows PyPy from downloads.python.org, which DefaultDeny blocks.
+    UsePermissiveNetworkIsolation: true
     Artifacts:
     - name: azure-storage-blob
       safeName: azurestorageblob
