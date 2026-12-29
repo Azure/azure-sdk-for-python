@@ -141,7 +141,7 @@ jobs:
         TestProxy: ${{ parameters.TestProxy }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
-        # build-test.yml runs these after selecting the matrix Python, which the Rust locator needs.
+        # build-test.yml runs these with the matrix Python and CI tooling dependencies installed.
         BeforeTestSteps:
           - ${{ if ne(parameters.RustToolchain, 'none') }}:
             - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
