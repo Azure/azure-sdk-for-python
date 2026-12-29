@@ -15,7 +15,7 @@ from azure.mgmt.containerservice import ContainerServiceClient
     pip install azure-identity
     pip install azure-mgmt-containerservice
 # USAGE
-    python agent_pools_create_managed_gpu.py
+    python jwt_authenticators_create_or_update.py
 
     Before run the sample, please set the values of the client ID, tenant ID and client secret
     of the AAD application as environment variables: AZURE_CLIENT_ID, AZURE_TENANT_ID,
@@ -30,23 +30,37 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.agent_pools.begin_create_or_update(
+    response = client.jwt_authenticators.begin_create_or_update(
         resource_group_name="rg1",
         resource_name="clustername1",
-        agent_pool_name="agentpool1",
+        jwt_authenticator_name="jwt1",
         parameters={
             "properties": {
-                "count": 3,
-                "gpuProfile": {"driver": "Install", "nvidia": {"managementMode": "Managed"}},
-                "mode": "User",
-                "osType": "Linux",
-                "vmSize": "Standard_NC4as_T4_v3",
+                "claimMappings": {
+                    "extra": [{"key": "example.com/extrakey", "valueExpression": "claims.customfield"}],
+                    "groups": {"expression": "claims.groups.split(',').map(group, 'aks:jwt:' + group)"},
+                    "username": {"expression": "'aks:jwt:' + claims.sub"},
+                },
+                "claimValidationRules": [
+                    {"expression": "has(claims.sub)", "message": "Sub is required"},
+                    {"expression": "claims.sub != ''", "message": "Sub cannot be empty"},
+                ],
+                "issuer": {
+                    "audiences": ["https://example.com/audience1", "https://example.com/audience2"],
+                    "url": "https://example.com",
+                },
+                "userValidationRules": [
+                    {
+                        "expression": "user.groups.all(group, group.startsWith('aks:jwt:admin:'))",
+                        "message": "Must be in admin user group",
+                    }
+                ],
             }
         },
     ).result()
     print(response)
 
 
-# x-ms-original-file: 2026-10-01/AgentPoolsCreate_ManagedGPU.json
+# x-ms-original-file: 2026-10-02-preview/JWTAuthenticators_Create_Or_Update.json
 if __name__ == "__main__":
     main()
