@@ -20,7 +20,7 @@ Use the existing [Azure DevOps pipeline definition 8392](https://dev.azure.com/a
 | --- | --- |
 | `AZURE_SUBSCRIPTION_ID` | Normal variable containing the target subscription GUID. |
 | `AZURE_TENANT_ID` | Normal variable containing the target tenant GUID. |
-| `LLM_VALIDATION_PROJECT_ENDPOINT` | Existing Foundry project endpoint. A normal variable is supported; secret storage is optional. |
+| `LLM_VALIDATION_PROJECT_ENDPOINT` | Existing Foundry project endpoint. A normal variable is supported; secret storage is optional. Still required by the pipeline's preflight check, but no longer used by the tests or the LLM output validator. |
 | `MCP_GITHUB_PAT` | **Secret** containing the complete GitHub PAT, including `github_pat_` or `ghp_`. Required on every run: the MCP connection is always provisioned. |
 | `PROJ_CONN_OPEN_API_KEY` | **Secret** containing the TripAdvisor service key for the OpenAPI sample. Required on every run: the OpenAPI connection is always provisioned. |
 
@@ -30,7 +30,7 @@ The YAML variable `azureServiceConnection` is configured as **azure-sdk-tests**,
 
 - Access to the explicit subscription and tenant; resource-group/deployment permissions, attachment of the existing UAMIs, and native Cosmos SQL role-assignment permissions. **Contributor** covers these management operations; workers do not need Azure IAM-administrator roles.
 - The preconfigured subscription-scoped **Foundry User** grant. Workers assume Azure IAM grants exist; they never check, create or repair them.
-- Access to the existing validation project and its **gpt-5.2** deployment, including the harness's file-upload and Code Interpreter operations. No validator resources or roles are provisioned by this pipeline.
+- The LLM output validator uses each queue's provisioned `FOUNDRY_PROJECT_ENDPOINT` and `FOUNDRY_MODEL_NAME` deployment, including the harness's file-upload and Code Interpreter operations, so the configured model must support them. No separate validator resources or roles are needed.
 - Registered providers: `Microsoft.CognitiveServices`, `Microsoft.Storage`, `Microsoft.DocumentDB`, `Microsoft.Search`, `Microsoft.ManagedIdentity`, `Microsoft.Web`, `Microsoft.LoadTestService`, and `Microsoft.Bing`.
 
 The scripts require **PowerShell 7.2+**. Azure subscription roles do not grant Azure DevOps pipeline-edit or service-connection authorization rights. Existing organization/service-connection approvals are not bypassed.

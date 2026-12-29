@@ -18,7 +18,7 @@ import pytest
 def isolated_configuration_environment(monkeypatch):
     monkeypatch.delenv("AZURE_AI_PROJECTS_TEST_ENVIRONMENT_NAMES", raising=False)
     monkeypatch.setenv("FOUNDRY_MODEL_NAME", "fixture-model")
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", "fixture-endpoint")
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "fixture-endpoint")
 
 
 class FakePluginManager:
@@ -68,7 +68,7 @@ def load_cli_environment_hooks(live_test_state=None):
         "_import_live_test_job": lambda: SimpleNamespace(load_live_test_state=lambda _path: live_test_state),
         "_import_sample_ci_module": lambda name: SimpleNamespace(__name__=name),
         "_SERVICE_PREPARER_DEFAULTS": {
-            "llm_validation_project_endpoint": "https://sanitized.services.ai.azure.com/api/projects/sanitized",
+            "foundry_project_endpoint": "https://sanitized.services.ai.azure.com/api/projects/sanitized",
             "foundry_model_name": "sanitized-model",
         },
     }
@@ -146,36 +146,20 @@ def test_function_cli_options_are_registered_and_applied(separator, monkeypatch)
         assert os.environ[name] == value
 
 
-def test_secret_endpoint_is_not_overwritten_by_preparer_default(monkeypatch):
-    endpoint = "https://external-validator.services.ai.azure.com/api/projects/validator"
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", endpoint)
-    configure_cli_environment({"foundry_model_name": "gpt-4.1"})
-    assert os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"] == endpoint
-    assert os.environ["FOUNDRY_MODEL_NAME"] == "gpt-4.1"
+def test_explicit_local_cli_option_has_precedence(monkeypatch):
+    monkeypatch.setenv("FOUNDRY_MODEL_NAME", "existing-env-value")
+    configure_cli_environment({"foundry_model_name": "explicit-cli-value"})
+    assert os.environ["FOUNDRY_MODEL_NAME"] == "explicit-cli-value"
 
 
-def test_explicit_local_cli_option_still_has_precedence(monkeypatch):
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", "existing-env-value")
-    configure_cli_environment({"llm_validation_project_endpoint": "explicit-cli-value"})
-    assert os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"] == "explicit-cli-value"
-
-
-def test_playback_default_remains_available_without_secret(monkeypatch):
-    monkeypatch.delenv("LLM_VALIDATION_PROJECT_ENDPOINT", raising=False)
-    configure_cli_environment({})
-    assert (
-        os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"]
-        == "https://sanitized.services.ai.azure.com/api/projects/sanitized"
-    )
-
-
-def test_other_unspecified_options_still_use_preparer_defaults():
+def test_unspecified_options_use_preparer_defaults():
     configure_cli_environment({})
     assert os.environ["FOUNDRY_MODEL_NAME"] == "sanitized-model"
+    assert os.environ["FOUNDRY_PROJECT_ENDPOINT"] == "https://sanitized.services.ai.azure.com/api/projects/sanitized"
 
 
 def test_live_test_state_fills_only_missing_preparer_keys(monkeypatch):
-    monkeypatch.delenv("LLM_VALIDATION_PROJECT_ENDPOINT", raising=False)
+    monkeypatch.delenv("FOUNDRY_PROJECT_ENDPOINT", raising=False)
     state = {
         "environment": {"FOUNDRY_MODEL_NAME": "gpt-5.2"},
         "plan": {"selectedTests": [{"node_id": "tests/samples/test_samples.py::TestSamples::test_a"}]},
@@ -183,10 +167,7 @@ def test_live_test_state_fills_only_missing_preparer_keys(monkeypatch):
     hooks = load_cli_environment_hooks(live_test_state=state)
     hooks["pytest_configure"](live_test_config())
     assert os.environ["FOUNDRY_MODEL_NAME"] == "gpt-5.2"
-    assert (
-        os.environ["LLM_VALIDATION_PROJECT_ENDPOINT"]
-        == "https://sanitized.services.ai.azure.com/api/projects/sanitized"
-    )
+    assert os.environ["FOUNDRY_PROJECT_ENDPOINT"] == "https://sanitized.services.ai.azure.com/api/projects/sanitized"
     assert hooks["_LIVE_TEST_NODES"] == {"tests/samples/test_samples.py::TestSamples::test_a"}
 
 

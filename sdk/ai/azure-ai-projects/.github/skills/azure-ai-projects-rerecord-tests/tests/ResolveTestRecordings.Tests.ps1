@@ -14,6 +14,25 @@ Describe "ResolveTestRecordings.ps1" {
             $byNode[$node.NodeId] = $node
         }
         $script:agents = "tests/agents/test_agents_synthetic.py::TestAgentsSynthetic"
+
+        Write-TestFile (Join-Path $repo.PackageRoot "tests\query\test_query.py") @'
+from test_base import TestBase, EnvVar, servicePreparer
+
+
+class TestQuery(TestBase):
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.unused_connection_id)
+    def test_query(self, **kwargs):
+        self.create_client(**kwargs)
+'@
+        $script:query = & $paths.Resolver -PackageRoot $repo.PackageRoot -PythonExecutable $paths.PythonExecutable `
+            -Tests "tests/query"
+    }
+
+    It "resolves the keys that a query preparer declares at the decorator" {
+        $node = $query.Nodes | Where-Object { $_.NodeId -eq "tests/query/test_query.py::TestQuery::test_query" }
+        ($node.Preparers -join ",") | Should Be "servicePreparer"
+        ($node.RequiredNames -join ",") | Should Be "FOUNDRY_PROJECT_ENDPOINT"
+        ($node.OptionalNames -join ",") | Should Be "UNUSED_CONNECTION_ID"
     }
 
     It "maps each test to the assets.json that the Test Proxy uses" {
@@ -43,8 +62,8 @@ Describe "ResolveTestRecordings.ps1" {
         $byNode["tests/other/test_other.py::TestOther::test_other"].OptionalNames -contains "DIRECT_OPTIONAL" | Should Be $true
     }
 
-    It "returns the servicePreparer keys that the package conftest accepts as options" {
-        ($resolution.ServicePreparerKeys -join ",") | Should Be "foundry_model_name,foundry_project_endpoint,unused_connection_id"
+    It "returns the envVars keys that the package conftest accepts as options" {
+        ($resolution.EnvVarKeys -join ",") | Should Be "foundry_model_name,foundry_project_endpoint,unused_connection_id"
     }
 
     It "applies a keyword filter" {

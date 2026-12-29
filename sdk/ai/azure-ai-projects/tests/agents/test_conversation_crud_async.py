@@ -5,7 +5,7 @@
 # ------------------------------------
 # cSpell:disable
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
 
@@ -16,7 +16,7 @@ class TestConversationCrudAsync(TestBase):
 
     # To run only this test:
     # pytest tests/agents/test_conversation_crud_async.py::TestConversationCrudAsync::test_conversation_crud_async -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_conversation_crud_async(self, **kwargs):
 
