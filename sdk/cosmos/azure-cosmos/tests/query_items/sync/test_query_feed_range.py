@@ -522,6 +522,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
@@ -542,6 +543,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_order_by_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
@@ -564,6 +566,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_count_aggregate_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)
@@ -594,6 +597,7 @@ class TestQueryFeedRange:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     def test_query_with_sum_aggregate_and_feed_range_during_partition_split(self, setup, container_id):
         container = get_container(setup, container_id)

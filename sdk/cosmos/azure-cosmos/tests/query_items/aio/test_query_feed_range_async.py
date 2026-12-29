@@ -431,6 +431,7 @@ class TestQueryFeedRangeAsyncShared:
 
     @pytest.mark.skip(reason=(
         "environment-gap: requires two physical partition splits."))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_async_during_back_to_back_partition_splits_async(self, container_id):
         container = self.get_container(container_id)
@@ -564,6 +565,7 @@ class TestQueryFeedRangeAsyncShared:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."
     ))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
@@ -587,6 +589,7 @@ class TestQueryFeedRangeAsyncShared:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."
     ))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_order_by_and_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
@@ -612,6 +615,7 @@ class TestQueryFeedRangeAsyncShared:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."
     ))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_count_aggregate_and_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
@@ -656,6 +660,7 @@ class TestQueryFeedRangeAsyncShared:
     @pytest.mark.skip(reason=(
         "environment-gap: requires a physical partition split during the query."
     ))
+    @pytest.mark.cosmosSplit
     @pytest.mark.parametrize('container_id', TEST_CONTAINERS_IDS)
     async def test_query_with_sum_aggregate_and_feed_range_async_during_partition_split_async(self, container_id):
         container = self.get_container(container_id)
