@@ -21,7 +21,8 @@ parameters:
   # ms or public installs that Rust toolchain for the service's Rust package; none skips Rust.
   RustToolchain: none
   # Live tests: detect [tool.cibuildwheel] packages and configure cibuildwheel to build them. When the
-  # matrix sets LiveTestBuildPythonVersion, they are prebuilt with BuildPythonVersion and installed as wheels.
+  # matrix sets LiveTestBuildPythonVersion (passed as BuildPythonVersion), they are prebuilt with it and
+  # installed as wheels.
   BuildCompiledPackages: false
   BuildPythonVersion: ''
 
@@ -29,13 +30,17 @@ parameters:
 # Please use `$(TargetingString)` to refer to the python packages glob string. This variable is set from resolve-package-targeting.yml.
 steps:
   # Select the build Python before the lane's Python, so the lane's venv stays first on PATH for tests.
+  # Only lanes that set the LiveTestBuildPythonVersion matrix variable select one; an unset variable is null,
+  # which ne() treats as equal to ''.
   - ${{ if eq('true', parameters.BuildCompiledPackages) }}:
     - template: /eng/pipelines/templates/steps/use-python-version.yml
       parameters:
         versionSpec: ${{ parameters.BuildPythonVersion }}
+        Condition: and(succeeded(), ne(variables['LiveTestBuildPythonVersion'], ''))
 
     - pwsh: Write-Host "##vso[task.setvariable variable=LiveTestBuildPython]$((Get-Command python).Source)"
       displayName: 'Record live-test build Python'
+      condition: and(succeeded(), ne(variables['LiveTestBuildPythonVersion'], ''))
 
   - template: /eng/pipelines/templates/steps/use-python-version.yml
     parameters:

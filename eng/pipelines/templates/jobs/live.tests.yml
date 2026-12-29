@@ -91,12 +91,6 @@ jobs:
 
       - name: skipComponentGovernanceDetection
         value: true
-      # LiveTestBuildPythonVersion is an optional matrix variable. When a lane sets it, compiled packages are
-      # built as wheels with that Python (like release builds) and installed on the lane's PythonVersion.
-      # Lanes that leave it unset build and test with PythonVersion as before. Matrix values only exist at
-      # run time, so this is a runtime expression rather than a template expression.
-      - name: ResolvedLiveTestBuildPythonVersion
-        value: $[ coalesce(variables['LiveTestBuildPythonVersion'], variables['PythonVersion']) ]
       # Set to --wheel_dir=<dir> when 'Build compiled packages for live tests' prebuilds this job's packages.
       - name: LiveTestWheelDirArg
         value: ''
@@ -187,7 +181,10 @@ jobs:
           AdditionalTestArgs: ${{ parameters.AdditionalTestArgs }} $(LiveTestWheelDirArg)
           RustToolchain: ${{ parameters.RustToolchain }}
           BuildCompiledPackages: true
-          BuildPythonVersion: $(ResolvedLiveTestBuildPythonVersion)
+          # LiveTestBuildPythonVersion is an optional matrix variable. When a lane sets it, compiled packages
+          # are built as wheels with that Python (like release builds) and installed on the lane's PythonVersion.
+          # Lanes that leave it unset build and test with PythonVersion as before.
+          BuildPythonVersion: $(LiveTestBuildPythonVersion)
           TestMarkArgument: ${{ parameters.TestMarkArgument }}
           InjectedPackages: ${{ parameters.InjectedPackages }}
           BuildDocs: ${{ parameters.BuildDocs }}
