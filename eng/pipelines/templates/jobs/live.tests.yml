@@ -160,19 +160,11 @@ jobs:
                 Pool: $(Pool)
                 ${{ insert }}: ${{ parameters.EnvVars }}
 
-      # LiveTestBuildPythonVersion is an optional matrix variable. When a lane sets it, compiled packages
-      # are built as wheels with that Python (like release builds) and installed on the lane's
-      # PythonVersion. Lanes that leave it unset build and test with PythonVersion as before.
-      - pwsh: |
-          $version = if ($env:LIVETESTBUILDPYTHONVERSION) { $env:LIVETESTBUILDPYTHONVERSION } else { $env:PYTHONVERSION }
-          Write-Host "Live-test build Python: $version"
-          Write-Host "##vso[task.setvariable variable=ResolvedLiveTestBuildPythonVersion]$version"
-        displayName: 'Resolve live-test build Python'
-
-      # Read build metadata with the build Python. build-test.yml selects the matrix Python later.
+      # This runs before build-test.yml installs eng/ci_tools.txt (and tomli), so reading TOML needs
+      # tomllib from Python 3.11+, the release-build Python. build-test.yml selects the matrix Python later.
       - template: /eng/pipelines/templates/steps/use-python-version.yml
         parameters:
-          versionSpec: $(ResolvedLiveTestBuildPythonVersion)
+          versionSpec: '3.11'
 
       # This is a heuristic to detect compiled requirements in the service 
       # directory. If compiled requirements are found, install dependencies for
@@ -195,8 +187,6 @@ jobs:
           if ($found) {
             $found | ForEach-Object { Write-Host "Found compiled package: $($_.Directory.Name)" }
             Write-Host "##vso[task.setvariable variable=CIBUILDWHEEL_DEV_REQ]true"
-            # Keep this interpreter for building packages after build-test.yml selects the matrix Python.
-            Write-Host "##vso[task.setvariable variable=LiveTestBuildPython]$((Get-Command python).Source)"
           }
           else {
             Write-Host "No [tool.cibuildwheel] packages under sdk/${{ parameters.ServiceDirectory }}; nothing to configure."
@@ -244,6 +234,22 @@ jobs:
           Write-Host "##vso[task.setvariable variable=AZURESDK_PYTHON_NUGET_FEED]$feed"
         displayName: 'Pre-provision CPython for cibuildwheel'
         condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+
+      # LiveTestBuildPythonVersion is an optional matrix variable. When a lane sets it, compiled packages
+      # are built as wheels with that Python (like release builds) and installed on the lane's
+      # PythonVersion. Lanes that leave it unset build and test with PythonVersion as before.
+      # use-python-version.yml (above) already set PIP_INDEX_URL; it takes no condition, so use the task directly.
+      - task: UsePythonVersion@0
+        displayName: 'Use live-test build Python $(LiveTestBuildPythonVersion)'
+        condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'), ne(variables['LiveTestBuildPythonVersion'], ''))
+        inputs:
+          versionSpec: $(LiveTestBuildPythonVersion)
+          allowUnstable: true
+
+      # Keep this interpreter for building packages after build-test.yml selects the matrix Python.
+      - pwsh: Write-Host "##vso[task.setvariable variable=LiveTestBuildPython]$((Get-Command python).Source)"
+        displayName: 'Record live-test build Python'
+        condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'), ne(variables['LiveTestBuildPythonVersion'], ''))
 
       - template: /eng/pipelines/templates/steps/build-test.yml
         parameters:
