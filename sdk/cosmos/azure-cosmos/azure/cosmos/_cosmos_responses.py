@@ -57,7 +57,14 @@ class CosmosItemPaged(ItemPaged[dict[str, Any]], _DiagnosticsMixin):
         self._direct_pages = iter(())
         raise StopIteration
 
-    next = __next__
+    def next(self) -> dict[str, Any]:
+        """Return the next item, just like next(pager).
+
+        :return: The next item.
+        :rtype: dict[str, Any]
+        :raises StopIteration: If there are no more items.
+        """
+        return self.__next__()
 
     def get_response_headers(self) -> CaseInsensitiveDict:
         """Returns a copy of the response headers from the most recent page fetch.
