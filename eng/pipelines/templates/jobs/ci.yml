@@ -67,26 +67,14 @@ parameters:
   - name: EnvVars
     type: object
     default: {}
-  - name: InstallMsRustToolchain
-    type: boolean
-    default: false
-  - name: MsRustWorkingDirectory
+  - name: RustToolchain
     type: string
-    default: ''
-  - name: MsRustToolchainFeed
-    type: string
-    default: ''
-  - name: MsRustAdditionalTargets
-    type: string
-    default: ''
+    default: none
+    values: [none, ms, public]
 
 jobs:
   - job: 'Build_Linux'
-    # Native multi-target builds retain a minimum 240-minute budget.
-    ${{ if and(parameters.InstallMsRustToolchain, lt(parameters.BuildTimeoutInMinutes, 240)) }}:
-      timeoutInMinutes: 240
-    ${{ else }}:
-      timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
+    timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(LINUXPOOL)
@@ -111,16 +99,10 @@ jobs:
         SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         BuildTargetingString: ${{ parameters.BuildTargetingString }}
         ExcludePaths: ${{parameters.ExcludePaths}}
-        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
-        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
-        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
-        MsRustAdditionalTargets: ${{ parameters.MsRustAdditionalTargets }}
+        RustToolchain: ${{ parameters.RustToolchain }}
 
   - job: 'Build_Windows'
-    ${{ if and(parameters.InstallMsRustToolchain, lt(parameters.BuildTimeoutInMinutes, 240)) }}:
-      timeoutInMinutes: 240
-    ${{ else }}:
-      timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
+    timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(WINDOWSPOOL)
@@ -138,16 +120,10 @@ jobs:
         SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         BuildTargetingString: ${{ parameters.BuildTargetingString }}
         ExcludePaths: ${{parameters.ExcludePaths}}
-        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
-        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
-        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
-        MsRustAdditionalTargets: ${{ parameters.MsRustAdditionalTargets }}
+        RustToolchain: ${{ parameters.RustToolchain }}
 
   - job: 'Build_MacOS'
-    ${{ if and(parameters.InstallMsRustToolchain, lt(parameters.BuildTimeoutInMinutes, 240)) }}:
-      timeoutInMinutes: 240
-    ${{ else }}:
-      timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
+    timeoutInMinutes: ${{ parameters.BuildTimeoutInMinutes }}
 
     pool:
       name: $(MACPOOL)
@@ -172,10 +148,7 @@ jobs:
         SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         BuildTargetingString: ${{ parameters.BuildTargetingString }}
         ExcludePaths: ${{parameters.ExcludePaths}}
-        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
-        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
-        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
-        MsRustAdditionalTargets: ${{ parameters.MsRustAdditionalTargets }}
+        RustToolchain: ${{ parameters.RustToolchain }}
 
   - job: 'Build_Extended'
     displayName: Build Extended
@@ -217,6 +190,7 @@ jobs:
         SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
+        RustToolchain: ${{ parameters.RustToolchain }}
 
     - ${{ if and(eq(variables['System.TeamProject'], 'public'), eq(variables['Build.Reason'], 'PullRequest')) }}:
       - bash: |
@@ -280,9 +254,7 @@ jobs:
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
         RunApiStubGen: false
-        InstallMsRustToolchain: ${{ parameters.InstallMsRustToolchain }}
-        MsRustWorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
-        MsRustToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
+        RustToolchain: ${{ parameters.RustToolchain }}
         SbomGenerationTimeoutInMinutes: ${{ parameters.SbomGenerationTimeoutInMinutes }}
 
   - job: 'Analyze'
@@ -318,12 +290,6 @@ jobs:
 
     - template: /eng/pipelines/templates/steps/use-venv.yml
 
-    - ${{ if parameters.InstallMsRustToolchain }}:
-      - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
-        parameters:
-          ToolchainFeed: ${{ parameters.MsRustToolchainFeed }}
-          WorkingDirectory: ${{ parameters.MsRustWorkingDirectory }}
-
     - template: /eng/common/pipelines/templates/steps/check-spelling.yml
       parameters:
         ContinueOnError: false
@@ -340,6 +306,12 @@ jobs:
         PackagePropertiesFolder: $(Build.ArtifactStagingDirectory)/PackageInfo
         IncludeIndirect: false
 
+    - ${{ if ne(parameters.RustToolchain, 'none') }}:
+      - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
+        parameters:
+          RustToolchain: ${{ parameters.RustToolchain }}
+          ServiceDirectory: ${{ parameters.ServiceDirectory }}
+
     - template: ../steps/analyze.yml
       parameters:
         ServiceDirectory: ${{ parameters.ServiceDirectory }}
@@ -350,9 +322,10 @@ jobs:
         VerifyAutorest: ${{ parameters.VerifyAutorest }}
         GenerateApiReviewForManualOnly: ${{ parameters.GenerateApiReviewForManualOnly }}
         EnvVars:
-          ${{ if parameters.InstallMsRustToolchain }}:
+          ${{ if eq(parameters.RustToolchain, 'ms') }}:
             MSRUSTUP_ACCESS_TOKEN: $(System.AccessToken)
             MSRUSTUP_FEED_URL: $(MSRUSTUP_FEED_URL)
+          ${{ if ne(parameters.RustToolchain, 'none') }}:
             CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN)
             CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER: $(CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER)
 

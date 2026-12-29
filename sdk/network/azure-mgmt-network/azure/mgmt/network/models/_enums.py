@@ -2340,6 +2340,15 @@ class NicTypeInResponse(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """AdditionalNic."""
 
 
+class NspCreateMode(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The creation mode of a network security perimeter."""
+
+    DEFAULT = "Default"
+    """Creates a default/primary network security perimeter."""
+    GEO_LINKED_PERIMETER = "GeoLinkedPerimeter"
+    """Creates a network security perimeter linked to a primary perimeter in another region."""
+
+
 class NspLinkProvisioningState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The current provisioning state of NSP Link/LinkReference."""
 

@@ -1,5 +1,31 @@
 # Release History
 
+## 34.0.0 (2026-12-23)
+
+### Features Added
+
+  - Package API versions: Microsoft.Network: `2026-07-01`.
+  - Client `NetworkManagementClient` added parameter `api_version` in method `__init__`
+  - Model `ApplicationGatewayBackendSettingsPropertiesFormat` added property `pick_server_name_indication_from_backend_address`
+  - Model `ApplicationGatewayBackendSettingsPropertiesFormat` added property `validate_cert_chain_and_expiry`
+  - Model `ApplicationGatewayBackendSettingsPropertiesFormat` added property `validate_sni`
+  - Model `ApplicationGatewayOnDemandProbe` added property `pick_server_name_indication_from_backend_settings`
+  - Model `ApplicationGatewayOnDemandProbe` added property `server_name_indication`
+  - Model `ApplicationGatewayProbePropertiesFormat` added property `pick_server_name_indication_from_backend_settings`
+  - Model `ApplicationGatewayProbePropertiesFormat` added property `server_name_indication`
+  - Model `HubIPAddresses` added property `private_i_pv6_address`
+  - Model `HubIPAddresses` added property `public_i_pv6_s`
+  - Model `NetworkSecurityPerimeterProperties` added property `create_mode`
+  - Model `NetworkSecurityPerimeterProperties` added property `remote_perimeter_id`
+  - Added enum `NspCreateMode`
+  - Operation group `NetworkSecurityPerimetersOperations` added method `begin_create_or_update`
+
+### Breaking Changes
+
+  - Model `VirtualNetworkApplianceCapability` changed type of property `properties` from `VirtualNetworkApplianceCapabilityProperties` to `Optional[VirtualNetworkApplianceCapabilityProperties]`
+  - Deleted or renamed model `ProxyResourceVirtualNetworkApplianceCapabilityProperties`
+  - Deleted or renamed method `NetworkSecurityPerimetersOperations.create_or_update`
+
 ## 33.2.0 (2026-11-18)
 
 ### Features Added

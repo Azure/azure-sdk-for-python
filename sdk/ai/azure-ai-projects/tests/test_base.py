@@ -5,10 +5,11 @@
 # ------------------------------------
 import random
 import re
-import functools
+
 import json
 import os
 import tempfile
+from enum import Enum, auto
 from typing import Optional, Any, Dict, Final, IO, Union, overload, Literal, TextIO, BinaryIO
 from openai.types.responses import Response
 from openai.types.conversations import ConversationItem
@@ -35,73 +36,117 @@ from azure.ai.projects.aio import AIProjectClient as AsyncAIProjectClient
 _BUILTIN_OPEN = open
 
 
-# Load secrets from environment variables
-servicePreparer = functools.partial(
-    EnvironmentVariableLoader,
-    "",
-    foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-    foundry_project_api_key="sanitized-api-key",
-    foundry_agent_name="sanitized-agent-name",
-    foundry_model_name="sanitized-model-deployment-name",
-    foundry_voice_model_name="sanitized-model-deployment-name",
-    llm_validation_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-    image_generation_model_deployment_name="sanitized-gpt-image",
-    bing_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-bing-connection",
-    ai_search_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-ai-search-connection",
-    bing_custom_search_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-bing-custom-search-connection",
-    fabric_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-fabric-connection",
-    openapi_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-openapi-connection",
-    a2a_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-a2a-connection",
-    ai_search_index_name="sanitized-index-name",
-    mcp_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-mcp-connection",
-    browser_automation_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-browser-automation-connection",
-    sharepoint_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-sharepoint-connection",
-    fabric_iq_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-fabric-iq-connection",
-    work_iq_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-work-iq-connection",
-    web_iq_project_connection_id="/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-web-iq-connection",
-    bing_custom_search_instance_name="sanitized-bing-custom-search-instance",
-    completed_oai_model_sft_fine_tuning_job_id="sanitized-ftjob-id",
-    completed_oai_model_rft_fine_tuning_job_id="sanitized-ftjob-id",
-    completed_oai_model_dpo_fine_tuning_job_id="sanitized-ftjob-id",
-    completed_oss_model_sft_fine_tuning_job_id="sanitized-ftjob-id",
-    running_fine_tuning_job_id="sanitized-ftjob-id",
-    paused_fine_tuning_job_id="sanitized-ftjob-id",
-    azure_subscription_id="00000000-0000-0000-0000-000000000000",
-    azure_resource_group="sanitized-resource-group",
-    ai_search_user_input="What is Azure AI Projects?",
-    sharepoint_user_input="What is SharePoint?",
-    fabric_user_input="List all customers!",
-    a2a_user_input="What can the secondary agent do?",
-    bing_custom_user_input="Tell me more about foundry agent service",
-    fabric_iq_user_input="Tell me weather history in London, Ohio",
-    work_iq_user_input="What is the Work IQ?",
-    web_iq_user_input="What is Microsoft Foundry?",
-    memory_store_chat_model_deployment_name="sanitized-model-deployment-name",
-    memory_store_embedding_model_deployment_name="text-embedding-ada-002",
-    foundry_agent_container_image="sanitizedregistry.azurecr.io/sanitized/sessions-agent:latest",
-    foundry_hosted_agent_name="sanitized-hosted-agent-name",
-)
+class EnvVar(str, Enum):
+    """Keys of the environment variables tests can load; each value is the lower-case variable name."""
 
-fineTuningServicePreparer = functools.partial(
-    EnvironmentVariableLoader,
-    "",
-    foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-    foundry_model_name="sanitized-model-deployment-name",
-    llm_validation_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-    azure_ai_projects_azure_subscription_id="00000000-0000-0000-0000-000000000000",
-    azure_ai_projects_azure_resource_group="sanitized-resource-group",
-    azure_ai_projects_azure_aoai_account="sanitized-aoai-account",
-)
+    # auto() assigns each member its own name as the value (StrEnum-style; StrEnum needs Python 3.11+).
+    @staticmethod
+    def _generate_next_value_(name, start, count, last_values):  # pylint: disable=unused-argument
+        return name
 
-# Slim preparer for `.beta.models` samples/tests. These exercise local-file
-# upload + ModelVersion registration; they only need a Foundry project endpoint
-# and the LLM-validation endpoint used by sample tests.
-modelsServicePreparer = functools.partial(
-    EnvironmentVariableLoader,
-    "",
-    foundry_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-    llm_validation_project_endpoint="https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
-)
+    foundry_project_endpoint = auto()
+    foundry_project_api_key = auto()
+    foundry_agent_name = auto()
+    foundry_model_name = auto()
+    foundry_voice_model_name = auto()
+    image_generation_model_deployment_name = auto()
+    bing_project_connection_id = auto()
+    ai_search_project_connection_id = auto()
+    bing_custom_search_project_connection_id = auto()
+    fabric_project_connection_id = auto()
+    openapi_project_connection_id = auto()
+    a2a_project_connection_id = auto()
+    ai_search_index_name = auto()
+    mcp_project_connection_id = auto()
+    browser_automation_project_connection_id = auto()
+    sharepoint_project_connection_id = auto()
+    fabric_iq_project_connection_id = auto()
+    work_iq_project_connection_id = auto()
+    web_iq_project_connection_id = auto()
+    bing_custom_search_instance_name = auto()
+    completed_oai_model_sft_fine_tuning_job_id = auto()
+    completed_oai_model_rft_fine_tuning_job_id = auto()
+    completed_oai_model_dpo_fine_tuning_job_id = auto()
+    completed_oss_model_sft_fine_tuning_job_id = auto()
+    running_fine_tuning_job_id = auto()
+    paused_fine_tuning_job_id = auto()
+    azure_subscription_id = auto()
+    azure_resource_group = auto()
+    ai_search_user_input = auto()
+    sharepoint_user_input = auto()
+    fabric_user_input = auto()
+    a2a_user_input = auto()
+    bing_custom_user_input = auto()
+    fabric_iq_user_input = auto()
+    work_iq_user_input = auto()
+    web_iq_user_input = auto()
+    memory_store_chat_model_deployment_name = auto()
+    memory_store_embedding_model_deployment_name = auto()
+    foundry_agent_container_image = auto()
+    foundry_hosted_agent_name = auto()
+    azure_ai_projects_azure_subscription_id = auto()
+    azure_ai_projects_azure_resource_group = auto()
+    azure_ai_projects_azure_aoai_account = auto()
+
+
+# Sanitized value of each environment variable, used in recordings and playback.
+envVars: Dict[EnvVar, str] = {
+    EnvVar.foundry_project_endpoint: "https://sanitized-account-name.services.ai.azure.com/api/projects/sanitized-project-name",
+    EnvVar.foundry_project_api_key: "sanitized-api-key",
+    EnvVar.foundry_agent_name: "sanitized-agent-name",
+    EnvVar.foundry_model_name: "sanitized-model-deployment-name",
+    EnvVar.foundry_voice_model_name: "sanitized-model-deployment-name",
+    EnvVar.image_generation_model_deployment_name: "sanitized-gpt-image",
+    EnvVar.bing_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-bing-connection",
+    EnvVar.ai_search_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-ai-search-connection",
+    EnvVar.bing_custom_search_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-bing-custom-search-connection",
+    EnvVar.fabric_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-fabric-connection",
+    EnvVar.openapi_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-openapi-connection",
+    EnvVar.a2a_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-a2a-connection",
+    EnvVar.ai_search_index_name: "sanitized-index-name",
+    EnvVar.mcp_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-mcp-connection",
+    EnvVar.browser_automation_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-browser-automation-connection",
+    EnvVar.sharepoint_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-sharepoint-connection",
+    EnvVar.fabric_iq_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-fabric-iq-connection",
+    EnvVar.work_iq_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-work-iq-connection",
+    EnvVar.web_iq_project_connection_id: "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/sanitized-resource-group/providers/Microsoft.CognitiveServices/accounts/sanitized-account/projects/sanitized-project/connections/sanitized-web-iq-connection",
+    EnvVar.bing_custom_search_instance_name: "sanitized-bing-custom-search-instance",
+    EnvVar.completed_oai_model_sft_fine_tuning_job_id: "sanitized-ftjob-id",
+    EnvVar.completed_oai_model_rft_fine_tuning_job_id: "sanitized-ftjob-id",
+    EnvVar.completed_oai_model_dpo_fine_tuning_job_id: "sanitized-ftjob-id",
+    EnvVar.completed_oss_model_sft_fine_tuning_job_id: "sanitized-ftjob-id",
+    EnvVar.running_fine_tuning_job_id: "sanitized-ftjob-id",
+    EnvVar.paused_fine_tuning_job_id: "sanitized-ftjob-id",
+    EnvVar.azure_subscription_id: "00000000-0000-0000-0000-000000000000",
+    EnvVar.azure_resource_group: "sanitized-resource-group",
+    EnvVar.ai_search_user_input: "What is Azure AI Projects?",
+    EnvVar.sharepoint_user_input: "What is SharePoint?",
+    EnvVar.fabric_user_input: "List all customers!",
+    EnvVar.a2a_user_input: "What can the secondary agent do?",
+    EnvVar.bing_custom_user_input: "Tell me more about foundry agent service",
+    EnvVar.fabric_iq_user_input: "Tell me weather history in London, Ohio",
+    EnvVar.work_iq_user_input: "What is the Work IQ?",
+    EnvVar.web_iq_user_input: "What is Microsoft Foundry?",
+    EnvVar.memory_store_chat_model_deployment_name: "sanitized-model-deployment-name",
+    EnvVar.memory_store_embedding_model_deployment_name: "text-embedding-ada-002",
+    EnvVar.foundry_agent_container_image: "sanitizedregistry.azurecr.io/sanitized/sessions-agent:latest",
+    EnvVar.foundry_hosted_agent_name: "sanitized-hosted-agent-name",
+    EnvVar.azure_ai_projects_azure_subscription_id: "00000000-0000-0000-0000-000000000000",
+    EnvVar.azure_ai_projects_azure_resource_group: "sanitized-resource-group",
+    EnvVar.azure_ai_projects_azure_aoai_account: "sanitized-aoai-account",
+}
+
+
+def _preparer_kwargs(keys) -> Dict[str, str]:
+    return {EnvVar(key).value: envVars[EnvVar(key)] for key in keys}
+
+
+def servicePreparer(*keys: EnvVar) -> EnvironmentVariableLoader:
+    """Return a preparer that loads only the given environment variables."""
+    if not keys:
+        raise ValueError("servicePreparer requires at least one EnvVar key.")
+    return EnvironmentVariableLoader("", **_preparer_kwargs(keys))
+
 
 # Fine-tuning job type constants
 SFT_JOB_TYPE: Final[str] = "sft"

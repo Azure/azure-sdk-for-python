@@ -312,6 +312,8 @@ def _get_gen_ai_provider(attributes: Attributes) -> Optional[str]:
 
 @no_type_check
 def _get_location_ip(attributes: Attributes) -> Optional[str]:
+    if not attributes:
+        return None
     return (
         attributes.get(client_attributes.CLIENT_ADDRESS)
         or attributes.get("http.client_ip")
