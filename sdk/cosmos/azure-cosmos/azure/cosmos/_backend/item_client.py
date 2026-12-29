@@ -442,9 +442,14 @@ class ItemOperationClient:
             # Without a runtime, the driver uses the shared default runtime.
             handle = (extension.acquire_driver_handle(*args) if runtime is None
                       else extension.acquire_driver_handle(*args, runtime=runtime))
+            completed = Future()
+            completed.set_result(handle)
             with self._lock:
                 if not self._closed:
                     self._handle = handle
+                    # Calls that waited for startup leave callbacks on the original future, even if
+                    # they were interrupted or timed out. Replace it so the client doesn't keep them.
+                    self._acquisition = completed
                     future.set_result(handle)
                     return
             extension.release_driver_handle(handle)

@@ -91,8 +91,8 @@ def test_query_plan_directory_discovered_only_when_client_starts(fake_extension,
         probe.assert_not_called()
         assert ENV not in os.environ
         _, future = client._acquire(connection, None)
-        future.result(timeout=10)
-        assert client._acquire(connection, None)[1] is future
+        handle = future.result(timeout=10)
+        assert client._acquire(connection, None)[1].result(timeout=0) is handle
         probe.assert_called_once_with(expected)
         assert seen == [str(expected) if found else None]
     finally:

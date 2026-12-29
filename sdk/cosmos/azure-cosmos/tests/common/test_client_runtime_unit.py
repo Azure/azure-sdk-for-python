@@ -15,6 +15,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 from types import SimpleNamespace
 import weakref
 from unittest.mock import AsyncMock, MagicMock
@@ -25,6 +26,7 @@ import azure.cosmos
 from azure.cosmos import ConnectionPoolOptions, CosmosClient, CosmosRuntime
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.documents import ConnectionPolicy
+from azure.cosmos.exceptions import CosmosClientTimeoutError
 
 try:
     from azure.cosmos import _rust
@@ -391,6 +393,52 @@ def test_chosen_runtime_is_kept_alive_and_used_for_client_setup(client_type, use
         close(second)
     gc.collect()
     assert retained() is None
+
+
+@needs_extension
+@pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient], ids=["sync", "async"])
+def test_call_that_timed_out_during_startup_is_not_kept_in_memory(client_type, monkeypatch):
+    """A read times out while the client is still starting. Once startup finishes, the
+    client works normally and keeps nothing from that read in memory.
+    """
+    finish = threading.Event()
+
+    def slow_startup(*_args, **_kwargs):
+        assert finish.wait(10), "client startup was not allowed to finish"
+        return "client-handle"
+
+    monkeypatch.setattr(_rust, "acquire_driver_handle", slow_startup)
+    monkeypatch.setattr(_rust, "release_driver_handle", MagicMock())
+
+    async def run():
+        client = client_type("https://runtime.invalid", "key")
+        container = client.get_database_client("db").get_container_client("orders")
+        try:
+            with pytest.raises(CosmosClientTimeoutError):
+                result = container.read_item("order-42", partition_key="customer-17", timeout=1)
+                if inspect.isawaitable(result):
+                    await result
+            _, pending = item_client(client)._acquire(client.client_connection, None)
+            assert not pending.done()
+            startup = weakref.ref(pending)
+            finish.set()
+            assert pending.result(timeout=5) == "client-handle"
+            del pending
+            # The startup thread and the event loop may need a moment to finish with it.
+            deadline = time.monotonic() + 5
+            while startup() is not None and time.monotonic() < deadline:
+                await asyncio.sleep(0.01)
+                gc.collect()
+            assert startup() is None
+            _, ready = item_client(client)._acquire(client.client_connection, None)
+            assert ready.result(timeout=0) == "client-handle"
+        finally:
+            finish.set()
+            result = client.close()
+            if inspect.isawaitable(result):
+                await result
+
+    asyncio.run(run())
 
 
 @needs_extension
