@@ -143,6 +143,29 @@ def _configure_test_paths(build_backend, monkeypatch, tmp_path):
     return libs_directory, lock_file, manifest_file
 
 
+def test_rust_build_accepts_empty_query_plan_source(build_backend, monkeypatch, tmp_path):
+    """An empty library folder setting means "build without the library".
+
+    The package builder and the Rust build script both read this setting. If only one
+    treats empty as not set, the build stops with a misleading error.
+    """
+    _configure_test_paths(build_backend, monkeypatch, tmp_path)
+    crate = _BACKEND_PATH.parent / "azure_cosmos_rust"
+    executable = tmp_path / ("build-script.exe" if os.name == "nt" else "build-script")
+    subprocess.run(
+        [os.environ.get("RUSTC", "rustc"), "--edition=2021", "build.rs", "-o", str(executable)],
+        cwd=crate,
+        check=True,
+        timeout=60,
+    )
+    monkeypatch.setenv("CARGO_MANIFEST_DIR", str(crate))
+    monkeypatch.setenv(build_backend._SOURCE_DIRECTORY_ENV, "")
+    monkeypatch.delenv(build_backend._STAGED_FILES_ENV, raising=False)
+    with build_backend._staged_query_plan_interop() as libraries:
+        assert not libraries
+        subprocess.run([str(executable)], env=os.environ.copy(), check=True, timeout=30)
+
+
 def test_query_plan_files_are_staged_and_cleaned(build_backend, monkeypatch, tmp_path):
     """The build copies only library files and removes them afterwards.
 

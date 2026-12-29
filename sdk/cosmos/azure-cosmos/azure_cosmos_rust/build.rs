@@ -97,9 +97,10 @@ fn check_staged_query_plan_files() {
     println!("cargo:rerun-if-env-changed={SOURCE_DIRECTORY_ENV}");
     println!("cargo:rerun-if-env-changed={STAGED_FILES_ENV}");
 
-    let Some(staging_directory) = env::var_os(SOURCE_DIRECTORY_ENV).map(PathBuf::from) else {
+    let Some(source) = env::var_os(SOURCE_DIRECTORY_ENV).filter(|value| !value.is_empty()) else {
         return;
     };
+    let staging_directory = PathBuf::from(source);
     let Ok(staged_files) = env::var(STAGED_FILES_ENV) else {
         panic!(
             "{SOURCE_DIRECTORY_ENV} is set, but the list of copied library files is missing. \
