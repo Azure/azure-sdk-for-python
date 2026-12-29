@@ -96,6 +96,9 @@ jobs:
       - name: AZURE_SKIP_LIVE_RECORDING
         value: true
 
+    templateContext:
+      type: validationJob
+
     timeoutInMinutes: ${{ parameters.TestTimeoutInMinutes }}
     continueOnError: false
 
