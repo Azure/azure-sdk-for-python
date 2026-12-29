@@ -18,10 +18,30 @@ parameters:
   ServiceConnection: ''
   TestPipeline: false
   Artifacts: []
+  # ms or public installs that Rust toolchain for the service's Rust package; none skips Rust.
+  RustToolchain: none
+  # Live tests: detect [tool.cibuildwheel] packages and configure cibuildwheel to build them. When the
+  # matrix sets LiveTestBuildPythonVersion (passed as BuildPythonVersion), they are prebuilt with it and
+  # installed as wheels.
+  BuildCompiledPackages: false
+  BuildPythonVersion: ''
 
 
 # Please use `$(TargetingString)` to refer to the python packages glob string. This variable is set from resolve-package-targeting.yml.
 steps:
+  # Select the build Python before the lane's Python, so the lane's venv stays first on PATH for tests.
+  # Only lanes that set the LiveTestBuildPythonVersion matrix variable select one; an unset variable is null,
+  # which ne() treats as equal to ''.
+  - ${{ if eq('true', parameters.BuildCompiledPackages) }}:
+    - template: /eng/pipelines/templates/steps/use-python-version.yml
+      parameters:
+        versionSpec: ${{ parameters.BuildPythonVersion }}
+        Condition: and(succeeded(), ne(variables['LiveTestBuildPythonVersion'], ''))
+
+    - pwsh: Write-Host "##vso[task.setvariable variable=LiveTestBuildPython]$((Get-Command python).Source)"
+      displayName: 'Record live-test build Python'
+      condition: and(succeeded(), ne(variables['LiveTestBuildPythonVersion'], ''))
+
   - template: /eng/pipelines/templates/steps/use-python-version.yml
     parameters:
       versionSpec: '${{ parameters.PythonVersion }}'
@@ -59,6 +79,101 @@ steps:
         --unsupported="$(UnsupportedChecks)"
         --override="$(ChecksOverride)"
         --team-project="$(System.TeamProject)"
+
+  - ${{ if eq('true', parameters.BuildCompiledPackages) }}:
+    # Detect compiled packages in the service directory. This runs after Prep Environment installs
+    # eng/ci_tools.txt, so toml_to_json.py has tomli on Python 3.10.
+    - pwsh: |
+        $ErrorActionPreference = 'Stop'
+        $toJson = Join-Path "$(Build.SourcesDirectory)" 'eng/scripts/toml_to_json.py'
+        $found = @()
+        foreach ($dir in "${{ parameters.ServiceDirectory }}".Split('|') | Where-Object { $_ }) {
+          $root = Join-Path "$(Build.SourcesDirectory)" "sdk" $dir.Trim()
+          if (-not (Test-Path $root)) { continue }
+          $found += Get-ChildItem -Path $root -Filter pyproject.toml -Recurse -ErrorAction SilentlyContinue `
+            | Where-Object {
+              $json = python $toJson $_.FullName
+              if ($LASTEXITCODE) { throw "Could not read $($_.FullName)." }
+              $tool = ($json | ConvertFrom-Json).tool
+              $tool -and $tool.PSObject.Properties['cibuildwheel']
+            }
+        }
+        if ($found) {
+          $found | ForEach-Object { Write-Host "Found compiled package: $($_.Directory.Name)" }
+          Write-Host "##vso[task.setvariable variable=CIBUILDWHEEL_DEV_REQ]true"
+        }
+        else {
+          Write-Host "No [tool.cibuildwheel] packages under sdk/${{ parameters.ServiceDirectory }}; nothing to configure."
+        }
+      displayName: 'Check for compiled dev requirements'
+
+  - ${{ if ne(parameters.RustToolchain, 'none') }}:
+    - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
+      parameters:
+        RustToolchain: ${{ parameters.RustToolchain }}
+        ServiceDirectory: ${{ parameters.ServiceDirectory }}
+        ${{ if eq('true', parameters.BuildCompiledPackages) }}:
+          Condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+
+  - ${{ if eq('true', parameters.BuildCompiledPackages) }}:
+    - pwsh: |
+        Write-Host "##vso[task.setvariable variable=CIBW_ARCHS]native"
+        Write-Host "##vso[task.setvariable variable=CIBW_SKIP]pp* *musllinux*"
+        Write-Host "##vso[task.setvariable variable=CIBW_TEST_SKIP]*"
+        # CIBW_ENVIRONMENT_PASS_LINUX, not CIBW_ENVIRONMENT: the latter would clobber the package's
+        # own [tool.cibuildwheel].environment (CFLAGS). PIP_INDEX_URL is set above by use-python-version.yml
+        # and auth-dev-feed.yml.
+        $passVariables = @('PIP_INDEX_URL')
+        if ($env:AZSDK_RUST_TOOLCHAIN) {
+          $passVariables += $env:RUST_ENVIRONMENT_PASS.Split(' ')
+        }
+        Write-Host "##vso[task.setvariable variable=CIBW_ENVIRONMENT_PASS_LINUX]$($passVariables -join ' ')"
+      displayName: 'Configure cibuildwheel for dev requirement builds'
+      condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+      env:
+        ${{ if eq(parameters.RustToolchain, 'ms') }}:
+          RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN BUILD_SOURCEVERSION MSRUSTUP_TOOLCHAIN MSRUSTUP_ACCESS_TOKEN MSRUSTUP_FEED_URL CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+        ${{ elseif eq(parameters.RustToolchain, 'public') }}:
+          RUST_ENVIRONMENT_PASS: AZSDK_RUST_TOOLCHAIN BUILD_SOURCEVERSION CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER
+
+    # Download the Python versions selected by cibuildwheel from the approved feed.
+    # This test job builds only for the current machine's architecture, not ARM64.
+    - task: NuGetAuthenticate@1
+      displayName: 'Authenticate to NuGet feed'
+      condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+
+    - pwsh: |
+        $ErrorActionPreference = 'Stop'
+        $feed = "https://pkgs.dev.azure.com/azure-sdk/public/_packaging/azure-sdk-for-net/nuget/v3/index.json"
+        $cache = Join-Path "$(Agent.TempDirectory)" "cibw-cache"
+        Write-Host "##vso[task.setvariable variable=CIBW_CACHE_PATH]$cache"
+        Write-Host "##vso[task.setvariable variable=AZURESDK_PYTHON_NUGET_FEED]$feed"
+      displayName: 'Pre-provision CPython for cibuildwheel'
+      condition: and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))
+
+    # Runs after set-dev-build.yml applies dev/test-pipeline versions, so the wheels match the sources.
+    # Matrix lanes may use a Python whose cibuildwheel cannot build these packages; build them as
+    # release does (build-package-artifacts.yml) and install the wheels on the lane's Python.
+    - pwsh: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        $venv = Join-Path "$(Agent.TempDirectory)" 'live-build-venv'
+        & "$(LiveTestBuildPython)" -m venv $venv
+        $env:VIRTUAL_ENV = $venv
+        $env:PATH = (Join-Path $venv ($IsWindows ? 'Scripts' : 'bin')) + [IO.Path]::PathSeparator + $env:PATH
+        python -m pip install -r eng/ci_tools.txt
+
+        $wheels = Join-Path "$(Agent.TempDirectory)" 'live-test-wheels'
+        foreach ($dir in "${{ parameters.ServiceDirectory }}".Split('|') | Where-Object { $_ }) {
+          python eng/scripts/run_with_1es_proxy_trust.py sdk_build -d $wheels "$(TargetingString)" --inactive --service="$($dir.Trim())"
+        }
+        Write-Host "##vso[task.setvariable variable=LiveTestWheelDirArg]--wheel_dir=`"$wheels`""
+      displayName: 'Build compiled packages for live tests'
+      condition: and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'), ne(variables['LiveTestBuildPythonVersion'], ''))
+      env:
+        CIBW_BUILD_VERBOSITY: 3
+        TMPDIR: $(Agent.TempDirectory)
+        ${{ insert }}: ${{ parameters.EnvVars }}
 
   - ${{ parameters.BeforeTestSteps }}
 

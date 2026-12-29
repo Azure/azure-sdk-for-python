@@ -66,13 +66,6 @@ _PRIMARY_LIBRARY_NAMES = {
     "libqueryplaninterop.dylib",
 }
 _LICENSE_FILE = "LICENSE"
-_TOOLCHAIN_FILE = "rust-toolchain.toml"
-_MICROSOFT_CHANNEL_PREFIX = "ms-prod-"
-_TOOLCHAIN_CHANNEL = re.compile(r'^channel[ \t]*=[ \t]*"([^"]+)"[ \t]*\r?$', re.MULTILINE)
-_PUBLIC_TOOLCHAIN_HEADER = (
-    "# Public Rust, so anyone can build this source archive with rustup.\n"
-    "# The official build used Microsoft Rust of the same version.\n"
-)
 
 
 def _is_native_library(path: Path, primary_library: str) -> bool:
@@ -757,12 +750,13 @@ def _validate_wheel_license(wheel_path: Path) -> None:
     _require_license(wheel_path.name, names, f"{dist_info}/licenses/{_LICENSE_FILE}", metadata)
 
 
-def _validate_sdist_license(sdist_path: Path) -> None:
+def _validate_sdist_license(sdist_path: Path) -> PurePosixPath:
     """Require the license file at the top of the source archive.
 
     A wheel built from the archive can only include the license if the archive has it.
 
     :param pathlib.Path sdist_path: The finished source archive returned by Maturin.
+    :return: The top-level directory inside the source archive.
     :raises RuntimeError: If the check fails.
     """
     with tarfile.open(sdist_path, "r:gz") as archive:
@@ -772,79 +766,33 @@ def _validate_sdist_license(sdist_path: Path) -> None:
         metadata = metadata_file.read().decode("utf-8") if metadata_file else ""
     root = PurePosixPath(metadata_files[0]).parent if metadata_files else PurePosixPath("")
     _require_license(sdist_path.name, names, f"{root}/{_LICENSE_FILE}", metadata)
+    return root
 
 
-def _prepare_sdist(sdist_path: Path) -> None:
-    """Record the Python revision and select public Rust in the source archive.
-
-    Save AZURE_COSMOS_BUILD_PYTHON_COMMIT in PYTHON_COMMIT. If it is missing
-    or blank, use BUILD_SOURCEVERSION instead. If neither provides a revision
-    and the archive already selects public Rust, leave the archive unchanged.
-
-    Official builds copy ``ms-rust-toolchain.toml`` (``ms-prod-<version>``) over
-    ``rust-toolchain.toml`` before packaging, and Maturin copies that file into
-    the archive. Customers cannot install Microsoft Rust, so the archive gets
-    public Rust of the same version instead.
+def _prepare_sdist(sdist_path: Path, root: PurePosixPath) -> None:
+    """Record BUILD_SOURCEVERSION in PYTHON_COMMIT when available.
 
     :param pathlib.Path sdist_path: The finished source archive returned by Maturin.
-    :raises RuntimeError: If the revision spans multiple lines, or the archive does not have exactly one
-        ``rust-toolchain.toml`` with one ``channel`` line, or selects a
-        Microsoft channel other than ``ms-prod-<version>``.
+    :param pathlib.PurePosixPath root: The top-level directory inside the source archive.
+    :raises RuntimeError: If the revision spans multiple lines.
     """
-    revision = os.getenv("AZURE_COSMOS_BUILD_PYTHON_COMMIT", "").strip() or os.getenv("BUILD_SOURCEVERSION", "").strip()
+    revision = os.getenv("BUILD_SOURCEVERSION", "").strip()
+    if not revision:
+        return
     if "\n" in revision or "\r" in revision:
         raise RuntimeError("The Python revision for the source archive must be a single line.")
-    with tarfile.open(sdist_path, "r:gz") as archive:
-        members = archive.getmembers()
-        toolchains = [member for member in members if PurePosixPath(member.name).parts[1:] == (_TOOLCHAIN_FILE,)]
-        if len(toolchains) != 1:
-            raise RuntimeError(f"{sdist_path.name} must contain exactly one top-level {_TOOLCHAIN_FILE}")
-        toolchain_file = archive.extractfile(toolchains[0])
-        text = toolchain_file.read().decode("utf-8") if toolchain_file else ""
-        channels = list(_TOOLCHAIN_CHANNEL.finditer(text))
-        if len(channels) != 1:
-            raise RuntimeError(f"{_TOOLCHAIN_FILE} in {sdist_path.name} must have exactly one channel line")
-        channel = channels[0]
-        public_data = None
-        if not channel.group(1).startswith("ms-"):
-            if not revision:
-                return
-        elif not channel.group(1).startswith(_MICROSOFT_CHANNEL_PREFIX):
-            raise RuntimeError(
-                f"{_TOOLCHAIN_FILE} in {sdist_path.name} selects '{channel.group(1)}'; "
-                f"expected '{_MICROSOFT_CHANNEL_PREFIX}<version>' or a public Rust version"
-            )
-        else:
-            public_text = (
-                text[: channel.start(1)]
-                + channel.group(1)[len(_MICROSOFT_CHANNEL_PREFIX):]
-                + text[channel.end(1):]
-            )
-            # The Microsoft file's leading comments describe the official build, not the archive.
-            lines = public_text.splitlines(keepends=True)
-            while lines and lines[0].lstrip().startswith("#"):
-                lines.pop(0)
-            public_data = (_PUBLIC_TOOLCHAIN_HEADER + "".join(lines)).encode("utf-8")
-
-        rewritten_path = sdist_path.with_name(sdist_path.name + ".tmp")
-        try:
-            with tarfile.open(rewritten_path, "w:gz") as rewritten:
-                for member in members:
-                    if member is toolchains[0] and public_data is not None:
-                        replacement = copy.copy(member)
-                        replacement.size = len(public_data)
-                        rewritten.addfile(replacement, io.BytesIO(public_data))
-                    else:
-                        rewritten.addfile(member, archive.extractfile(member) if member.isfile() else None)
-                if revision:
-                    data = revision.encode("utf-8")
-                    root = PurePosixPath(toolchains[0].name).parent
-                    marker = tarfile.TarInfo(f"{root}/PYTHON_COMMIT")
-                    marker.size = len(data)
-                    rewritten.addfile(marker, io.BytesIO(data))
-        except BaseException:
-            rewritten_path.unlink(missing_ok=True)
-            raise
+    rewritten_path = sdist_path.with_name(sdist_path.name + ".tmp")
+    try:
+        with tarfile.open(sdist_path, "r:gz") as archive, tarfile.open(rewritten_path, "w:gz") as rewritten:
+            for member in archive:
+                rewritten.addfile(member, archive.extractfile(member) if member.isfile() else None)
+            data = revision.encode("utf-8")
+            marker = tarfile.TarInfo(f"{root}/PYTHON_COMMIT")
+            marker.size = len(data)
+            rewritten.addfile(marker, io.BytesIO(data))
+    except BaseException:
+        rewritten_path.unlink(missing_ok=True)
+        raise
     os.replace(rewritten_path, sdist_path)
 
 
@@ -889,10 +837,10 @@ def build_sdist(
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
     """Build the source archive, check its license, save the Python revision in
-    PYTHON_COMMIT when available, and select public Rust."""
+    PYTHON_COMMIT when available."""
     sdist_name = maturin.build_sdist(sdist_directory, config_settings=config_settings)
-    _validate_sdist_license(Path(sdist_directory) / sdist_name)
-    _prepare_sdist(Path(sdist_directory) / sdist_name)
+    sdist_path = Path(sdist_directory) / sdist_name
+    _prepare_sdist(sdist_path, _validate_sdist_license(sdist_path))
     return sdist_name
 
 

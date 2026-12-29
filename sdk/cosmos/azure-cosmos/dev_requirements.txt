@@ -5,3 +5,4 @@ azure-monitor-opentelemetry
 ../../identity/azure-identity
 -e ../../../eng/tools/azure-sdk-tools
 pytest-timeout>=2.3.1
+maturin==1.15.0

@@ -26,13 +26,9 @@ pub fn archived_commit(path: &std::path::Path) -> Option<String> {
 
 /// Use the revision saved in the source archive first. A customer who builds the
 /// archive in their own pipeline has `BUILD_SOURCEVERSION` set to their own commit,
-/// not ours. Without `PYTHON_COMMIT`, try `AZURE_COSMOS_BUILD_PYTHON_COMMIT`,
-/// then `BUILD_SOURCEVERSION`. If both are missing or blank, use `unknown`.
-pub fn python_commit(
-    archived: Option<&str>,
-    explicit: Option<&str>,
-    build_source_version: Option<&str>,
-) -> String {
+/// not ours. Without `PYTHON_COMMIT`, use `BUILD_SOURCEVERSION` if set,
+/// otherwise use `unknown`.
+pub fn python_commit(archived: Option<&str>, build_source_version: Option<&str>) -> String {
     if let Some(revision) = archived.map(str::trim) {
         assert!(
             !revision.is_empty() && !revision.contains(['\r', '\n']),
@@ -40,11 +36,9 @@ pub fn python_commit(
         );
         return revision.to_string();
     }
-    [explicit, build_source_version]
-        .into_iter()
-        .flatten()
+    build_source_version
         .map(str::trim)
-        .find(|value| !value.is_empty())
+        .filter(|value| !value.is_empty())
         .unwrap_or(UNKNOWN)
         .to_string()
 }
@@ -179,25 +173,22 @@ mod tests {
     }
 
     #[test]
-    fn python_commit_prefers_the_archive_then_the_override_then_the_pipeline() {
-        assert_eq!(
-            python_commit(Some("abc\n"), Some("def"), Some("ghi")),
-            "abc"
-        );
-        assert_eq!(python_commit(None, Some("def"), Some("ghi")), "def");
-        assert_eq!(python_commit(None, Some("  "), Some("ghi")), "ghi");
-        assert_eq!(python_commit(None, None, None), UNKNOWN);
+    fn python_commit_prefers_the_archive_then_the_pipeline() {
+        assert_eq!(python_commit(Some("abc\n"), Some("ghi")), "abc");
+        assert_eq!(python_commit(None, Some(" ghi ")), "ghi");
+        assert_eq!(python_commit(None, Some("  ")), UNKNOWN);
+        assert_eq!(python_commit(None, None), UNKNOWN);
     }
 
     #[test]
     #[should_panic(expected = "must contain one non-empty line")]
     fn blank_archive_revision_does_not_fall_back_to_the_pipeline() {
-        python_commit(Some("  "), None, Some("ghi"));
+        python_commit(Some("  "), Some("ghi"));
     }
 
     #[test]
     #[should_panic(expected = "must contain one non-empty line")]
     fn multiline_archive_revision_is_rejected() {
-        python_commit(Some("abc\ndef"), None, None);
+        python_commit(Some("abc\ndef"), None);
     }
 }
