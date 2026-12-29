@@ -74,9 +74,11 @@ jobs:
         vmImage: $(OSVmImage)
       ${{ else }}:
         image: $(OSVmImage)
+        demands: ImageOverride -equals $(OSVmImage)
       os: ${{ parameters.OSName }}
 
     templateContext:
+      type: validationJob
       # Compiled CodeQL is auto-injected by 1ES but is unsupported on macOS ARM64
       # (and the test jobs do not compile the extension). Mirror the Build_MacOS carve-out.
       ${{ if eq(parameters.OSName, 'macOS') }}:
