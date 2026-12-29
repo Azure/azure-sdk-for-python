@@ -108,7 +108,7 @@ parameters:
     default: false
   - name: UseValidationJobs
     type: boolean
-    default: false
+    default: true
   # Install Rust when live-test requirements build a Rust extension from source: MS Rust in the internal project, public Rust elsewhere.
   # The service must contain exactly one sdk/<ServiceDirectory>/*/rust-toolchain.toml.
   - name: UseRust
