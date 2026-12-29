@@ -267,6 +267,10 @@ def _operation_options(operation):
             }
         elif operation == "execute_item_batch":
             unsupported_headers |= _BATCH_UNSUPPORTED_HEADERS
+        elif operation == "patch_item":
+            # The client builds the patch body, so it also sets the content type.
+            supported = {key: value for key, value in supported.items() if key != "content_type"}
+            unsupported_headers |= {"content-type"}
     return is_read, supported, unsupported_headers
 
 

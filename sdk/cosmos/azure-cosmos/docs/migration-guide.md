@@ -522,6 +522,12 @@ See how to [retry an increment and read the updated order in a batch](../samples
 Skip `patch_item` if there are no changes. An empty list now raises `ValueError`;
 v4 treated it as a successful call that changed nothing.
 
+Remove the `content_type` argument from `patch_item` and the `Content-Type`
+header from `initial_headers`. v4 sent a nonempty `content_type` value
+but ignored the header in `initial_headers`. vNext raises `TypeError` for
+either one, even for `content_type=None`. Keep `patch_operations` unchanged.
+The client builds the request body and sets the header.
+
 v4 rejected a patch with more than 10 operations. Without a filter, the default
 strategy now applies it client-side. Keep filtered and `"ServerSide"` patches
 to 10 operations or fewer.

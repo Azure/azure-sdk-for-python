@@ -350,7 +350,7 @@ examples for both sync and async clients.
 | Header | vNext preview |
 |---|---|
 | `Accept`, `Authorization`, `Cache-Control`, `User-Agent`, `x-ms-date`, `x-ms-version` | The client uses its own values. To add your app's name to `User-Agent`, set `user_agent_suffix` on the client. |
-| `Content-Type` | The client sets it for queries and patch operations. On `create_item`, the service receives your value. For example, `application/query+json` can cause the service to reject the write with HTTP 400. |
+| `Content-Type` | The client sets it for queries. Passing this header in `initial_headers` raises `TypeError` on `patch_item` and `delete_all_items_by_partition_key`. On `create_item`, the service receives your value. For example, `application/query+json` can cause the service to reject the write with HTTP 400. |
 | `x-ms-max-item-count` | A value of `5` requests pages of up to five items. If you also pass `max_item_count=2`, the client requests up to two items per page. |
 | `If-Match`, `If-None-Match` | If the header conflicts with a condition passed as a named argument, the client raises `TypeError`. See [Conditions](#conditional-requests). |
 | `x-ms-cosmos-intended-collection-rid` | The client raises `TypeError`. |
@@ -1961,6 +1961,7 @@ add twice. See [lost write responses](#lost-write-response).
 | **An increment can fail with HTTP 412 even if the customer app didn't supply an ETag.** In v4, Cosmos DB applied the increment directly. By default, for an unfiltered increment, vNext reads the order, changes the quantity and replaces the order only if it hasn't changed since the read. If other writes keep getting in first, vNext stops retrying and raises 412. | After a 412, read the order and retry only if the change is still needed. If many apps update the same order, consider `patch_strategy="ServerSide"`. It doesn't use tracking IDs, so don't repeat the increment if its result is unknown. |
 | **A client-side patch can cost more request units and add `_azsdkPatchTracking` to the stored item.** The client reads the item before saving it. If repeating the patch could change the result, or if you supply `patch_tracking_id`, it also stores the ID in this field to recognize a retry. v4 did neither. | Keep this field unchanged when replacing the item with `replace_item` or `upsert_item`. |
 | **Some increments that v4 accepted fail with HTTP 400 on the client.** Examples are adding `1` to `5.5`, to a missing field, or to `9223372036854775807`. | Use `patch_strategy="ServerSide"` for v4 behavior. These examples give `6.5`, a new field set to `1`, and `9.223372036854776e+18`. Very large numbers can lose precision. |
+| **`patch_item` raises `TypeError` if you pass `content_type` (even `None`) or set `Content-Type` in `initial_headers`.** v4 sent a nonempty `content_type` value but ignored the header in `initial_headers`. | Remove the option or header. Keep `patch_operations` unchanged. The client builds the request body and sets the header. |
 | **`patch_operations` must be a nonempty list of dictionaries.** v4 treated an empty list as a successful call that changed nothing, and accepted a tuple. vNext raises `ValueError` for an empty list and `TypeError` for a tuple. | If there are no changes, skip the call. Otherwise pass a list such as `[{"op": "set", "path": "/status", "value": "shipped"}]`. |
 | **An `If-Match` header in `initial_headers` is now checked.** v4 ignored it. vNext raises `CosmosAccessConditionFailedError` (412) if the ETag is stale. | Pass `etag=order["_etag"]` and `match_condition=MatchConditions.IfNotModified`, which both versions check. |
 | **`If-None-Match` conditions raise `TypeError`.** v4 ignored them and patched the order anyway. This applies to an `If-None-Match` header, `MatchConditions.IfModified` and `MatchConditions.IfMissing`. | To patch only the version that was read, use `MatchConditions.IfNotModified` with the order's ETag. |
@@ -2026,7 +2027,6 @@ def patch_item(
     throughput_bucket: Optional[int] = None,
     if_match: Optional[str] = None,
     access_condition: Optional[Mapping[str, str]] = None,
-    content_type: Optional[str] = None,
     utf8_decoding_mode: Optional[Literal['Strict', 'Lossy']] = None,
     initial_headers: Optional[dict[str, str]] = None,
     excluded_locations: Optional[Sequence[str]] = None,

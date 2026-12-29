@@ -307,14 +307,10 @@ def test_item_write_sends_custom_content_type(item_server, surface, operation):
 
 @pytest.mark.cosmosEmulator
 @pytest.mark.parametrize("surface", ["sync", "async"])
-@pytest.mark.parametrize("content_type,expected", [
-    (None, "application/json-patch+json"),
-    ("application/vnd.contoso.patch+json", "application/vnd.contoso.patch+json"),
-], ids=["default", "custom"])
 @pytest.mark.parametrize("compact", [False, True], ids=["compact-off", "compact-on"])
 @pytest.mark.skip(reason="driver-gap: the driver always sends application/json_patch+json for a patch")
-def test_patch_content_type(item_server, surface, content_type, expected, compact):
-    _check_content_type(item_server, surface, "patch_item", content_type, expected, compact)
+def test_patch_content_type(item_server, surface, compact):
+    _check_content_type(item_server, surface, "patch_item", None, "application/json-patch+json", compact)
 
 
 def _check_content_type(item_server, surface, operation, content_type, expected, compact=False):
@@ -521,7 +517,8 @@ async def _run_scenario(surface, endpoint, scenario, **options):
             item = {"id": "utf8-item", "pk": PK}
             args = {"replace_item": ("utf8-item", item),
                     "patch_item": ("utf8-item", PK, [{"op": "set", "path": "/content", "value": PATCH}])}
-            result = getattr(container, operation)(*args.get(operation, (item,)), content_type=options["content_type"])
+            kwargs = {} if options["content_type"] is None else {"content_type": options["content_type"]}
+            result = getattr(container, operation)(*args.get(operation, (item,)), **kwargs)
             return await result if surface == "async" else result
         recreate = options["recreate"]
         old_field = options.get("old_field", "old")

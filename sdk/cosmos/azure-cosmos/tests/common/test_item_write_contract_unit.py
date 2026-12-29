@@ -445,6 +445,25 @@ def test_headers_for_other_operations_are_rejected_before_sending(writes, operat
     assert writes.nothing_sent
 
 
+@pytest.mark.parametrize("kwargs", [
+    {"content_type": None}, {"content_type": "application/json"},
+    {"initial_headers": {"Content-Type": "application/json"}},
+])
+def test_patch_rejects_content_type_before_sending(writes, kwargs):
+    """The client builds the patch body, so the customer app can't choose its content type."""
+    with pytest.raises(TypeError, match="(?i)content.?type"):
+        writes.call("patch_item", *_args("patch_item"), **kwargs)
+    assert writes.nothing_sent
+
+
+def test_patch_leaves_out_a_client_content_type_header(writes):
+    writes.client._config["headers"] = {"Content-Type": "text/plain", "X-Client": "client"}
+    writes.call("patch_item", *_args("patch_item"))
+    [(prepared, _)] = writes.sent
+    assert prepared.headers == {"x-client": "client"}
+    assert prepared.settings.resource.content_type is None
+
+
 @pytest.mark.parametrize("operation", _ALL_WRITES)
 @pytest.mark.parametrize("timeout", [0, 0.5])
 def test_timeout_below_one_second_is_raised_to_one_second(writes, operation, timeout):

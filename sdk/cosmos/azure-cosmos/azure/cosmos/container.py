@@ -1377,7 +1377,6 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         throughput_bucket: Optional[int] = None,
         if_match: Optional[str] = None,
         access_condition: Optional[Mapping[str, str]] = None,
-        content_type: Optional[str] = None,
         utf8_decoding_mode: Optional[Literal["Strict", "Lossy"]] = None,
         initial_headers: Optional[dict[str, str]] = None,
         excluded_locations: Optional[Sequence[str]] = None,
@@ -1457,15 +1456,15 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
             the Unicode replacement character (U+FFFD).
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :raises ~azure.cosmos.exceptions.CosmosHttpResponseError: The patch operations failed or the item with
             given id does not exist.
-        :raises TypeError: ``retry_write`` (even ``None``), or ``availability_strategy`` (even ``None``
-            or ``False``) was passed, or ``patch_tracking_id`` is not a string or UUID.
+        :raises TypeError: ``retry_write`` or ``content_type`` (even ``None``), or ``availability_strategy``
+            (even ``None`` or ``False``) was passed, or ``initial_headers`` contains ``Content-Type``, or
+            ``patch_tracking_id`` is not a string or UUID.
         :raises ValueError: ``patch_strategy`` or ``patch_tracking_id`` has an invalid value, or
             ``"ClientSide"`` is combined with ``filter_predicate``.
         :returns: A CosmosDict containing the returned item, or an empty CosmosDict when write-response
@@ -1475,7 +1474,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         """
         kwargs = call_options(
             session_capturing_disabled=session_capturing_disabled,
-            if_match=if_match, access_condition=access_condition, content_type=content_type,
+            if_match=if_match, access_condition=access_condition,
             utf8_decoding_mode=utf8_decoding_mode, initial_headers=initial_headers,
             excluded_locations=excluded_locations, timeout=timeout,
         )
