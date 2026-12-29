@@ -432,6 +432,36 @@ async def test_container_read_excluded_regions_apply_to_one_call(asynchronous):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("option,quota,statistics", [
+    ("populate_quota_info", "True", None),
+    ("populate_partition_key_range_statistics", None, "True"),
+], ids=["quota-only", "statistics-only"])
+async def test_container_read_sends_only_requested_metadata_header(asynchronous, option, quota, statistics):
+    from _failover_test_gateway import failover_gateway
+    from azure.cosmos import CosmosClient
+    from azure.cosmos.aio import CosmosClient as AsyncClient
+
+    headers = []
+    with failover_gateway(200, regions=("East US",), container_headers=headers) as (options, _, _):
+        client = (AsyncClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            result = container.read(initial_headers={"x-test-read": "yes"}, **{option: True})
+            assert (await result if asynchronous else result)["id"] == "coll"
+            read, = [h for h in headers if h.get("x-test-read") == "yes"]
+            assert read.get("x-ms-documentdb-populatequotainfo") == quota
+            assert read.get("x-ms-documentdb-populatepartitionstatistics") == statistics
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 async def test_container_read_reports_partition_merge_support(asynchronous):
     """The header is a number in which each bit is one feature. The lowest bit means partition merge."""
     from _failover_test_gateway import failover_gateway

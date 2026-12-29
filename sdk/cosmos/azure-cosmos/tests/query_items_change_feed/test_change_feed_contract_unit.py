@@ -558,6 +558,8 @@ def test_all_versions_and_deletes_returns_change_records(feed):
     ({"is_start_from_beginning": True, "start_time": "Now"}, ValueError, "exclusive"),
     ({"partition_key": "p1", "partition_key_range_id": "0"}, ValueError, "exclusive"),
     ({"mode": "AllVersionsAndDeletes", "start_time": "Beginning"}, ValueError, "must start from 'Now'"),
+    ({"mode": "AllVersionsAndDeletes", "start_time": datetime(2024, 1, 2, 9, tzinfo=timezone.utc)},
+     ValueError, "must start from 'Now'"),
     ({"partition_key": [1, 2, 3, 4]}, ValueError, "one to three"),
     ({"max_item_count": 0}, ValueError, None),
 ])
