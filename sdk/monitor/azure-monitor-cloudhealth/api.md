@@ -1,7 +1,7 @@
 ```py
 namespace azure.monitor.cloudhealth
 
-    class azure.monitor.cloudhealth.DataPlaneClient: implements ContextManager 
+    class azure.monitor.cloudhealth.DataPlaneClient(_GeneratedDataPlaneClient): implements ContextManager 
         data_annotations: DataAnnotationsOperations
         entity: EntityOperations
         entity_health_analysis: EntityHealthAnalysisOperations
@@ -33,7 +33,7 @@ namespace azure.monitor.cloudhealth
 
 namespace azure.monitor.cloudhealth.aio
 
-    class azure.monitor.cloudhealth.aio.DataPlaneClient: implements AsyncContextManager 
+    class azure.monitor.cloudhealth.aio.DataPlaneClient(_GeneratedDataPlaneClient): implements AsyncContextManager 
         data_annotations: DataAnnotationsOperations
         entity: EntityOperations
         entity_health_analysis: EntityHealthAnalysisOperations
