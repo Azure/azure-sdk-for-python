@@ -1,6 +1,6 @@
 # Release History
 
-## 41.11.0b1 (2026-12-24)
+## 41.11.0b1 (2026-12-29)
 
 ### Features Added
 

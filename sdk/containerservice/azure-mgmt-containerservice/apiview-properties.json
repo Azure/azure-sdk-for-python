@@ -675,5 +675,5 @@
         "azure.mgmt.containerservice.operations.VmSkusOperations.list": "Microsoft.ContainerService.VmSkusOperationGroup.list",
         "azure.mgmt.containerservice.aio.operations.VmSkusOperations.list": "Microsoft.ContainerService.VmSkusOperationGroup.list"
     },
-    "CrossLanguageVersion": "21bde218b19b"
+    "CrossLanguageVersion": "e1c689ad1012"
 }

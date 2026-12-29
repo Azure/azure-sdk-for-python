@@ -35,7 +35,7 @@
       ]
     }
   ],
-  "commit": "8a51a44afbc4660e0003de0395fdb9daab617116",
+  "commit": "a0e897439061a0da2b3fd9868f881ad3c40a5837",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/containerservice/resource-manager/Microsoft.ContainerService/aks",
   "emitterVersion": "0.63.13",
