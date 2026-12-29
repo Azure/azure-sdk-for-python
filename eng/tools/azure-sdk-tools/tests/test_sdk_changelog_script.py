@@ -32,6 +32,10 @@ def shell(request):
         "success",
         "input-collision",
         "missing-package",
+        "missing-package-output",
+        "log-directory",
+        "error-stop",
+        "exit-stop",
     ],
 )
 def test_wrapper_uses_error_logs_and_native_exit_status(shell, tmp_path, mode):
@@ -64,12 +68,12 @@ print("detector started", flush=True)
 print("informational stderr", file=sys.stderr, flush=True)
 if mode == "traceback":
     raise RuntimeError("comparison failed without a logging marker")
-if mode == "exit":
+if mode in ("exit", "exit-stop"):
     print("native failure without a logging marker", file=sys.stderr)
     sys.exit(17)
 if mode == "missing":
     sys.exit(0)
-if mode == "error":
+if mode in ("error", "error-stop"):
     print("[ERROR] comparison failed despite native exit zero", flush=True)
 if mode == "warning":
     print("[INFO] [ERROR] diagnostic from the recovered primary comparator", flush=True)
@@ -92,24 +96,42 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
     env["PYTHONPATH"] = str(modules)
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
     env["DETECTOR_TEST_MODE"] = mode
+    if mode == "missing-package-output":
+        package = repo / "missing-package"
     output = changelog if mode == "input-collision" else repo / "output folder" / "changes.json"
-    output.parent.mkdir(exist_ok=True)
-    if mode != "input-collision":
+    if mode == "missing-package-output":
+        output = package / "changes.json"
+    else:
+        output.parent.mkdir(exist_ok=True)
+    if mode not in ("input-collision", "missing-package-output"):
         output.write_text('{"changes": "stale report", "hasBreakingChange": false}', encoding="utf-8")
+    if mode == "log-directory":
+        Path(str(output) + ".log").mkdir()
+    invocation = [
+        "-File",
+        str(SCRIPT),
+        "-SdkRepoPath",
+        str(repo),
+        "-PackagePath",
+        str((package / "missing").relative_to(repo)) if mode == "missing-package" else str(package),
+        "-OutputJsonFile",
+        str(output.relative_to(repo)) if mode == "warning" else str(output),
+    ]
+    if mode.endswith("-stop"):
+        quoted = ["'" + str(path).replace("'", "''") + "'" for path in (SCRIPT, repo, package, output)]
+        invocation = [
+            "-Command",
+            "$ErrorActionPreference = 'Stop'; "
+            f"& {quoted[0]} -SdkRepoPath {quoted[1]} -PackagePath {quoted[2]} -OutputJsonFile {quoted[3]}; "
+            "exit $LASTEXITCODE",
+        ]
     result = subprocess.run(
         [
             shell,
             "-NoLogo",
             "-NoProfile",
             "-NonInteractive",
-            "-File",
-            str(SCRIPT),
-            "-SdkRepoPath",
-            str(repo),
-            "-PackagePath",
-            str((package / "missing").relative_to(repo)) if mode == "missing-package" else str(package),
-            "-OutputJsonFile",
-            str(output.relative_to(repo)) if mode == "warning" else str(output),
+            *invocation,
         ],
         env=env,
         capture_output=True,
@@ -118,6 +140,15 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
         errors="replace",
         timeout=60,
     )
+    assert changelog.read_text() == "# Release History\n"
+    if mode in ("log-directory", "input-collision"):
+        assert result.returncode != 0, result.stdout + result.stderr
+        if mode == "log-directory":
+            assert not output.exists()
+            assert "detector started" not in result.stdout + result.stderr
+        else:
+            assert "[ERROR]" in result.stdout + result.stderr
+        return
     log = Path(str(output) + ".log").read_text(encoding="utf-8-sig")
     if mode in ("success", "warning", "timestamp-warning"):
         assert result.returncode == 0, result.stdout + result.stderr
@@ -127,8 +158,7 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
         assert "[ERROR]" in log
         if mode != "input-collision":
             assert not output.exists()
-    assert changelog.read_text() == "# Release History\n"
-    if mode not in ("input-collision", "missing-package"):
+    if mode not in ("input-collision", "missing-package", "missing-package-output"):
         assert "Running command:" in log
         assert "Python exit code:" in log
         assert "informational stderr" in log
@@ -136,11 +166,11 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
     if mode == "traceback":
         assert "Traceback" in log
         assert "RuntimeError: comparison failed" in log
-    if mode == "exit":
+    if mode in ("exit", "exit-stop"):
         assert result.returncode == 17
         assert "native failure without a logging marker" in log
     if mode in ("warning", "timestamp-warning"):
         assert "[WARNING] primary failed, fallback succeeded" in log
-    if mode == "missing-package":
+    if mode in ("missing-package", "missing-package-output"):
         assert "PackagePath is not a directory" in log
         assert "detector started" not in log

@@ -45,6 +45,7 @@ if ($SdkRepoPath) {
 }
 
 $absolutePackagePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PackagePath)
+$packageExists = Test-Path -LiteralPath $absolutePackagePath -PathType Container
 Write-Host "absolutePackagePath: $absolutePackagePath"
 
 # Resolve the output JSON path to an absolute path (the file may not exist yet)
@@ -73,35 +74,43 @@ $command = "$pythonPath -m packaging_tools.sdk_changelog --package-path $absolut
 Write-Host "running command: $command"
 
 $logFile = "$absoluteOutputJsonFile.log"
-[System.IO.Directory]::CreateDirectory((Split-Path -Parent $logFile)) | Out-Null
-@(
-    "PackagePath: $absolutePackagePath"
-    "OutputJsonFile: $absoluteOutputJsonFile"
-    "Running command: $command"
-) | Out-File -LiteralPath $logFile -Encoding UTF8 -ErrorAction Stop
 $protectedPaths = @("CHANGELOG.md", "stable.json", "current.json") | ForEach-Object {
     Join-Path $absolutePackagePath $_
 }
 if ($absoluteOutputJsonFile -in $protectedPaths) {
     $message = "[ERROR] OutputJsonFile must not overwrite package changelog inputs."
-    Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
-    Write-Error $message
+    Write-Error $message -ErrorAction Continue
     exit 1
 }
-if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf) {
-    Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
+try {
+    if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf) {
+        Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
+    }
+    [System.IO.Directory]::CreateDirectory((Split-Path -Parent $logFile)) | Out-Null
+    @(
+        "PackagePath: $absolutePackagePath"
+        "OutputJsonFile: $absoluteOutputJsonFile"
+        "Running command: $command"
+    ) | Out-File -LiteralPath $logFile -Encoding UTF8 -ErrorAction Stop
 }
-if (-not (Test-Path -LiteralPath $absolutePackagePath -PathType Container)) {
+catch {
+    Write-Error "[ERROR] Could not prepare detector output and log: $_" -ErrorAction Continue
+    exit 1
+}
+if (-not $packageExists) {
     $message = "[ERROR] PackagePath is not a directory: $absolutePackagePath"
     Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
-    Write-Error $message
+    Write-Error $message -ErrorAction Continue
     exit 1
 }
 
 # Capture output first
-$LASTEXITCODE = $null
+$global:LASTEXITCODE = $null
+$savedErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
 $output = & $pythonPath -m packaging_tools.sdk_changelog --package-path $absolutePackagePath --output-json $absoluteOutputJsonFile 2>&1
-$pythonExitCode = $LASTEXITCODE
+$pythonExitCode = $global:LASTEXITCODE
+$ErrorActionPreference = $savedErrorActionPreference
 
 # Display the output
 $output | ForEach-Object { Write-Host $_ }
@@ -113,12 +122,12 @@ $outputString = ($output | ForEach-Object { $_.ToString() }) -join "`n"
 
 if ($outputString -match "(?m)^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d+)? )?\[ERROR\]\s" -or $pythonExitCode -ne 0 -or
     -not (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
-    $message = "[ERROR] SDK change detection failed. See $logFile."
-    Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
-    Write-Error $message
     if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf) {
         Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
     }
+    $message = "[ERROR] SDK change detection failed. See $logFile."
+    Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
+    Write-Error $message -ErrorAction Continue
     $exitCode = if ($pythonExitCode) { $pythonExitCode } else { 1 }
     exit $exitCode
 }
