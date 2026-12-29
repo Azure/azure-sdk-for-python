@@ -72,6 +72,9 @@ parameters:
   - name: DisableAzureResourceCreation
     type: boolean
     default: false
+  - name: UseValidationJobs
+    type: boolean
+    default: false
   - name: RustToolchain
     type: string
     default: none
@@ -79,6 +82,9 @@ parameters:
 
 jobs:
   - job:
+    ${{ if parameters.UseValidationJobs }}:
+      templateContext:
+        type: validationJob
     dependsOn: ${{ parameters.DependsOn }}
     condition: ne(${{ parameters.Matrix }}, '{}')
     strategy:

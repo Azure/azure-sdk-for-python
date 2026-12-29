@@ -106,6 +106,9 @@ parameters:
   - name: PersistOidcToken
     type: boolean
     default: false
+  - name: UseValidationJobs
+    type: boolean
+    default: false
   # Install Rust when live-test requirements build a Rust extension from source: MS Rust in the internal project, public Rust elsewhere.
   # The service must contain exactly one sdk/<ServiceDirectory>/*/rust-toolchain.toml.
   - name: UseRust
@@ -140,6 +143,7 @@ extends:
                         Pool: azsdk-pool
                         AdditionalParameters:
                           ServiceDirectory: ${{ parameters.ServiceDirectory }}
+                          UseValidationJobs: ${{ and(parameters.UseValidationJobs, eq(variables['System.TeamProject'], 'internal')) }}
                           TestResourceDirectories: ${{ parameters.TestResourceDirectories }}
                           DisableAzureResourceCreation: ${{ eq(matrixType, 'fixed') }}
                           PreSteps:
