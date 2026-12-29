@@ -97,7 +97,7 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .agents.enable
 .agents.estimate_optimization_job
 .agents.get
-.agents.get_authorization
+.agents.get_authorization*
 .agents.get_microsoft365_package
 .agents.get_microsoft365_publish_defaults
 .agents.get_optimization_candidate
@@ -105,7 +105,7 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .agents.get_session
 .agents.get_session_log_stream
 .agents.get_version
-.agents.grant_authorization
+.agents.grant_authorization*
 .agents.list
 .agents.list_optimization_candidates
 .agents.list_optimization_jobs
@@ -114,7 +114,7 @@ Alphabetically sorted. An asterisk at the end of the method name means it is a h
 .agents.list_versions
 .agents.promote_optimization_candidate
 .agents.publish_to_microsoft365
-.agents.revoke_authorization
+.agents.revoke_authorization*
 .agents.stop_session
 .agents.unpublish_from_microsoft365
 .agents.update_details
