@@ -890,6 +890,7 @@ class StorageSensitiveHeaderCleanupPolicy(SansIOHTTPPolicy):
         "x-ms-authorization-auxiliary",
         "x-ms-copy-source",
         "x-ms-copy-source-authorization",
+        "x-ms-file-rename-source",
         "x-ms-rename-source",
         "x-ms-encryption-key",
         "x-ms-encryption-key-sha256",
