@@ -110,6 +110,9 @@ jobs:
         vmImage: $(OSVmImage)
       ${{ else }}:
         image: $(OSVmImage)
+        # validationJob passes pool through verbatim, so 1ES PT does not add ImageOverride for it
+        demands:
+          - ImageOverride -equals $(OSVmImage)
       os: ${{ parameters.OSName }}
 
     ${{ if eq(parameters.UsePlatformContainer, 'true') }}:
