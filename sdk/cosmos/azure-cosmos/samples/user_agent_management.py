@@ -4,7 +4,9 @@
 # license information.
 # -------------------------------------------------------------------------
 import time
+from uuid import uuid4
 
+from azure.core import MatchConditions
 import azure.cosmos.cosmos_client as cosmos_client
 from azure.cosmos import exceptions
 from azure.cosmos.http_constants import SubStatusCodes
@@ -198,28 +200,31 @@ def demonstrate_user_agent_in_operations(client, created, custom_suffix="DemoCli
                 raise ValueError(f"Unexpected partition key for {CONTAINER_ID}")
         print(f'Container created/accessed with user agent: {custom_suffix}')
         
-        # Create or upsert an item
+        item_id = str(uuid4())
         item = {
-            'id': 'sample_item_1',
+            'id': item_id,
             'name': 'Sample Item',
             'description': 'Created with custom user agent'
         }
-        container.upsert_item(body=item)
-        print(f'Item created/updated with user agent: {custom_suffix}')
-        
-        # Query items
-        items = list(container.query_items(
-            query="SELECT * FROM c WHERE c.id = @id",
-            parameters=[{"name": "@id", "value": "sample_item_1"}],
-        ))
-        print(f'Query executed with user agent: {custom_suffix}')
-        print(f'Found {len(items)} item(s)')
-        
-        print('\nThese requests include your custom User-Agent suffix')
-        
-        # Cleanup: Delete the item
-        container.delete_item(item='sample_item_1', partition_key='sample_item_1')
-        print(f'\nCleanup: Deleted sample item')
+        created_item = container.create_item(body=item, no_response=False)
+        try:
+            print(f'Item created with user agent: {custom_suffix}')
+            items = list(container.query_items(
+                query="SELECT * FROM c WHERE c.id = @id",
+                parameters=[{"name": "@id", "value": item_id}],
+                partition_key=item_id,
+            ))
+            print(f'Query executed with user agent: {custom_suffix}')
+            print(f'Found {len(items)} item(s)')
+            print('\nThese requests include your custom User-Agent suffix')
+        finally:
+            container.delete_item(
+                item=item_id,
+                partition_key=item_id,
+                etag=created_item["_etag"],
+                match_condition=MatchConditions.IfNotModified,
+            )
+            print('\nCleanup: Deleted sample item')
         
     except Exception as e:
         print(f'Error during operations: {e}')

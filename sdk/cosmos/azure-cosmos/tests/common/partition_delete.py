@@ -35,13 +35,16 @@ def check_partition_delete_http11(request, monkeypatch):
 
 @contextmanager
 def partition_delete_enabled():
-    """Skip the test when partition-key deletion is turned off for the account."""
+    """Skip only when partition-key deletion is optional for this account."""
     try:
         yield
     except CosmosHttpResponseError as error:
-        if error.status_code == 400 and "partition key delete feature is disabled" in str(error).lower():
-            pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
-        raise
+        message = f"{error.http_error_message} {error}".lower()
+        if error.status_code != 400 or "partition key delete feature is disabled" not in message:
+            raise
+        if os.environ.get("COSMOS_REQUIRE_PARTITION_DELETE", "").lower() == "true":
+            raise
+        pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
 
 
 def assert_remaining_items(read_items, expected):

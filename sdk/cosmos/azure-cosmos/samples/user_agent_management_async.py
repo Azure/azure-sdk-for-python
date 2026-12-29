@@ -3,11 +3,14 @@
 # Licensed under the MIT License. See LICENSE.txt in the project root for
 # license information.
 # -------------------------------------------------------------------------
+import asyncio
+from uuid import uuid4
+
+from azure.core import MatchConditions
 from azure.cosmos.aio import CosmosClient
 from azure.cosmos import exceptions
 from azure.cosmos.http_constants import SubStatusCodes
 from azure.cosmos.partition_key import PartitionKey
-import asyncio
 import config
 
 # ----------------------------------------------------------------------------------------------------------
@@ -157,29 +160,32 @@ async def demonstrate_user_agent_in_operations(created):
                     raise ValueError(f"Unexpected partition key for {CONTAINER_ID}")
             print(f'Container created/accessed with user agent: {custom_suffix}')
             
-            # Create or upsert an item
+            item_id = str(uuid4())
             item = {
-                'id': 'async_sample_item_1',
+                'id': item_id,
                 'name': 'Async Sample Item',
                 'description': 'Created with custom user agent in async operation'
             }
-            await container.upsert_item(body=item)
-            print(f'Item created/updated with user agent: {custom_suffix}')
-            
-            # Query items
-            query_iterable = container.query_items(
-                query="SELECT * FROM c WHERE c.id = @id",
-                parameters=[{"name": "@id", "value": "async_sample_item_1"}]
-            )
-            items = [item async for item in query_iterable]
-            print(f'Query executed with user agent: {custom_suffix}')
-            print(f'Found {len(items)} item(s)')
-            
-            print('\nThese requests include your custom User-Agent suffix')
-            
-            # Cleanup: Delete the item
-            await container.delete_item(item='async_sample_item_1', partition_key='async_sample_item_1')
-            print(f'\nCleanup: Deleted sample item')
+            created_item = await container.create_item(body=item, no_response=False)
+            try:
+                print(f'Item created with user agent: {custom_suffix}')
+                query_iterable = container.query_items(
+                    query="SELECT * FROM c WHERE c.id = @id",
+                    parameters=[{"name": "@id", "value": item_id}],
+                    partition_key=item_id,
+                )
+                items = [item async for item in query_iterable]
+                print(f'Query executed with user agent: {custom_suffix}')
+                print(f'Found {len(items)} item(s)')
+                print('\nThese requests include your custom User-Agent suffix')
+            finally:
+                await container.delete_item(
+                    item=item_id,
+                    partition_key=item_id,
+                    etag=created_item["_etag"],
+                    match_condition=MatchConditions.IfNotModified,
+                )
+                print('\nCleanup: Deleted sample item')
             
         except Exception as e:
             print(f'Error during async operations: {e}')

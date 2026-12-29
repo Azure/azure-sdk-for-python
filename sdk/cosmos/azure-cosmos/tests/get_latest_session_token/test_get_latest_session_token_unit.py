@@ -5,6 +5,7 @@
 import ast
 import asyncio
 import json
+from contextlib import AsyncExitStack, ExitStack
 from copy import deepcopy
 from itertools import permutations
 from pathlib import Path
@@ -13,7 +14,9 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
+from azure.core import MatchConditions
 from azure.cosmos import ContainerProxy
+from azure.cosmos._cosmos_responses import CosmosDict
 from azure.cosmos.aio import ContainerProxy as AsyncContainerProxy
 from azure.cosmos._routing.routing_range import Range
 from azure.cosmos._session_token_helpers import get_latest_session_token, parse_session_token
@@ -453,19 +456,32 @@ def test_sample_updates_the_target_cache_key_not_the_last_cached_range(async_cli
     target, other = _range("AA", "BB"), _range("CC", "DD")
     target_key, other_key = json.dumps(target), json.dumps(other)
     cache = {target_key: "0:1#1", other_key: "1:1#1"}
-    response = SimpleNamespace(get_response_headers=lambda: {HttpHeaders.SessionToken: "0:1#2"})
+    response = CosmosDict({"_etag": "created-version"}, response_headers={HttpHeaders.SessionToken: "0:1#2"})
     create = (AsyncMock if async_client else Mock)(return_value=response)
+    delete = AsyncMock() if async_client else Mock()
     container = SimpleNamespace(
-        create_item=create, get_latest_session_token=proxy.get_latest_session_token,
+        create_item=create, delete_item=delete, get_latest_session_token=proxy.get_latest_session_token,
     )
     sample = PACKAGE / "samples" / (
         "session_token_management_async.py" if async_client else "session_token_management.py"
     )
     function = _source_function(
         sample, "perform_create_item_with_cached_session_token",
-        {"json": json, "HttpHeaders": HttpHeaders},
+        {"json": json, "HttpHeaders": HttpHeaders, "MatchConditions": MatchConditions},
     )
-    call = function(cache, container, {"id": "order-42", "pk": "customer-42"}, target)
+    item = {"id": "order-42", "pk": "customer-42"}
+
+    async def run_async():
+        async with AsyncExitStack() as cleanup:
+            await function(cache, container, item, target, cleanup)
+
     if async_client:
-        asyncio.run(call)
+        asyncio.run(run_async())
+    else:
+        with ExitStack() as cleanup:
+            function(cache, container, item, target, cleanup)
+    delete.assert_called_once_with(
+        item="order-42", partition_key="customer-42", etag="created-version",
+        match_condition=MatchConditions.IfNotModified,
+    )
     assert cache == {target_key: "0:1#2", other_key: "1:1#1"}

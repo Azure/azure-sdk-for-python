@@ -13,9 +13,10 @@ import uuid
 
 import pytest
 
+from common.partition_delete import partition_delete_enabled
 from config.clients import create_data_client_async, create_setup_client_async
 
-from azure.cosmos import PartitionKey, _rust, exceptions
+from azure.cosmos import PartitionKey, _rust
 
 
 # The throughput bucket each request asks for.
@@ -84,19 +85,12 @@ class TestHeadersAsync(unittest.IsolatedAsyncioTestCase):
 
         try:
             # delete all items for partition key 1
-            with patch.object(_rust, "delete_all_items_by_partition_key_async",
-                              wraps=_rust.delete_all_items_by_partition_key_async) as operation:
+            with partition_delete_enabled(), patch.object(
+                _rust, "delete_all_items_by_partition_key_async", wraps=_rust.delete_all_items_by_partition_key_async,
+            ) as operation:
                 await data_collection.delete_all_items_by_partition_key(
                     partition_key1,
                     throughput_bucket=request_throughput_bucket_number)
             self.assertEqual(operation.call_args.args[1].settings.throughput_bucket, request_throughput_bucket_number)
-        except exceptions.CosmosHttpResponseError as e:
-            error_text = " ".join(
-                message for message in (getattr(e, "http_error_message", None), str(e))
-                if message
-            ).lower()
-            if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
-                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
-            raise
         finally:
             await self.database.delete_container(created_collection_ref.id)

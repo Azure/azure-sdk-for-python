@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
 import pytest
-from common.partition_delete import assert_remaining_items_async
+from common.partition_delete import assert_remaining_items_async, partition_delete_enabled
 from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
@@ -203,18 +203,9 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
         # add items for partition key 2
         pk2_item = await data_collection.upsert_item(dict(id="item{}".format(3), pk=partition_key2), no_response=False)
 
-        try:
+        with partition_delete_enabled():
             # delete all items for partition key 1
             await data_collection.delete_all_items_by_partition_key(partition_key1)
-        except exceptions.CosmosHttpResponseError as e:
-            error_text = " ".join(
-                message for message in (getattr(e, "http_error_message", None), str(e))
-                if message
-            ).lower()
-            if e.status_code == 400 and "partition key delete feature is disabled" in error_text:
-                await key_db.delete_container(created_collection.id)
-                pytest.skip("environment-gap: partition-key deletion is disabled on this account.")
-            raise
 
         await assert_remaining_items_async(lambda: data_collection.query_items("SELECT * FROM c"), [pk2_item])
 
