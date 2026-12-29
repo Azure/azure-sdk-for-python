@@ -113,6 +113,9 @@ jobs:
         vmImage: $(OSVmImage)
       ${{ else }}:
         image: $(OSVmImage)
+        # 1ES doesn't convert `image` to an ImageOverride demand for validation jobs
+        ${{ if parameters.UseValidationJobs }}:
+          demands: ImageOverride -equals $(OSVmImage)
       os: ${{ parameters.OSName }}
 
     ${{ if eq(parameters.UsePlatformContainer, 'true') }}:

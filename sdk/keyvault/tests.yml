@@ -6,11 +6,16 @@ parameters:
     default:
       - azure-keyvault-secrets
       - azure-keyvault-certificates
+  - name: UseValidationJobs
+    displayName: Run live tests as 1ES Validation Jobs (pilot)
+    type: boolean
+    default: false
 
 extends:
     template: /eng/pipelines/templates/stages/archetype-sdk-tests.yml
     parameters:
       ServiceDirectory: keyvault
+      UseValidationJobs: ${{ parameters.UseValidationJobs }}
       PersistOidcToken: true
       Packages: ${{ parameters.Services }}
       TestTimeoutInMinutes: 240
