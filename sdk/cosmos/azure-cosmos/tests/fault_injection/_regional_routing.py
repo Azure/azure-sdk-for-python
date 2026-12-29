@@ -120,13 +120,15 @@ def rules(rule_id, container_id, account, inject=True):
     ]
 
 
+def endpoint_identity(endpoint):
+    url = urlsplit(endpoint)
+    return url.scheme, url.hostname, url.port
+
+
 def assert_destination(records, endpoint, status):
     assert records, "No item-attempt destination evidence"
     for record in records:
-        actual = urlsplit(record["endpoint"])
-        expected = urlsplit(endpoint)
-        assert (actual.scheme, actual.hostname, actual.port) == (
-            expected.scheme, expected.hostname, expected.port), "Wrong item-attempt destination"
+        assert endpoint_identity(record["endpoint"]) == endpoint_identity(endpoint), "Wrong item-attempt destination"
         assert record["status"] == status, "Unexpected item-attempt status"
 
 

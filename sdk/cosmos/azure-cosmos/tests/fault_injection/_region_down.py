@@ -23,6 +23,7 @@ from fault_injection._regional_routing import (
     TIMEOUT,
     assert_destination,
     emulator_endpoints,
+    endpoint_identity,
     mock_account,
     rules,
     topology,
@@ -31,6 +32,26 @@ from fault_injection._regional_routing import (
 )
 
 CASES = ("read-down", "read-envoy", "mwr-down", "all-reads-down", "all-down")
+
+# How many failures the client allows before later requests of that kind start in another region.
+FAILURES_BEFORE_MOVE = {"read": 10, "write": 5}
+
+# Short failures in the preferred region, and the operations that should then start in the other region.
+RECOVERY_CASES = {
+    # The client reconnects once in the same region, so it takes two failures to move.
+    "connection-errors": (
+        {"operation_type": "UpsertItem", "error_type": "ConnectionError", "hit_limit": 2},
+        {"upsert_item", "read_item"},
+    ),
+    "write-timeouts": (
+        {"operation_type": "UpsertItem", "status_code": 408, "hit_limit": FAILURES_BEFORE_MOVE["write"]},
+        {"upsert_item"},
+    ),
+    "read-timeouts": (
+        {"operation_type": "ReadItem", "status_code": 408, "hit_limit": FAILURES_BEFORE_MOVE["read"]},
+        {"read_item"},
+    ),
+}
 
 
 def outage_rules(case, prefix, container_id, write_endpoint, read_endpoint, inject):
@@ -94,7 +115,61 @@ def assert_fault_evidence(configured, counts, attempts, inject):
             ), f"The outage in {region} was not exercised"
 
 
-async def exercise(request, regional_target, monkeypatch, case, inject, *, asynchronous):
+class RouteHistory:
+    """Check where one client's requests go when the test does not take a region down.
+
+    The first request must start in the preferred region. A request may move to the
+    other region only after a failure that explains the move. The client also
+    remembers failures, so later requests may start in the other region:
+
+    - If it could not connect to a region, reads and writes both avoid that region.
+    - If a region was reached but requests to it kept failing, only that kind of
+      request moves: writes after 5 failures, reads after 10. One timeout is not enough.
+    """
+
+    def __init__(self):
+        self.unreachable = set()
+        self.failures = {"read": 0, "write": 0}
+        self.moved = set()
+
+    def check(self, operation, records, preferred, alternate=None):
+        assert records, "No item-request attempts"
+        kind = "read" if operation == "read_item" else "write"
+        first = endpoint_identity(preferred)
+        allowed = {first} if alternate is None else {first, endpoint_identity(alternate)}
+        start = endpoint_identity(records[0]["endpoint"])
+        if start != first:
+            assert start in allowed and (
+                first in self.unreachable or self.failures[kind] >= FAILURES_BEFORE_MOVE[kind]
+            ), "Wrong initial item-attempt destination"
+            self.moved.add(operation)
+        assert records[-1]["status"] in (200, 201), "Expected a successful final attempt"
+        for previous, current in zip(records, records[1:]):
+            self._check_retry(kind, previous, current, allowed)
+
+    def _check_retry(self, kind, previous, current, allowed):
+        status, sub_status = previous["status"], previous["sub_status"]
+        # A service timeout can trigger failover. A client deadline, partition refresh
+        # or ordinary throttle is not evidence for switching regions.
+        can_switch = (
+            (status == 408 and sub_status != 20008)
+            or (status == 410 and sub_status not in (1002, 1007, 1008))
+            or 500 <= status < 600
+            or (status, sub_status) in ((403, 3), (403, 1008), (404, 1002), (429, 3092))
+        )
+        assert can_switch or status in (410, 429, 449), f"Unexpected retry after {status}/{sub_status}"
+        source, target = endpoint_identity(previous["endpoint"]), endpoint_identity(current["endpoint"])
+        if target == source:
+            return
+        assert can_switch, f"Unexpected region switch after {status}/{sub_status}"
+        assert target in allowed, "Unexpected failover destination"
+        if previous["request_sent"] == "not_sent":
+            self.unreachable.add(source)
+        elif (status, sub_status) != (404, 1002):  # The region is healthy but has not received the write yet.
+            self.failures[kind] += 1
+
+
+async def exercise(request, regional_target, monkeypatch, case, inject, *, asynchronous, recovery=None):
     from fault_injection._regional_routing import isolate
 
     if isolate(request, regional_target):
@@ -104,6 +179,14 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
     prefix = "region-down-" + uuid.uuid4().hex
     configured = outage_rules(case, prefix, observer.id, write_endpoint, read_endpoint, inject)
     multi_write = case in ("mwr-down", "all-down")
+    recovery_rules, expected_moves = [], set()
+    if recovery is not None:
+        assert multi_write and not inject, "Recovery cases need two write regions and no outage"
+        fault, expected_moves = RECOVERY_CASES[recovery]
+        recovery_rules = [{
+            "id": prefix + "-recovery", "region": WRITE_REGION, "container_id": observer.id,
+            "probability": 1.0, **fault,
+        }]
     client_type = AsyncCosmosClient if asynchronous else CosmosClient
     runtime = None
     if multi_write and not inject:
@@ -125,7 +208,8 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
         # With hedging on, a second copy of the read may be sent, so the SDK cannot
         # report that the request was never sent. Turn it off for these checks.
         availability_strategy=False,
-        fault_rules=configured,
+        # The first matching rule is used, so the planned failures come before the unused outage rules.
+        fault_rules=recovery_rules + configured,
     )
 
     async def invoke(function, *args, **kwargs):
@@ -134,6 +218,7 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
     item_id = uuid.uuid4().hex
     item = {"id": item_id, "pk": item_id, "name": "sample document", "key": "value"}
     records, attempts = [], []
+    history = RouteHistory()
     try:
         container = client.get_database_client(database_id).get_container_client(observer.id)
         if asynchronous:
@@ -175,9 +260,12 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             )
             return returned, error, elapsed
 
-        def success(returned, error, destination):
+        def success(operation, returned, error, destination, alternate=None):
             assert error is None, f"Expected failover success, got {error!r}"
             assert_fields(returned, item)
+            if not inject:
+                history.check(operation, records, destination, alternate)
+                return
             successful = [record for record in records if record["status"] in (200, 201)]
             assert successful, "No successful service attempt"
             for record in successful:
@@ -185,10 +273,10 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
 
         if case in ("read-down", "read-envoy"):
             returned, error, _ = await measured("create_item", item, no_response=False)
-            success(returned, error, write_endpoint)
+            success("create_item", returned, error, write_endpoint)
         elif case == "all-reads-down":
             returned, error, _ = await measured("upsert_item", item, no_response=False)
-            success(returned, error, write_endpoint)
+            success("upsert_item", returned, error, write_endpoint)
 
         if inject and case in ("all-down", "all-reads-down"):
             operation = "upsert_item" if multi_write else "read_item"
@@ -201,17 +289,20 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             assert elapsed < TIMEOUT, "An operation deadline must not stand in for exhausted regions"
         else:
             start, reads = time.monotonic(), 0
-            while time.monotonic() - start < READ_SECONDS:
+            # A recovery case also needs enough requests to see where they start after the failures.
+            minimum = recovery_rules[0]["hit_limit"] + 2 if recovery_rules else 1
+            while time.monotonic() - start < READ_SECONDS or reads < minimum:
                 if multi_write:
                     returned, error, _ = await measured("upsert_item", item, no_response=False)
-                    success(returned, error, read_endpoint if inject else write_endpoint)
+                    destination = read_endpoint if inject else write_endpoint
+                    success("upsert_item", returned, error, destination, read_endpoint)
                 returned, error, _ = await measured("read_item", item_id, partition_key=item_id)
                 destination = (
                     (read_endpoint if inject else write_endpoint)
                     if multi_write
                     else (write_endpoint if inject else read_endpoint)
                 )
-                success(returned, error, destination)
+                success("read_item", returned, error, destination, read_endpoint if multi_write else write_endpoint)
                 reads += 1
                 await asyncio.sleep(0.02)
             assert reads > 0
@@ -221,6 +312,10 @@ async def exercise(request, regional_target, monkeypatch, case, inject, *, async
             rule["id"]: fault_rule_hit_count(client, rule["id"]) for rule in configured[1:]
         }
         assert_fault_evidence(configured, counts, attempts, inject)
+        if recovery_rules:
+            assert fault_rule_hit_count(client, recovery_rules[0]["id"]) > 0, "No planned failure happened"
+            # A real failure can move the other kind of request too. RouteHistory rejects any unexplained move.
+            assert expected_moves <= history.moved, "Later requests did not start in the other region"
         if inject and case == "all-down":
             with pytest.raises(exceptions.CosmosResourceNotFoundError) as absent:
                 observer.read_item(item_id, partition_key=item_id)

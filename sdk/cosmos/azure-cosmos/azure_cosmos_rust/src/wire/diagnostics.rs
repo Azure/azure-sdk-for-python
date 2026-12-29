@@ -427,8 +427,8 @@ impl LogDiagnostics {
 }
 
 /// Test-only. Lists each attempt for the fault-injection tests: endpoint,
-/// region, pipeline, transport, status, and which fault rules were checked and
-/// applied. It has full endpoint URLs, so only test builds include it.
+/// region, pipeline, transport, status, whether the request was sent, and which
+/// fault rules were checked and applied. It has full endpoint URLs, so only test builds include it.
 #[cfg(any(test, feature = "test-probes"))]
 pub(super) fn fault_payload<'py>(
     py: Python<'py>,
@@ -457,6 +457,7 @@ pub(super) fn fault_payload<'py>(
                 .map(|status| status.value())
                 .unwrap_or(0),
         )?;
+        row.set_item("request_sent", request.request_sent().as_str())?;
         let evaluations = PyList::empty(py);
         for evaluation in request.fault_injection_evaluations() {
             let entry = PyDict::new(py);
