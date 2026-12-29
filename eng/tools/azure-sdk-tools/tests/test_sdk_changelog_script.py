@@ -19,7 +19,21 @@ def shell(request):
     return executable
 
 
-@pytest.mark.parametrize("mode", ["error", "exit", "traceback", "missing", "warning", "success", "input-collision"])
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "error",
+        "timestamp-error",
+        "exit",
+        "traceback",
+        "missing",
+        "warning",
+        "timestamp-warning",
+        "success",
+        "input-collision",
+        "missing-package",
+    ],
+)
 def test_wrapper_uses_error_logs_and_native_exit_status(shell, tmp_path, mode):
     repo = tmp_path / "SDK repo with spaces"
     package = repo / "azure-mgmt-example"
@@ -34,6 +48,7 @@ def test_wrapper_uses_error_logs_and_native_exit_status(shell, tmp_path, mode):
         """
 import argparse
 import json
+import logging
 import os
 from pathlib import Path
 import sys
@@ -59,6 +74,15 @@ if mode == "error":
 if mode == "warning":
     print("[INFO] [ERROR] diagnostic from the recovered primary comparator", flush=True)
     print("[WARNING] primary failed, fallback succeeded", flush=True)
+if mode.startswith("timestamp-"):
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %X"
+    )
+    if mode == "timestamp-error":
+        logging.error("comparison failed despite native exit zero")
+    else:
+        logging.info("[ERROR] diagnostic from the recovered primary comparator")
+        logging.warning("primary failed, fallback succeeded")
 output.parent.mkdir(parents=True, exist_ok=True)
 output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encoding="utf-8")
 """,
@@ -83,7 +107,7 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
             "-SdkRepoPath",
             str(repo),
             "-PackagePath",
-            str(package),
+            str((package / "missing").relative_to(repo)) if mode == "missing-package" else str(package),
             "-OutputJsonFile",
             str(output.relative_to(repo)) if mode == "warning" else str(output),
         ],
@@ -95,7 +119,7 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
         timeout=60,
     )
     log = Path(str(output) + ".log").read_text(encoding="utf-8-sig")
-    if mode in ("success", "warning"):
+    if mode in ("success", "warning", "timestamp-warning"):
         assert result.returncode == 0, result.stdout + result.stderr
         assert json.loads(output.read_text()) == {"changes": "", "hasBreakingChange": False}
     else:
@@ -104,7 +128,7 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
         if mode != "input-collision":
             assert not output.exists()
     assert changelog.read_text() == "# Release History\n"
-    if mode != "input-collision":
+    if mode not in ("input-collision", "missing-package"):
         assert "Running command:" in log
         assert "Python exit code:" in log
         assert "informational stderr" in log
@@ -115,5 +139,8 @@ output.write_text(json.dumps({"changes": "", "hasBreakingChange": False}), encod
     if mode == "exit":
         assert result.returncode == 17
         assert "native failure without a logging marker" in log
-    if mode == "warning":
+    if mode in ("warning", "timestamp-warning"):
         assert "[WARNING] primary failed, fallback succeeded" in log
+    if mode == "missing-package":
+        assert "PackagePath is not a directory" in log
+        assert "detector started" not in log

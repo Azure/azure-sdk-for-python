@@ -288,16 +288,16 @@ def get_changelog_content(
     """
 
     package_name = package_path.name
+    options = {"enable_log_error": True} if enable_log_error else {}
 
     if not is_arm_sdk(package_name):
         _LOGGER.info(f"Skip changelog generation for data-plane package: {package_name}")
         md_output = "skip changelog generation for data-plane package and please add changelog manually."
-        last_version, _ = get_version_info(package_name)
+        last_version, _ = get_version_info(package_name, **options)
     else:
         tag_is_stable = package_result.get("tagIsStable")
         if tag_is_stable is None:
             tag_is_stable = not judge_tag_preview(str(package_path), package_name)
-        options = {"enable_log_error": True} if enable_log_error else {}
         last_version, last_stable_release = get_version_info(package_name, tag_is_stable, **options)
         _LOGGER.info(
             f"Generating changelog for {package_path} against {last_version or 'initial release'} "

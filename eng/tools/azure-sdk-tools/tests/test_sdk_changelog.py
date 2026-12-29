@@ -399,6 +399,24 @@ def test_detector_accepts_completed_empty_comparison(temp_arm_package):
     assert changelog.read_bytes() == original
 
 
+@pytest.mark.parametrize("detector_mode", [False, True])
+def test_data_plane_lookup_failure_uses_selected_log_policy(tmp_path, detector_mode, caplog):
+    package = tmp_path / "azure-example"
+    package.mkdir()
+    output = package / "changes.json" if detector_mode else None
+    package_result = {"tagIsStable": True}
+    with patch(
+        "pypi_tools.pypi.PyPIClient.get_ordered_versions", side_effect=RuntimeError("PyPI unavailable")
+    ) as lookup:
+        changelog_main(package, package_result=package_result, output_json=output)
+
+    lookup.assert_called_once_with(package.name, **({"allow_missing": True} if detector_mode else {}))
+    record = next(record for record in caplog.records if "PyPI unavailable" in record.message)
+    assert record.levelname == ("ERROR" if detector_mode else "WARNING")
+    assert package_result["version"] == ""
+    assert package_result["changelog"]["content"].startswith("skip changelog generation for data-plane")
+
+
 def test_detector_cli_logs_traceback_for_wrapper(temp_arm_package, monkeypatch, caplog):
     package, _ = temp_arm_package
     monkeypatch.setattr(

@@ -44,12 +44,7 @@ if ($SdkRepoPath) {
     Set-Location -Path $SdkRepoPath
 }
 
-if (-not (Test-Path $PackagePath)) {
-    Write-Error "PackagePath: $PackagePath does not exist"
-    exit 1
-}
-
-$absolutePackagePath = Resolve-Path -Path $PackagePath
+$absolutePackagePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PackagePath)
 Write-Host "absolutePackagePath: $absolutePackagePath"
 
 # Resolve the output JSON path to an absolute path (the file may not exist yet)
@@ -96,6 +91,12 @@ if ($absoluteOutputJsonFile -in $protectedPaths) {
 if (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf) {
     Remove-Item -LiteralPath $absoluteOutputJsonFile -ErrorAction Stop
 }
+if (-not (Test-Path -LiteralPath $absolutePackagePath -PathType Container)) {
+    $message = "[ERROR] PackagePath is not a directory: $absolutePackagePath"
+    Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
+    Write-Error $message
+    exit 1
+}
 
 # Capture output first
 $LASTEXITCODE = $null
@@ -110,7 +111,7 @@ $outputString = ($output | ForEach-Object { $_.ToString() }) -join "`n"
 "$outputString`nPython exit code: $pythonExitCode" |
     Out-File -LiteralPath $logFile -Append -Encoding UTF8 -ErrorAction Stop
 
-if ($outputString -match "(?m)^\[ERROR\]\s" -or $pythonExitCode -ne 0 -or
+if ($outputString -match "(?m)^(?:\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d+)? )?\[ERROR\]\s" -or $pythonExitCode -ne 0 -or
     -not (Test-Path -LiteralPath $absoluteOutputJsonFile -PathType Leaf)) {
     $message = "[ERROR] SDK change detection failed. See $logFile."
     Add-Content -LiteralPath $logFile -Value $message -Encoding UTF8 -ErrorAction Stop
