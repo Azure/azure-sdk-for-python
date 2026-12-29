@@ -64,7 +64,9 @@ async def test_async_block_upload_respects_stream_length(reader, length, expecte
 
 
 @pytest.mark.parametrize("length, expected", [(0, b""), (3, b"sam"), (None, b"sample")])
-def test_public_blob_client_respects_stream_length(length, expected):
+def test_public_blob_client_respects_stream_length(length, expected, monkeypatch):
+    # Exercise the Python upload helper even when the native extension is available.
+    monkeypatch.setattr("azure.storage.blob._blob_client.try_native_upload", lambda **kwargs: None)
     with BlobClient("https://fixture.invalid", "container", "blob") as client:
         client._client.block_blob.upload = Mock(return_value={})
         stream = io.BytesIO(b"sample")
