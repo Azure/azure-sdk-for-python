@@ -351,12 +351,7 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     test = template_step(live["jobs"][0], "build-test.yml")["parameters"]
     assert test["RustToolchain"] == FORWARD_RUST_MODE
     assert test["BuildCompiledPackages"] is True
-    # Matrix values exist only at run time, so the build Python is a runtime coalesce over them.
-    assert test["BuildPythonVersion"] == "$(ResolvedLiveTestBuildPythonVersion)"
-    assert {
-        "name": "ResolvedLiveTestBuildPythonVersion",
-        "value": "$[ coalesce(variables['LiveTestBuildPythonVersion'], variables['PythonVersion']) ]",
-    } in live["jobs"][0]["variables"]
+    assert test["BuildPythonVersion"] == "$(LiveTestBuildPythonVersion)"
     assert {"name": "LiveTestWheelDirArg", "value": ""} in live["jobs"][0]["variables"]
     assert test["AdditionalTestArgs"].endswith(" $(LiveTestWheelDirArg)")
     assert "BeforeTestSteps" not in test
@@ -386,6 +381,15 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     assert lane_python["parameters"]["versionSpec"] == "${{ parameters.PythonVersion }}"
     record = named_step(steps, "Record live-test build Python")
     assert "variable=LiveTestBuildPython]" in record["pwsh"]
+    # Only lanes that set the matrix variable select a separate build Python.
+    opted_in = "and(succeeded(), ne(variables['LiveTestBuildPythonVersion'], ''))"
+    assert build_python["parameters"]["Condition"] == record["condition"] == opted_in
+    assert "Condition" not in lane_python["parameters"]
+    use_python = load_template("steps/use-python-version.yml")
+    assert use_python["parameters"]["Condition"] == "succeeded()"
+    assert next(step for step in use_python["steps"] if step.get("task") == "UsePythonVersion@0")["condition"] == (
+        "${{ parameters.Condition }}"
+    )
     venv = next(
         i
         for i, step in enumerate(steps)
