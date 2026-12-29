@@ -141,13 +141,8 @@ jobs:
         TestProxy: ${{ parameters.TestProxy }}
         TestPipeline: ${{ parameters.TestPipeline }}
         Artifacts: ${{ parameters.Artifacts }}
-        # build-test.yml runs these with the matrix Python and CI tooling dependencies installed.
+        RustToolchain: ${{ parameters.RustToolchain }}
         BeforeTestSteps:
-          - ${{ if ne(parameters.RustToolchain, 'none') }}:
-            - template: /eng/pipelines/templates/steps/install-rust-toolchain.yml
-              parameters:
-                RustToolchain: ${{ parameters.RustToolchain }}
-                ServiceDirectory: ${{ parameters.ServiceDirectory }}
           - ${{ each step in parameters.BeforeTestSteps }}:
             -  ${{ step }}
         AfterTestSteps: ${{ parameters.AfterTestSteps }}
