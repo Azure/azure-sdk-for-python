@@ -64,55 +64,6 @@ def _checkout_backend():
     return _load_build_backend(_BACKEND_PATH)
 
 
-@pytest.mark.parametrize(
-    "module_names",
-    [
-        ("test_query_plan_packaging_unit.py",),
-        ("test_build_configuration_unit.py",),
-        ("test_query_plan_packaging_unit.py", "test_build_configuration_unit.py"),
-        ("test_build_configuration_unit.py", "test_query_plan_packaging_unit.py"),
-    ],
-    ids=["query-plan-only", "configuration-only", "query-plan-first", "configuration-first"],
-)
-def test_build_helpers_import_without_retaining_checkout_path(tmp_path, module_names):
-    """Each build test file can be loaded first, on its own or together with the other,
-    without relying on PYTHONPATH.
-
-    The check runs in a fresh Python process, so a helper module already loaded by
-    this test run cannot hide an import error. Loading a test file must not leave
-    the checkout folder on ``sys.path`` or require the build backend's dependencies.
-    """
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-c",
-            """
-import runpy
-import sys
-from pathlib import Path
-
-original_path = list(sys.path)
-sys.modules["maturin"] = None
-sys.modules["tomli"] = None
-assert "azure_cosmos_package_builder" not in sys.modules
-for argument in sys.argv[1:]:
-    test_path = Path(argument)
-    runpy.run_path(str(test_path))
-    assert sys.path == original_path
-    assert "azure_cosmos_package_builder" not in sys.modules
-""",
-            *(str(Path(__file__).resolve().with_name(name)) for name in module_names),
-        ],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-
-
 def _configure_test_paths(build_backend, monkeypatch, tmp_path):
     """Create a temporary QueryPlanInterop source folder and package folder, and point
     the package builder at them.
@@ -1051,6 +1002,12 @@ def _write_license_entries(write, folder, metadata_name, license_file=True, decl
 
 
 _PUBLIC_TOOLCHAIN = '[toolchain]\nchannel = "1.97"\n'
+_MICROSOFT_TOOLCHAIN = """# Microsoft Rust for official builds.
+[toolchain]
+channel = "ms-prod-1.97"
+profile = "minimal"
+components = ["clippy"]
+"""
 
 
 def _write_sdist(path, toolchain=_PUBLIC_TOOLCHAIN, **license_options):
@@ -1132,14 +1089,14 @@ def test_source_archive_from_official_build_selects_public_toolchain(build_backe
     except ImportError:
         import tomli as tomllib
 
-    microsoft_text = (_BACKEND_PATH.parent / "ms-rust-toolchain.toml").read_text(encoding="utf-8")
-    microsoft = tomllib.loads(microsoft_text)["toolchain"]
     sdist_name = "azure_cosmos-4.17.2.tar.gz"
     monkeypatch.setattr(
         build_backend.maturin, "build_sdist",
-        lambda directory, **_kwargs: _write_sdist(Path(directory) / sdist_name, toolchain=microsoft_text) or sdist_name,
+        lambda directory, **_kwargs: (
+            _write_sdist(Path(directory) / sdist_name, toolchain=_MICROSOFT_TOOLCHAIN) or sdist_name
+        ),
     )
-    _write_sdist(tmp_path / "expected.tar.gz", toolchain=microsoft_text)
+    _write_sdist(tmp_path / "expected.tar.gz", toolchain=_MICROSOFT_TOOLCHAIN)
     expected = _read_sdist(tmp_path / "expected.tar.gz")
 
     assert build_backend.build_sdist(str(tmp_path)) == sdist_name
@@ -1149,9 +1106,9 @@ def test_source_archive_from_official_build_selects_public_toolchain(build_backe
     toolchain_name = "azure_cosmos-4.17.2/rust-toolchain.toml"
     public_text = actual.pop(toolchain_name).decode("utf-8")
     expected.pop(toolchain_name)
-    assert tomllib.loads(public_text)["toolchain"] == dict(
-        microsoft, channel=microsoft["channel"].removeprefix("ms-prod-")
-    )
+    assert tomllib.loads(public_text)["toolchain"] == {
+        "channel": "1.97", "profile": "minimal", "components": ["clippy"]
+    }
     assert "Microsoft Rust for official builds" not in public_text
     assert actual == expected
     assert not list(tmp_path.glob("*.tmp"))

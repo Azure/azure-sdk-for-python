@@ -156,6 +156,10 @@ exclude = [
     "**/__pycache__/**",
     "**/*.py[co]",
     "tests/workloads/**",
+    # These tests check repository files, such as CI pipelines, that the source archive does not include.
+    { path = "tests/common/test_build_configuration_unit.py", format = "sdist" },
+    { path = "tests/common/test_ci_selection_unit.py", format = "sdist" },
+    { path = "tests/common/test_required_ci_unit.py", format = "sdist" },
     "azure/cosmos/_rust.*.so",
     "azure/cosmos/_rust.*.pyd",
     "azure/cosmos/_rust.*.dylib",

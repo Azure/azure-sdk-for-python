@@ -642,6 +642,10 @@ def test_supplemental_checks_require_built_wheel_and_save_results():
     assert f"--results '{results}/unit'" in unit["pwsh"]
     assert "exit $LASTEXITCODE" in unit["pwsh"]
     assert unit["env"]["COSMOSDBCONNECTIONSTRING"] == ""
+    # The packaging tests also run from the source archive.
+    archive_check = unit["pwsh"].partition("azure_cosmos-*.tar.gz")[2]
+    for name in ("test_query_plan_packaging_unit.py", "test_wheel_attributions_unit.py"):
+        assert f"$package/tests/common/{name}" in archive_check
     assert publish["task"] == "PublishTestResults@2"
     assert publish["inputs"]["testResultsFiles"] == f"{results}/unit/pytest.xml"
     assert publish["inputs"]["failTaskOnFailedTests"] is True

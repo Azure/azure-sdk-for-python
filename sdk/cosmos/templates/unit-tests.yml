@@ -3,7 +3,8 @@
 #
 # Runs every Python unit test (files named test_*_unit.py) against the test-probes wheel
 # from prepare-test-probes.yml. The run fails if any test is missing, skipped without an
-# allowed reason, or does not pass.
+# allowed reason, or does not pass. The packaging tests then run again from the source
+# archive, so a file missing from the archive fails the build.
 
 parameters:
   - name: Condition
@@ -15,6 +16,22 @@ steps:
       & '$(CosmosProbePython)' -I sdk/cosmos/azure-cosmos/scripts/run_ci_tests.py unit `
         --require-installed-wheel `
         --results '$(Build.ArtifactStagingDirectory)/cosmos-test-results/unit'
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Run the shipped packaging tests from a new copy of the source archive.
+      $archives = @(Get-ChildItem '$(CosmosProbeWheelDirectory)' -Filter 'azure_cosmos-*.tar.gz')
+      if ($archives.Count -ne 1) {
+        throw "Expected one Cosmos source archive; found $($archives.Count)."
+      }
+      $source = Join-Path '$(Agent.TempDirectory)' "cosmos-source-$([guid]::NewGuid().ToString('N'))"
+      New-Item -ItemType Directory $source | Out-Null
+      # Windows tar works the same for every Python version and rejects paths outside $source.
+      & "$env:SystemRoot/System32/tar.exe" -xzf $archives[0].FullName -C $source
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      $package = Join-Path $source ($archives[0].Name -replace '\.tar\.gz$', '')
+      & '$(CosmosProbePython)' -I -m pytest --noconftest `
+        "$package/tests/common/test_query_plan_packaging_unit.py" `
+        "$package/tests/common/test_wheel_attributions_unit.py"
       exit $LASTEXITCODE
     displayName: Python Unit Tests
     condition: ${{ parameters.Condition }}
