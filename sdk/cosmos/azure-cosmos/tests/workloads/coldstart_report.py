@@ -135,13 +135,13 @@ def main():
     _driver_gate.add_cli_flag(ap)
     args = ap.parse_args()
 
-    container = _connect()
-    stamp = args.stamp or _latest_run_id(container, args.prefix)
-    if not stamp:
-        print(f"ERROR: no {args.prefix}* runs found in the results container.", file=sys.stderr)
-        sys.exit(2)
+    with _connect() as container:
+        stamp = args.stamp or _latest_run_id(container, args.prefix)
+        if not stamp:
+            print(f"ERROR: no {args.prefix}* runs found in the results container.", file=sys.stderr)
+            sys.exit(2)
 
-    cells, prov_info, sample_info = _aggregate(container, args.prefix, stamp)
+        cells, prov_info, sample_info = _aggregate(container, args.prefix, stamp)
     if not cells:
         print(
             f"ERROR: no cold-start rows (with cold_first_ms) found for stamp {stamp}.",

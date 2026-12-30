@@ -3425,6 +3425,50 @@ def test_latency_report_closes_results_client(modules, monkeypatch, outcome):
     assert events == ["enter", "close"]
 
 
+@pytest.mark.parametrize("name,workload", [
+    ("mixed_report", "mixed-blend-driver"),
+    ("coldstart_report", "cold-read-driver"),
+])
+@pytest.mark.parametrize("latest", [True, False])
+def test_report_queries_use_open_results_client(modules, monkeypatch, name, workload, latest):
+    """The mixed and cold-start reports open the results client, run their queries, then
+    close it. This works both when the report finds the latest run itself and when
+    `--stamp` names the run. Only the client is fake; the connection helper is real.
+    """
+    workload_id = f"{workload}-{STAMP}"
+    row = measurement(modules, workload_id=workload_id, cold_first_ms=1, cold_first_n_ms=[1, 2])
+    events = []
+
+    class Client:
+        def __enter__(self):
+            events.append("open")
+            return self
+
+        def __exit__(self, *_):
+            events.append("close")
+
+        def get_database_client(self, _):
+            return self
+
+        def get_container_client(self, _):
+            return self
+
+        def query_items(self, *args, **kwargs):
+            events.append("query")
+            if latest and events.count("query") == 1:
+                return [workload_id]
+            return [row]
+
+    monkeypatch.setenv("RESULTS_COSMOS_URI", "https://example.invalid")
+    monkeypatch.setenv("RESULTS_COSMOS_KEY", "test-key")
+    monkeypatch.setattr(modules["latency_report"], "CosmosClient", lambda uri, key: Client())
+    monkeypatch.setattr(sys, "argv", [name] if latest else [name, "--stamp", STAMP])
+    with pytest.raises(SystemExit) as result:
+        modules[name].main()
+    assert result.value.code == 0
+    assert events == ["open"] + ["query"] * (2 if latest else 1) + ["close"]
+
+
 @pytest.mark.parametrize("kind, has_counters, passes", [
     ("probe", True, True),
     ("probe", False, False),
