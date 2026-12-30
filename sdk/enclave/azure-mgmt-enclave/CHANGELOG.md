@@ -1,5 +1,25 @@
 # Release History
 
+## 2.0.0b2 (2026-12-30)
+
+### Features Added
+
+  - Package API versions: Microsoft.Mission: `2026-11-01-preview`.
+  - Client `EnclaveMgmtClient` added operation group `catalog_services`
+  - Client `EnclaveMgmtClient` added operation group `service_catalog`
+  - Model `VirtualEnclavePatchProperties` added property `dns_servers`
+  - Model `VirtualEnclaveProperties` added property `dns_servers`
+  - Added model `CatalogServiceProperties`
+  - Added model `CatalogServiceResource`
+  - Added model `ProxyResource`
+  - Added model `ServiceCatalogItem`
+  - Added model `ServiceCatalogPatchModel`
+  - Added model `ServiceCatalogPatchProperties`
+  - Added model `ServiceCatalogProperties`
+  - Added model `ServiceCatalogResource`
+  - Added operation group `CatalogServicesOperations`
+  - Added operation group `ServiceCatalogOperations`
+
 ## 2.0.0b1 (2026-12-04)
 
 ### Features Added

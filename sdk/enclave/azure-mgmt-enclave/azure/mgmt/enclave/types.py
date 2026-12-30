@@ -265,7 +265,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ExtensionResource(Resource):
+class ExtensionResource(Resource, total=False):
     """The base extension resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -282,7 +282,7 @@ class ExtensionResource(Resource):
     """
 
 
-class ApprovalResource(ExtensionResource):
+class ApprovalResource(ExtensionResource, total=False):
     """Approval Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -585,7 +585,7 @@ class CommunityEndpointProperties(TypedDict, total=False):
      surfaced for audit transparency."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -611,7 +611,7 @@ class TrackedResource(Resource):
     """The geo-location where the resource lives. Required."""
 
 
-class CommunityEndpointResource(TrackedResource):
+class CommunityEndpointResource(TrackedResource, total=False):
     """CommunityEndpoint Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -796,7 +796,7 @@ class CommunityProperties(TypedDict, total=False):
     """Address spaces list."""
 
 
-class CommunityResource(TrackedResource):
+class CommunityResource(TrackedResource, total=False):
     """Community Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -909,7 +909,7 @@ class DedicatedHubProperties(TypedDict, total=False):
      \"Accepted\", \"Creating\", \"Deleting\", \"NotSpecified\", \"Running\", and \"Updating\"."""
 
 
-class DedicatedHubResource(TrackedResource):
+class DedicatedHubResource(TrackedResource, total=False):
     """DedicatedHub Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1008,7 +1008,7 @@ class EnclaveConnectionProperties(TypedDict, total=False):
      \"Manual\"."""
 
 
-class EnclaveConnectionResource(TrackedResource):
+class EnclaveConnectionResource(TrackedResource, total=False):
     """EnclaveConnection Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1155,7 +1155,7 @@ class EnclaveEndpointProperties(TypedDict, total=False):
     """Whether update mode is automatic or manual. Known values are: \"Automatic\" and \"Manual\"."""
 
 
-class EnclaveEndpointResource(TrackedResource):
+class EnclaveEndpointResource(TrackedResource, total=False):
     """EnclaveEndpoint Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1181,7 +1181,7 @@ class EnclaveEndpointResource(TrackedResource):
     """The resource-specific properties for this resource."""
 
 
-class EnclaveResource(TrackedResource):
+class EnclaveResource(TrackedResource, total=False):
     """Virtual Enclave Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1525,6 +1525,132 @@ class RoleAssignmentItem(TypedDict, total=False):
     """Condition under which the principal can be granted permission."""
 
 
+class ServiceCatalogItem(TypedDict, total=False):
+    """Service Catalog Item.
+
+    :ivar serviceName: Service name. Required.
+    :vartype serviceName: str
+    :ivar version: Version of the service. If omitted, the newest active version is used, which
+     upgrades an installed service. To keep an installed service unchanged, specify its installed
+     version.
+    :vartype version: str
+    :ivar availableVersions: Active versions of this service, newest first. Any of these can be set
+     as version. If version is not the first entry, an update is available; if version is not in the
+     list, the installed version is retired.
+    :vartype availableVersions: list[str]
+    :ivar templateSpecId: Template spec resource ID.
+    :vartype templateSpecId: str
+    """
+
+    serviceName: Required[str]
+    """Service name. Required."""
+    version: str
+    """Version of the service. If omitted, the newest active version is used, which upgrades an
+     installed service. To keep an installed service unchanged, specify its installed version."""
+    availableVersions: list[str]
+    """Active versions of this service, newest first. Any of these can be set as version. If version
+     is not the first entry, an update is available; if version is not in the list, the installed
+     version is retired."""
+    templateSpecId: str
+    """Template spec resource ID."""
+
+
+class ServiceCatalogPatchModel(TypedDict, total=False):
+    """Service Catalog Patch Resource.
+
+    :ivar properties: The ServiceCatalog resource properties.
+    :vartype properties: "ServiceCatalogPatchProperties"
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    """
+
+    properties: "ServiceCatalogPatchProperties"
+    """The ServiceCatalog resource properties."""
+    tags: dict[str, str]
+    """Resource tags."""
+
+
+class ServiceCatalogPatchProperties(TypedDict, total=False):
+    """Service Catalog patchable Properties.
+
+    :ivar services: The complete set of services in the service catalog. When sent, the list
+     replaces the installed services as a whole: listed services are installed or updated, and
+     installed services not in the list are removed; an empty list removes all services. Each
+     serviceName (case-insensitive) may appear at most once. To keep an installed service unchanged,
+     list it with its installed version; this is accepted even if that version is no longer offered.
+     Omitting services leaves the installed services unchanged.
+    :vartype services: list["ServiceCatalogItem"]
+    """
+
+    services: list["ServiceCatalogItem"]
+    """The complete set of services in the service catalog. When sent, the list replaces the installed
+     services as a whole: listed services are installed or updated, and installed services not in
+     the list are removed; an empty list removes all services. Each serviceName (case-insensitive)
+     may appear at most once. To keep an installed service unchanged, list it with its installed
+     version; this is accepted even if that version is no longer offered. Omitting services leaves
+     the installed services unchanged."""
+
+
+class ServiceCatalogProperties(TypedDict, total=False):
+    """Describes the properties of a Service Catalog.
+
+    :ivar provisioningState: The status of the last operation. Known values are: "Succeeded",
+     "Failed", "Canceled", "Accepted", "Creating", "Deleting", "NotSpecified", "Running", and
+     "Updating".
+    :vartype provisioningState: Union[str, "ProvisioningState"]
+    :ivar managedResourceGroupName: Managed resource group name.
+    :vartype managedResourceGroupName: str
+    :ivar managedOnBehalfOfConfiguration: Managed On Behalf Of Configuration.
+    :vartype managedOnBehalfOfConfiguration: "ManagedOnBehalfOfConfiguration"
+    :ivar services: The complete set of services in the service catalog. Each serviceName
+     (case-insensitive) may appear at most once; an empty list means an empty catalog. On create or
+     update, listed services are installed or updated, and installed services not in the list are
+     removed. To keep an installed service unchanged, list it with its installed version; this is
+     accepted even if that version is no longer offered. Required.
+    :vartype services: list["ServiceCatalogItem"]
+    """
+
+    provisioningState: Union[str, "ProvisioningState"]
+    """The status of the last operation. Known values are: \"Succeeded\", \"Failed\", \"Canceled\",
+     \"Accepted\", \"Creating\", \"Deleting\", \"NotSpecified\", \"Running\", and \"Updating\"."""
+    managedResourceGroupName: str
+    """Managed resource group name."""
+    managedOnBehalfOfConfiguration: "ManagedOnBehalfOfConfiguration"
+    """Managed On Behalf Of Configuration."""
+    services: Required[list["ServiceCatalogItem"]]
+    """The complete set of services in the service catalog. Each serviceName (case-insensitive) may
+     appear at most once; an empty list means an empty catalog. On create or update, listed services
+     are installed or updated, and installed services not in the list are removed. To keep an
+     installed service unchanged, list it with its installed version; this is accepted even if that
+     version is no longer offered. Required."""
+
+
+class ServiceCatalogResource(TrackedResource, total=False):
+    """ServiceCatalog Model Resource.
+
+    :ivar id: Fully qualified resource ID for the resource. Ex -
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}.
+    :vartype id: str
+    :ivar name: The name of the resource.
+    :vartype name: str
+    :ivar type: The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or
+     "Microsoft.Storage/storageAccounts".
+    :vartype type: str
+    :ivar systemData: Azure Resource Manager metadata containing createdBy and modifiedBy
+     information.
+    :vartype systemData: "SystemData"
+    :ivar tags: Resource tags.
+    :vartype tags: dict[str, str]
+    :ivar location: The geo-location where the resource lives. Required.
+    :vartype location: str
+    :ivar properties: The resource-specific properties for this resource. Required.
+    :vartype properties: "ServiceCatalogProperties"
+    """
+
+    properties: Required["ServiceCatalogProperties"]
+    """The resource-specific properties for this resource. Required."""
+
+
 class SubnetConfiguration(TypedDict, total=False):
     """Subnet Configuration.
 
@@ -1721,7 +1847,7 @@ class TransitHubProperties(TypedDict, total=False):
      \"AzureFirewall\"."""
 
 
-class TransitHubResource(TrackedResource):
+class TransitHubResource(TrackedResource, total=False):
     """TransitHub Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1881,6 +2007,10 @@ class VirtualEnclavePatchProperties(TypedDict, total=False):
     :vartype addressSpaces: list["AddressSpaceEntry"]
     :ivar subnetConfigurations: Subnet configurations for the enclave network.
     :vartype subnetConfigurations: list["SubnetConfiguration"]
+    :ivar dnsServers: Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or
+     omitting the property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves
+     the current setting unchanged.
+    :vartype dnsServers: list[str]
     :ivar enclaveDefaultSettings: Enclave default settings.
     :vartype enclaveDefaultSettings: "EnclaveDefaultSettingsPatchModel"
     :ivar maintenanceModeConfiguration: Maintenance Mode configuration.
@@ -1914,6 +2044,10 @@ class VirtualEnclavePatchProperties(TypedDict, total=False):
      these entries exactly as provided; allocated values are reported in computedAddressSpaces."""
     subnetConfigurations: list["SubnetConfiguration"]
     """Subnet configurations for the enclave network."""
+    dnsServers: list[str]
+    """Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or omitting the
+     property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves the current
+     setting unchanged."""
     enclaveDefaultSettings: "EnclaveDefaultSettingsPatchModel"
     """Enclave default settings."""
     maintenanceModeConfiguration: "MaintenanceModeConfigurationPatchModel"
@@ -1970,6 +2104,10 @@ class VirtualEnclaveProperties(TypedDict, total=False):
     :ivar allowSubnetCommunication: Whether subnets within the enclave can communicate with each
      other.
     :vartype allowSubnetCommunication: bool
+    :ivar dnsServers: Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or
+     omitting the property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves
+     the current setting unchanged.
+    :vartype dnsServers: list[str]
     :ivar enclaveDefaultSettings: Enclave default settings.
     :vartype enclaveDefaultSettings: "EnclaveDefaultSettingsModel"
     :ivar maintenanceModeConfiguration: Maintenance Mode configuration.
@@ -2022,6 +2160,10 @@ class VirtualEnclaveProperties(TypedDict, total=False):
     """Subnet configurations for the enclave network."""
     allowSubnetCommunication: bool
     """Whether subnets within the enclave can communicate with each other."""
+    dnsServers: list[str]
+    """Ordered list of up to 20 unique IPv4 DNS server addresses. An empty list, or omitting the
+     property on PUT, uses Azure-provided DNS. On PATCH, omitting the property leaves the current
+     setting unchanged."""
     enclaveDefaultSettings: "EnclaveDefaultSettingsModel"
     """Enclave default settings."""
     maintenanceModeConfiguration: "MaintenanceModeConfigurationModel"
@@ -2081,7 +2223,7 @@ class WorkloadProperties(TypedDict, total=False):
     """Managed On Behalf Of Configuration."""
 
 
-class WorkloadResource(TrackedResource):
+class WorkloadResource(TrackedResource, total=False):
     """Workload Model Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -

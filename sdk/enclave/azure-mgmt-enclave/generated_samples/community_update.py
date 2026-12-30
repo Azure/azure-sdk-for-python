@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -34,6 +35,12 @@ def main():
         resource_group_name="rgopenapi",
         community_name="TestMyCommunity",
         properties={
+            "identity": {
+                "type": "SystemAssigned,UserAssigned",
+                "userAssignedIdentities": {
+                    "/subscriptions/subid/resourceGroups/default-azurebatch-japaneast/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id1": {}
+                },
+            },
             "properties": {
                 "addressSpaces": ["10.0.0.0/16", "10.1.0.0/16"],
                 "approvalSettings": {
@@ -74,7 +81,7 @@ def main():
                         "roleDefinitionId": "18d7d88d-d35e-4fb5-a5c3-7773c20a72d9",
                     },
                 ],
-                "dnsServers": ["azure.net"],
+                "dnsServers": ["10.0.0.4"],
                 "governedServiceList": [
                     {"enforcement": "Enabled", "option": "Allow", "policyAction": "None", "serviceId": "AKS"},
                     {"enforcement": "Enabled", "option": "Allow", "policyAction": "None", "serviceId": "AppService"},
@@ -117,6 +124,7 @@ def main():
                         "serviceId": "DataConnectors",
                     },
                 ],
+                "subnetJoinPolicyMode": "Deny",
             },
             "tags": {"sampletag": "samplevalue"},
         },
@@ -124,6 +132,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-10-01-preview/Community_Update.json
+# x-ms-original-file: 2026-11-01-preview/Community_Update.json
 if __name__ == "__main__":
     main()

@@ -21,12 +21,14 @@ from .._utils.serialization import Deserializer, Serializer
 from ._configuration import EnclaveMgmtClientConfiguration
 from .operations import (
     ApprovalOperations,
+    CatalogServicesOperations,
     CommunityEndpointsOperations,
     CommunityOperations,
     DedicatedHubOperations,
     EnclaveConnectionOperations,
     EnclaveEndpointsOperations,
     Operations,
+    ServiceCatalogOperations,
     TransitHubOperations,
     VirtualEnclaveOperations,
     WorkloadOperations,
@@ -63,6 +65,10 @@ class EnclaveMgmtClient:  # pylint: disable=too-many-instance-attributes,docstri
     :vartype community_endpoints: azure.mgmt.enclave.aio.operations.CommunityEndpointsOperations
     :ivar dedicated_hub: DedicatedHubOperations operations
     :vartype dedicated_hub: azure.mgmt.enclave.aio.operations.DedicatedHubOperations
+    :ivar service_catalog: ServiceCatalogOperations operations
+    :vartype service_catalog: azure.mgmt.enclave.aio.operations.ServiceCatalogOperations
+    :ivar catalog_services: CatalogServicesOperations operations
+    :vartype catalog_services: azure.mgmt.enclave.aio.operations.CatalogServicesOperations
     :ivar approval: ApprovalOperations operations
     :vartype approval: azure.mgmt.enclave.aio.operations.ApprovalOperations
     :param credential: Credential used to authenticate requests to the service. Required.
@@ -75,7 +81,7 @@ class EnclaveMgmtClient:  # pylint: disable=too-many-instance-attributes,docstri
      None.
     :paramtype cloud_setting: ~azure.core.AzureClouds
     :keyword api_version: The API version to use for this operation. Known values are
-     "2026-10-01-preview" and None. Default value is None. If not set, the operation's default API
+     "2026-11-01-preview" and None. Default value is None. If not set, the operation's default API
      version will be used. Note that overriding this default value may result in unsupported
      behavior.
     :paramtype api_version: str
@@ -147,6 +153,10 @@ class EnclaveMgmtClient:  # pylint: disable=too-many-instance-attributes,docstri
             self._client, self._config, self._serialize, self._deserialize
         )
         self.dedicated_hub = DedicatedHubOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.service_catalog = ServiceCatalogOperations(self._client, self._config, self._serialize, self._deserialize)
+        self.catalog_services = CatalogServicesOperations(
+            self._client, self._config, self._serialize, self._deserialize
+        )
         self.approval = ApprovalOperations(self._client, self._config, self._serialize, self._deserialize)
 
     def send_request(

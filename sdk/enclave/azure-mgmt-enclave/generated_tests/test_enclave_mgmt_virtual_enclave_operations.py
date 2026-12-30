@@ -74,6 +74,7 @@ class TestEnclaveMgmtVirtualEnclaveOperations(AzureMgmtRecordedTestCase):
                     "bastionEnabled": bool,
                     "computedAddressSpaces": [{"addressSpace": "str", "ownership": "str", "prefixLength": 0}],
                     "dedicatedHubResourceId": "str",
+                    "dnsServers": ["str"],
                     "enclaveDefaultSettings": {
                         "diagnosticDestination": "str",
                         "keyVaultResourceId": "str",
@@ -189,6 +190,7 @@ class TestEnclaveMgmtVirtualEnclaveOperations(AzureMgmtRecordedTestCase):
                     },
                     "bastionEnabled": bool,
                     "dedicatedHubResourceId": "str",
+                    "dnsServers": ["str"],
                     "enclaveDefaultSettings": {"diagnosticDestination": "str"},
                     "enclaveRoleAssignments": [
                         {"roleDefinitionId": "str", "condition": "str", "principals": [{"id": "str", "type": "str"}]}
