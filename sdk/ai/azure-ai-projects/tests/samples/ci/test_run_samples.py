@@ -64,13 +64,10 @@ def live_job_state(monkeypatch):
     state["plan"]["environmentBindings"].extend(bindings)
     monkeypatch.setenv("AZURE_TEST_RUN_LIVE", "true")
     monkeypatch.setenv("AZURE_SKIP_LIVE_RECORDING", "true")
-    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", state["subscriptionId"])
-    monkeypatch.setenv("AZURE_TENANT_ID", state["tenantId"])
+    # Decoy Library values: the target comes only from the deployment state.
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "99999999-9999-9999-9999-999999999999")
+    monkeypatch.setenv("AZURE_TENANT_ID", "88888888-8888-8888-8888-888888888888")
     monkeypatch.setenv("SAMPLE_QUEUE_NAME", state["plan"]["queueName"])
-    monkeypatch.setenv(
-        "LLM_VALIDATION_PROJECT_ENDPOINT",
-        "https://validator.services.ai.azure.com/api/projects/test",
-    )
     return state
 
 
@@ -311,46 +308,12 @@ def test_readiness_probe_limits_the_read_request(readiness_probe):
     client.agents.list.assert_called_once_with(limit=1, connection_timeout=10, read_timeout=30, retry_total=0)
 
 
-@pytest.mark.parametrize(
-    "value",
-    [
-        "",
-        "$(LLM_VALIDATION_PROJECT_ENDPOINT)",
-        "https://example.services.ai.azure.com",
-        "http://example.services.ai.azure.com/api/projects/validator",
-        "https://example.services.ai.azure.com/api/projects/validator?token=do-not-log",
-        " https://example.services.ai.azure.com/api/projects/validator",
-    ],
-)
-def test_external_validation_endpoint_is_required_without_echoing_invalid_values(monkeypatch, value):
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", value)
-    with pytest.raises(ValueError, match="pipeline environment variable") as failure:
-        run_samples.require_validation_endpoint()
-    assert "do-not-log" not in str(failure.value)
-    assert "example.services" not in str(failure.value)
-
-
-def test_endpoint_preflight_never_calls_azure_or_starts_samples(monkeypatch, capsys):
-    endpoint = "https://external-validator.services.ai.azure.com/api/projects/validator"
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", endpoint)
-    monkeypatch.setattr(run_samples.sys, "argv", ["run_samples.py", "--check-validation-config"])
-    readiness = Mock(side_effect=AssertionError("Configuration preflight must not call Azure."))
-    sample_process = Mock(side_effect=AssertionError("Configuration preflight must not start pytest."))
-    monkeypatch.setattr(run_samples, "wait_for_project", readiness)
-    monkeypatch.setattr(run_samples.subprocess, "run", sample_process)
-    assert run_samples.main() == 0
-    assert endpoint not in capsys.readouterr().out
-    readiness.assert_not_called()
-    sample_process.assert_not_called()
-
-
-def test_external_validation_endpoint_is_env_only_in_real_runner_invocation(tmp_path, monkeypatch):
-    endpoint = "https://external-validator.services.ai.azure.com/api/projects/validator"
+def test_real_runner_invocation_uses_state_target_and_drops_secrets(tmp_path, monkeypatch):
     state = ready_state()
     state_path = tmp_path / "state.json"
     state_path.write_text(json.dumps(state), encoding="utf-8")
     junit = tmp_path / "results.xml"
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", endpoint)
+    monkeypatch.delenv("LLM_VALIDATION_PROJECT_ENDPOINT", raising=False)
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", state["subscriptionId"])
     monkeypatch.setenv("AZURE_TENANT_ID", state["tenantId"])
     monkeypatch.setenv("SAMPLE_QUEUE_NAME", "q1")
@@ -362,9 +325,8 @@ def test_external_validation_endpoint_is_env_only_in_real_runner_invocation(tmp_
     process = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(run_samples.subprocess, "run", process)
     assert run_samples.main() == 0
-    command = process.call_args.args[0]
     environment = process.call_args.kwargs["env"]
-    assert environment["LLM_VALIDATION_PROJECT_ENDPOINT"] == endpoint
+    assert "LLM_VALIDATION_PROJECT_ENDPOINT" not in environment
     assert environment["AZURE_SUBSCRIPTION_ID"] == state["subscriptionId"]
     assert environment["AZURE_TENANT_ID"] == state["tenantId"]
     assert environment["AZURE_TEST_USE_CLI_AUTH"] == "true"
@@ -376,8 +338,6 @@ def test_external_validation_endpoint_is_env_only_in_real_runner_invocation(tmp_
     assert "MCP_GITHUB_PAT" not in environment
     assert "PROJ_CONN_OPEN_API_KEY" not in environment
     assert "SYSTEM_ACCESSTOKEN" not in environment
-    assert all(endpoint not in argument and "llm-validation-project-endpoint" not in argument for argument in command)
-    assert endpoint not in state_path.read_text(encoding="utf-8")
     assert state["environment"] == ready_state()["environment"]
 
 
@@ -404,11 +364,10 @@ def test_runner_rejects_missing_or_invalid_target(value, key, label):
 
 
 @pytest.mark.parametrize("variable", ["AZURE_SUBSCRIPTION_ID", "AZURE_TENANT_ID"])
-def test_runner_rejects_task_target_change_before_readiness(tmp_path, monkeypatch, variable):
+def test_runner_ignores_library_target_and_uses_the_deployment_state(tmp_path, monkeypatch, variable):
     state = ready_state()
     state_path = tmp_path / "state.json"
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", "https://example.services.ai.azure.com/api/projects/test")
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", state["subscriptionId"])
     monkeypatch.setenv("AZURE_TENANT_ID", state["tenantId"])
     monkeypatch.setenv("SAMPLE_QUEUE_NAME", "q1")
@@ -416,14 +375,13 @@ def test_runner_rejects_task_target_change_before_readiness(tmp_path, monkeypatc
     monkeypatch.setattr(
         run_samples.sys, "argv", ["run_samples.py", "--state", str(state_path), "--junit", str(tmp_path / "result.xml")]
     )
-    readiness = Mock()
-    process = Mock()
-    monkeypatch.setattr(run_samples, "wait_for_project", readiness)
+    monkeypatch.setattr(run_samples, "wait_for_project", Mock())
+    process = Mock(return_value=SimpleNamespace(returncode=0))
     monkeypatch.setattr(run_samples.subprocess, "run", process)
-    with pytest.raises(ValueError, match=f"task {variable}"):
-        run_samples.main()
-    readiness.assert_not_called()
-    process.assert_not_called()
+    assert run_samples.main() == 0
+    environment = process.call_args.kwargs["env"]
+    assert environment["AZURE_SUBSCRIPTION_ID"] == state["subscriptionId"]
+    assert environment["AZURE_TENANT_ID"] == state["tenantId"]
 
 
 @pytest.mark.parametrize("queue", ["q2", "", "$(QueueName)", "q5"])
@@ -431,7 +389,6 @@ def test_runner_rejects_sibling_queue_before_readiness(tmp_path, monkeypatch, qu
     state = ready_state()
     state_path = tmp_path / "state.json"
     state_path.write_text(json.dumps(state), encoding="utf-8")
-    monkeypatch.setenv("LLM_VALIDATION_PROJECT_ENDPOINT", "https://example.services.ai.azure.com/api/projects/test")
     monkeypatch.setenv("SAMPLE_QUEUE_NAME", queue)
     monkeypatch.setattr(
         run_samples.sys, "argv", ["run_samples.py", "--state", str(state_path), "--junit", str(tmp_path / "result.xml")]
