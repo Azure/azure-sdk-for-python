@@ -39,7 +39,7 @@ from zipfile import ZipFile
 import maturin
 from packaging.licenses import InvalidLicenseExpression, canonicalize_license_expression
 from packaging.tags import parse_tag
-from packaging.utils import parse_wheel_filename
+from packaging.utils import parse_sdist_filename, parse_wheel_filename
 
 if os.name == "nt":
     import msvcrt
@@ -882,8 +882,23 @@ def _scope_wheel_sbom(wheel_path: Path, config_settings: Optional[Mapping[str, A
         output.replace(wheel_path)
 
 
-def _validate_wheel_license(wheel_path: Path) -> None:
-    """Require the license file in the wheel's ``.dist-info/licenses`` folder.
+def _require_matching_version(artifact: Path, metadata: str, version_file: bytes) -> None:
+    if artifact.suffix == ".whl":
+        version = str(parse_wheel_filename(artifact.name)[1])
+    else:
+        version = str(parse_sdist_filename(artifact.name)[1])
+    declared = BytesParser().parsebytes(metadata.encode("utf-8"), headersonly=True).get_all("Version")
+    runtime = re.findall(r'^VERSION = "([^"]+)"\r?$', version_file.decode("utf-8"), re.MULTILINE)
+    if declared != [version] or runtime != [version]:
+        raise RuntimeError(
+            f"{artifact.name}: metadata version {declared} and _version.py {runtime} must match {version}"
+        )
+    if os.getenv("SETDEVVERSION", "").lower() == "true" and not re.fullmatch(r"\d+\.\d+\.\d+a\d{11}", version):
+        raise RuntimeError(f"{artifact.name}: expected a nightly version because SetDevVersion is true")
+
+
+def _validate_wheel_metadata(wheel_path: Path) -> None:
+    """Check the wheel's license and version.
 
     :param pathlib.Path wheel_path: The finished wheel returned by Maturin.
     :raises RuntimeError: If the check fails.
@@ -892,12 +907,13 @@ def _validate_wheel_license(wheel_path: Path) -> None:
         names = wheel.namelist()
         metadata_files = [name for name in names if PurePosixPath(name).match("*.dist-info/METADATA")]
         metadata = wheel.read(metadata_files[0]).decode("utf-8") if len(metadata_files) == 1 else ""
-    dist_info = PurePosixPath(metadata_files[0]).parent if metadata_files else PurePosixPath("")
-    _require_license(wheel_path.name, names, f"{dist_info}/licenses/{_LICENSE_FILE}", metadata)
+        dist_info = PurePosixPath(metadata_files[0]).parent if metadata_files else PurePosixPath("")
+        _require_license(wheel_path.name, names, f"{dist_info}/licenses/{_LICENSE_FILE}", metadata)
+        _require_matching_version(wheel_path, metadata, wheel.read("azure/cosmos/_version.py"))
 
 
-def _validate_sdist_license(sdist_path: Path) -> None:
-    """Require the license file at the top of the source archive.
+def _validate_sdist_metadata(sdist_path: Path) -> None:
+    """Check the source archive's license and version.
 
     A wheel built from the archive can only include the license if the archive has it.
 
@@ -909,8 +925,10 @@ def _validate_sdist_license(sdist_path: Path) -> None:
         metadata_files = [name for name in names if PurePosixPath(name).parts[1:] == ("PKG-INFO",)]
         metadata_file = archive.extractfile(metadata_files[0]) if len(metadata_files) == 1 else None
         metadata = metadata_file.read().decode("utf-8") if metadata_file else ""
-    root = PurePosixPath(metadata_files[0]).parent if metadata_files else PurePosixPath("")
-    _require_license(sdist_path.name, names, f"{root}/{_LICENSE_FILE}", metadata)
+        root = PurePosixPath(metadata_files[0]).parent if metadata_files else PurePosixPath("")
+        _require_license(sdist_path.name, names, f"{root}/{_LICENSE_FILE}", metadata)
+        version_file = archive.extractfile(f"{root}/azure/cosmos/_version.py")
+        _require_matching_version(sdist_path, metadata, version_file.read() if version_file else b"")
 
 
 def _python_revision() -> str:
@@ -1043,7 +1061,7 @@ def build_wheel(
         )
         wheel = staging / wheel_name
         _validate_native_wheel(wheel, libraries)
-        _validate_wheel_license(wheel)
+        _validate_wheel_metadata(wheel)
         _scope_wheel_sbom(wheel, config_settings, link_map)
         wheel.replace(destination / wheel_name)
         return wheel_name
@@ -1053,10 +1071,10 @@ def build_sdist(
     sdist_directory: str,
     config_settings: Optional[Mapping[str, Any]] = None,
 ) -> str:
-    """Build the source archive, check its license, save the Python revision in
-    PYTHON_COMMIT when available, and select public Rust."""
+    """Build the source archive, check its license and version, save the Python
+    revision in PYTHON_COMMIT when available, and select public Rust."""
     sdist_name = maturin.build_sdist(sdist_directory, config_settings=config_settings)
-    _validate_sdist_license(Path(sdist_directory) / sdist_name)
+    _validate_sdist_metadata(Path(sdist_directory) / sdist_name)
     _prepare_sdist(Path(sdist_directory) / sdist_name)
     return sdist_name
 

@@ -64,6 +64,11 @@ def _checkout_backend():
     return _load_build_backend(_BACKEND_PATH)
 
 
+@pytest.fixture(autouse=True)
+def _release_build(monkeypatch):
+    monkeypatch.delenv("SETDEVVERSION", raising=False)
+
+
 def _configure_test_paths(build_backend, monkeypatch, tmp_path):
     """Create a temporary QueryPlanInterop source folder and package folder, and point
     the package builder at them.
@@ -992,9 +997,11 @@ def test_final_wheel_rejects_missing_or_invalid_compiled_extension(
     assert not manifest_file.exists()
 
 
-def _write_license_entries(write, folder, metadata_name, license_file=True, declared=True):
+def _write_license_entries(write, folder, metadata_name, license_file=True, declared=True, runtime="4.17.2"):
     """Add the metadata file, and optionally the license file, that Maturin writes."""
-    write(f"{folder}/{metadata_name}", "Metadata-Version: 2.4\nName: azure-cosmos\n"
+    root = "" if folder.endswith(".dist-info") else f"{folder}/"
+    write(f"{root}azure/cosmos/_version.py", f'VERSION = "{runtime}"\n')
+    write(f"{folder}/{metadata_name}", "Metadata-Version: 2.4\nName: azure-cosmos\nVersion: 4.17.2\n"
           + ("License-File: LICENSE\n" if declared else ""))
     if license_file:
         license_folder = f"{folder}/licenses" if folder.endswith(".dist-info") else folder
@@ -1050,6 +1057,33 @@ def test_wheel_without_license_file_fails(build_backend, monkeypatch, tmp_path, 
     monkeypatch.setattr(build_backend.maturin, "build_wheel", fake_build_wheel)
     with pytest.raises(RuntimeError, match=f"{wheel_name} must contain LICENSE"):
         build_backend.build_wheel(str(tmp_path))
+
+
+def test_nightly_requires_a_nightly_version_even_when_all_versions_agree(build_backend, monkeypatch):
+    monkeypatch.setenv("SETDEVVERSION", "True")
+
+    def validate(version):
+        build_backend._require_matching_version(
+            Path(f"azure_cosmos-{version}.tar.gz"), f"Version: {version}\n", f'VERSION = "{version}"'.encode()
+        )
+
+    with pytest.raises(RuntimeError, match="expected a nightly version"):
+        validate("5.0.0b1")
+    validate("5.0.0a20261228001")
+
+
+def test_nightly_cannot_ship_with_release_metadata(build_backend, tmp_path):
+    nightly = "4.17.2a20261228001"
+    archive = tmp_path / "azure_cosmos-4.17.2.tar.gz"
+    _write_sdist(archive, runtime=nightly)
+    with pytest.raises(RuntimeError, match=nightly):
+        build_backend._validate_sdist_metadata(archive)
+
+    path = tmp_path / "azure_cosmos-4.17.2-cp310-abi3-win_amd64.whl"
+    with ZipFile(path, "w") as wheel:
+        _write_license_entries(wheel.writestr, "azure_cosmos-4.17.2.dist-info", "METADATA", runtime=nightly)
+    with pytest.raises(RuntimeError, match=nightly):
+        build_backend._validate_wheel_metadata(path)
 
 
 def test_source_archive_with_license_file_builds(build_backend, monkeypatch, tmp_path):
@@ -1254,7 +1288,7 @@ def test_source_install_shares_temporary_cargo_and_restores_environment(build_ba
 
     monkeypatch.setattr(build_backend.maturin, "build_wheel", build)
     monkeypatch.setattr(build_backend, "_validate_native_wheel", lambda path, libraries: None)
-    monkeypatch.setattr(build_backend, "_validate_wheel_license", lambda path: None)
+    monkeypatch.setattr(build_backend, "_validate_wheel_metadata", lambda path: None)
     monkeypatch.setattr(build_backend, "_scope_wheel_sbom", scope)
     with pytest.raises(RuntimeError, match="SBOM generation failed"):
         build_backend.build_wheel(str(tmp_path))

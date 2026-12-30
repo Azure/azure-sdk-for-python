@@ -110,63 +110,47 @@ def test_wheel_targets_and_build_settings():
     assert config["tool"]["maturin"]["features"] == ["pyo3/extension-module"]
 
 
-def _version_file_matches(version_file_value, release_version):
-    """Return True if the version in _version.py agrees with the release version.
-
-    Nightly builds rewrite only _version.py, to the release number followed by
-    "a" and the build number (for example 5.0.0a20261211001), so that form is
-    accepted too.
-    """
-    if version_file_value == release_version:
+def _matches_release(build_version, release_version):
+    if build_version == release_version:
         return True
-    nightly = re.fullmatch(r"(\d+\.\d+\.\d+)a\d+", version_file_value)
+    nightly = re.fullmatch(r"(\d+\.\d+\.\d+)a\d{11}", build_version)
     release_number = re.match(r"\d+\.\d+\.\d+", release_version)
     return bool(nightly and release_number and nightly.group(1) == release_number.group(0))
 
 
 @pytest.mark.parametrize(
-    "version_file_value, expected",
+    "build_version, expected",
     [
         ("5.0.0b1", True),
         ("5.0.0a20261211001", True),
+        ("5.0.0a1", False),
         ("5.0.0b2", False),
         ("5.0.1a20261211001", False),
         ("4.17.2", False),
     ],
 )
-def test_version_file_comparison_accepts_nightly_builds(version_file_value, expected):
-    """A nightly build's version still counts as the same release; any other
-    difference does not."""
-    assert _version_file_matches(version_file_value, "5.0.0b1") is expected
+def test_build_version_matches_planned_release(build_version, expected):
+    assert _matches_release(build_version, "5.0.0b1") is expected
 
 
 def test_package_version_is_the_same_everywhere():
-    """The version in pyproject.toml (used for the wheel and source archive name),
-    azure/cosmos/_version.py (reported at run time), the first release heading
-    in CHANGELOG.md and api.metadata.yml (the API review record) all show the
-    same version, so a release cannot ship with a version number that differs
-    between files.
-    """
-    release_version = _read_toml(PACKAGE_ROOT / "pyproject.toml")["project"]["version"]
+    build_version = _read_toml(PACKAGE_ROOT / "pyproject.toml")["project"]["version"]
 
     version_file = (PACKAGE_ROOT / "azure" / "cosmos" / "_version.py").read_text(encoding="utf-8")
     version_values = re.findall(r"""^VERSION\s*=\s*["']([^"']+)["']""", version_file, flags=re.MULTILINE)
     assert len(version_values) == 1, "_version.py must set VERSION exactly once"
-    assert _version_file_matches(version_values[0], release_version), (
-        f"_version.py has {version_values[0]} but pyproject.toml has {release_version}"
-    )
+    assert version_values[0] == build_version
 
     changelog = (PACKAGE_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     first_heading = re.search(r"^#{2,3}\s+(\d+\.\d+\.\d+\S*)\s+\(", changelog, flags=re.MULTILINE)
     assert first_heading is not None, "CHANGELOG.md has no release heading"
-    assert first_heading.group(1) == release_version, (
-        f"The first release in CHANGELOG.md is {first_heading.group(1)} but pyproject.toml has {release_version}"
-    )
+    release_version = first_heading.group(1)
+    assert _matches_release(build_version, release_version)
 
     api_metadata = (PACKAGE_ROOT / "api.metadata.yml").read_text(encoding="utf-8")
     api_versions = re.findall(r"^packageVersion:\s*(\S+)\s*$", api_metadata, flags=re.MULTILINE)
     assert api_versions == [release_version], (
-        f"api.metadata.yml has packageVersion {api_versions} but pyproject.toml has {release_version}. "
+        f"api.metadata.yml has packageVersion {api_versions} but CHANGELOG.md has {release_version}. "
         "Regenerate api.md and api.metadata.yml."
     )
 
