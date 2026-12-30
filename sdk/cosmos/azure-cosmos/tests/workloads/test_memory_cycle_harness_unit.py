@@ -208,6 +208,54 @@ def test_failed_run_cleans_up_and_does_not_report_completion(harness, mode):
     assert not any(row["record_type"] == "completion" for row in rows)
 
 
+def test_conflicting_run_cannot_clean_up_another_runs_items(harness):
+    """Two runs use the same namespace and both find the container empty. The second
+    run fails because the first has already created the item. Its cleanup must leave
+    that item alone, so the first run can finish and delete its own item.
+    """
+    config = configuration(harness, pool_size=1, concurrency=1, cycles=1)
+    container = Container()
+    create = container.create_item
+    loser_records = []
+    winner_records = []
+
+    async def scenario():
+        loser_ready = asyncio.Event()
+        created = asyncio.Event()
+        resume_winner = asyncio.Event()
+
+        async def race(item):
+            if not loser_ready.is_set():
+                loser_ready.set()
+                await created.wait()
+                assert item["id"] in container.rows
+                raise RuntimeError("create conflict")
+            result = await create(item)
+            created.set()
+            await resume_winner.wait()
+            return result
+
+        container.create_item = race
+        loser = asyncio.create_task(
+            harness.run_memory_cycles(Client(container), "db", "container", config, loser_records.append)
+        )
+        await loser_ready.wait()
+        winner = asyncio.create_task(
+            harness.run_memory_cycles(Client(container), "db", "container", config, winner_records.append)
+        )
+        with pytest.raises(RuntimeError, match="explicit recovery required"):
+            await loser
+        assert not container.deleted
+        assert container.rows[config.item(0)["id"]]["memoryRun"] == winner_records[0]["run_id"]
+        assert winner_records[0]["run_id"] != loser_records[0]["run_id"]
+        resume_winner.set()
+        await winner
+
+    asyncio.run(asyncio.wait_for(scenario(), 5))
+    assert len(container.deleted) == 1
+    assert not any(row["record_type"] == "completion" for row in loser_records)
+
+
 def test_cleanup_deletes_nothing_if_a_test_item_was_changed(harness):
     """If a test item no longer has the body the workload wrote, cleanup deletes
     nothing and the run fails with an error saying cleanup also failed. The item
