@@ -232,9 +232,11 @@ def test_throughput_diagnostics_use_all_pages_and_keep_final_etag(
     body = {"Offers": [OFFER]} if status == 200 else {"message": "denied"}
     charge = str(lookup_charge) if lookup_charge is not None else None
     raw = (status, 0, headers, json.dumps(body).encode(), (3, None, snapshot, None, charge))
-    case.backend._send_raw = Mock(return_value=raw)
-    case.backend._send_raw_async = AsyncMock(return_value=raw)
+    current = (200, 0, {"x-ms-request-charge": "1", "etag": "current"}, json.dumps(OFFER).encode(), (1, None))
+    case.backend._send_raw = Mock(side_effect=[raw, current])
+    case.backend._send_raw_async = AsyncMock(side_effect=[raw, current])
     if status == 200:
+        lookup_charge = None if lookup_charge is None else lookup_charge + 1
         result = case.call(case.container.get_throughput())
         reported = result.get_response_headers()
         details = result.diagnostics
@@ -243,8 +245,9 @@ def test_throughput_diagnostics_use_all_pages_and_keep_final_etag(
             case.call(case.container.get_throughput())
         reported = caught.value.headers
         details = caught.value.diagnostics
-    assert reported["etag"] == "page-3"
-    assert reported.get("x-ms-request-charge") == charge
+    assert reported["etag"] == ("current" if status == 200 else "page-3")
+    total = reported.get("x-ms-request-charge")
+    assert (None if total is None else float(total)) == lookup_charge
     assert headers["x-ms-request-charge"] == "3"
     assert json.loads(str(details))["summary"]["ru"] == lookup_charge
     record, = caplog.records
@@ -268,9 +271,10 @@ def test_throughput_combines_header_only_metadata_with_all_offer_pages(asynchron
         poller = case.call(case.container.begin_replace_throughput(800))
         result = case.call(poller.result())
     else:
+        case.reply(OFFER, headers={"x-ms-request-charge": "1"})
         result = case.call(case.container.get_throughput())
-    assert json.loads(str(result.diagnostics))["summary"]["ru"] == (12 if replace else 8)
-    assert result.get_response_headers()["x-ms-request-charge"] == ("12" if replace else "8")
+    assert json.loads(str(result.diagnostics))["summary"]["ru"] == (12 if replace else 9)
+    assert result.get_response_headers()["x-ms-request-charge"] == ("12" if replace else "9")
 
 
 @pytest.mark.parametrize("asynchronous", [False, True])

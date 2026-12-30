@@ -1197,6 +1197,9 @@ class DatabaseProxy(object):
         A database without shared throughput can still have containers with their
         own throughput. ``None`` does not mean zero capacity.
 
+        If ``get_throughput()`` returns settings, check ``is_replace_pending`` to see
+        whether the service is still applying a throughput change.
+
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             database read if needed. ``None`` uses the client default. The value must be
             non-negative and less than 2**64. Values below one second round up to one second.

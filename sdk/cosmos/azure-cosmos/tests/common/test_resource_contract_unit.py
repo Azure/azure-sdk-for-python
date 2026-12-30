@@ -796,11 +796,62 @@ def test_get_throughput_inherits_client_controls(case, kind):
     })
     case.reply(DATABASE if kind == "database" else CONTAINER)
     case.reply({"Offers": [OFFER]})
+    case.reply(OFFER)
     case.call(getattr(case, kind).get_throughput())
-    lookup, _ = case.requests[-1]
-    assert lookup.op == "get_throughput"
-    assert lookup.settings.priority == "Low"
-    assert lookup.settings.throughput_bucket == 0
+    assert case.operations == ["read_" + kind, "get_throughput", "read_offer"]
+    for prepared, _ in case.requests[1:]:
+        assert prepared.settings.priority == "Low"
+        assert prepared.settings.throughput_bucket == 0
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
+@pytest.mark.parametrize("pending", [True, False])
+def test_get_throughput_reads_the_current_value_and_pending_change(case, kind, pending):
+    """The query only finds the setting. The value and pending status come from reading it directly."""
+    seen = []
+    case.connection._diagnostic_logging = DiagnosticLogging(None, seen.append)
+    case.reply(DATABASE if kind == "database" else CONTAINER, headers={"x-ms-request-charge": "1"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "2"})
+    case.reply({**OFFER, "content": {"offerThroughput": 900}}, headers={
+        "x-ms-request-charge": "4", "etag": "current",
+        **({"x-ms-offer-replace-pending": "true"} if pending else {}),
+    })
+    result = case.call(getattr(case, kind).get_throughput())
+    assert result.offer_throughput == 900
+    assert result.is_replace_pending is pending
+    assert result.get_response_headers()["x-ms-request-charge"] == "7"
+    assert result.get_response_headers()["etag"] == "current"
+    assert case.requests[-1][0].op == "read_offer" and case.requests[-1][0].target_id == OFFER["id"]
+    assert [(d.operation_name, d.request_count, d.request_charge) for d in seen] == [("get_throughput", 3, 7)]
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
+def test_get_throughput_shares_one_timeout_across_every_read(case, kind, monkeypatch):
+    _advance_on_setup(case, monkeypatch)
+    properties = DATABASE if kind == "database" else CONTAINER
+    case.reply(properties)
+    case.reply({"Offers": [OFFER]})
+    case.reply(OFFER)
+    assert case.call(getattr(case, kind).get_throughput(timeout=4)).offer_throughput == 800
+    assert [remaining for _, remaining in case.requests] == [3, 2, 1]
+
+    case.requests.clear()
+    case.reply({"Offers": [OFFER]})
+    with pytest.raises(CosmosClientTimeoutError):
+        case.call(getattr(case, kind).get_throughput(timeout=2))
+    assert case.operations == ["get_throughput"]
+
+
+@pytest.mark.parametrize("kind", ["database", "container"])
+def test_get_throughput_reports_a_failed_direct_read(case, kind):
+    case.reply(DATABASE if kind == "database" else CONTAINER, headers={"x-ms-request-charge": "1"})
+    case.reply({"Offers": [OFFER]}, headers={"x-ms-request-charge": "2"})
+    case.reply({"message": "busy"}, status=503, headers={"x-ms-request-charge": "4"})
+    with pytest.raises(CosmosHttpResponseError) as caught:
+        case.call(getattr(case, kind).get_throughput())
+    assert caught.value.status_code == 503
+    assert caught.value.headers["x-ms-request-charge"] == "7"
+    assert caught.value.diagnostics.request_count == 3
 
 
 @pytest.mark.parametrize("kind", ["database", "container"])
@@ -865,7 +916,8 @@ def test_missing_offer_refreshes_container_identity_at_most_once(case, changed):
     case.reply({"Offers": []})
     case.reply(new)
     if changed:
-        case.reply({"Offers": [OFFER]}, headers={"x-ms-activity-id": "recovered"})
+        case.reply({"Offers": [OFFER]})
+        case.reply(OFFER, headers={"x-ms-activity-id": "recovered"})
         result = case.call(case.container.get_throughput())
         assert result.offer_throughput == 800
         assert result.get_response_headers()["x-ms-activity-id"] == "recovered"

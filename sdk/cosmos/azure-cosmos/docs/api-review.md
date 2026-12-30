@@ -2173,8 +2173,12 @@ throughput = await poller.result()
 - To continue after a restart, save `poller.continuation_token()` and pass it to
   `begin_replace_throughput(continuation_token=token)`. This doesn't submit the
   change again.
-- After resuming, check that the throughput meets your app's needs, because
-  another app may have changed it.
+- If another app changes the throughput before you resume, `poller.result()` can
+  raise `AzureError` because the current throughput differs from what you
+  requested. Call `get_throughput()`. If it returns settings,
+  `is_replace_pending` is `False`, and the throughput meets your app's needs,
+  discard the saved token and continue. If a change is still pending or the read
+  fails, keep the token and check again later.
 
 **If your app stops waiting, the change continues.** Status checks can also
 continue and use request units.

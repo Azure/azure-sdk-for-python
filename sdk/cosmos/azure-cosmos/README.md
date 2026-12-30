@@ -680,18 +680,19 @@ If the wait expires, the change continues. Save the continuation token and pass
 it to `begin_replace_throughput()` on the same account and resource. Resuming
 does not submit another change.
 
-Suppose you request 800 RU/s and another application subsequently changes the
-throughput to 900 RU/s. Resuming the original change raises `AzureError` when
-the confirmed settings no longer match the requested settings.
+Suppose you request 800 RU/s and another app then changes the throughput to
+900 RU/s. When you resume, `poller.result()` raises `AzureError` because the
+current throughput differs from what you requested.
 
 Use the same methods on the database to change shared throughput. On the async client, await
 `begin_replace_throughput()`, `wait()` and `result()`.
 
-Resume polling on the same account and container or database. The token
-lets you check the current settings, not whether your original change took
-effect. If your app needs at least 50,000 RU/s, save that requirement with
-the token and check that `result.offer_throughput` is at least 50,000
-before proceeding.
+The token lets you check the current settings, not whether your original change
+took effect. If your app needs at least 50,000 RU/s, save that requirement with
+the token. If `poller.result()` raises `AzureError`, call `get_throughput()`. If
+it returns settings, `is_replace_pending` is `False`, and the throughput meets
+your requirement, discard the token and continue. If a change is still pending
+or the read fails, keep the token and check again later.
 
 `get_response_headers()` reports the total request charge in request units
 (RU) for the operation. This includes resource lookups, all pages of throughput

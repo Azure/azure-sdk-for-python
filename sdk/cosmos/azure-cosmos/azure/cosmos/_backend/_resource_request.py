@@ -307,7 +307,7 @@ def finish(raw, prepared, deadline, context):
     # A confirmed write must not become a timeout while Python handles the reply.
     if prepared.op not in _RESOURCE_WRITES:
         _remaining(deadline)
-    if prepared.op in ("replace_throughput", "read_offer") and (
+    if prepared.op == "replace_throughput" and (
         response.status_code == 202 or headers.get("x-ms-offer-replace-pending", "").lower() == "true"
     ):
         return None

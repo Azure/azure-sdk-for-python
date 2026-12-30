@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft Corporation. All rights reserved.
 # Licensed under the MIT License.
-"""Look up the offer using the resource self link, then optionally replace it."""
+"""Find the offer using the resource self link, then read or replace it."""
 import asyncio  # pylint: disable=do-not-import-asyncio
 import hashlib
 import re
@@ -171,6 +171,15 @@ class OfferOperation:
                  "parameters": [{"name": "@link", "value": properties["_self"]}]}
         return self.client_connection, "get_throughput", self.link, query, self.options, self.kwargs
 
+    def read(self, offer):
+        # The query reply may not say that a change is pending, so read the offer itself.
+        self.identity.offer_link = offer["_self"]
+        return self.client_connection, "read_offer", self.identity.offer_link, None, self.options, self.kwargs
+
+    def pending(self) -> bool:
+        return (self.metrics.status == 202
+                or self.metrics.headers.get("x-ms-offer-replace-pending", "").lower() == "true")
+
     def token_prefix(self, target: str) -> str:
         endpoint = self.client_connection.url_connection.rstrip("/").lower()
         scope = hashlib.sha256(f"{endpoint}\0{self.link}\0{target}".encode()).hexdigest()
@@ -230,15 +239,14 @@ class OfferOperation:
             result = ThroughputProperties(properties=CosmosDict({}, response_headers=headers))
             result.is_replace_pending = True
         else:
-            offer = response if self.replace else response["Offers"][0]
-            if not isinstance(offer.get("content"), dict):
+            if not isinstance(response.get("content"), dict):
                 raise ValueError("The completed throughput response did not contain offer settings.")
-            result = _deserialize_throughput([CosmosDict(offer, response_headers=headers)])
-            result.is_replace_pending = headers.get("x-ms-offer-replace-pending", "").lower() == "true"
+            result = _deserialize_throughput([CosmosDict(response, response_headers=headers)])
+            result.is_replace_pending = self.pending()
             identity = self.identity
             if self.replace and not result.is_replace_pending and (
-                offer.get("_self", identity.offer_link) != identity.offer_link
-                or offer.get("resource", identity.resource_link) != identity.resource_link
+                response.get("_self", identity.offer_link) != identity.offer_link
+                or response.get("resource", identity.resource_link) != identity.resource_link
                 or _target(result, include_increment=":" in identity.target) != identity.target
             ):
                 error = AzureError("The current offer does not match the requested throughput change.")
@@ -324,7 +332,7 @@ class _OfferPolling:
                 self._status = "Failed"
 
     def _update(self, response):
-        if response is not None:
+        if not self.operation.pending():
             self._result = self._deserialize(response)
             self._status = "Succeeded"
 
@@ -510,7 +518,7 @@ def _start(proxy, op):
             matches = op.offers(offers)
             if matches:
                 if not op.replace:
-                    return op.finish(offers)
+                    return op.finish(request(*op.read(matches[0])))
                 return op.finish(request(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break
@@ -553,7 +561,7 @@ async def _start_async(proxy, op):
             matches = op.offers(offers)
             if matches:
                 if not op.replace:
-                    return op.finish(offers)
+                    return op.finish(await request_async(*op.read(matches[0])))
                 return op.finish(await request_async(*op.replacement(matches[0])))
         if attempt or not (op.container or cached):
             break

@@ -128,6 +128,7 @@ def test_throughput_keeps_only_the_basic_summary(ordinary, aio, kind):
     owner, props = (case.database, DATABASE) if kind == "database" else (case.container, CONTAINER)
     case.reply(props)
     case.reply({"Offers": [OFFER]})
+    case.reply(OFFER)
     _basic(case.call(owner.get_throughput()))
     case.reply({"Offers": [OFFER]})
     case.reply({**OFFER, "content": {"offerThroughput": 1200}})
