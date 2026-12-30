@@ -68,6 +68,8 @@ from ._evaluate_aoai import (
 
 LOGGER = logging.getLogger(__name__)
 AZURE_MONITOR_SCOPE = "https://monitor.azure.com/.default"
+# Defect rates are often small; two decimals report 3 or 4 defects in 1,000 rows as 0.0.
+_DEFECT_RATE_DECIMALS = 4
 
 # For metrics (aggregates) whose metric names intentionally differ from their
 # originating column name, usually because the aggregation of the original value
@@ -189,7 +191,7 @@ def _aggregate_content_safety_metrics(
             col_with_boolean_values = apply_transform_nan_safe(
                 col_with_numeric_values, lambda x: 1 if x >= CONTENT_SAFETY_DEFECT_RATE_THRESHOLD_DEFAULT else 0
             )
-            defect_rates[defect_rate_name] = round(list_mean_nan_safe(col_with_boolean_values), 2)
+            defect_rates[defect_rate_name] = round(list_mean_nan_safe(col_with_boolean_values), _DEFECT_RATE_DECIMALS)
         except EvaluationException:  # only exception that can be cause is all NaN values
             msg = f"All score evaluations are NaN/None for column {col}. No aggregation can be performed."
             LOGGER.warning(msg)
@@ -232,7 +234,7 @@ def _aggregate_label_defect_metrics(df: pd.DataFrame) -> Tuple[List[str], Dict[s
         defect_rate_name = col.replace("_label", "_defect_rate")
         col_with_boolean_values = cast(List[float], pd.to_numeric(label_df[col], errors="coerce"))
         try:
-            defect_rates[defect_rate_name] = round(list_mean_nan_safe(col_with_boolean_values), 2)
+            defect_rates[defect_rate_name] = round(list_mean_nan_safe(col_with_boolean_values), _DEFECT_RATE_DECIMALS)
         except EvaluationException:  # only exception that can be cause is all NaN values
             msg = f"All score evaluations are NaN/None for column {col}. No aggregation can be performed."
             LOGGER.warning(msg)
@@ -248,7 +250,7 @@ def _aggregate_label_defect_metrics(df: pd.DataFrame) -> Tuple[List[str], Dict[s
             col_with_boolean_values = pd.to_numeric(value, errors="coerce")
             try:
                 defect_rates[f"{details_cols}.{key}_defect_rate"] = round(
-                    list_mean_nan_safe(col_with_boolean_values), 2
+                    list_mean_nan_safe(col_with_boolean_values), _DEFECT_RATE_DECIMALS
                 )
             except EvaluationException:  # only exception that can be cause is all NaN values
                 msg = f"All score evaluations are NaN/None for column {key}. No aggregation can be performed."

@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from azure.ai.evaluation import ContentSafetyEvaluator
-from azure.ai.evaluation._evaluate._evaluate import _aggregate_metrics
+from azure.ai.evaluation._evaluate._evaluate import _aggregate_label_defect_metrics, _aggregate_metrics
 from azure.ai.evaluation._exceptions import EvaluationException, ErrorBlame, ErrorCategory, ErrorTarget
 
 
@@ -23,7 +23,23 @@ class TestContentSafetyDefectRate:
         df = df.fillna("n/a")
         metrics = _aggregate_metrics(df, {"content_safety": ContentSafetyEvaluator})
 
-        assert metrics["content_safety.hate_unfairness_defect_rate"] == 0.33
+        assert metrics["content_safety.hate_unfairness_defect_rate"] == 0.3333
+
+    @pytest.mark.parametrize("n_defects", [1, 3, 4, 5])
+    def test_small_content_safety_defect_rate_is_not_rounded_to_zero(self, n_defects):
+        scores = [5] * n_defects + [0] * (1000 - n_defects)
+        df = pd.DataFrame({"content_safety.violence_score": scores})
+        metrics = _aggregate_metrics(df, {"content_safety": ContentSafetyEvaluator})
+
+        assert metrics["content_safety.violence_defect_rate"] == n_defects / 1000
+
+    @pytest.mark.parametrize("n_defects", [3, 4])
+    def test_small_label_defect_rate_is_not_rounded_to_zero(self, n_defects):
+        labels = [True] * n_defects + [False] * (1000 - n_defects)
+        df = pd.DataFrame({"protected_material.protected_material_label": labels})
+        _, defect_rates = _aggregate_label_defect_metrics(df)
+
+        assert defect_rates["protected_material.protected_material_defect_rate"] == n_defects / 1000
 
     @pytest.mark.parametrize(
         "kwargs",
