@@ -26,6 +26,10 @@ parameters:
 - name: EnableCompiledCodeql
   type: boolean
   default: false
+# Keep the default-allow network isolation policy. Only for pipelines with unavoidable outreach DefaultDeny would block.
+- name: UsePermissiveNetworkIsolation
+  type: boolean
+  default: false
 
 
 extends:
@@ -44,7 +48,10 @@ extends:
         - 1ES.PT.Tag-refs/tags/canary
     settings:
       skipBuildTagsForGitHubPullRequests: true
-      networkIsolationPolicy: Permissive, CFSClean, CFSClean2, AzureStorage
+      ${{ if parameters.UsePermissiveNetworkIsolation }}:
+        networkIsolationPolicy: Permissive, CFSClean, CFSClean2, AzureStorage
+      ${{ else }}:
+        networkIsolationPolicy: DefaultDeny, CFSClean, CFSClean2, CFSClean3, AzureStorage
     ${{ if ne(variables['Build.DefinitionName'], 'python - core') }}:
       featureFlags:
         autoBaseline: false

@@ -58,6 +58,8 @@ variables:
 extends:
   template: /eng/pipelines/templates/stages/1es-redirect.yml
   parameters:
+    # Live tests here call live.tests.yml directly, not as Validation Jobs; see #50578.
+    UsePermissiveNetworkIsolation: true
     stages:
       - stage: Plan
         displayName: 'Select samples and generate deployment plan (no Azure changes)'
