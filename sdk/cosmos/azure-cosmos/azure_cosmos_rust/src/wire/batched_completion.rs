@@ -58,10 +58,13 @@ struct Pending {
 
 struct Shared {
     pending: Mutex<VecDeque<Pending>>,
-    // True from a wake-up byte's write until the loop starts draining.
+    // Only one socket notification or scheduled callback is needed per drain.
     wake_pending: AtomicBool,
     wake_tx: UnixStream,
     wake_rx: UnixStream,
+    queue_ref: PyOnceLock<Py<PyAny>>,
+    #[cfg(test)]
+    fail_next_wake: AtomicBool,
 }
 
 impl Shared {
@@ -74,6 +77,9 @@ impl Shared {
             wake_pending: AtomicBool::new(false),
             wake_tx,
             wake_rx,
+            queue_ref: PyOnceLock::new(),
+            #[cfg(test)]
+            fail_next_wake: AtomicBool::new(false),
         })
     }
 
@@ -86,13 +92,44 @@ impl Shared {
         self.wake();
     }
 
-    fn wake(&self) {
-        if !self.wake_pending.swap(true, Ordering::SeqCst) {
-            // At most one unread byte exists, so the socket buffer cannot fill.
-            (&self.wake_tx)
-                .write_all(&[1])
-                .expect("the completion queue owns both ends of the wake-up socket");
+    fn notify(&self) -> std::io::Result<()> {
+        #[cfg(test)]
+        if self.fail_next_wake.swap(false, Ordering::SeqCst) {
+            return Err(ErrorKind::BrokenPipe.into());
         }
+        (&self.wake_tx).write_all(&[1])
+    }
+
+    fn wake(&self) {
+        if self.wake_pending.swap(true, Ordering::SeqCst) || self.notify().is_ok() {
+            return;
+        }
+        // The operation already finished. Schedule the same drain on the owning
+        // loop, not another operation. Only this exceptional path needs Python.
+        Python::attach(|py| {
+            if let Err(error) = self.schedule_drain(py) {
+                self.wake_pending.store(false, Ordering::SeqCst);
+                error.print(py);
+            }
+        });
+    }
+
+    fn schedule_drain(&self, py: Python<'_>) -> PyResult<()> {
+        let Some(queue_ref) = self.queue_ref.get(py) else {
+            return Ok(());
+        };
+        let queue = queue_ref.bind(py).call0()?;
+        if queue.is_none() {
+            return Ok(());
+        }
+        let event_loop = queue
+            .cast::<CompletionQueue>()?
+            .borrow()
+            .loop_ref
+            .bind(py)
+            .call0()?;
+        event_loop.call_method1("call_soon_threadsafe", (queue.getattr("_drain")?,))?;
+        Ok(())
     }
 }
 
@@ -230,7 +267,8 @@ fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<A
             return Ok(Some(queue.shared.clone()));
         }
     }
-    let loop_ref = py.import("weakref")?.call_method1("ref", (event_loop,))?;
+    let weakref = py.import("weakref")?.getattr("ref")?;
+    let loop_ref = weakref.call1((event_loop,))?;
     let shared = Arc::new(
         Shared::new()
             .map_err(|error| PyRuntimeError::new_err(format!("wake-up socket: {error}")))?,
@@ -242,6 +280,9 @@ fn queue_for(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<Option<A
             loop_ref: loop_ref.unbind(),
         },
     )?;
+    shared
+        .queue_ref
+        .get_or_try_init(py, || weakref.call1((&queue,)).map(Bound::unbind))?;
     let fd = shared.wake_rx.as_raw_fd();
     // asyncio captures the registration context for the lifetime of the reader.
     let context = py.import("contextvars")?.getattr("Context")?.call0()?;
@@ -448,6 +489,52 @@ def check(enqueue_to):
                 join.await.map_err(async_task_error)
             }),
         }
+    }
+
+    #[pyfunction]
+    fn fail_next_wake(py: Python<'_>, event_loop: &Bound<'_, PyAny>) -> PyResult<()> {
+        let shared = queue_for(py, event_loop)?.expect("the selector loop supports batching");
+        shared.fail_next_wake.store(true, Ordering::SeqCst);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_wake_delivers_the_result_and_allows_later_completions() {
+        pyo3::Python::initialize();
+        Python::attach(|py| {
+            let module = PyModule::from_code(
+                py,
+                cr#"
+import asyncio
+
+async def run(submit, fail_next_wake, enqueue_all):
+    loop = asyncio.get_running_loop()
+    fail_next_wake(loop)
+    assert await submit(1) == (1,)
+
+    # The first wake is already pending. Fail the next one as the loop drains the batch.
+    futures = enqueue_all(loop)
+    fail_next_wake(loop)
+    assert await asyncio.gather(*futures) == list(range(256))
+    assert await submit(2) == (2,)
+
+def check(submit, fail_next_wake, enqueue_all):
+    asyncio.run(asyncio.wait_for(run(submit, fail_next_wake, enqueue_all), 5))
+"#,
+                c"failed_wake_test.py",
+                c"failed_wake_test",
+            )
+            .unwrap();
+            module
+                .getattr("check")
+                .unwrap()
+                .call1((
+                    pyo3::wrap_pyfunction!(submit, py).unwrap(),
+                    pyo3::wrap_pyfunction!(fail_next_wake, py).unwrap(),
+                    pyo3::wrap_pyfunction!(enqueue_all, py).unwrap(),
+                ))
+                .unwrap();
+        });
     }
 
     #[pyfunction]

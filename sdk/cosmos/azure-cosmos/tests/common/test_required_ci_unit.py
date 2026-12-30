@@ -531,6 +531,23 @@ def test_http11_runs_once_alongside_the_default_emulator_job(matrix):
     assert "'test_delete_all_items_by_partition_key_none_options_async'" in functional
 
 
+def test_linux_build_runs_native_queue_and_installed_wheel_checks():
+    ci = yaml.safe_load((PACKAGE.parent / "ci.yml").read_text())
+    template = "/sdk/cosmos/templates/linux-completion-tests.yml"
+    assert {"template": template} in ci["extends"]["parameters"]["BeforePublishSteps"]
+    step, = yaml.safe_load((PACKAGE.parents[2] / template.lstrip("/")).read_text())["steps"]
+    assert "eq(variables['System.JobName'], 'Build_Linux')" in step["condition"]
+    assert "eq(variables['ENABLE_EXTENSION_BUILD'], 'true')" in step["condition"]
+    script = step["bash"]
+    assert "run_ci_tests.py native --native-variant default" in script
+    assert "unset AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED" in script
+    assert "python -I tests/common/check_async_completion.py queue" in script
+    assert (
+        "AZURE_COSMOS_ASYNC_COMPLETION_QUEUE_ENABLED=0 "
+        "python -I tests/common/check_async_completion.py bridge"
+    ) in script
+
+
 def test_pipeline_wires_toxiproxy_through_existing_central_hook():
     """The CI pipeline runs the extra test templates, including the network tests,
     through the shared after-test hook. The network template fails on errors and
