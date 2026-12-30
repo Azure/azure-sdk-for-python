@@ -8,7 +8,7 @@ import re
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import is_live, is_live_and_not_recording, add_general_regex_sanitizer
 from azure.ai.projects.aio import AIProjectClient
@@ -55,7 +55,7 @@ class TestDatasetsAsync(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\datasets\test_datasets_async.py::TestDatasetsAsync::test_datasets_upload_file_async -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_datasets_upload_file_async(self, **kwargs):
 
@@ -165,7 +165,7 @@ class TestDatasetsAsync(TestBase):
 
     # To run this test, use the following command in the \sdk\ai\azure-ai-projects folder:
     # cls & pytest tests\datasets\test_datasets_async.py::TestDatasetsAsync::test_datasets_upload_folder_async -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_datasets_upload_folder_async(self, **kwargs):
 

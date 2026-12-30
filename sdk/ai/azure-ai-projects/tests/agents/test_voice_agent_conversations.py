@@ -31,7 +31,7 @@ import re
 import time
 from typing import Final, Optional
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, is_live, add_general_regex_sanitizer
 from azure.core.exceptions import HttpResponseError
 from azure.ai.projects.models import (
@@ -132,7 +132,7 @@ class TestVoiceAgentConversations(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_conversations.py::TestVoiceAgentConversations::test_read_conversation -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy()
     def test_read_conversation(self, **kwargs):  # pylint: disable=too-many-locals
         """

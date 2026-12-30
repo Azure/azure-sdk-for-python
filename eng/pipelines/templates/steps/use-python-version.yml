@@ -1,5 +1,6 @@
 parameters:
   versionSpec: ''
+  Condition: succeeded()
 
 steps:
   # Using built-in Azure DevOps tasks can result in auto-retrieval of packages like pip from pypi.
@@ -14,6 +15,7 @@ steps:
 
   - task: UsePythonVersion@0
     displayName: "Use Python ${{ parameters.versionSpec }}"
+    condition: ${{ parameters.Condition }}
     inputs:
       versionSpec: ${{ parameters.versionSpec }}
       allowUnstable: true

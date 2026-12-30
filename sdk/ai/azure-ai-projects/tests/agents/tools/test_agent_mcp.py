@@ -6,7 +6,7 @@
 # cSpell:disable
 
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import is_live_and_not_recording
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from openai.types.responses.response_input_param import McpApprovalResponse, ResponseInputParam
@@ -17,7 +17,7 @@ class TestAgentMCP(TestBase):
 
     # To run only this test:
     # pytest tests/agents/tools/test_agent_mcp.py::TestAgentMCP::test_agent_mcp_basic -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_mcp_basic(self, **kwargs):
         """
@@ -148,7 +148,11 @@ class TestAgentMCP(TestBase):
             project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
             print("Agent deleted")
 
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.mcp_project_connection_id,
+    )
     @pytest.mark.skipif(
         condition=(not is_live_and_not_recording()),
         reason="Skipped because we cannot record network calls with OpenAI client",

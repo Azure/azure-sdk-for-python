@@ -7,7 +7,7 @@
 
 import os
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -18,7 +18,7 @@ from azure.ai.projects.models import (
 
 class TestAgentCodeInterpreter(TestBase):
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_code_interpreter_simple_math(self, **kwargs):
         """
@@ -94,7 +94,7 @@ class TestAgentCodeInterpreter(TestBase):
             project_client.agents.delete_version(agent_name=agent.name, agent_version=agent.version)
             print("Agent deleted")
 
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @pytest.mark.skip(
         reason="Skipped due to known server bug. Enable once https://msdata.visualstudio.com/Vienna/_workitems/edit/4841313 is resolved"
     )

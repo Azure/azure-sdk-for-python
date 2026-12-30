@@ -5,7 +5,7 @@
 # ------------------------------------
 # cSpell:disable
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy
 import pytest
 from azure.core import MatchConditions
@@ -79,7 +79,7 @@ class TestVoiceAgentTelephony(TestBase):
         reason="Telephony routes are defined in the TypeSpec/SDK but not yet deployed on the live "
         "test service (empty-body 404s at the routing layer). Un-skip once the service deploys them."
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy()
     def test_telephony_bindings_and_transfer_targets(self, **kwargs):
         """
@@ -193,7 +193,7 @@ class TestVoiceAgentTelephony(TestBase):
         reason="Telephony routes are defined in the TypeSpec/SDK but not yet deployed on the live "
         "test service (empty-body 404s at the routing layer). Un-skip once the service deploys them."
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy()
     def test_telephony_calls_not_found(self, **kwargs):
         """
@@ -257,7 +257,7 @@ class TestVoiceAgentTelephony(TestBase):
         "voice_agents.conversations). Needs a validly-formatted but nonexistent ID, or a real "
         "realtime session, to test properly."
     )
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy()
     def test_generated_audio_not_found(self, **kwargs):
         """

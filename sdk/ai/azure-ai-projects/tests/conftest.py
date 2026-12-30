@@ -27,11 +27,13 @@ from devtools_testutils import (
     add_body_string_sanitizer,
     add_body_key_sanitizer,
     add_remove_header_sanitizer,
+    add_general_string_sanitizer,
+    is_live,
 )
 from devtools_testutils.proxy_startup import test_proxy
-from test_base import servicePreparer
+from test_base import envVars
 
-_SERVICE_PREPARER_DEFAULTS = servicePreparer.keywords or {}
+_SERVICE_PREPARER_DEFAULTS = {key.value: value for key, value in envVars.items()}
 
 
 def _get_ci_environment_options():
@@ -115,7 +117,7 @@ def pytest_configure(config):
                 "Foundry live tests require PYTEST_ADDOPTS with --sample-attachments-dir and "
                 "-o junit_logging=system-out to publish sample log attachments."
             )
-        # Live EnvironmentVariableLoader requires every servicePreparer key, including ones the selected sample never uses.
+        # Live EnvironmentVariableLoader requires every key a test declares, including ones the selected sample never uses.
         for option_name, default in _SERVICE_PREPARER_DEFAULTS.items():
             os.environ.setdefault(option_name.upper(), default)
 
@@ -124,8 +126,6 @@ def pytest_configure(config):
 
     for option_name, environment_variable in _CLI_ENV_OPTIONS.items():
         value = config.getoption(option_name)
-        if value is None and environment_variable == "LLM_VALIDATION_PROJECT_ENDPOINT":
-            value = os.environ.get(environment_variable)
         if value is None:
             value = _SERVICE_PREPARER_DEFAULTS.get(option_name)
         if value is not None:
@@ -589,3 +589,15 @@ def add_sanitizers(test_proxy, sanitized_values):
     add_general_regex_sanitizer(regex=r"[?&]h=[^&\"]+", value="&h=sanitized-hash")
     add_general_regex_sanitizer(regex=r"operationResults/[a-f0-9\-]+", value="operationResults/sanitized-operation-id")
     add_general_regex_sanitizer(regex=r"https://management\.azure\.com/", value="https://sanitized.azure.com/")
+
+    # Tests load only the env vars they declare via servicePreparer, and EnvironmentVariableLoader
+    # registers real->fake sanitizers only for those keys. Register them for every known key so recordings
+    # never depend on which tests ran earlier in the session.
+    if is_live():
+        real_to_fake = {
+            os.environ[key.value.upper()]: fake
+            for key, fake in envVars.items()
+            if os.environ.get(key.value.upper()) and os.environ[key.value.upper()] != fake
+        }
+        for real, fake in sorted(real_to_fake.items(), key=lambda item: len(item[0]), reverse=True):
+            add_general_string_sanitizer(target=real, value=fake)

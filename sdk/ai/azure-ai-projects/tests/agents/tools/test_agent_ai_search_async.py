@@ -7,7 +7,7 @@
 
 import asyncio
 import pytest
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import is_live_and_not_recording
 from azure.ai.projects.models import (
     PromptAgentDefinition,
@@ -115,7 +115,12 @@ class TestAgentAISearchAsync(TestBase):
 
         return is_correct
 
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.ai_search_index_name,
+        EnvVar.ai_search_project_connection_id,
+        EnvVar.foundry_model_name,
+    )
     @pytest.mark.skipif(
         condition=(not is_live_and_not_recording()),
         reason="Skipped because we cannot record network calls with OpenAI client",

@@ -7,7 +7,7 @@ import pytest, os
 from unittest.mock import AsyncMock, patch
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import AzureRecordedTestCase, RecordedTransport, is_live
-from test_base import servicePreparer, modelsServicePreparer
+from test_base import EnvVar, servicePreparer
 from sample_executor import (
     AdditionalSampleTestDetail,
     AsyncSampleExecutor,
@@ -73,7 +73,17 @@ class TestSamplesAsync(AzureRecordedTestCase):
 
     # To run this test with a specific sample, use:
     # pytest tests/samples/test_samples_async.py::TestSamplesAsync::test_agent_tools_samples_async[sample_agent_memory_search_async]
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_agent_name,
+        EnvVar.foundry_model_name,
+        EnvVar.image_generation_model_deployment_name,
+        EnvVar.mcp_project_connection_id,
+        EnvVar.fabric_iq_project_connection_id,
+        EnvVar.work_iq_project_connection_id,
+        EnvVar.fabric_iq_user_input,
+        EnvVar.work_iq_user_input,
+    )
     @pytest.mark.parametrize(
         "sample_path",
         get_async_sample_paths(
@@ -103,7 +113,12 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.memory_store_chat_model_deployment_name,
+        EnvVar.memory_store_embedding_model_deployment_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     # To run this test: pytest tests/samples/test_samples_async.py::TestSamplesAsync::test_memory_samples -s
@@ -122,7 +137,11 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_agent_name,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_agents_samples(self, sample_path: str, **kwargs) -> None:
@@ -138,7 +157,10 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_connections_samples(self, sample_path: str, **kwargs) -> None:
@@ -158,7 +180,10 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_files_samples(self, sample_path: str, **kwargs) -> None:
@@ -174,7 +199,10 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_deployments_samples(self, sample_path: str, **kwargs) -> None:
@@ -192,7 +220,7 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @modelsServicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_models_samples(self, sample_path: str, **kwargs) -> None:
@@ -221,7 +249,10 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_datasets_samples(self, sample_path: str, **kwargs) -> None:
@@ -240,7 +271,10 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_chat_completions_samples(self, sample_path: str, **kwargs) -> None:
@@ -249,7 +283,12 @@ class TestSamplesAsync(AzureRecordedTestCase):
         await executor.execute_async()
         await executor.validate_print_calls_by_llm_async()
 
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+        EnvVar.foundry_agent_container_image,
+        EnvVar.foundry_hosted_agent_name,
+    )
     @additionalSampleTests(
         [
             AdditionalSampleTestDetail(
@@ -329,7 +368,10 @@ class TestSamplesAsync(AzureRecordedTestCase):
             ],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_skills_samples(self, sample_path: str, **kwargs) -> None:
@@ -345,7 +387,10 @@ class TestSamplesAsync(AzureRecordedTestCase):
             samples_to_skip=[],
         ),
     )
-    @servicePreparer()
+    @servicePreparer(
+        EnvVar.foundry_project_endpoint,
+        EnvVar.foundry_model_name,
+    )
     @SamplePathPasser()
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_toolboxes_samples(self, sample_path: str, **kwargs) -> None:

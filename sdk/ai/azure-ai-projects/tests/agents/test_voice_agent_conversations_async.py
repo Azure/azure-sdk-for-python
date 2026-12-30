@@ -19,7 +19,7 @@ import asyncio
 import time
 from typing import Final, Optional
 
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import is_live, add_general_regex_sanitizer
 from devtools_testutils.aio import recorded_by_proxy_async
 from azure.core.exceptions import HttpResponseError
@@ -123,7 +123,7 @@ class TestVoiceAgentConversationsAsync(TestBase):
 
     # To run only this test:
     # pytest tests\agents\test_voice_agent_conversations_async.py::TestVoiceAgentConversationsAsync::test_read_conversation_async -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_voice_model_name)
     @recorded_by_proxy_async()
     async def test_read_conversation_async(self, **kwargs):  # pylint: disable=too-many-locals
         """
