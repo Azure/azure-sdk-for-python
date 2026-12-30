@@ -8,10 +8,6 @@ parameters:
       - azure-storage-file-datalake
       - azure-storage-file-share
       - azure-storage-queue
-  - name: UseValidationJobs
-    displayName: Run live tests as 1ES Validation Jobs (pilot)
-    type: boolean
-    default: false
 
 extends:
     template: /eng/pipelines/templates/stages/archetype-sdk-tests.yml
@@ -20,7 +16,6 @@ extends:
       # All 5 service stages run in parallel, and with no parallel limits the tests may get throttled.
       MaxParallel: 2
       ServiceDirectory: storage
-      UseValidationJobs: ${{ parameters.UseValidationJobs }}
       UseRust: true
       InjectedPackages: $(InjectedPackages)
       Packages: ${{ parameters.Services }}

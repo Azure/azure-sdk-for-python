@@ -1,16 +1,9 @@
 trigger: none
 
-parameters:
-  - name: UseValidationJobs
-    displayName: Run live tests as 1ES Validation Jobs (pilot)
-    type: boolean
-    default: false
-
 extends:
     template: ../../eng/pipelines/templates/stages/archetype-sdk-tests.yml
     parameters:
       ServiceDirectory: servicebus
-      UseValidationJobs: ${{ parameters.UseValidationJobs }}
       TestTimeoutInMinutes: 960
       BuildTargetingString: azure-servicebus*
       EnvVars:
