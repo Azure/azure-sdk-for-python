@@ -16,6 +16,7 @@ These tests assert the three things the fix must guarantee:
 """
 import itertools
 import threading
+import uuid
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock
@@ -78,6 +79,9 @@ class FakeSession:
     def _outgoing_disposition(self, frame):
         self.outgoing_frames.append(frame)
 
+    def _outgoing_detach(self, frame):  # pylint: disable=unused-argument
+        pass
+
 
 class FakeConnectionAsync(FakeConnection):
     async def listen(self, wait=False, **kwargs):  # pylint: disable=invalid-overridden-method,unused-argument
@@ -89,6 +93,9 @@ class FakeConnectionAsync(FakeConnection):
 class FakeSessionAsync(FakeSession):
     async def _outgoing_disposition(self, frame):  # pylint: disable=invalid-overridden-method
         self.outgoing_frames.append(frame)
+
+    async def _outgoing_detach(self, frame):  # pylint: disable=invalid-overridden-method,unused-argument
+        pass
 
 
 def _build_link(link_cls, session_cls, connection_cls, frames=None):
@@ -583,3 +590,62 @@ async def test_async_rejected_settlement_is_not_downgraded_to_a_fallback():
             _handler_raising(REJECTION, is_async=True), _received_message(), MESSAGE_COMPLETE, await_outcome=True
         )
     assert not isinstance(exc_info.value, RuntimeError)
+
+
+# ---------------------------------------------------------------------------
+# Receiver: settling after the service detached the receive link
+# ---------------------------------------------------------------------------
+
+
+def _detach_frame(closed):
+    """Build a Detach from the service as the decoder produces it: handle, closed, error."""
+    return [1, closed, [b"amqp:link:detach-forced", b"The link was idle.", None]]
+
+
+def _receiver_on(link, is_async=False):
+    """A receiver that settles through the real transport and client on ``link``."""
+    receiver = _receiver(confirms=True, is_async=is_async)
+    client_cls = ReceiveClientAsync if is_async else ReceiveClient
+    receiver._handler = client_cls.__new__(client_cls)
+    receiver._handler._link = link
+    receiver._amqp_transport = PyamqpTransportAsync if is_async else PyamqpTransport
+    receiver._settle_message_via_mgmt_link = (AsyncMock if is_async else MagicMock)(name="mgmt")
+    return receiver
+
+
+def _message_received_on_the_link(lock_token):
+    message = _received_message()
+    message._delivery_tag = DELIVERY_TAG
+    message._received_lock_token = lock_token
+    return message
+
+
+@pytest.mark.parametrize("closed", [True, False])
+def test_settling_on_a_link_the_service_detached_uses_the_management_link(closed):
+    """Another operation on the connection, such as a lock renewal, read the Detach first."""
+    link = build_sync_link()
+    receiver = _receiver_on(link)
+    lock_token = uuid.uuid4()
+    link._incoming_detach(_detach_frame(closed))
+
+    receiver._settle_message(_message_received_on_the_link(lock_token), MESSAGE_COMPLETE)
+
+    receiver._settle_message_via_mgmt_link.assert_called_once_with("completed", [lock_token], dead_letter_details=None)
+    assert link._session.outgoing_frames == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("closed", [True, False])
+async def test_async_settling_on_a_link_the_service_detached_uses_the_management_link(closed):
+    """The async receiver falls back the same way."""
+    link = build_async_link()
+    receiver = _receiver_on(link, is_async=True)
+    lock_token = uuid.uuid4()
+    await link._incoming_detach(_detach_frame(closed))
+
+    await receiver._settle_message(_message_received_on_the_link(lock_token), MESSAGE_COMPLETE)
+
+    receiver._settle_message_via_mgmt_link.assert_awaited_once_with(
+        "completed", [lock_token], dead_letter_details=None
+    )
+    assert link._session.outgoing_frames == []
