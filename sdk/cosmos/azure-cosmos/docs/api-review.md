@@ -274,7 +274,7 @@ share that page's time limit.
 
 | What changed | Why |
 |---|---|
-| On the client or an individual call, `timeout=0` and positive values below one second give the operation one second. Negative values raise `ValueError`. | The minimum applies when the call starts. If only half a second remains before a retry, the retry does not get a fresh second. |
+| `timeout=0` gives the operation one second. Negative values raise `ValueError`. Other values are used as given, including fractions. | Zero leaves no time to send a request. A few hundred milliseconds is a valid limit for an app that must answer quickly. |
 | `timeout=True` or `timeout=False` raises `TypeError`. v4 accepted `True`, and treated `False` as zero, so the call failed at once with `CosmosClientTimeoutError` | A timeout is a number of seconds |
 | When one call sends more than one request, `timeout` covers all of them together. Example: `create_container` with a global secondary index (GSI) whose source container is given by id (source read, create). A timeout doesn't undo a create the service already received: the container may exist. | v4 didn't apply `timeout` to the GSI source read at all. A v4 call could take longer than asked, and could succeed where vNext now times out |
 | `database.read(request_options={"timeout": 2})` raises `TypeError` in vNext. In v4 the read ran without applying the two-second limit | To limit the read to two seconds, use `database.read(timeout=2)` |
@@ -425,7 +425,7 @@ The defaults and settings also changed:
 | What changed | v4 | vNext preview |
 |---|---|---|
 | Default | Off, except on accounts with per-partition automatic failover | On for eligible reads when at least two regions can serve them |
-| Delay for item reads when `availability_strategy` is omitted on `CosmosClient` | 500 ms on accounts with per-partition automatic failover; otherwise hedging is off | One second or half the configured timeout, whichever is shorter |
+| Delay for item reads when `availability_strategy` is omitted on `CosmosClient` | 500 ms on accounts with per-partition automatic failover; otherwise hedging is off | One second or half the configured timeout, whichever is shorter. The wait is never less than 500 ms, so a read with a timeout of 500 ms or less doesn't try a second region. |
 | Delay for item reads with `availability_strategy=True` on `CosmosClient` | 500 ms | 500 ms |
 | Delay for `ContainerProxy.read` | Not hedged | 1.5 seconds. `threshold_ms` doesn't change it. |
 | Additional regions per hedge | Could be more than one, spaced by `threshold_steps_ms` | One. `threshold_steps_ms` raises `TypeError`. |
@@ -563,7 +563,7 @@ first 429.
 |---|---|
 | `retry_throttle_total` | An integer from 0 to `2**32 - 1` |
 | `throttle_retry_wait_threshold_seconds` | Zero or more seconds, including fractions, below `2**64` when converted to `float` |
-| `timeout` | Zero or more seconds, below `2**64` when converted to `float`. As with [per-call timeouts](#timeout-settings-are-explicit-about-their-scope), values below one second round up to one second. |
+| `timeout` | Zero or more seconds, including fractions, below `2**64` when converted to `float`. Zero means one second. |
 
 Both clients check these settings at construction. All three accept `None`.
 A value of the wrong type, including `True`, raises `TypeError`; a value out

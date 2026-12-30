@@ -1381,7 +1381,7 @@ async def test_partition_delete_reports_operation_timeout_with_cold_and_warm_cac
             client.close()
 
 
-@pytest.mark.parametrize("timeout,effective", [(3, 3), (0.25, 1)])
+@pytest.mark.parametrize("timeout,effective", [(3, 3), (0.5, 0.5)])
 def test_disabled_logging_and_missing_driver_details_preserve_service_facts(timeout, effective):
     snapshot = _snapshot()
     snapshot.take.return_value = None

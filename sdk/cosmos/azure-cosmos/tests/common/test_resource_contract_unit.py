@@ -667,14 +667,15 @@ def test_database_read_rejects_availability_strategy(case, value):
     assert not case.requests
 
 
-@pytest.mark.parametrize("timeout", [0, 0.5])
-def test_resource_read_and_listing_use_one_second_minimum(case, monkeypatch, timeout):
+@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 0.25)])
+def test_resource_read_and_listing_keep_short_timeout(case, monkeypatch, timeout, expected):
+    """A fraction of a second is used as given. Zero means one second."""
     monkeypatch.setattr(time, "monotonic", lambda: 100.0)
     case.reply(DATABASE)
     case.call(case.database.read(timeout=timeout))
     case.reply({"Databases": [DATABASE]})
     case.page(case.client.list_databases(timeout=timeout).by_page())
-    assert [remaining for _, remaining in case.requests] == [1, 1]
+    assert [remaining for _, remaining in case.requests] == [expected, expected]
 
 
 def test_metadata_query_rejects_timeout_that_rounds_up_to_limit(case):

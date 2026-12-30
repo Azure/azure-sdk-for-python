@@ -269,7 +269,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             ordinary read.
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
         :keyword str session_token: Token for use with Session consistency.
         :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
@@ -1171,7 +1172,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1246,7 +1248,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1331,7 +1334,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
             This excluded_location will override existing excluded_locations in client level.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
@@ -1453,7 +1457,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation returns the updated item.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1609,7 +1614,8 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             request. Once the user has reached their provisioned throughput, low priority requests are throttled
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
-        :keyword float timeout: Operation deadline in seconds. A value below one second is raised to one second.
+        :keyword float timeout: Operation deadline in seconds.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1662,7 +1668,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             container read if needed. ``None`` uses the client default. The value must be
-            non-negative and less than 2**64. Values below one second round up to one second.
+            non-negative and less than 2**64. Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
             locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
@@ -1808,7 +1814,7 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
             fails, the client can still return previously saved ranges. The default is False.
         :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
             client's time limit. Must not be negative.
-            A value below one second, including zero, is raised to one second.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :returns: An iterable of feed-range dictionaries.
         :rtype: CosmosItemPaged
         :raises TypeError: ``force_refresh`` is not True or False, or an option is not supported.

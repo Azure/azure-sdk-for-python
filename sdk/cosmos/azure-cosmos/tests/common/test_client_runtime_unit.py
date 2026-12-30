@@ -348,9 +348,9 @@ def test_invalid_overall_client_timeouts_are_rejected(client_type, timeout):
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
-@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 1), (1.5, 1.5), (30, 30)])
+@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 0.25), (1.5, 1.5), (30, 30)])
 def test_overall_timeout_does_not_require_custom_runtime(client_type, timeout, expected):
-    """The client applies the same one-second minimum as an individual operation."""
+    """The client keeps the timeout as given, as an individual operation does. Zero means one second."""
     client = client_type("https://runtime.invalid", "key", timeout=timeout)
     try:
         assert item_client(client)._runtime is None

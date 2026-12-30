@@ -111,10 +111,17 @@ client = CosmosClient(URL, credential=KEY)
 
 ### Connection settings and timeouts
 
-Use `timeout` to limit how long one operation can take, including its retries.
-Set it on the client, on a single call, or both. In either place, `timeout=0`
-or `timeout=0.5` gives the operation one second. A negative timeout raises `ValueError`.
+Use `timeout` to limit how long one operation can take, in seconds, including its retries.
+Set it on the client, on a single call, or both. Fractions work: `timeout=0.25` is 250 ms.
+`timeout=0` means one second, and a negative value raises `ValueError`.
 For queries, each page gets its own `timeout`.
+
+The first call to a container also looks up the container's details. If the customer
+app uses a timeout below one second, make one read with a longer timeout at startup,
+such as `timeout=10`. Otherwise, the first calls can keep timing out.
+
+A timeout doesn't undo a write. The service may have saved the item even though the
+call timed out.
 
 To change connection settings, create a `CosmosRuntime` and pass it to one or
 more clients:
@@ -1292,6 +1299,8 @@ Set `availability_strategy` on `CosmosClient` or on an individual request:
 
 - **`None` or omitted:** On `CosmosClient`, hedging is on. The client waits one second or half
   the operation timeout, whichever is shorter. Without a timeout, it waits one second.
+  This default wait is never less than 500 ms, so a read with a timeout of 500 ms or less
+  doesn't try a second region.
   On an individual request, `None` or omission inherits the client setting, even if hedging is off.
 - **`True`:** On `CosmosClient`, enable hedging with a 500 ms delay. On an individual request,
   enable hedging with the client's configured delay, or 500 ms if the client has none.

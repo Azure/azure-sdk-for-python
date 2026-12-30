@@ -363,9 +363,9 @@ def test_whole_call_deadline_does_not_restart_on_next_page(read, monkeypatch):
     assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [5, 2]
 
 
-@pytest.mark.parametrize("timeout", [0, 0.5])
-def test_timeout_below_one_second_is_raised_to_one_second(read, monkeypatch, timeout):
-    """A timeout of zero or a fraction of a second is used as one second."""
+@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 0.25)])
+def test_short_timeout_is_kept_and_zero_means_one_second(read, monkeypatch, timeout, expected):
+    """A fraction of a second is used as given. Zero means one second."""
     from azure.cosmos._backend import _read_many, item_client
 
     call, send = read
@@ -374,7 +374,7 @@ def test_timeout_below_one_second_is_raised_to_one_second(read, monkeypatch, tim
     monkeypatch.setattr(_read_many, "time", clock)
     send.return_value = page([{"id": "a", "pk": "p"}])
     call([("a", "p")], timeout=timeout)
-    assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [1]
+    assert [entry.kwargs["timeout_seconds"] for entry in send.call_args_list] == [expected]
 
 
 @pytest.mark.parametrize("regions,error", [

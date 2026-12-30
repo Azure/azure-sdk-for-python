@@ -8,10 +8,16 @@ operations that accept `timeout`, a non-`None` value overrides the client
 default; `None` inherits it. For paged results, each public page fetch gets its
 own budget. The budget does not apply to the entire iteration.
 
-On the client or an individual call, values below one second round up.
-`timeout=0` and `timeout=0.5` both give the call one second. A negative
-timeout raises `ValueError`. A retry uses the remaining time, not a new
-one-second budget.
+`timeout` is in seconds, and fractions work: `timeout=0.25` is 250 ms.
+`timeout=0` means one second, and a negative value raises `ValueError`. A retry
+uses the remaining time, not a new budget.
+
+The first call to a container also looks up the container's details. If the customer
+app uses a timeout below one second, make one read with a longer timeout at startup,
+such as `timeout=10`. Otherwise, the first calls can keep timing out.
+
+A timeout doesn't undo a write. The service may have saved the item even though the
+call timed out.
 
 To limit individual connections and HTTP attempts, pass `ConnectionPoolOptions`
 to `CosmosRuntime.create()` (`await CosmosRuntime.create_async()` for an async
@@ -19,7 +25,7 @@ runtime). All values below are finite numbers of seconds.
 
 | Setting | What it limits | Accepted range |
 |---|---|---|
-| `timeout` | One operation or page fetch | At least 1 on the client or 0 on a call, and less than `2**64` |
+| `timeout` | One operation or page fetch | 0 or more, and less than `2**64`; 0 means one second |
 | `connection_timeout` | Establishing a connection | 0.1 to 6; default 5 |
 | `data_http_request_timeout` | One data request attempt | At least 0.1; default 6 |
 | `metadata_http_request_timeout` | One metadata request attempt | 0.1 to 65; default 65 |

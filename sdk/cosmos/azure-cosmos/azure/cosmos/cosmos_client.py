@@ -114,7 +114,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Tokens you pass work the same either way. Defaults to False. Individual requests can override this.
     :keyword float timeout: Default time limit for each operation, in seconds, including retries.
         Use a finite, non-negative number below ``2**64`` when converted to ``float``.
-        Values below one second round up to one second. Individual calls can override the default.
+        Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+        Individual calls can override the default.
     :keyword runtime: A CosmosRuntime with the network connection settings, such as timeouts and
         proxy use. Several clients can share one. If omitted, the client uses a shared default
         runtime with default settings.
@@ -209,8 +210,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword Union[bool, dict[str, Any]] availability_strategy:
         By default, eligible reads can go to a second region if the first hasn't responded.
         With ``None`` or no setting, the client waits one second or half the operation timeout,
-        whichever is shorter. Without a timeout, it waits one second. Pass ``True`` or ``{}``
-        for a 500 ms delay, a dict with ``threshold_ms`` for a custom delay, or ``False`` to
+        whichever is shorter. Without a timeout, it waits one second. This default wait is never less
+        than 500 ms, so a read with a timeout of 500 ms or less doesn't try a second region.
+        Pass ``True`` or ``{}`` for a 500 ms delay, a dict with ``threshold_ms`` for a custom delay, or ``False`` to
         disable hedging. ``AZURE_COSMOS_HEDGING_ENABLED`` overrides the on/off setting.
     :paramtype availability_strategy: Union[bool, dict[str, Any]]
     :keyword ~concurrent.futures.thread.ThreadPoolExecutor availability_strategy_executor:
@@ -534,8 +536,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :raises ~azure.cosmos.exceptions.CosmosResourceExistsError: Database with the given ID already exists.
         :raises TypeError: An extra positional argument or an unsupported option is supplied.
 
-        ``timeout`` is a finite, non-boolean number of seconds >= 0 and < 2**64. A value below
-        one second, including zero, is raised to one second.
+        ``timeout`` is a finite, non-boolean number of seconds >= 0 and < 2**64.
+        Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         One time limit covers input checks, the client's one-time preparation, and the request;
         synchronous setup cannot be forcibly interrupted.
         Request-option dictionaries are not modified. Manual throughput and
@@ -629,7 +631,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
         :keyword float timeout: Time limit in seconds for each page fetch. Use a finite number of at least
             0 that stays below ``2**64`` when converted to ``float``.
-            A value below one second, including zero, is raised to one second.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
             ``None`` leaves the override unset.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
@@ -718,7 +720,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             retries and empty service pages.
             Use ``None`` or a finite number of at least 0 that stays below ``2**64`` when
             converted to ``float``. Booleans are not accepted.
-            A value below one second, including zero, is raised to one second.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.

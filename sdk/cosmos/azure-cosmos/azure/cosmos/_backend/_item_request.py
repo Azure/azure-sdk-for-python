@@ -152,7 +152,7 @@ HEADERS_SET_PER_REQUEST = _RESERVED_FEED_HEADERS | _READ_MANY_UNSUPPORTED_HEADER
 
 
 def operation_timeout(timeout, name="timeout"):
-    """Validate the initial timeout and round values below one second up to one second.
+    """Validate the initial timeout. Zero means one second; any other value is used as given.
 
     :param timeout: The timeout in seconds, or None for no timeout.
     :type timeout: float or int or None
@@ -165,7 +165,7 @@ def operation_timeout(timeout, name="timeout"):
     if timeout is None:
         return None
     validate_seconds(timeout, name)
-    return max(timeout, 1)
+    return 1 if timeout == 0 else timeout
 
 
 def _add_headers(headers, conditions, raw, operation, unsupported_headers):

@@ -164,7 +164,7 @@ class DatabaseProxy(object):
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds
             from 0 up to, but not including, 2**64; booleans are not accepted.
-            A value below one second, including zero, is raised to one second. ``None`` uses
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second. ``None`` uses
             the client's default timeout, if one is set.
         :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
@@ -440,7 +440,7 @@ class DatabaseProxy(object):
             `here: https://learn.microsoft.com/azure/cosmos-db/nosql/query/computed-properties?tabs=dotnet`
         :keyword float timeout: Operation timeout in seconds. Must be a finite number of seconds from 0 up to,
             but not including, 2**64; booleans are not accepted.
-            A value below one second, including zero, is raised to one second. ``None`` uses the client's
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second. ``None`` uses the client's
             default timeout, if one is set. Creation, any read of the global secondary
             index's source container, and any required properties read share the same timeout.
         :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
@@ -665,7 +665,7 @@ class DatabaseProxy(object):
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch, not for reading
             the whole iterator. Must be a finite number of seconds from 0 up to, but not including, 2**64;
-            booleans are not accepted. A value below one second, including zero, is raised to one second.
+            booleans are not accepted. Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
@@ -758,7 +758,7 @@ class DatabaseProxy(object):
         :keyword int max_item_count: Maximum number of containers requested per page, not a total result limit.
         :keyword float timeout: Time limit in seconds for each page fetch. Must be a
             finite number of seconds from 0 up to, but not including, 2**64; booleans are not
-            accepted. A value below one second, including zero, is raised to one second.
+            accepted. Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.
@@ -1027,7 +1027,7 @@ class DatabaseProxy(object):
         :keyword float timeout: Time limit for the replacement, including a source container lookup
             if ``global_secondary_index`` needs one. Must be a finite number of seconds from 0 up to, but not
             including, 2**64; booleans are not accepted.
-            A value below one second, including zero, is raised to one second.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
             ``None`` uses the client's default timeout, if one is set.
         :keyword dict[str, Any] full_text_policy: **provisional** The full text policy for the container.
             Used to denote the default language to be used for all full text indexes, or to individually
@@ -1172,7 +1172,7 @@ class DatabaseProxy(object):
         :keyword ~azure.core.MatchConditions match_condition: The condition applied to the ETag.
         :keyword float timeout: Time limit for the delete request. Accepts None or finite, non-boolean numeric
             seconds from 0 up to, but not including, 2**64.
-            A value below one second, including zero, is raised to one second.
+            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
             Expiry does not undo deletion.
         :keyword str content_type: Content-Type request header. ``None`` leaves it unset.
         :keyword Literal["High", "Low"] priority: Priority based execution allows users to set a priority for each
@@ -1224,7 +1224,7 @@ class DatabaseProxy(object):
 
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             database read if needed. ``None`` uses the client default. The value must be
-            non-negative and less than 2**64. Values below one second round up to one second.
+            non-negative and less than 2**64. Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
             locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East

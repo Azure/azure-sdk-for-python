@@ -123,9 +123,10 @@ When at least two regions can serve an eligible read, the client can now send a
 second request to another region by default if the first is slow. This can cost
 more request units. To turn it off, pass `availability_strategy=False`.
 
-Whether you set `timeout` on the client or on an individual call,
-`timeout=0` or a positive value below one second gives the operation one second.
-Negative values raise `ValueError`.
+`timeout` accepts fractions of a second, on the client or on a call:
+`timeout=0.25` is 250 ms. `timeout=0` means one second. Negative values raise
+`ValueError`. If the timeout is below one second, make one read with a longer
+timeout at startup, because the first call to a container also looks up its details.
 
 To allow three seconds to open a connection and 15 seconds for the whole
 operation, create the client this way instead:

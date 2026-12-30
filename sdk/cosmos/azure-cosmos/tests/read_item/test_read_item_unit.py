@@ -704,12 +704,12 @@ def test_unusable_timeout_fails_before_sending(point_read, timeout):
     point_read.assert_nothing_sent()
 
 
-@pytest.mark.parametrize("timeout", [0, 0.5])
-def test_timeout_below_one_second_is_raised_to_one_second(point_read, timeout):
-    """A timeout of zero or a fraction of a second is used as one second."""
+@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 0.25)])
+def test_short_timeout_is_kept_and_zero_means_one_second(point_read, timeout, expected):
+    """A fraction of a second is used as given. Zero means one second."""
     assert point_read.call("item", "pk", timeout=timeout)["id"] == "item"
-    assert point_read.prepared.settings.timeout_seconds == 1
-    assert point_read.budgets == [1]
+    assert point_read.prepared.settings.timeout_seconds == expected
+    assert point_read.budgets == [expected]
 
 
 def test_time_left_after_setup_is_passed_on_exactly(point_read):
