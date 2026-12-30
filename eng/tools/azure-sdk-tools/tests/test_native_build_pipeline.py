@@ -28,6 +28,7 @@ RUST_MODE = (
     "${{ iif(parameters.UseRust, " "iif(eq(variables['System.TeamProject'], 'internal'), 'ms', 'public')," " 'none') }}"
 )
 FORWARD_RUST_MODE = "${{ parameters.RustToolchain }}"
+COMPILED_GATE = "${{ if eq('true', parameters.BuildCompiledPackages) }}"
 
 
 def load_template(relative_path):
@@ -53,6 +54,19 @@ def template_step(job, name):
     return next(
         step for step in job["steps"] if isinstance(step, dict) and step.get("template", "").endswith("/" + name)
     )
+
+
+def build_test_steps():
+    """build-test.yml steps, with the live-test compiled-package and Rust blocks flattened in order."""
+    steps = []
+    for step in load_template("steps/build-test.yml")["steps"]:
+        gate = next((g for g in (COMPILED_GATE, RUST_GATE) if isinstance(step, dict) and g in step), None)
+        steps.extend(step[gate] if gate else [step])
+    return steps
+
+
+def named_step(steps, name):
+    return next(step for step in steps if isinstance(step, dict) and step.get("displayName") == name)
 
 
 CARGO_FEED_ENV = {
@@ -146,6 +160,10 @@ def test_rust_credentials_and_target_setup_are_opt_in():
     assert public_install["workingDirectory"] == "$(RustWorkingDirectory)"
     assert "rustup') target add $env:RUSTADDITIONALTARGETS" in public_install["pwsh"]
     assert "MSRUSTUP_" not in public_install["pwsh"]
+    assert "Join-Path $env:AGENT_TEMPDIRECTORY 'rust'" in public_install["pwsh"]
+    # Windows fixes run before either toolchain installs so both modes get them.
+    assert "git config --global core.longpaths true" in setup[0]["pwsh"]
+    assert "variable=CARGO_NET_GIT_FETCH_WITH_CLI]true" in setup[0]["pwsh"]
     installer = load_template("steps/install-msrust-toolchain.yml")
     assert all(step["condition"] == "${{ parameters.Condition }}" for step in installer["steps"])
     assert (
@@ -292,8 +310,8 @@ def test_windows_provisioning_configuration(tmp_path, rust):
 
 
 def test_dev_requirements_share_selected_target_provisioning(tmp_path):
-    steps = [step for step in load_template("jobs/live.tests.yml")["jobs"][0]["steps"] if isinstance(step, dict)]
-    provision = next(step for step in steps if step.get("displayName") == "Pre-provision CPython for cibuildwheel")
+    steps = [step for step in build_test_steps() if isinstance(step, dict)]
+    provision = named_step(steps, "Pre-provision CPython for cibuildwheel")
     assert provision["condition"] == (
         "and(succeeded(), eq(variables['Agent.OS'], 'Windows_NT'), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))"
     )
@@ -328,40 +346,84 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
     forwarded = matrix["parameters"]["AdditionalParameters"]
     assert forwarded["RustToolchain"] == RUST_MODE
 
-    steps = live["jobs"][0]["steps"]
-    (install,) = next(step[RUST_GATE] for step in steps if isinstance(step, dict) and RUST_GATE in step)
-    # TOML is read with Python (tomllib) before build-test.yml selects Python.
-    python = steps.index(
-        {
-            "template": "/eng/pipelines/templates/steps/use-python-version.yml",
-            "parameters": {"versionSpec": "$(PythonVersion)"},
-        }
-    )
-    detect = next(
-        step
-        for step in steps
-        if isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
-    )
-    assert python < steps.index(detect)
-    assert install["template"].endswith("install-rust-toolchain.yml")
-    assert install["parameters"] == {
-        "RustToolchain": "${{ parameters.RustToolchain }}",
-        "ServiceDirectory": "${{ parameters.ServiceDirectory }}",
-        "Condition": "and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))",
-    }
-    test = next(
-        step for step in steps if isinstance(step, dict) and step.get("template", "").endswith("build-test.yml")
-    )
-    credentials = test["parameters"]["EnvVars"][MS_GATE]
+    test = template_step(live["jobs"][0], "build-test.yml")["parameters"]
+    assert test["RustToolchain"] == FORWARD_RUST_MODE
+    assert test["BuildCompiledPackages"] is True
+    assert test["BuildPythonVersion"] == "$(LiveTestBuildPythonVersion)"
+    assert {"name": "LiveTestWheelDirArg", "value": ""} in live["jobs"][0]["variables"]
+    assert test["AdditionalTestArgs"].endswith(" $(LiveTestWheelDirArg)")
+    assert "BeforeTestSteps" not in test
     build = load_template("steps/build-package-artifacts.yml")
     generate = next(step for step in build["steps"] if step.get("displayName") == "Generate Packages")
+    credentials = test["EnvVars"][MS_GATE]
     assert credentials == generate["env"][MS_GATE]
-    assert "${{ insert }}" in test["parameters"]["EnvVars"]
-    assert steps.index(next(step for step in steps if isinstance(step, dict) and RUST_GATE in step)) < steps.index(test)
+    assert "${{ insert }}" in test["EnvVars"]
+    # Compiled-package and Rust setup live in build-test.yml, not before it.
+    assert not any(
+        isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
+        for step in live["jobs"][0]["steps"]
+    )
+    assert not any(isinstance(step, dict) and RUST_GATE in step for step in live["jobs"][0]["steps"])
 
-    run_tests = load_template("steps/build-test.yml")["steps"]
-    federated = next(step for step in run_tests if "${{ if eq('true', parameters.UseFederatedAuth) }}" in step)
-    non_federated = next(step for step in run_tests if "${{ else }}" in step)
+    raw = load_template("steps/build-test.yml")["steps"]
+    defaults = load_template("steps/build-test.yml")["parameters"]
+    assert defaults["RustToolchain"] == "none" and defaults["BuildCompiledPackages"] is False
+    steps = build_test_steps()
+    python_steps = [
+        i
+        for i, step in enumerate(steps)
+        if isinstance(step, dict) and step.get("template", "").endswith("use-python-version.yml")
+    ]
+    build_python, lane_python = (steps[i] for i in python_steps)
+    assert build_python["parameters"]["versionSpec"] == "${{ parameters.BuildPythonVersion }}"
+    assert lane_python["parameters"]["versionSpec"] == "${{ parameters.PythonVersion }}"
+    record = named_step(steps, "Record live-test build Python")
+    assert "variable=LiveTestBuildPython]" in record["pwsh"]
+    # Only lanes that set the matrix variable select a separate build Python.
+    opted_in = "and(succeeded(), ne(variables['LiveTestBuildPythonVersion'], ''))"
+    assert build_python["parameters"]["Condition"] == record["condition"] == opted_in
+    assert "Condition" not in lane_python["parameters"]
+    use_python = load_template("steps/use-python-version.yml")
+    assert use_python["parameters"]["Condition"] == "succeeded()"
+    assert next(step for step in use_python["steps"] if step.get("task") == "UsePythonVersion@0")["condition"] == (
+        "${{ parameters.Condition }}"
+    )
+    venv = next(
+        i
+        for i, step in enumerate(steps)
+        if isinstance(step, dict) and step.get("template", "").endswith("use-venv.yml")
+    )
+    # The build Python is selected before the lane's Python, so the lane venv stays first on PATH.
+    assert python_steps[0] < steps.index(record) < python_steps[1] < venv
+    assert raw.index(next(step for step in raw if COMPILED_GATE in step)) == 0
+
+    prep = steps.index(named_step(steps, "Prep Environment"))
+    detect = named_step(steps, "Check for compiled dev requirements")
+    (install,) = next(step for step in raw if RUST_GATE in step)[RUST_GATE]
+    assert install["template"].endswith("install-rust-toolchain.yml")
+    assert install["parameters"] == {
+        "RustToolchain": FORWARD_RUST_MODE,
+        "ServiceDirectory": "${{ parameters.ServiceDirectory }}",
+        COMPILED_GATE: {"Condition": "and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'))"},
+    }
+    configure = named_step(steps, "Configure cibuildwheel for dev requirement builds")
+    prebuild = named_step(steps, "Build compiled packages for live tests")
+    custom = steps.index("${{ parameters.BeforeTestSteps }}")
+    # Detection reads TOML after Prep Environment installs tomli; everything runs before user steps and tests.
+    assert prep < steps.index(detect) < steps.index(install) < steps.index(configure) < steps.index(prebuild) < custom
+    assert "LiveTestBuildPython" not in detect["pwsh"]
+
+    # Lanes that set LiveTestBuildPythonVersion build compiled packages with it and install prebuilt wheels.
+    assert prebuild["condition"] == (
+        "and(succeeded(), eq(variables['CIBUILDWHEEL_DEV_REQ'], 'true'), ne(variables['LiveTestBuildPythonVersion'], ''))"
+    )
+    assert '& "$(LiveTestBuildPython)" -m venv' in prebuild["pwsh"]
+    assert 'sdk_build -d $wheels "$(TargetingString)" --inactive --service="$($dir.Trim())"' in prebuild["pwsh"]
+    assert "variable=LiveTestWheelDirArg]--wheel_dir=" in prebuild["pwsh"]
+    assert prebuild["env"]["${{ insert }}"] == "${{ parameters.EnvVars }}"
+
+    federated = next(step for step in raw if "${{ if eq('true', parameters.UseFederatedAuth) }}" in step)
+    non_federated = next(step for step in raw if "${{ else }}" in step)
     for step in federated["${{ if eq('true', parameters.UseFederatedAuth) }}"] + non_federated["${{ else }}"]:
         environment = step["env"]
         assert (
@@ -371,12 +433,7 @@ def test_live_test_rust_support_is_opt_in_and_forwarded():
 
 @pytest.mark.parametrize("mode", ["none", "public", "ms"])
 def test_container_forwarding_is_shared_by_wheel_builds_and_live_tests(mode):
-    steps = load_template("jobs/live.tests.yml")["jobs"][0]["steps"]
-    configure = next(
-        step
-        for step in steps
-        if isinstance(step, dict) and step.get("displayName") == "Configure cibuildwheel for dev requirement builds"
-    )
+    configure = named_step(build_test_steps(), "Configure cibuildwheel for dev requirement builds")
     build_steps = load_template("steps/build-package-artifacts.yml")["steps"]
     build_forwarding = next(
         step for step in build_steps if step.get("displayName") == "Forward build environment to cibuildwheel"
@@ -391,7 +448,7 @@ def test_container_forwarding_is_shared_by_wheel_builds_and_live_tests(mode):
         if mode == "ms":
             assert "MSRUSTUP_TOOLCHAIN" in names and "MSRUSTUP_ACCESS_TOKEN" in names
             assert "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_TOKEN" in names
-            assert "AZSDK_RUST_TOOLCHAIN" in names
+            assert "AZSDK_RUST_TOOLCHAIN" in names and "BUILD_SOURCEVERSION" in names
         else:
             cargo = [
                 "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_INDEX",
@@ -399,7 +456,9 @@ def test_container_forwarding_is_shared_by_wheel_builds_and_live_tests(mode):
                 "CARGO_REGISTRIES_AZURE_SDK_FOR_RUST_PUBLIC_CREDENTIAL_PROVIDER",
             ]
             assert names == (
-                ["PIP_INDEX_URL", "AZSDK_RUST_TOOLCHAIN", *cargo] if mode == "public" else ["PIP_INDEX_URL"]
+                ["PIP_INDEX_URL", "AZSDK_RUST_TOOLCHAIN", "BUILD_SOURCEVERSION", *cargo]
+                if mode == "public"
+                else ["PIP_INDEX_URL"]
             )
         if step is configure:
             assert "variable=CIBW_ARCHS]native" in result.stdout
@@ -435,6 +494,40 @@ def test_documentation_forwards_host_rust_configuration():
         "MSRUSTUP_FEED_URL": "$(MSRUSTUP_FEED_URL)",
     }
     assert docs["env"][RUST_GATE] == CARGO_FEED_ENV
+
+
+def test_ci_test_matrix_installs_rust_before_tests():
+    jobs = load_template("jobs/ci.yml")
+    matrix = next(
+        job
+        for job in jobs["jobs"]
+        if job.get("parameters", {}).get("JobTemplatePath") == "/eng/pipelines/templates/jobs/ci.tests.yml"
+    )
+    assert matrix["parameters"]["AdditionalParameters"]["RustToolchain"] == FORWARD_RUST_MODE
+
+    tests = load_template("jobs/ci.tests.yml")
+    defaults = {parameter["name"]: parameter.get("default") for parameter in tests["parameters"]}
+    assert defaults["RustToolchain"] == "none"
+    build_test = template_step(tests["jobs"][0], "build-test.yml")["parameters"]
+    # build-test.yml installs Rust after Prep Environment; BeforeTestSteps carries only the caller's steps.
+    assert build_test["RustToolchain"] == FORWARD_RUST_MODE
+    assert build_test["BeforeTestSteps"] == [{"${{ each step in parameters.BeforeTestSteps }}": ["${{ step }}"]}]
+    assert "BuildCompiledPackages" not in build_test
+    assert build_test["EnvVars"] == {
+        "${{ insert }}": "${{ parameters.EnvVars }}",
+        MS_GATE: {"MSRUSTUP_ACCESS_TOKEN": "$(System.AccessToken)", "MSRUSTUP_FEED_URL": "$(MSRUSTUP_FEED_URL)"},
+        RUST_GATE: CARGO_FEED_ENV,
+    }
+    steps = build_test_steps()
+    install = next(
+        step
+        for step in steps
+        if isinstance(step, dict) and step.get("template", "").endswith("install-rust-toolchain.yml")
+    )
+    # Outside live tests, Rust is installed unconditionally (the template's default Condition).
+    assert install["parameters"]["RustToolchain"] == FORWARD_RUST_MODE
+    assert steps.index(named_step(steps, "Prep Environment")) < steps.index(install)
+    assert steps.index(install) < steps.index("${{ parameters.BeforeTestSteps }}")
 
 
 @pytest.mark.parametrize("mode", ["none", "public", "ms"])
@@ -753,12 +846,7 @@ def test_artifact_check_rejects_internal_pins_in_sdists(tmp_path, mode, pin_file
     ],
 )
 def test_live_tests_detect_compiled_requirements_from_parsed_toml(tmp_path, pyproject, compiled):
-    steps = load_template("jobs/live.tests.yml")["jobs"][0]["steps"]
-    detect = next(
-        step
-        for step in steps
-        if isinstance(step, dict) and step.get("displayName") == "Check for compiled dev requirements"
-    )["pwsh"]
+    detect = named_step(build_test_steps(), "Check for compiled dev requirements")["pwsh"]
     script = detect.replace("$(Build.SourcesDirectory)", str(tmp_path)).replace(
         "${{ parameters.ServiceDirectory }}", "storage"
     )

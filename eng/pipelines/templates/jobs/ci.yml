@@ -386,6 +386,7 @@ jobs:
         InjectedPackages: ${{ parameters.InjectedPackages }}
         UnsupportedChecks: ${{ parameters.UnsupportedChecks }}
         TestProxy: ${{ parameters.TestProxy }}
+        RustToolchain: ${{ parameters.RustToolchain }}
 
   - ${{ if ne(parameters.ServiceDirectory, 'auto') }}:
     - template: /eng/common/pipelines/templates/jobs/generate-job-matrix.yml
