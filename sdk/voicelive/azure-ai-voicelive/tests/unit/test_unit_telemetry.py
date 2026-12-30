@@ -8,6 +8,7 @@
 import json
 import os
 import time
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -405,6 +406,48 @@ class TestSendRecvTracing:
         # Verify recv span name is updated to include event type
         mock_span.span_instance.update_name.assert_called_once_with("recv session.created")
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("record_content", [False, True])
+    @pytest.mark.parametrize(
+        "event_type, payload",
+        [
+            ("response.text.done", {"text": "sample text"}),
+            ("response.audio_transcript.done", {"transcript": "sample transcript"}),
+            ("response.function_call_arguments.done", {"arguments": '{"value": "sample argument"}'}),
+            ("response.content_part.done", {"part": {"type": "text", "text": "sample part"}}),
+            (
+                "response.output_item.done",
+                {"item": {"type": "message", "content": [{"type": "text", "text": "sample item"}]}},
+            ),
+            (
+                "response.done",
+                {"response": {"output": [{"type": "message", "content": [{"type": "text", "text": "sample output"}]}]}},
+            ),
+        ],
+    )
+    async def test_recv_done_event_respects_content_recording(
+        self, mock_span, monkeypatch, record_content, event_type, payload
+    ):
+        import azure.ai.voicelive.telemetry._voicelive_instrumentor as mod
+
+        monkeypatch.setattr(mod, "_trace_voicelive_content", record_content)
+        event = {"type": event_type, **payload}
+        recv = mod._VoiceLiveInstrumentorPreview()._trace_recv(AsyncMock(return_value=event))
+        with patch.object(mod, "settings") as mock_settings, patch.object(mod, "start_span", return_value=mock_span):
+            mock_settings.tracing_implementation.return_value = MagicMock()
+            assert await recv(SimpleNamespace()) is event
+
+        mock_span.span_instance.add_event.assert_called_once()
+        output_event = mock_span.span_instance.add_event.call_args.kwargs
+        assert output_event["name"] == "gen_ai.output.messages"
+        attributes = output_event["attributes"]
+        assert attributes["gen_ai.voice.event_type"] == event_type
+        if record_content:
+            assert json.loads(attributes["gen_ai.event.content"]) == event
+        else:
+            assert "gen_ai.event.content" not in attributes
+        mock_span.add_attribute.assert_any_call("gen_ai.voice.message_size", len(json.dumps(event)))
+
 
 # ------------------------------------------------------------------ #
 #  Error recording                                                    #
@@ -495,20 +538,6 @@ class TestEventHelpers:
             assert size == len(content)
         finally:
             mod._trace_voicelive_content = old_flag
-
-    def test_add_recv_event_with_forced_content(self, mock_span):
-        from azure.ai.voicelive.telemetry._voicelive_instrumentor import _VoiceLiveInstrumentorPreview
-
-        impl = _VoiceLiveInstrumentorPreview()
-        impl._add_recv_event(
-            mock_span,
-            "response.text.done",
-            '{"text":"hello"}',
-            force_content=True,
-        )
-        call_kwargs = mock_span.span_instance.add_event.call_args
-        assert call_kwargs[1]["name"] == "gen_ai.output.messages"
-        assert call_kwargs[1]["attributes"]["gen_ai.event.content"] == '{"text":"hello"}'
 
 
 class TestDoneEventContentExtraction:
@@ -1136,25 +1165,39 @@ class TestNewConstants:
 class TestSessionConfigExtraction:
     """Tests for _extract_session_config_from_send."""
 
-    def test_extract_instructions_and_temperature(self):
-        from azure.ai.voicelive.telemetry._voicelive_instrumentor import _VoiceLiveInstrumentorPreview
+    @pytest.mark.parametrize("record_content", [False, True])
+    def test_extract_instructions_respects_content_recording(self, monkeypatch, record_content):
+        import azure.ai.voicelive.telemetry._voicelive_instrumentor as mod
 
+        monkeypatch.setattr(mod, "_trace_voicelive_content", record_content)
         conn = MagicMock()
-        conn._telemetry_span = MagicMock()
+        connect_span = conn._telemetry_span = MagicMock()
+        instructions = "You are a helpful assistant."
         event = {
             "type": "session.update",
             "session": {
-                "instructions": "You are a helpful assistant.",
+                "instructions": instructions,
                 "temperature": 0.7,
                 "max_response_output_tokens": 4096,
             },
         }
 
-        _VoiceLiveInstrumentorPreview._extract_session_config_from_send(conn, event)
+        mod._VoiceLiveInstrumentorPreview._extract_session_config_from_send(conn, event)
 
-        conn._telemetry_span.add_attribute.assert_any_call("gen_ai.system_instructions", "You are a helpful assistant.")
-        conn._telemetry_span.add_attribute.assert_any_call("gen_ai.request.temperature", "0.7")
-        conn._telemetry_span.add_attribute.assert_any_call("gen_ai.request.max_output_tokens", 4096)
+        attributes = dict(call.args for call in connect_span.add_attribute.call_args_list)
+        assert attributes["gen_ai.request.temperature"] == "0.7"
+        assert attributes["gen_ai.request.max_output_tokens"] == 4096
+        if record_content:
+            assert attributes["gen_ai.system_instructions"] == instructions
+            connect_span.span_instance.add_event.assert_called_once()
+            system_event = connect_span.span_instance.add_event.call_args.kwargs
+            assert system_event["name"] == "gen_ai.system.instructions"
+            assert json.loads(system_event["attributes"]["gen_ai.event.content"]) == [
+                {"role": "system", "content": instructions}
+            ]
+        else:
+            assert "gen_ai.system_instructions" not in attributes
+            connect_span.span_instance.add_event.assert_not_called()
 
     def test_extract_tools(self):
         from azure.ai.voicelive.telemetry._voicelive_instrumentor import _VoiceLiveInstrumentorPreview
@@ -1185,27 +1228,6 @@ class TestSessionConfigExtraction:
         _VoiceLiveInstrumentorPreview._extract_session_config_from_send(conn, event)
 
         conn._telemetry_span.add_attribute.assert_not_called()
-
-    def test_system_instruction_event_with_content_recording(self):
-        import azure.ai.voicelive.telemetry._voicelive_instrumentor as mod
-        from azure.ai.voicelive.telemetry._voicelive_instrumentor import _VoiceLiveInstrumentorPreview
-
-        mod._trace_voicelive_content = True
-        try:
-            conn = MagicMock()
-            conn._telemetry_span = MagicMock()
-            event = {
-                "type": "session.update",
-                "session": {"instructions": "Be concise."},
-            }
-
-            _VoiceLiveInstrumentorPreview._extract_session_config_from_send(conn, event)
-
-            conn._telemetry_span.span_instance.add_event.assert_called_once()
-            call_kwargs = conn._telemetry_span.span_instance.add_event.call_args
-            assert call_kwargs[1]["name"] == "gen_ai.system.instructions"
-        finally:
-            mod._trace_voicelive_content = False
 
 
 # ------------------------------------------------------------------ #
