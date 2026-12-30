@@ -4,6 +4,7 @@ import argparse
 import json
 import pathlib
 import re
+import subprocess
 from typing import Any, Dict, List, Optional
 
 import yaml
@@ -13,6 +14,7 @@ MANIFEST_FILE_NAME = "manifest.json"
 _SHA_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 _API_HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 _PACKAGE_NAME_SEPARATORS = re.compile(r"[-_.]+")
+_PACKAGE_NAME_PATTERN = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$")
 
 
 def _required_string(value: Any, field: str, source: pathlib.Path) -> str:
@@ -35,6 +37,24 @@ def _validate_relative_path(path: str, source: pathlib.Path) -> str:
     return path
 
 
+def _validate_package_name(name: str, source: pathlib.Path) -> str:
+    # Name is used as a staging directory component, so it must be a valid distribution name.
+    if not _PACKAGE_NAME_PATTERN.match(name):
+        raise ValueError(f"{source}: Name '{name}' is not a valid Python distribution name")
+    return name
+
+
+def _source_matches_head(source_root: pathlib.Path, head_sha: str, relative_path: str) -> bool:
+    # PR builds compile the merge commit (HEAD), so the hash describes the PR head only when the package is unchanged.
+    result = subprocess.run(
+        ["git", "-C", str(source_root), "diff", "--quiet", head_sha, "HEAD", "--", relative_path],
+        check=False,
+    )
+    if result.returncode not in (0, 1):
+        raise RuntimeError(f"git diff between {head_sha} and HEAD failed for {relative_path}")
+    return result.returncode == 0
+
+
 def _read_api_hash(package_info: Dict[str, Any], source: pathlib.Path) -> Optional[str]:
     # save_package_api_hash.py leaves ApiHash unset for packages without an API stub.
     api_hash = package_info.get("ApiHash")
@@ -51,7 +71,7 @@ def _read_metadata(metadata_path: pathlib.Path) -> Dict[str, str]:
     return metadata
 
 
-def build_manifest(artifact_dir: pathlib.Path, head_sha: str) -> Dict[str, Any]:
+def build_manifest(artifact_dir: pathlib.Path, head_sha: str, source_root: pathlib.Path) -> Dict[str, Any]:
     if not _SHA_PATTERN.match(head_sha):
         raise ValueError(f"pullRequestHeadSha '{head_sha}' is not a 40-character lowercase hexadecimal commit SHA")
 
@@ -69,7 +89,9 @@ def build_manifest(artifact_dir: pathlib.Path, head_sha: str) -> Dict[str, Any]:
         if not isinstance(package_info, dict):
             raise ValueError(f"{package_info_path}: expected a JSON object")
 
-        package_name = _required_string(package_info.get("Name"), "Name", package_info_path)
+        package_name = _validate_package_name(
+            _required_string(package_info.get("Name"), "Name", package_info_path), package_info_path
+        )
         metadata_path = artifact_dir / package_name / "api.metadata.yml"
         package_api_hash = _read_api_hash(package_info, package_info_path)
         has_metadata = metadata_path.is_file()
@@ -111,6 +133,12 @@ def build_manifest(artifact_dir: pathlib.Path, head_sha: str) -> Dict[str, Any]:
         seen_names[normalized_name] = package_info_path
         seen_paths[relative_path.lower()] = package_info_path
 
+        if not _source_matches_head(source_root, head_sha, relative_path):
+            print(
+                f"{package_name}: {relative_path} differs between the PR head and the merge commit; omitting from manifest"
+            )
+            continue
+
         packages.append(
             {
                 "packageName": package_name,
@@ -127,8 +155,10 @@ def build_manifest(artifact_dir: pathlib.Path, head_sha: str) -> Dict[str, Any]:
     return {"schemaVersion": SCHEMA_VERSION, "pullRequestHeadSha": head_sha, "packages": packages}
 
 
-def write_manifest(artifact_dir: pathlib.Path, head_sha: str, output_dir: pathlib.Path) -> pathlib.Path:
-    manifest = build_manifest(artifact_dir, head_sha)
+def write_manifest(
+    artifact_dir: pathlib.Path, head_sha: str, source_root: pathlib.Path, output_dir: pathlib.Path
+) -> pathlib.Path:
+    manifest = build_manifest(artifact_dir, head_sha, source_root)
     if output_dir.exists() and any(output_dir.iterdir()):
         raise ValueError(f"Output directory must be empty: {output_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -142,9 +172,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact-staging-directory", required=True, type=pathlib.Path)
     parser.add_argument("--pull-request-head-sha", required=True)
+    parser.add_argument("--source-root", required=True, type=pathlib.Path)
     parser.add_argument("--output-directory", required=True, type=pathlib.Path)
     args = parser.parse_args()
-    write_manifest(args.artifact_staging_directory, args.pull_request_head_sha, args.output_directory)
+    write_manifest(args.artifact_staging_directory, args.pull_request_head_sha, args.source_root, args.output_directory)
 
 
 if __name__ == "__main__":

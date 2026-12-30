@@ -115,24 +115,30 @@ steps:
           python eng/scripts/write_arh_pr_api_manifest.py
           --artifact-staging-directory "$(Build.ArtifactStagingDirectory)"
           --pull-request-head-sha "$(System.PullRequest.SourceCommitId)"
+          --source-root "$(Build.SourcesDirectory)"
           --output-directory "$(Agent.TempDirectory)/arh-pr-api-evidence"
         displayName: Write ARH PR API evidence manifest
 
       # A job rerun builds the same source commit, so an artifact published by an earlier attempt is kept as-is.
+      # Only retries can find one; a failed lookup skips the evidence upload instead of failing the build.
       - pwsh: |
-          $ErrorActionPreference = 'Stop'
-          $uri = "$(System.CollectionUri)$(System.TeamProjectId)/_apis/build/builds/$(Build.BuildId)/artifacts?api-version=7.1"
-          $response = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } -MaximumRetryCount 3 -RetryIntervalSec 5
-          $exists = @($response.value | Where-Object { $_.name -eq 'arh-pr-api-evidence' }).Count -gt 0
-          Write-Host "arh-pr-api-evidence already published for this build: $exists"
-          Write-Host "##vso[task.setvariable variable=ArhPrApiEvidenceExists]$($exists.ToString().ToLowerInvariant())"
+          try {
+            $uri = "$(System.CollectionUri)$(System.TeamProjectId)/_apis/build/builds/$(Build.BuildId)/artifacts?api-version=7.1"
+            $response = Invoke-RestMethod -Uri $uri -Headers @{ Authorization = "Bearer $env:SYSTEM_ACCESSTOKEN" } -MaximumRetryCount 3 -RetryIntervalSec 5 -ErrorAction Stop
+            $exists = @($response.value | Where-Object { $_.name -eq 'arh-pr-api-evidence' }).Count -gt 0
+            Write-Host "arh-pr-api-evidence already published for this build: $exists"
+            Write-Host "##vso[task.setvariable variable=ArhPrApiEvidenceExists]$($exists.ToString().ToLowerInvariant())"
+          } catch {
+            Write-Host "##vso[task.logissue type=warning]Could not list build artifacts; skipping ARH PR API evidence upload. $_"
+          }
         displayName: Check for existing ARH PR API evidence
+        condition: and(succeeded(), ne(variables['System.JobAttempt'], '1'))
         env:
           SYSTEM_ACCESSTOKEN: $(System.AccessToken)
 
       - task: 1ES.PublishPipelineArtifact@1
         displayName: Publish ARH PR API evidence
-        condition: and(succeeded(), ne(variables['ArhPrApiEvidenceExists'], 'true'))
+        condition: and(succeeded(), or(eq(variables['System.JobAttempt'], '1'), eq(variables['ArhPrApiEvidenceExists'], 'false')))
         inputs:
           artifactName: arh-pr-api-evidence
           targetPath: $(Agent.TempDirectory)/arh-pr-api-evidence

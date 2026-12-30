@@ -1,5 +1,6 @@
 import json
 import pathlib
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,6 +20,28 @@ class WriteArhPrApiManifestTests(unittest.TestCase):
         self.artifact_dir = pathlib.Path(self.temp_dir.name) / "staging"
         (self.artifact_dir / "PackageInfo").mkdir(parents=True)
         self.output_dir = pathlib.Path(self.temp_dir.name) / "evidence"
+        self.source_root = pathlib.Path(self.temp_dir.name) / "repo"
+        self.source_root.mkdir()
+        self.git("init", "-q")
+        self.head_sha = self.commit()
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", "-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", *args],
+            cwd=self.source_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def commit(self, path=None):
+        if path:
+            file_path = self.source_root / path
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            file_path.write_text("changed\n", encoding="utf-8")
+            self.git("add", path)
+        self.git("commit", "-q", "--allow-empty", "-m", "commit")
+        return self.git("rev-parse", "HEAD")
 
     def add_package(self, name, version="1.10.0", api_hash=API_HASH, metadata=True, metadata_hash=None, **info):
         properties = {"Name": name, "Version": version, "DirectoryPath": f"sdk/example/{name}", **info}
@@ -33,11 +56,13 @@ class WriteArhPrApiManifestTests(unittest.TestCase):
                 encoding="utf-8",
             )
 
-    def write(self, head_sha=HEAD_SHA):
-        path = write_arh_pr_api_manifest.write_manifest(self.artifact_dir, head_sha, self.output_dir)
+    def write(self, head_sha=None):
+        path = write_arh_pr_api_manifest.write_manifest(
+            self.artifact_dir, self.head_sha if head_sha is None else head_sha, self.source_root, self.output_dir
+        )
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def assert_fails(self, pattern, head_sha=HEAD_SHA):
+    def assert_fails(self, pattern, head_sha=None):
         with self.assertRaisesRegex(ValueError, pattern):
             self.write(head_sha)
         self.assertFalse(self.output_dir.exists())
@@ -53,7 +78,7 @@ class WriteArhPrApiManifestTests(unittest.TestCase):
             manifest,
             {
                 "schemaVersion": 1,
-                "pullRequestHeadSha": HEAD_SHA,
+                "pullRequestHeadSha": self.head_sha,
                 "packages": [
                     {
                         "packageName": "azure-example",
@@ -73,6 +98,32 @@ class WriteArhPrApiManifestTests(unittest.TestCase):
         for head_sha in ("", HEAD_SHA[:-1], HEAD_SHA.upper(), "$(System.PullRequest.SourceCommitId)"):
             with self.subTest(head_sha=head_sha):
                 self.assert_fails("pullRequestHeadSha", head_sha)
+
+    def test_omits_packages_changed_between_head_and_merge_commit(self):
+        self.add_package("azure-example")
+        self.add_package("azure-changed")
+        self.commit("sdk/example/azure-changed/azure/changed/__init__.py")
+        self.commit("sdk/example/azure-example-other/README.md")
+
+        manifest = self.write()
+
+        self.assertEqual([p["packageName"] for p in manifest["packages"]], ["azure-example"])
+
+    def test_git_failure_is_raised(self):
+        self.add_package("azure-example")
+        with self.assertRaisesRegex(RuntimeError, "git diff"):
+            self.write(HEAD_SHA)
+        self.assertFalse(self.output_dir.exists())
+
+    def test_rejects_invalid_package_names(self):
+        for name in ("../azure-example", "azure/example", "-azure", "azure example"):
+            with self.subTest(name=name):
+                self.setUp()
+                (self.artifact_dir / "PackageInfo" / "package.json").write_text(
+                    json.dumps({"Name": name, "Version": "1.0.0", "DirectoryPath": "sdk/x", "ApiHash": API_HASH}),
+                    encoding="utf-8",
+                )
+                self.assert_fails("not a valid Python distribution name")
 
     def test_rejects_api_hash_without_metadata(self):
         self.add_package("azure-example", metadata=False)
