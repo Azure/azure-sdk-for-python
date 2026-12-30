@@ -730,11 +730,26 @@ class TestStorageCommonBlobAsync(AsyncStorageRecordedTestCase):
         storage_account_key = kwargs.pop("storage_account_key")
 
         await self._setup(storage_account_name, storage_account_key)
+
+        # Create a blob to download with requests using SAS
+        data = b"a" * 1024 * 1024
+        blob = await self._create_blob(data=data)
+
+        sas = self.generate_sas(
+            generate_blob_sas,
+            blob.account_name,
+            blob.container_name,
+            blob.blob_name,
+            account_key=storage_account_key.secret,
+            permission=BlobSasPermissions(read=True),
+            expiry=datetime.utcnow() + timedelta(hours=1),
+        )
+
         # Act
-        uri = "https://en.wikipedia.org/wiki/Microsoft"
+        uri = blob.url + "?" + sas
         data = requests.get(uri, stream=True, timeout=15)
-        blob = self.bsc.get_blob_client(self.container_name, "msft")
-        resp = await blob.upload_blob(data=data.raw, overwrite=True)
+        blob2 = self.bsc.get_blob_client(self.container_name, blob.blob_name + "_copy")
+        resp = await blob2.upload_blob(data=data.raw, overwrite=True)
 
         assert resp.get("etag") is not None
 
