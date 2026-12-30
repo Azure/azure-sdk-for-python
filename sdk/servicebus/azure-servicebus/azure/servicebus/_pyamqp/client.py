@@ -496,9 +496,12 @@ class AMQPClient(object):  # pylint: disable=too-many-instance-attributes
         created_link = False
         try:
             with self._mgmt_link_lock:
-                try:
-                    mgmt_link = self._mgmt_links[node]
-                except KeyError:
+                mgmt_link = self._mgmt_links.get(node)
+                if mgmt_link is not None and mgmt_link.failed:
+                    # A failed link pair doesn't recover, so replace it.
+                    mgmt_link.close()
+                    mgmt_link = None
+                if mgmt_link is None:
                     mgmt_link = ManagementOperation(self._session, endpoint=node, **kwargs)
                     created_link = True
                     self._mgmt_links[node] = mgmt_link
