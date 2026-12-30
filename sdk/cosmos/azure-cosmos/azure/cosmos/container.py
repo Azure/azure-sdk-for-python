@@ -363,9 +363,11 @@ class ContainerProxy:  # pylint: disable=too-many-public-methods
 
         :param items: A sequence of pairs, each containing an item ID and a partition key or prefix.
         :type items: Sequence[Tuple[str, PartitionKeyType]]
-        :keyword int max_fan_out: The largest number of physical partitions this read may touch. It does not
-            control how many requests run at once. None or 0 uses the default limit of 100. A read that
-            touches more partitions than the limit fails before any item is read.
+        :keyword int max_fan_out: Maximum number of physical partitions this read can cover when it starts.
+            Only partitions that could hold the requested items count. If the read needs more than the limit, it
+            fails before reading any items. If a partition splits during the read, the read continues on the new
+            partitions, even if that exceeds the limit. This does not limit how many requests run at once.
+            ``None`` or ``0`` uses the default of 100.
         :keyword str read_consistency_strategy: Read strategy override. None inherits the client default.
         :keyword str session_token: Token for use with Session consistency.
         :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
