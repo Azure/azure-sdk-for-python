@@ -5,8 +5,6 @@
 # Builds a test-only wheel that can inject faults and report which regions a request used.
 # Live tests that inject faults need this wheel; the normal wheel rejects fault rules.
 parameters:
-  - name: ToolchainFeed
-    type: string
   # Also check the customer wheel built earlier in the job, and copy its sdist so the source
   # checks rebuild that same archive with test probes turned on.
   - name: UseDownloadedWheel
@@ -14,10 +12,6 @@ parameters:
     default: false
 
 steps:
-  - template: /eng/pipelines/templates/steps/install-msrust-toolchain.yml
-    parameters:
-      ToolchainFeed: ${{ parameters.ToolchainFeed }}
-      WorkingDirectory: $(Build.SourcesDirectory)/sdk/cosmos/azure-cosmos
   - pwsh: |
       $ErrorActionPreference = 'Stop'
       $PSNativeCommandUseErrorActionPreference = $true

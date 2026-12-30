@@ -67,12 +67,7 @@ _PRIMARY_LIBRARY_NAMES = {
 }
 _LICENSE_FILE = "LICENSE"
 _TOOLCHAIN_FILE = "rust-toolchain.toml"
-_MICROSOFT_CHANNEL_PREFIX = "ms-prod-"
 _TOOLCHAIN_CHANNEL = re.compile(r'^channel[ \t]*=[ \t]*"([^"]+)"[ \t]*\r?$', re.MULTILINE)
-_PUBLIC_TOOLCHAIN_HEADER = (
-    "# Public Rust, so anyone can build this source archive with rustup.\n"
-    "# The official build used Microsoft Rust of the same version.\n"
-)
 
 
 def _is_native_library(path: Path, primary_library: str) -> bool:
@@ -948,21 +943,15 @@ def _python_revision() -> str:
 
 
 def _prepare_sdist(sdist_path: Path) -> None:
-    """Record the Python revision and select public Rust in the source archive.
+    """Record the Python revision and verify the public Rust pin in the source archive.
 
     Keep the original PYTHON_COMMIT when repackaging an extracted archive.
     Without that file, use AZURE_COSMOS_BUILD_PYTHON_COMMIT or BUILD_SOURCEVERSION.
 
-    Official builds copy ``ms-rust-toolchain.toml`` (``ms-prod-<version>``) over
-    ``rust-toolchain.toml`` before packaging, and Maturin copies that file into
-    the archive. Customers cannot install Microsoft Rust, so the archive gets
-    public Rust of the same version instead.
-
     :param pathlib.Path sdist_path: The finished source archive returned by Maturin.
     :raises RuntimeError: If PYTHON_COMMIT is blank, the revision spans multiple lines,
         the archive does not have exactly one ``rust-toolchain.toml`` with
-        one ``channel`` line, or the toolchain selects a
-        Microsoft channel other than ``ms-prod-<version>``.
+        one ``channel`` line, or the toolchain selects Microsoft Rust.
     """
     revision = _python_revision()
     with tarfile.open(sdist_path, "r:gz") as archive:
@@ -975,46 +964,24 @@ def _prepare_sdist(sdist_path: Path) -> None:
         channels = list(_TOOLCHAIN_CHANNEL.finditer(text))
         if len(channels) != 1:
             raise RuntimeError(f"{_TOOLCHAIN_FILE} in {sdist_path.name} must have exactly one channel line")
-        channel = channels[0]
-        public_data = None
-        if not channel.group(1).startswith("ms-"):
-            if not revision:
-                return
-        elif not channel.group(1).startswith(_MICROSOFT_CHANNEL_PREFIX):
-            raise RuntimeError(
-                f"{_TOOLCHAIN_FILE} in {sdist_path.name} selects '{channel.group(1)}'; "
-                f"expected '{_MICROSOFT_CHANNEL_PREFIX}<version>' or a public Rust version"
-            )
-        else:
-            public_text = (
-                text[: channel.start(1)]
-                + channel.group(1)[len(_MICROSOFT_CHANNEL_PREFIX):]
-                + text[channel.end(1):]
-            )
-            # The Microsoft file's leading comments describe the official build, not the archive.
-            lines = public_text.splitlines(keepends=True)
-            while lines and lines[0].lstrip().startswith("#"):
-                lines.pop(0)
-            public_data = (_PUBLIC_TOOLCHAIN_HEADER + "".join(lines)).encode("utf-8")
+        channel = channels[0].group(1)
+        if channel.startswith("ms-"):
+            raise RuntimeError(f"{_TOOLCHAIN_FILE} in {sdist_path.name} selects '{channel}'; expected public Rust")
+        if not revision:
+            return
 
         marker_path = PurePosixPath(toolchains[0].name).parent / "PYTHON_COMMIT"
         rewritten_path = sdist_path.with_name(sdist_path.name + ".tmp")
         try:
             with tarfile.open(rewritten_path, "w:gz") as rewritten:
                 for member in members:
-                    if revision and PurePosixPath(member.name) == marker_path:
+                    if PurePosixPath(member.name) == marker_path:
                         continue
-                    if member is toolchains[0] and public_data is not None:
-                        replacement = copy.copy(member)
-                        replacement.size = len(public_data)
-                        rewritten.addfile(replacement, io.BytesIO(public_data))
-                    else:
-                        rewritten.addfile(member, archive.extractfile(member) if member.isfile() else None)
-                if revision:
-                    data = revision.encode("utf-8")
-                    marker = tarfile.TarInfo(str(marker_path))
-                    marker.size = len(data)
-                    rewritten.addfile(marker, io.BytesIO(data))
+                    rewritten.addfile(member, archive.extractfile(member) if member.isfile() else None)
+                data = revision.encode("utf-8")
+                marker = tarfile.TarInfo(str(marker_path))
+                marker.size = len(data)
+                rewritten.addfile(marker, io.BytesIO(data))
         except BaseException:
             rewritten_path.unlink(missing_ok=True)
             raise
