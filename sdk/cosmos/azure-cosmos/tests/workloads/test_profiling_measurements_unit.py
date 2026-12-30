@@ -4427,7 +4427,7 @@ def test_credentials_file_cannot_replace_experiment_configuration(tmp_path, rate
 
 
 @pytest.mark.parametrize("force_seed", [False, True])
-@pytest.mark.parametrize("readback_rc", [0, 1, 3, 4])
+@pytest.mark.parametrize("readback_rc", [0, 1, 3, 4, 5])
 def test_seed_requires_full_readback(tmp_path, force_seed, readback_rc):
     script = "profiling_prepare_test_items.sh"
     shutil.copyfile(WORKLOADS / script, tmp_path / script)
@@ -4454,7 +4454,7 @@ def test_seed_requires_full_readback(tmp_path, force_seed, readback_rc):
         ["seeded", "checked"] if force_seed else ["checked", "seeded", "checked"])
 
 
-@pytest.mark.parametrize("check_rc", [0, 1, 3])
+@pytest.mark.parametrize("check_rc", [0, 1, 3, 5])
 def test_seed_does_not_write_when_probe_passes_or_crashes(tmp_path, check_rc):
     script = "profiling_prepare_test_items.sh"
     shutil.copyfile(WORKLOADS / script, tmp_path / script)
@@ -4474,12 +4474,26 @@ def test_seed_does_not_write_when_probe_passes_or_crashes(tmp_path, check_rc):
                             capture_output=True, text=True, timeout=15)
     assert (result.returncode == 0) == (check_rc == 0), result.stdout + result.stderr
     assert (tmp_path / "calls.txt").read_text().splitlines() == ["checked"]
+    if check_rc == 5:
+        assert "PROFILING_FORCE_SEED=1" in result.stderr
 
 
-@pytest.mark.parametrize("profile,prefix", [("default", "test"), ("orders", "order")])
+def _run_seed_probe(monkeypatch, client_factory, partition, max_index):
+    import azure.cosmos as sdk
+
+    monkeypatch.setattr(sdk, "CosmosClient", client_factory)
+    for name, value in {"URI": "https://test.invalid", "KEY": "synthetic-key",
+                        "DATABASE": "db", "CONTAINER": "items", "PARTITION_KEY": partition,
+                        "MAX_ITEM_INDEX": str(max_index)}.items():
+        monkeypatch.setenv("COSMOS_" + name, value)
+    with pytest.raises(SystemExit) as exc:
+        exec(compile(embedded_python("profiling_prepare_test_items.sh"), "data-probe", "exec"), {})
+    return exc.value.code
+
+
+@pytest.mark.parametrize("profile,prefix", [("default", "test"), ("orders", "order"), ("large", "test")])
 @pytest.mark.parametrize("outcome,expected_rc", [("present", 0), ("missing", 4), ("permission", 3)])
 def test_data_probe_distinguishes_missing_items_from_failure(modules, monkeypatch, outcome, expected_rc, profile, prefix):
-    import azure.cosmos as sdk
     from azure.cosmos.exceptions import CosmosHttpResponseError, CosmosResourceNotFoundError
 
     monkeypatch.setattr(modules["workload_utils"], "WORKLOAD_DOC_PROFILE", profile)
@@ -4504,20 +4518,51 @@ def test_data_probe_distinguishes_missing_items_from_failure(modules, monkeypatc
                     raise CosmosResourceNotFoundError(status_code=404, message="missing item")
                 if outcome == "permission":
                     raise CosmosHttpResponseError(status_code=403, message="forbidden")
+            return {**modules["workload_utils"].create_seed_item(len(calls) - 1), "_etag": "etag", "_ts": 123}
 
         def close(self):
             closed.append(True)
 
-    monkeypatch.setattr(sdk, "CosmosClient", Client)
-    for name, value in {"URI": "https://test.invalid", "KEY": "synthetic-key",
-                        "DATABASE": "db", "CONTAINER": "items", "PARTITION_KEY": "id",
-                        "MAX_ITEM_INDEX": "2"}.items():
-        monkeypatch.setenv("COSMOS_" + name, value)
-    with pytest.raises(SystemExit) as exc:
-        exec(compile(embedded_python("profiling_prepare_test_items.sh"), "data-probe", "exec"), {})
-    assert exc.value.code == expected_rc
+    assert _run_seed_probe(monkeypatch, Client, "id", 2) == expected_rc
     assert calls == [f"{prefix}-{i}" for i in range(2 if outcome == "permission" else 3)]
     assert closed == [True]
+
+
+@pytest.mark.parametrize("stored,requested", [("default", "large"), ("large", "default"), ("default", "nested")])
+@pytest.mark.parametrize("partition", ["id", "pk"])
+def test_seed_profile_mismatch_blocks_repair_even_after_missing_item(
+    modules, monkeypatch, stored, requested, partition
+):
+    """One item is missing and the next has the wrong document profile. The check reports
+    the mismatch, not the missing item, so the script stops instead of overwriting
+    the existing data.
+    """
+    from azure.cosmos.exceptions import CosmosResourceNotFoundError
+
+    utils = modules["workload_utils"]
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", stored)
+    item = utils.create_seed_item(1)
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", requested)
+    client = Mock()
+    container = client.get_database_client.return_value.get_container_client.return_value
+    container.read_item.side_effect = [CosmosResourceNotFoundError(status_code=404, message="missing"), item]
+    assert _run_seed_probe(monkeypatch, lambda *_: client, partition, 1) == 5
+    container.read_item.assert_called_with(item["id"], partition_key=item[partition])
+    client.close.assert_called_once()
+
+
+def test_nested_accepts_large_seed_but_not_truncated_payloads(modules, monkeypatch):
+    """The nested and large profiles create the same kind of document, so either accepts
+    the other's items. An item with a shortened description or an empty history is
+    rejected because it would make the measured document smaller.
+    """
+    utils = modules["workload_utils"]
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", "large")
+    item = utils.create_seed_item(0)
+    monkeypatch.setattr(utils, "WORKLOAD_DOC_PROFILE", "nested")
+    assert utils.matches_seed_profile(item, 0)
+    assert not utils.matches_seed_profile({**item, "description": "short"}, 0)
+    assert not utils.matches_seed_profile({**item, "history": []}, 0)
 
 
 @pytest.mark.parametrize("verdict,python_rc,tee_rc,expected", [

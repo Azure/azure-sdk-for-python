@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# RESPONSIBILITY: make sure every item the profiled reads can ask for exists.
+# RESPONSIBILITY: make sure every item the profiled reads can ask for exists and
+# matches the document profile being measured.
 #
 # The point-read workload does not create what it reads. It picks an id with
 # random.randint(0, COSMOS_MAX_ITEM_INDEX) and reads it. Any id in that range
@@ -21,9 +22,15 @@
 # hide a real credential or connectivity problem behind a write storm. Anything
 # that is not a 404 stops this script instead.
 #
+# WHY IT CHECKS THE DOCUMENT PROFILE: the default and large profiles use the same
+# item ids. Without this check, a run labelled large could read small items left
+# by an earlier run. If any item does not match, this script stops and changes
+# nothing. Run it again whenever WORKLOAD_DOC_PROFILE changes.
+#
 # Usage:
 #   bash profiling_prepare_test_items.sh --confirm-target <endpoint> <database> <container>
-#   PROFILING_FORCE_SEED=1 forces upserts even when all items exist.
+#   PROFILING_FORCE_SEED=1 replaces the items even when they exist, including items
+#   that do not match the profile.
 # ---------------------------------------------------------------------------
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -44,7 +51,7 @@ import sys
 
 from azure.cosmos import CosmosClient
 from azure.cosmos.exceptions import CosmosResourceNotFoundError
-from workload_utils import _item_keys
+from workload_utils import WORKLOAD_DOC_PROFILE, _item_keys, matches_seed_profile
 
 uri = os.environ["COSMOS_URI"]
 key = os.environ["COSMOS_KEY"]
@@ -79,12 +86,16 @@ try:
     for index in range(total):
         item_id, pk_value = probe_ids(index)
         try:
-            container.read_item(item_id, partition_key=pk_value)
+            item = container.read_item(item_id, partition_key=pk_value)
         except CosmosResourceNotFoundError:
             missing.append(item_id)
+            continue
         except Exception as exc:
             print(f"    probe failed on {item_id}: {type(exc).__name__}: {exc}")
             sys.exit(3)
+        if not matches_seed_profile(item, index):
+            print(f"    {item_id} does not match the {WORKLOAD_DOC_PROFILE} document profile.", file=sys.stderr)
+            sys.exit(5)
 finally:
     client.close()
 
@@ -108,6 +119,10 @@ else
   case $? in
     0) needs_seed=0 ;;
     4) needs_seed=1 ;;
+    5)
+      echo "!! Check the target and profile. To replace the existing items, rerun with PROFILING_FORCE_SEED=1." >&2
+      exit 1
+      ;;
     *)
       echo "!! Could not verify the test items, so they will not be replaced blindly." >&2
       echo "   Fix the connectivity or permission problem above and re-run." >&2
