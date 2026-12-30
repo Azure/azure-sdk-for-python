@@ -24,7 +24,7 @@ _RESOURCE_TOKEN_ERROR = (
 
 
 def is_async_credential(credential: Any) -> bool:
-    """Return True for a token credential whose methods must run on an event loop.
+    """Return True if the async client must call this credential on an event loop.
 
     :param credential: The credential to inspect. Its methods are not called.
     :type credential: typing.Any
@@ -91,7 +91,9 @@ def resolve_credential(credential: Any, *, allow_async: bool) -> Tuple[Optional[
         return credential, None
     if isinstance(credential, Mapping):
         return credential["masterKey"], None
-    if not allow_async and is_async_credential(credential):
+    # The sync client only calls get_token(). Other async methods, such as those for
+    # "async with", do not stop it from using the credential.
+    if not allow_async and _is_coroutine_method(credential, "get_token"):
         raise TypeError(
             "The synchronous CosmosClient requires a synchronous token credential. "
             "Use azure.cosmos.aio.CosmosClient with an async credential."

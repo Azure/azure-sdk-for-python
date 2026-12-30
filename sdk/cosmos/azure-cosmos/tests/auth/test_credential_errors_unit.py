@@ -9,13 +9,14 @@ a Cosmos DB account.
 """
 
 import asyncio
+import inspect
 import os
 import subprocess
 import time
 
 import pytest
 from azure.core.credentials import AccessToken
-from azure.core.exceptions import ClientAuthenticationError, HttpResponseError
+from azure.core.exceptions import AzureError, ClientAuthenticationError, HttpResponseError
 
 from azure.cosmos import CosmosClient
 from azure.cosmos._base import create_scope_from_url
@@ -135,6 +136,140 @@ def test_credential_error_reaches_caller_unchanged(client_kind, error_type):
     assert str(error) == "AADSTS7000215: offline authentication failure"
     assert error.args == original_args
     assert error.__cause__ is original_cause
+
+
+class CredentialWithCleanup:
+    """Returns a token directly. Its async methods only do setup and cleanup."""
+
+    def get_token(self, *scopes, **kwargs):
+        return AccessToken("token", int(time.time()) + 3600)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+
+class CredentialWithAsyncTokenInfo:
+    """Returns a token directly, and has a separate async method that the sync client never calls."""
+
+    def get_token(self, *scopes, **kwargs):
+        return AccessToken("token", int(time.time()) + 3600)
+
+    async def get_token_info(self, *scopes, **kwargs):
+        raise AssertionError("The sync client must call get_token().")
+
+
+class HiddenAsyncCredential:
+    """``get_token`` looks synchronous but returns a coroutine, which must be awaited."""
+
+    def __init__(self):
+        self.results = []
+
+    def get_token(self, *scopes, **kwargs):
+        async def fetch():
+            return AccessToken("token", int(time.time()) + 3600)
+
+        self.results.append(fetch())
+        return self.results[-1]
+
+
+class HiddenAsyncCredentialWithCleanup(HiddenAsyncCredential):
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+
+@pytest.mark.parametrize("client_kind, credential_name", [
+    ("sync", "CredentialWithCleanup"),
+    ("sync", "CredentialWithAsyncTokenInfo"),
+    ("async", "HiddenAsyncCredentialWithCleanup"),
+])
+def test_usable_custom_credential_creates_an_item(client_kind, credential_name):
+    """The sync client accepts any credential whose ``get_token`` returns a token directly.
+    The async client also awaits the result of a credential that supports ``async with``.
+    """
+    result = subprocess.run(
+        sdk_python_command(
+            "from auth.test_credential_errors_unit import _check_create_with_credential\n"
+            "_check_create_with_credential(sys.argv[1], sys.argv[2])", client_kind, credential_name,
+        ),
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def _check_create_with_credential(client_kind, credential_name):
+    os.environ["AZURE_COSMOS_CONNECTION_POOL_IS_HTTP2_ALLOWED"] = "false"
+    from azure.cosmos import ConnectionPoolOptions, CosmosRuntime
+
+    runtime = CosmosRuntime.create(connection_pool=ConnectionPoolOptions(proxy_allowed=False))
+    credential = globals()[credential_name]()
+    order = {"id": "order-42", "pk": "customer-17"}
+
+    async def create_async(endpoint):
+        async with AsyncCosmosClient(endpoint, credential, runtime=runtime) as client:
+            await client.get_database_client("db").get_container_client("coll").create_item(order)
+
+    with local_cosmos_server(item_response) as server:
+        if client_kind == "async":
+            asyncio.run(create_async(server.endpoint))
+        else:
+            with CosmosClient(server.endpoint, credential, runtime=runtime) as client:
+                client.get_database_client("db").get_container_client("coll").create_item(order)
+
+
+@pytest.mark.parametrize("client_kind, credential_type", [
+    ("sync", HiddenAsyncCredential),
+    ("sync", HiddenAsyncCredentialWithCleanup),
+    ("async", HiddenAsyncCredential),
+])
+def test_token_result_that_must_be_awaited_gives_a_clear_error(client_kind, credential_type):
+    """The error names the problem instead of reporting a failed sign-in, and the unused
+    coroutine is closed so Python does not warn that it was never awaited.
+    """
+    endpoint = "https://authentication-error.invalid"
+    credential = credential_type()
+
+    async def read_async():
+        async with AsyncCosmosClient(endpoint, credential) as client:
+            await client.get_database_client("db").read(timeout=2)
+
+    with pytest.raises(TypeError, match=r"get_token\(\) returned an object that must be awaited"):
+        if client_kind == "async":
+            asyncio.run(read_async())
+        else:
+            with CosmosClient(endpoint, credential) as client:
+                client.get_database_client("db").read(timeout=2)
+    assert credential.results
+    assert {inspect.getcoroutinestate(result) for result in credential.results} == {inspect.CORO_CLOSED}
+
+
+def test_token_property_is_read_once_for_each_token_request():
+    """A custom token can compute ``token`` in a property, so reading it runs customer code."""
+    requests, reads = [], []
+
+    class Token:
+        expires_on = int(time.time()) + 3600
+
+        @property
+        def token(self):
+            reads.append(1)
+            return ""  # An empty token stops the operation before anything is sent.
+
+    class Credential:
+        def get_token(self, *scopes, **kwargs):
+            requests.append(1)
+            return Token()
+
+    with CosmosClient("https://authentication-error.invalid", Credential()) as client:
+        with pytest.raises(AzureError):
+            client.get_database_client("db").read(timeout=2)
+    assert requests
+    assert len(reads) == len(requests)
 
 
 class ExpiringCredential:

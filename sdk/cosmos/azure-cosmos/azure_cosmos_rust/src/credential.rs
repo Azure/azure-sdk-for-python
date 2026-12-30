@@ -23,6 +23,7 @@
 //!
 //! This module never closes the customer app's credential.
 
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
@@ -260,18 +261,45 @@ impl PyTokenCredential {
         Self::parse_token(&token_obj)
     }
 
+    /// Fails with a `TypeError` if `result` must be awaited to get the token.
+    /// Being a Python exception, it reaches the customer app unchanged.
+    fn reject_awaitable(result: &Bound<'_, PyAny>) -> PyResult<()> {
+        let inspect = result.py().import("inspect")?;
+        if !inspect
+            .call_method1("isawaitable", (result,))?
+            .is_truthy()?
+        {
+            return Ok(());
+        }
+        // Close an unused coroutine so Python does not warn that it was never awaited.
+        if inspect
+            .call_method1("iscoroutine", (result,))?
+            .is_truthy()?
+        {
+            result.call_method0("close")?;
+        }
+        Err(PyTypeError::new_err(
+            "The credential's get_token() returned an object that must be awaited, not a token. \
+             For CosmosClient, get_token() must return the token directly. For \
+             azure.cosmos.aio.CosmosClient, declare it with 'async def' or return the token directly.",
+        ))
+    }
+
     /// Reads `token` and `expires_on` from the credential's result. An empty
     /// token, or an expiry that is not a whole number or not a valid time, is an
-    /// error.
+    /// error. A result without `token` that must be awaited is a `TypeError`.
     fn parse_token(token_obj: &Bound<'_, PyAny>) -> azure_core::Result<AccessToken> {
-        let token: String = token_obj
-            .getattr("token")
-            .and_then(|value| value.extract())
-            .map_err(|e| {
-                credential_error(format!(
-                    "The credential's get_token result has no `token` text: {e}"
-                ))
-            })?;
+        // Read `token` only once, because it can be a property that runs customer code.
+        let value = token_obj.getattr("token");
+        if value.is_err() {
+            Self::reject_awaitable(token_obj)
+                .map_err(|error| AzureError::new(AzureErrorKind::Credential, error))?;
+        }
+        let token: String = value.and_then(|value| value.extract()).map_err(|e| {
+            credential_error(format!(
+                "The credential's get_token result has no `token` text: {e}"
+            ))
+        })?;
         if token.trim().is_empty() {
             return Err(credential_error(
                 "The credential's get_token returned an empty token.".to_string(),
