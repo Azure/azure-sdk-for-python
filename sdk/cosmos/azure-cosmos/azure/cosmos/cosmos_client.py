@@ -114,7 +114,9 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         Tokens you pass work the same either way. Defaults to False. Individual requests can override this.
     :keyword float timeout: Default time limit for each operation, in seconds, including retries.
         Use a finite, non-negative number below ``2**64`` when converted to ``float``.
-        Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+        Fractions of a second are allowed: 0.25 is 250 ms.
+        Zero means no time is left, so every call that doesn't set its own timeout raises
+        ``CosmosClientTimeoutError`` without sending a request.
         Individual calls can override the default.
     :keyword runtime: A CosmosRuntime with the network connection settings, such as timeouts and
         proxy use. Several clients can share one. If omitted, the client uses a shared default
@@ -537,7 +539,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         :raises TypeError: An extra positional argument or an unsupported option is supplied.
 
         ``timeout`` is a finite, non-boolean number of seconds >= 0 and < 2**64.
-        Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+        Fractions of a second are allowed: 0.25 is 250 ms.
+        Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         One time limit covers input checks, the client's one-time preparation, and the request;
         synchronous setup cannot be forcibly interrupted.
         Request-option dictionaries are not modified. Manual throughput and
@@ -631,7 +634,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             Use a positive integer up to ``2147483647``, ``-1`` to let the service choose, or ``None`` to leave unset.
         :keyword float timeout: Time limit in seconds for each page fetch. Use a finite number of at least
             0 that stays below ``2**64`` when converted to ``float``.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so reading a page raises ``CosmosClientTimeoutError`` without sending a request.
             ``None`` leaves the override unset.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
@@ -720,7 +724,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
             retries and empty service pages.
             Use ``None`` or a finite number of at least 0 that stays below ``2**64`` when
             converted to ``float``. Booleans are not accepted.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so reading a page raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword str continuation: A continuation token saved from an earlier page of the same listing or query.

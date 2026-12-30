@@ -274,7 +274,7 @@ share that page's time limit.
 
 | What changed | Why |
 |---|---|
-| `timeout=0` gives the operation one second. Negative values raise `ValueError`. Other values are used as given, including fractions. | Zero leaves no time to send a request. A few hundred milliseconds is a valid limit for an app that must answer quickly. |
+| A negative `timeout` on a call raises `ValueError`. v4 raised `CosmosClientTimeoutError`. | A negative time limit is a mistake in the code, not a slow request. `timeout=0` still raises `CosmosClientTimeoutError`, because an app that calculates its remaining time can reach exactly zero. |
 | `timeout=True` or `timeout=False` raises `TypeError`. v4 accepted `True`, and treated `False` as zero, so the call failed at once with `CosmosClientTimeoutError` | A timeout is a number of seconds |
 | When one call sends more than one request, `timeout` covers all of them together. Example: `create_container` with a global secondary index (GSI) whose source container is given by id (source read, create). A timeout doesn't undo a create the service already received: the container may exist. | v4 didn't apply `timeout` to the GSI source read at all. A v4 call could take longer than asked, and could succeed where vNext now times out |
 | `database.read(request_options={"timeout": 2})` raises `TypeError` in vNext. In v4 the read ran without applying the two-second limit | To limit the read to two seconds, use `database.read(timeout=2)` |
@@ -563,7 +563,7 @@ first 429.
 |---|---|
 | `retry_throttle_total` | An integer from 0 to `2**32 - 1` |
 | `throttle_retry_wait_threshold_seconds` | Zero or more seconds, including fractions, below `2**64` when converted to `float` |
-| `timeout` | Zero or more seconds, including fractions, below `2**64` when converted to `float`. Zero means one second. |
+| `timeout` | Zero or more seconds, including fractions, below `2**64` when converted to `float`. Zero means no time is left. |
 
 Both clients check these settings at construction. All three accept `None`.
 A value of the wrong type, including `True`, raises `TypeError`; a value out

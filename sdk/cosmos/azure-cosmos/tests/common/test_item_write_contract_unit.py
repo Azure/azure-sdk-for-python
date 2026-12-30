@@ -465,12 +465,11 @@ def test_patch_leaves_out_a_client_content_type_header(writes):
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
-@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 0.25)])
-def test_short_timeout_is_kept_and_zero_means_one_second(writes, operation, timeout, expected):
-    """A fraction of a second is used as given. Zero means one second."""
-    writes.call(operation, *_args(operation), timeout=timeout)
+def test_short_timeout_is_kept(writes, operation):
+    """A fraction of a second is used as given."""
+    writes.call(operation, *_args(operation), timeout=0.25)
     [(prepared, _)] = writes.sent
-    assert prepared.settings.timeout_seconds == expected
+    assert prepared.settings.timeout_seconds == 0.25
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)

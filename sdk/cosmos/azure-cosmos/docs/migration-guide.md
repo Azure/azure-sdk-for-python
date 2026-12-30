@@ -124,7 +124,8 @@ second request to another region by default if the first is slow. This can cost
 more request units. To turn it off, pass `availability_strategy=False`.
 
 `timeout` accepts fractions of a second, on the client or on a call:
-`timeout=0.25` is 250 ms. `timeout=0` means one second. Negative values raise
+`timeout=0.25` is 250 ms. `timeout=0` means no time is left, so the call raises
+`CosmosClientTimeoutError` without sending a request. Negative values raise
 `ValueError`. If the timeout is below one second, make one read with a longer
 timeout at startup, because the first call to a container also looks up its details.
 

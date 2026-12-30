@@ -9,8 +9,10 @@ default; `None` inherits it. For paged results, each public page fetch gets its
 own budget. The budget does not apply to the entire iteration.
 
 `timeout` is in seconds, and fractions work: `timeout=0.25` is 250 ms.
-`timeout=0` means one second, and a negative value raises `ValueError`. A retry
-uses the remaining time, not a new budget.
+`timeout=0` means no time is left, so the call raises `CosmosClientTimeoutError`
+without sending a request. A client created with `timeout=0` fails every call that
+doesn't set its own timeout. A negative value raises `ValueError`.
+A retry uses the remaining time, not a new budget.
 
 The first call to a container also looks up the container's details. If the customer
 app uses a timeout below one second, make one read with a longer timeout at startup,
@@ -25,7 +27,7 @@ runtime). All values below are finite numbers of seconds.
 
 | Setting | What it limits | Accepted range |
 |---|---|---|
-| `timeout` | One operation or page fetch | 0 or more, and less than `2**64`; 0 means one second |
+| `timeout` | One operation or page fetch | 0 or more, and less than `2**64`; 0 means no time is left |
 | `connection_timeout` | Establishing a connection | 0.1 to 6; default 5 |
 | `data_http_request_timeout` | One data request attempt | At least 0.1; default 6 |
 | `metadata_http_request_timeout` | One metadata request attempt | 0.1 to 65; default 65 |

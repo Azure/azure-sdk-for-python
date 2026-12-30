@@ -93,12 +93,11 @@ def test_batch_result_and_request_settings(batch):
     assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 15
 
 
-@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 0.25)])
-def test_short_timeout_is_kept_and_zero_means_one_second(batch, timeout, expected):
-    """A fraction of a second is used as given. Zero means one second."""
-    batch.call(timeout=timeout)
-    assert batch.prepared.settings.timeout_seconds == expected
-    assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= expected
+def test_short_timeout_is_kept(batch):
+    """A fraction of a second is used as given."""
+    batch.call(timeout=0.25)
+    assert batch.prepared.settings.timeout_seconds == 0.25
+    assert 0 < batch.send.call_args.kwargs["timeout_seconds"] <= 0.25
 
 
 @pytest.mark.parametrize("no_response", [True, False])

@@ -113,7 +113,9 @@ client = CosmosClient(URL, credential=KEY)
 
 Use `timeout` to limit how long one operation can take, in seconds, including its retries.
 Set it on the client, on a single call, or both. Fractions work: `timeout=0.25` is 250 ms.
-`timeout=0` means one second, and a negative value raises `ValueError`.
+`timeout=0` means no time is left, so the call raises `CosmosClientTimeoutError`
+without sending a request. A client created with `timeout=0` fails every call that
+doesn't set its own timeout. A negative value raises `ValueError`.
 For queries, each page gets its own `timeout`.
 
 The first call to a container also looks up the container's details. If the customer

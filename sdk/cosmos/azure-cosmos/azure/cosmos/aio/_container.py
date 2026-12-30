@@ -281,7 +281,8 @@ class ContainerProxy:
             If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
@@ -357,7 +358,8 @@ class ContainerProxy:
         :paramtype match_condition: ~azure.core.MatchConditions
         :keyword str read_consistency_strategy: Read strategy override, or None to inherit the client default.
         :keyword float timeout: Operation deadline in seconds.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :note: ``read_item`` does not support custom transport, proxy, or certificate settings.
         :keyword str session_token: Token for use with Session consistency.
         :keyword bool session_capturing_disabled: If True, do not send a saved session token or save the one in the
@@ -1365,7 +1367,8 @@ class ContainerProxy:
             If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1447,7 +1450,8 @@ class ContainerProxy:
             If neither the call nor the client specifies a value, this operation omits the saved item.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1576,7 +1580,8 @@ class ContainerProxy:
             If neither the call nor the client specifies a value, this operation returns the updated item.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The locations
             in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East US' and so on.
             If all preferred locations were excluded, primary/hub location will be used.
@@ -1662,7 +1667,8 @@ class ContainerProxy:
             This excluded_location will override existing excluded_locations in client level.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword str content_type: Content-Type request header. ``None`` or an empty string leaves it unset.
         :keyword Literal["Strict", "Lossy"] utf8_decoding_mode: What to do when text in the response isn't valid
             UTF-8. ``"Strict"`` (the default) fails the operation. ``"Lossy"`` replaces each invalid sequence with
@@ -1711,7 +1717,8 @@ class ContainerProxy:
 
         :keyword float timeout: Time limit in seconds for the entire lookup, including the
             container read if needed. ``None`` uses the client default. The value must be
-            non-negative and less than 2**64. Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            non-negative and less than 2**64. Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so the call raises ``CosmosClientTimeoutError`` without sending a request.
         :keyword dict[str, str] initial_headers: Initial headers to be sent as part of the request.
         :keyword Sequence[str] excluded_locations: Excluded locations to be skipped from preferred locations. The
             locations in this list are specified as the names of the azure Cosmos locations like, 'West US', 'East
@@ -1934,7 +1941,8 @@ class ContainerProxy:
             fails, the client can still return previously saved ranges. The default is False.
         :keyword float timeout: Time limit in seconds, counted from the start of iteration. The default is the
             client's time limit. Must not be negative.
-            Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second.
+            Fractions of a second are allowed: 0.25 is 250 ms.
+            Zero means no time is left, so reading a page raises ``CosmosClientTimeoutError`` without sending a request.
         :returns: An iterable of feed-range dictionaries.
         :rtype: CosmosAsyncItemPaged
         :raises TypeError: ``force_refresh`` is not True or False, or an option is not supported.

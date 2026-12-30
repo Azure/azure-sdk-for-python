@@ -218,11 +218,10 @@ def test_read_feed_ranges_rejects_invalid_timeouts(service, timeout, error):
         service.proxy.read_feed_ranges(timeout=timeout)
 
 
-@pytest.mark.parametrize("timeout,expected", [(0, 1), (0.25, 0.25)])
-def test_short_timeout_is_kept_and_zero_means_one_second(service, timeout, expected):
-    """A fraction of a second is used as given. Zero means one second."""
-    assert service.collect(service.proxy.read_feed_ranges(timeout=timeout)) == EXPECTED
-    assert service.sent[0][1]["timeout_seconds"] == pytest.approx(expected)
+def test_short_timeout_is_kept(service):
+    """A fraction of a second is used as given."""
+    assert service.collect(service.proxy.read_feed_ranges(timeout=0.25)) == EXPECTED
+    assert service.sent[0][1]["timeout_seconds"] == pytest.approx(0.25)
 
 
 def test_time_limit_starts_when_iteration_starts(service):

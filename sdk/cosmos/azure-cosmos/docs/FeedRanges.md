@@ -73,7 +73,7 @@ feed_ranges = [fr async for fr in container.read_feed_ranges()]
 
 **Parameters:**
 - `force_refresh` *(bool, optional)* – By default, the client can use its saved partition map. Set `force_refresh=True` to request an updated map from the service. If the refresh fails, the client can still return the saved ranges. Default: `False`.
-- `timeout` *(float, optional)* – The time limit in seconds for looking up the ranges. It starts when you begin iterating, not when you call `read_feed_ranges()`. If omitted, the client's time limit applies. Fractions of a second are allowed: 0.25 is 250 ms. Zero means one second. Negative values raise `ValueError`.
+- `timeout` *(float, optional)* – The time limit in seconds for looking up the ranges. It starts when you begin iterating, not when you call `read_feed_ranges()`. If omitted, the client's time limit applies. Fractions of a second are allowed: 0.25 is 250 ms. Zero means no time is left, so reading the ranges raises `CosmosClientTimeoutError` without sending a request. Negative values raise `ValueError`.
 
 **Returns:** `CosmosItemPaged` on the sync client or `CosmosAsyncItemPaged` on the async client. Each result contains one page of feed-range dictionaries. Calling `by_page()` again on the same result returns copies of the same ranges. To look up the ranges again, call `read_feed_ranges()` again.
 

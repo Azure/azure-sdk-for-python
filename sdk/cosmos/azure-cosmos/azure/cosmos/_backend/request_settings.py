@@ -237,8 +237,8 @@ class RequestSettings(_ValidatedSettings):  # pylint: disable=too-many-instance-
             self._invalid_type("query")
         if not isinstance(self.resource, ResourceSettings):
             self._invalid_type("resource")
-        if self.timeout_seconds is not None and not 0 < self.timeout_seconds < 2**64:
-            raise ValueError("timeout_seconds must be finite, positive and less than 2**64")
+        if self.timeout_seconds is not None and not 0 <= self.timeout_seconds < 2**64:
+            raise ValueError("timeout_seconds must be finite, not negative and less than 2**64")
         if self.throughput_bucket is not None and not 0 <= self.throughput_bucket < 2**32:
             raise ValueError("throughput_bucket must be an unsigned 32-bit integer")
 

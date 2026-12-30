@@ -1228,7 +1228,6 @@ def test_reading_from_a_closed_query_client_does_not_dispatch(query):
     ({"timeout": 3}, 3),
     ({"timeout": None}, 10),
     ({"timeout": 0.5}, 0.5),
-    ({"timeout": 0}, 1),
 ])
 def test_feed_dispatch_timeout(monkeypatch, async_mode, options, expected):
     feed = scripted_feed(async_mode, monkeypatch, timeout=10)
