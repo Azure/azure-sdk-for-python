@@ -602,7 +602,6 @@ def test_scalar_projection_and_returned_headers_cannot_overwrite_continuation(ca
     headers = feed.get_response_headers()
     assert headers["x-ms-continuation"] == "next"
     headers.clear()
-    case.connection.last_response_headers = {"x-ms-continuation": "not-the-service-token"}
     assert pages.continuation_token == "next"
     assert feed.get_response_headers()["x-ms-continuation"] == "next"
     case.reply({"DocumentCollections": []})

@@ -245,7 +245,7 @@ fn backend_response_tuple_from_success<'py>(
     let diagnostics = record_response_diagnostics(py, response.diagnostics());
     let item_feed = matches!(kind, SuccessKind::ItemFeed);
     // These headers come from the driver's typed response headers, not from
-    // the raw HTTP headers. Python also uses them for last_response_headers.
+    // the raw HTTP headers.
     let driver_headers = response.headers();
     let response_headers = response_headers_dict(py, driver_headers)?;
     if item_feed {

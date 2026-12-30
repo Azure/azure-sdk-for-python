@@ -14,7 +14,6 @@ from types import SimpleNamespace
 import pytest
 from common.async_test_helpers import run_async
 
-from azure.core.utils import CaseInsensitiveDict
 from azure.cosmos import CosmosClient
 from azure.cosmos.aio import CosmosClient as AsyncCosmosClient
 from azure.cosmos.exceptions import CosmosHttpResponseError
@@ -125,8 +124,7 @@ def test_strategy_snapshot_reaches_every_metadata_page(metadata_case):
 
 def test_returned_headers_cannot_change_the_continuation_token(metadata_case):
     """The page's headers include its continuation token. Clearing the returned
-    headers or changing the client's last response headers does not change the
-    token that the pager keeps.
+    headers does not change the token that the pager keeps.
     """
     case = metadata_case
     result = case.listing()
@@ -135,7 +133,6 @@ def test_returned_headers_cannot_change_the_continuation_token(metadata_case):
     headers = result.get_response_headers()
     assert headers["x-ms-continuation"] == "next"
     headers.clear()
-    case.connection.last_response_headers = CaseInsensitiveDict({"x-ms-continuation": "other-operation"})
     assert pages.continuation_token == "next"
     assert result.get_response_headers()["x-ms-continuation"] == "next"
     assert _next(case, pages) == [{"id": "c2"}]

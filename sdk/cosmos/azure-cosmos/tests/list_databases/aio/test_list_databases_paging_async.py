@@ -63,10 +63,7 @@ async def test_listed_databases_include_created_ones_with_system_properties_asyn
                 page_count += 1
                 page_headers.append(dict(pager.get_response_headers()))
                 assert len(page_headers) == page_count
-                assert (
-                    page_headers[-1]["x-ms-activity-id"]
-                    == client.client_connection.last_response_headers["x-ms-activity-id"]
-                )
+                assert page_headers[-1]["x-ms-activity-id"]
             assert page_count >= 2
             return rows
 

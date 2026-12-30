@@ -898,6 +898,13 @@ has no direct replacement. Use `tracing_options` to control tracing and
 `tracing_attributes` to add labels to a trace. Pass these to individual
 calls, not to `CosmosClient`. Neither changes the request or response.
 
+Remove uses of `client_connection.last_response_headers`. Code that reads it
+now raises `AttributeError`. If you need an ETag for a batch, read it from the
+item response: `order.get_response_headers()["etag"]`. To save your change feed
+position, use `pages.continuation_token` after processing the page, not the
+ETag. See [section 5](#5-restart-the-change-feed-and-save-new-continuation-tokens)
+for how to restart the feed when moving from v4.
+
 Successful responses expose selected headers, not every HTTP header.
 Don't depend on headers such as `Date` being present. To read the request
 charge or elapsed time, use the result directly:

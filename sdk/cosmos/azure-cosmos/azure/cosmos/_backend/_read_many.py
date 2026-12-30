@@ -139,7 +139,6 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         self.charge = _RequestCharge()
 
     def consume(self, response):
-        self.connection.last_response_headers = response.headers.copy()
         if not 200 <= response.status_code < 300:
             raise_if_fan_out_exceeded("read_items", response)
             raise response.error()
@@ -154,7 +153,6 @@ class ReadManyRequest:  # pylint: disable=docstring-missing-param
         headers = CaseInsensitiveDict()
         self.charge.apply(headers)
         result = CosmosList(self.documents, response_headers=headers)
-        self.connection.last_response_headers = headers.copy()
         remaining(self.deadline)
         if not self.prepared.read_many_items:
             record_no_requests()

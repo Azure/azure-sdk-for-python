@@ -297,6 +297,7 @@ share that page's time limit.
 | v4 | vNext preview |
 |---|---|
 | `response_hook` | Read the headers or `diagnostics` from the result. For every call, use `diagnostics_handler`. |
+| `client_connection.last_response_headers` | Removed. Another operation on the same client could overwrite these headers. Use `get_response_headers()` on the result or pager. For `create_database()` and `create_container()`, pass `return_properties=True` and read the headers from the returned properties. |
 | HTTP request and response logs | Use `diagnostics_handler`. It reports each operation or page fetch, not each HTTP request. |
 | Default logger `azure.cosmos._cosmos_http_logging_policy` | Use `azure.cosmos.diagnostics`. |
 | `enable_diagnostics_logging`, `logging_enable` | Remove them. Passing either one raises `TypeError`. |

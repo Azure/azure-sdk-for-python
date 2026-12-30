@@ -154,9 +154,6 @@ class OfferOperation:
                     error.headers = CaseInsensitiveDict()
                 self.metrics.apply(error.headers)
             raise
-        finally:
-            if self.metrics.status is not None or self.metrics.charge is not None:
-                self.client_connection.last_response_headers = self.metrics.snapshot()
 
     def cached(self, proxy):
         if self.container:

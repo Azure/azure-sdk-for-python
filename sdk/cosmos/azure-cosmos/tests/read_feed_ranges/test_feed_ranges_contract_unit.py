@@ -49,7 +49,7 @@ class _Service:
         monkeypatch.setattr(item_client_module, "time", clock)
         monkeypatch.setattr(_resource_request, "time", clock)
         backend = ItemOperationClient({})
-        self.connection = SimpleNamespace(item_client=backend, default_headers={}, last_response_headers={})
+        self.connection = SimpleNamespace(item_client=backend, default_headers={})
         module = SimpleNamespace(_DriverResponseError=type("DriverError", (Exception,), {}),
                                  _DriverTransportError=ConnectionError)
         for op in self.replies:
@@ -326,7 +326,7 @@ def test_feed_range_from_partition_key_returns_upper_case_bounds(service):
     [(prepared, _)] = service.sent
     assert prepared.op == "feed_range_from_partition_key"
     assert prepared.partition_key == RequestPartitionKey("components", ("p1",))
-    assert service.connection.last_response_headers["x-ms-activity-id"] == "1"
+    assert result.get_response_headers()["x-ms-activity-id"] == "1"
 
 
 def test_partition_key_lookup_uses_client_timeout(service):

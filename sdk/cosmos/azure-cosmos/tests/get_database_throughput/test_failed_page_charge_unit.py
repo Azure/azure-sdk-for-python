@@ -83,24 +83,23 @@ def _check_failed_page(surface, failure, expected):
                 async with AsyncCosmosClient(server.endpoint, Credential(), **options) as client:
                     with pytest.raises(expected_type) as raised:
                         await client.get_database_client("db").get_throughput()
-                    return raised.value, client.client_connection.last_response_headers
+                    return raised.value
 
-            error, last_headers = asyncio.run(lookup())
+            error = asyncio.run(lookup())
         else:
             with CosmosClient(server.endpoint, Credential(), **options) as client:
                 with pytest.raises(expected_type) as raised:
                     client.get_database_client("db").get_throughput()
-                error, last_headers = raised.value, client.client_connection.last_response_headers
+                error = raised.value
         pages = [request for request in server.requests if request.path.rstrip("/") == "/offers"]
 
     assert len(pages) == (1 if failure in errors else 2)
     if failure in errors:
         assert error is errors[failure]
     total = None if expected == "unknown" else float(expected)
-    reported = [last_headers.get("x-ms-request-charge")]
     if failure not in errors:
-        reported.append(error.headers.get("x-ms-request-charge"))
-    assert [None if charge is None else float(charge) for charge in reported] == [total] * len(reported)
+        charge = error.headers.get("x-ms-request-charge")
+        assert (None if charge is None else float(charge)) == total
     assert [details.request_charge for details in seen] == [total]
 
 
@@ -182,7 +181,6 @@ def _check_repeated_error(surface, kind):
                     await finish(database.get_throughput())
                 assert raised.value is error
                 assert seen[-1].request_charge == total
-                assert float(client.client_connection.last_response_headers["x-ms-request-charge"]) == total
                 if kind in ("timeout", "connection"):
                     assert error.diagnostics is seen[-1]
             token_fails = True

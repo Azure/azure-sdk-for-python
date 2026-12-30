@@ -21,7 +21,7 @@ from fault_injection._throttle_retry import (
         ("response", {}),
         ("response", {HttpHeaders.ThrottleRetryCount: 2}),
         (
-            "last_response",
+            "response",
             {
                 HttpHeaders.ThrottleRetryCount: 1,
                 HttpHeaders.ThrottleRetryWaitTimeInMs: 200,
@@ -44,7 +44,7 @@ def test_database_retry_metadata_rejects_missing_or_incorrect_totals(
         HttpHeaders.ThrottleRetryWaitTimeInMs: 200,
     }
     channels = {
-        name: dict(correct) for name in ("response", "error", "last_response")
+        name: dict(correct) for name in ("response", "error")
     }
     channels[channel] = headers
     with pytest.raises(AssertionError, match=channel):
@@ -56,7 +56,7 @@ def test_database_retry_metadata_accepts_complete_selected_delay_totals():
         HttpHeaders.ThrottleRetryCount: 2,
         HttpHeaders.ThrottleRetryWaitTimeInMs: 200,
     }
-    assert_database_retry_metadata({"response": headers, "last_response": headers}, 2)
+    assert_database_retry_metadata({"response": headers}, 2)
 
 
 @pytest.mark.parametrize("inject", [True, False])

@@ -52,7 +52,7 @@ class MetadataPages:
         prepared = cfg.prepared
         query = replace(prepared.settings.query, continuation=self._next_token)
         prepared = replace(prepared, settings=replace(prepared.settings, query=query))
-        context = ResourceContext(cfg.connection, prepared.op)
+        context = ResourceContext(prepared.op)
         return cfg.connection, prepared, deadline, context
 
     def consume(self, raw, args):

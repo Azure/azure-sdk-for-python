@@ -103,8 +103,6 @@ class CosmosClientConnection:  # pylint: disable=too-many-instance-attributes
         priority = kwargs.pop("priority", None)
         if priority:
             self.default_headers[http_constants.HttpHeaders.PriorityLevel] = priority
-        # The headers of the latest response from the service.
-        self.last_response_headers: CaseInsensitiveDict = CaseInsensitiveDict()
         self._user_agent: str = _utils.get_user_agent_async(kwargs.pop("user_agent_suffix", None))
         self._diagnostic_logging = DiagnosticLogging(
             kwargs.pop("logger", None), kwargs.pop("diagnostics_handler", None)

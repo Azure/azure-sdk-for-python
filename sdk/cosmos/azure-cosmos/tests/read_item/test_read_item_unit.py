@@ -630,7 +630,6 @@ def test_result_carries_the_response_headers(point_read, status):
     assert isinstance(result, CosmosDict)
     assert result.get_response_headers()["etag"] == '"current"'
     assert result == ({} if status == 304 else {"id": "item", "nested": {"values": [1]}})
-    assert point_read.connection.last_response_headers["etag"] == '"current"'
     point_read.service_call.assert_called_once()
 
 

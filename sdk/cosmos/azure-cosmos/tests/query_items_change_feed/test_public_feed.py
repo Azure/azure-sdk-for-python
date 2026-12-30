@@ -184,12 +184,11 @@ async def test_page_checkpoint_survives_competing_failure(containers, asynchrono
     charge = before[HttpHeaders.RequestCharge]
     assert activity_id and float(charge) > 0
 
-    # Replace the shared headers before asking the page iterator for its checkpoint.
+    # A failed read must not change the page's headers or checkpoint.
     with pytest.raises(CosmosResourceNotFoundError) as caught:
         await result(orders.read_item("missing", partition_key="customer"))
     failed_id = caught.value.headers[HttpHeaders.ActivityId]
     assert failed_id and failed_id != activity_id
-    assert orders.client_connection.last_response_headers[HttpHeaders.ActivityId] == failed_id
 
     token = pages.continuation_token
     assert token
@@ -197,7 +196,7 @@ async def test_page_checkpoint_survives_competing_failure(containers, asynchrono
     assert after[HttpHeaders.ActivityId] == activity_id
     assert after[HttpHeaders.RequestCharge] == charge
     assert after[HttpHeaders.Continuation] == token
-    assert orders.client_connection.last_response_headers[HttpHeaders.ActivityId] == failed_id
+    assert caught.value.headers[HttpHeaders.ActivityId] == failed_id
 
     resumed = make_pager(token)
     remaining = [row async for row in resumed] if asynchronous else list(resumed)

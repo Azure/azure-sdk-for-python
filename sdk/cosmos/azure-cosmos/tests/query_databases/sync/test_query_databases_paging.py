@@ -54,10 +54,7 @@ def test_continuation_token_replays_second_page(database_ids):
         def consume(page, iterable):
             rows = list(page)
             page_headers.append(dict(iterable.get_response_headers()))
-            assert (
-                page_headers[-1]["x-ms-activity-id"]
-                == client.client_connection.last_response_headers["x-ms-activity-id"]
-            )
+            assert page_headers[-1]["x-ms-activity-id"]
             return rows
 
         def target():

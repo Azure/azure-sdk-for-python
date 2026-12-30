@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from copy import deepcopy
 from dataclasses import dataclass, field
 from threading import Lock
 import time
@@ -37,14 +36,6 @@ def _holding(lock, busy_message):
         yield
     finally:
         lock.release()
-
-
-def _snapshot_headers(headers):
-    snapshot = headers.copy()
-    # Unlike wire header strings, decoded index metrics can contain nested lists and dictionaries.
-    if HttpHeaders.IndexUtilization in snapshot:
-        snapshot[HttpHeaders.IndexUtilization] = deepcopy(snapshot[HttpHeaders.IndexUtilization])
-    return snapshot
 
 
 class QueryHeaders(CaseInsensitiveDict):
@@ -138,7 +129,6 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
                                  (HttpHeaders.QueryAdvice, get_query_advice_info)):
                 if name in headers:
                     headers[name] = decode(headers[name])
-        self.config.connection.last_response_headers = _snapshot_headers(headers)
         self.page.headers.update(headers)
         self.page.last_body = body
         self.page.charge.add(headers)
@@ -173,7 +163,6 @@ class FeedPageState:  # pylint: disable=too-many-instance-attributes
             self.headers.clear()
             self.headers.update(final)
             self.headers.owner = self.iterator_id
-            self.config.connection.last_response_headers = _snapshot_headers(final)
         elif self.headers.owner is self.iterator_id:
             self.headers.pop("x-ms-continuation", None)
         self.bookmark_pending = more

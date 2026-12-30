@@ -83,7 +83,7 @@ def test_batch_result_and_request_settings(batch):
     result = batch.call(session_token="0:1", session_capturing_disabled=True, excluded_locations=["westus"])
     assert isinstance(result, CosmosList)
     assert result == [{"statusCode": 201, "resourceBody": ITEM}]
-    assert result.get_response_headers() == batch.connection.last_response_headers == HEADERS
+    assert result.get_response_headers() == HEADERS
     assert batch.prepared.op == "execute_item_batch"
     assert batch.prepared.container_link == "dbs/db/colls/orders"
     assert batch.prepared.partition_key.values == ("private-bank",)
@@ -361,7 +361,7 @@ def test_failed_operation_not_failed_dependency_is_reported(batch, status):
         batch.call([("read", ("a",))] * 3)
     assert caught.value.error_index == 1 and caught.value.status_code == status
     assert caught.value.operation_responses == results
-    assert batch.connection.last_response_headers == HEADERS
+    assert caught.value.headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -379,7 +379,6 @@ def test_request_error_preserves_raw_response_and_is_not_replayed(batch, status)
     if status == 413:
         assert caught.value.error.code == "RequestEntityTooLarge"
         assert caught.value.message.startswith("(RequestEntityTooLarge)")
-    assert batch.connection.last_response_headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -391,7 +390,7 @@ def test_batch_result_count_mismatch_preserves_response_without_replay(batch, co
     with pytest.raises(DecodeError, match=f"expected 2, received {count}") as caught:
         batch.call(iter(operations))
     assert caught.value.response.body() == reply[3]
-    assert caught.value.response.headers == batch.connection.last_response_headers == HEADERS
+    assert caught.value.response.headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -407,7 +406,7 @@ def test_invalid_response_is_not_a_batch_outcome(batch, results):
     with pytest.raises(DecodeError) as caught:
         batch.call()
     assert caught.value.response.body() == reply[3]
-    assert caught.value.response.headers == batch.connection.last_response_headers == HEADERS
+    assert caught.value.response.headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -433,7 +432,7 @@ def test_all_minus_one_is_a_public_bad_request(batch, count):
         batch.call([("read", ("a",))] * count)
     assert type(caught.value) is CosmosHttpResponseError
     assert caught.value.status_code == 400
-    assert caught.value.headers == batch.connection.last_response_headers == HEADERS
+    assert caught.value.headers == HEADERS
     batch.send.assert_called_once()
 
 
@@ -444,12 +443,10 @@ def test_all_minus_one_is_a_public_bad_request(batch, count):
 ])
 def test_request_failure_preserves_cause_without_replay(batch, failure, expected):
     """Connection, timeout and lookup failures raise SDK errors that keep the original cause."""
-    batch.connection.last_response_headers = {"previous": "headers"}
     batch.send.side_effect = failure
     with pytest.raises(expected) as caught:
         batch.call()
     assert caught.value.__cause__ is failure
-    assert batch.connection.last_response_headers == {"previous": "headers"}
     batch.send.assert_called_once()
 
 
@@ -603,5 +600,4 @@ def test_each_batch_result_keeps_its_own_headers(batch):
     second = batch.call([("read", ("a",))])
     assert first == [{"statusCode": 201}] and first.get_response_headers() == HEADERS
     assert second == [{"statusCode": 200}] and second.get_response_headers() == inner_headers
-    assert batch.connection.last_response_headers == inner_headers
     assert batch.send.call_count == 2

@@ -161,7 +161,6 @@ def _run_database_read_throttle(owned_target, retry_limit, hit_limit, inject):
             "error" if error is not None else "response": dict(
                 error.headers if error is not None else returned.get_response_headers()
             ),
-            "last_response": dict(client.client_connection.last_response_headers),
         }
         assert database.read(timeout=OPERATION_TIMEOUT) == expected
         assert fault_rule_hit_count(client, rule_id) == hits

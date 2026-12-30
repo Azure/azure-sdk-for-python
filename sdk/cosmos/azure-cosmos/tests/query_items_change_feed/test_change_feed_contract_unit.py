@@ -76,7 +76,7 @@ def feed(request):
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
     backend = ItemOperationClient({})
-    connection = SimpleNamespace(item_client=backend, default_headers={}, last_response_headers={})
+    connection = SimpleNamespace(item_client=backend, default_headers={})
     handle = Future()
     handle.set_result(object())
     backend._acquire = Mock(return_value=(driver, handle))
@@ -660,7 +660,7 @@ def test_page_headers_get_the_resumable_token(feed):
     assert headers["x-ms-continuation"].endswith(".c1.1")
     assert headers["x-ms-continuation"] == iterator.continuation_token
     assert float(headers["x-ms-request-charge"]) == 1
-    assert feed.connection.last_response_headers["x-ms-continuation"] == headers["x-ms-continuation"]
+    assert not hasattr(feed.connection, "last_response_headers")
 
 
 @pytest.mark.parametrize("kwargs,saved", [
@@ -795,8 +795,6 @@ def test_change_feed_samples_resume_where_the_last_read_stopped(feed, scenario, 
     rows = [[], [created], [], [deleted], []] if all_versions else [[{"current": {"id": "old"}}], [], [created], []]
     feed.pages = [(200, page) if page else (304, []) for page in rows]
     feed.resume_from_token = True
-    # A stale ETag on the connection must not be used to resume.
-    feed.connection.last_response_headers = {"etag": '"stale"'}
     mock = AsyncMock if feed.async_mode else MagicMock
     monkeypatch.setattr(sample, "create_items", mock())
     monkeypatch.setattr(sample, "clean_up", mock())

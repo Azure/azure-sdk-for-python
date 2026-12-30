@@ -45,7 +45,7 @@ class ResourceCase:
         cache = {}
         self.connection = SimpleNamespace(
             url_connection="https://account.documents.azure.com/",
-            item_client=self.backend, default_headers={}, last_response_headers={},
+            item_client=self.backend, default_headers={},
             _container_properties_cache=cache, _set_container_properties_cache=cache.__setitem__,
         )
         cls = AsyncCosmosClient if asynchronous else CosmosClient

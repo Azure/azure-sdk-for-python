@@ -161,8 +161,6 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
         The sync copy folds these assertions into
         ``test_partitioned_collection``; async keeps them separate.
         """
-        created_db = self.database_for_test
-
         created_collection = self.database_for_test.get_container_client(
             self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
 
@@ -170,7 +168,7 @@ class TestCRUDContainerOperationsAsync(AsyncContainerReadCase):
             populate_partition_key_range_statistics=True,
             populate_quota_info=True)
         assert retrieved_collection_properties.get("statistics") is not None
-        assert created_db.client_connection.last_response_headers.get("x-ms-resource-usage") is not None
+        assert retrieved_collection_properties.get_response_headers().get("x-ms-resource-usage") is not None
 
 
 if __name__ == "__main__":

@@ -416,7 +416,6 @@ def test_continuations_pass_through_and_resume_independently(query, token_prefix
     assert query.next_page(pages)[0]["id"] == "a"
     bookmark = pages.continuation_token
     assert bookmark == token_prefix + "1"
-    query.connection.last_response_headers = {"x-ms-continuation": "unrelated"}
     resumed = query.proxy.query_items("SELECT * FROM c", max_item_count=50).by_page(
         continuation_token=bookmark
     )
@@ -848,12 +847,15 @@ def test_query_scope_options(query):
 
 
 def test_query_page_headers_survive_another_operation(query):
-    state = query.connection
-
     pager = query.proxy.query_items("SELECT * FROM c")
     assert query.next_page(pager.by_page()) == [{"id": "a", "nested": [1]}]
-    state.last_response_headers["x-custom"] = "later-operation"
-    assert pager.get_response_headers()["x-custom"] == "preserved"
+    first_charge = pager.get_response_headers()["x-ms-request-charge"]
+    query.charge = "7"
+    other = query.proxy.query_items("SELECT * FROM c")
+    query.next_page(other.by_page())
+    assert float(other.get_response_headers()["x-ms-request-charge"]) == 7
+    assert pager.get_response_headers()["x-ms-request-charge"] == first_charge
+    assert not hasattr(query.connection, "last_response_headers")
 
 
 @pytest.mark.parametrize("query", [False], ids=["sync"], indirect=True)
@@ -1104,8 +1106,6 @@ def test_query_advice_and_index_headers_are_decoded_in_page_headers(query, monke
     Both arrive from the service in an encoded form. The page headers hold the
     decoded text, so a customer reading them does not have to decode a raw blob.
 
-    The decoded values are also what gets recorded as the last response
-    headers on the client, so the two views agree.
     """
     from azure.cosmos._helpers import _feed_paging
 
@@ -1135,15 +1135,7 @@ def test_query_advice_and_index_headers_are_decoded_in_page_headers(query, monke
     headers = pager.get_response_headers()
     metrics = headers["x-ms-cosmos-index-utilization"]
     assert metrics == {"indexes": ["raw"]}
-    metrics["indexes"].clear()
-    assert query.connection.last_response_headers["x-ms-cosmos-index-utilization"] == {"indexes": ["raw"]}
     assert headers["x-ms-cosmos-query-advice"] == "advice:raw"
-    assert (
-        query.connection.last_response_headers[
-            "x-ms-cosmos-query-advice"
-        ]
-        == "advice:raw"
-    )
 
 
 def test_non_ascii_query_parameters_stay_escaped_with_compact_writes(query):

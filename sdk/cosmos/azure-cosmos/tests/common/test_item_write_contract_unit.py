@@ -710,15 +710,15 @@ def test_service_errors_keep_their_type(writes, operation, status, error_type):
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
-def test_failed_reply_replaces_the_last_response_headers(writes, operation):
+def test_failed_reply_keeps_its_headers_separate_from_the_previous_result(writes, operation):
     writes.reply = (200, 0, {"etag": '"previous"'}, b'{"id":"item1","pk":"pk1"}', None)
-    writes.call(operation, *_args(operation))
-    assert writes.connection.last_response_headers["etag"] == '"previous"'
+    previous = writes.call(operation, *_args(operation))
     writes.reply = (412, 0, {"etag": '"current"'}, b'{"message":"service said no"}', None)
     with pytest.raises(CosmosAccessConditionFailedError) as raised:
         writes.call(operation, *_args(operation))
-    assert writes.connection.last_response_headers["etag"] == '"current"'
-    assert writes.connection.last_response_headers is not raised.value.response.headers
+    assert raised.value.headers["etag"] == '"current"'
+    assert previous.get_response_headers()["etag"] == '"previous"'
+    assert not hasattr(writes.connection, "last_response_headers")
 
 
 @pytest.mark.parametrize("operation", _ALL_WRITES)
@@ -743,7 +743,6 @@ def test_acknowledged_write_returns_result_after_the_time_limit(writes, operatio
     result = writes.call(operation, *_args(operation), timeout=1)
     assert result == ({} if deleted else {"id": "item1"})
     assert len(writes.sent) == 1
-    assert writes.connection.last_response_headers == HEADERS
     assert result.get_response_headers() == HEADERS
 
 

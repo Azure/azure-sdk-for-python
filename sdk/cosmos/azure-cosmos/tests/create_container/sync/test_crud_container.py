@@ -136,9 +136,10 @@ class TestCRUDContainerOperations(unittest.TestCase):
     def test_index_progress_headers(self):
         created_db = self.databaseForTest
         created_container = created_db.get_container_client(self.configs.TEST_MULTI_PARTITION_CONTAINER_ID)
-        created_container.read(populate_quota_info=True)
-        self.assertFalse(HttpHeaders.LazyIndexingProgress in created_db.client_connection.last_response_headers)
-        self.assertTrue(HttpHeaders.IndexTransformationProgress in created_db.client_connection.last_response_headers)
+        properties = created_container.read(populate_quota_info=True)
+        headers = properties.get_response_headers()
+        self.assertFalse(HttpHeaders.LazyIndexingProgress in headers)
+        self.assertTrue(HttpHeaders.IndexTransformationProgress in headers)
 
         none_coll = created_db.create_container(
             id='test_index_progress_headers none_coll ' + str(uuid.uuid4()),
@@ -149,9 +150,10 @@ class TestCRUDContainerOperations(unittest.TestCase):
             partition_key=PartitionKey(path="/id", kind='Hash')
         )
         created_container = created_db.get_container_client(container=none_coll)
-        created_container.read(populate_quota_info=True)
-        self.assertFalse(HttpHeaders.LazyIndexingProgress in created_db.client_connection.last_response_headers)
-        self.assertTrue(HttpHeaders.IndexTransformationProgress in created_db.client_connection.last_response_headers)
+        properties = created_container.read(populate_quota_info=True)
+        headers = properties.get_response_headers()
+        self.assertFalse(HttpHeaders.LazyIndexingProgress in headers)
+        self.assertTrue(HttpHeaders.IndexTransformationProgress in headers)
 
         created_db.delete_container(none_coll)
 

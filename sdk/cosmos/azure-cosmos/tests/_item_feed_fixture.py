@@ -88,7 +88,7 @@ def scripted_feed(async_mode, monkeypatch, **client_options):
         fetch_page_with_cursor_async=AsyncMock(side_effect=page),
     )
     backend = ItemOperationClient(client_options)
-    connection = SimpleNamespace(item_client=backend, default_headers={}, last_response_headers={})
+    connection = SimpleNamespace(item_client=backend, default_headers={})
     handle = Future()
     handle.set_result(object())
 

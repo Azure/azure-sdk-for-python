@@ -164,21 +164,18 @@ def read_request(connection, container_link: str, force_refresh: bool, kwargs: d
     return prepared, deadline, OperationContext(prepared.op)
 
 
-def finish(raw, prepared: PreparedFeedRange, deadline, context: OperationContext, connection=None):
+def finish(raw, prepared: PreparedFeedRange, deadline, context: OperationContext):
     """Check the response and read its result.
 
     :param tuple raw: The driver's response.
     :param PreparedFeedRange prepared: The request that was sent.
     :param float deadline: When the call's time limit runs out, or None.
     :param OperationContext context: The operation this response belongs to.
-    :param object connection: Set to keep the response headers as the client's last response headers.
     :return: The response, and the parsed result.
     :rtype: tuple
     """
     response = _Response(raw)
     context.record(response)
-    if connection is not None:
-        connection.last_response_headers = response.headers.copy()
     if not 200 <= response.status_code < 300:
         raise response.error()
     parse = {READ_FEED_RANGES: _parse_ranges, FROM_PARTITION_KEY: _parse_partition_key_range}[prepared.op]
@@ -244,5 +241,5 @@ def feed_range_from_partition_key(container, partition_key: Any, deadline: float
     connection = container.client_connection
     prepared, context = prepare_from_partition_key(container.container_link, partition_key)
     raw = connection.item_client._send_raw(connection, prepared, deadline, context)  # pylint: disable=protected-access
-    response, result = finish(raw, prepared, deadline, context, connection)
+    response, result = finish(raw, prepared, deadline, context)
     return CosmosDict(result, response_headers=response.headers)

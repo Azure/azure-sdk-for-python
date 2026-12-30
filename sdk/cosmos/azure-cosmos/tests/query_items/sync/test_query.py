@@ -152,7 +152,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1000", query_advice)
 
@@ -162,7 +162,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1002", query_advice)
 
@@ -172,7 +172,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1003", query_advice)
 
@@ -182,7 +182,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1004", query_advice)
 
@@ -192,7 +192,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1007", query_advice)
 
@@ -202,7 +202,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1008", query_advice)
 
@@ -212,7 +212,7 @@ class TestQuery(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         list(query_iterable)
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         self.assertIsNotNone(query_advice)
         self.assertIn("QA1009", query_advice)
         self._delete_container_for_test(created_collection.id)

@@ -318,12 +318,10 @@ def _map_errors(extension, deadline, context):
         raise
 
 
-def _finish(raw, connection, deadline, context):
+def _finish(raw, deadline, context):
     response = _Response(raw, patch=context.operation == "patch_item")
     context.record(response)
     headers = response.headers
-    # A failed reply still replaces the client's last response headers.
-    connection.last_response_headers = headers.copy()
     if not 200 <= response.status_code < 300 and not (
         context.operation == "read_item" and response.status_code == 304
     ):
@@ -577,7 +575,7 @@ class ItemOperationClient:
 
     def _send(self, connection, prepared, deadline, context):
         raw = self._send_raw(connection, prepared, deadline, context)
-        return _finish(raw, connection, deadline, context)
+        return _finish(raw, deadline, context)
 
     def _send_raw(self, connection, prepared, deadline, context, *, feed_state=None, **options):
         _remaining(deadline)
@@ -601,7 +599,7 @@ class ItemOperationClient:
 
     async def _send_async(self, connection, prepared, deadline, context):
         raw = await self._send_raw_async(connection, prepared, deadline, context)
-        return _finish(raw, connection, deadline, context)
+        return _finish(raw, deadline, context)
 
     async def _send_raw_async(self, connection, prepared, deadline, context, *,
                               feed_state=None, enforce_timeout=False, **options):
@@ -664,7 +662,6 @@ class ItemOperationClient:
         response = _Response(raw, cursor_page=not state.cursor.has_more)
         context.record(response)
         if not state.accepts(response.status_code):
-            state.config.connection.last_response_headers = response.headers.copy()
             raise_if_fan_out_exceeded(context.operation, response)
             raise response.error(query=state.is_query)
         return response

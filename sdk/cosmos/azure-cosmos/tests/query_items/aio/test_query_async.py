@@ -173,7 +173,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1000" in query_advice
 
@@ -183,7 +183,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1002" in query_advice
 
@@ -193,7 +193,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1003" in query_advice
 
@@ -203,7 +203,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1004" in query_advice
 
@@ -213,7 +213,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1007" in query_advice
 
@@ -223,7 +223,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1008" in query_advice
 
@@ -233,7 +233,7 @@ class TestQueryAsync(_QueryTestCase):
             partition_key='pk', populate_query_advice=True
         )
         [item async for item in query_iterable]
-        query_advice = created_collection.client_connection.last_response_headers.get(QUERY_ADVICE_HEADER)
+        query_advice = query_iterable.get_response_headers().get(QUERY_ADVICE_HEADER)
         assert query_advice is not None
         assert "QA1009" in query_advice
 

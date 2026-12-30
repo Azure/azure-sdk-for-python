@@ -280,21 +280,19 @@ def prepare(connection, op, link, body, options, kwargs):
     payload = (body if isinstance(body, bytes) else
                json.dumps(body, separators=(",", ":"), allow_nan=False).encode() if body is not None else b"")
     prepared = PreparedResource(op, link, target_id, payload, headers, settings)
-    return prepared, deadline, ResourceContext(connection, op, kwargs.get("_resource_metrics"))
+    return prepared, deadline, ResourceContext(op, kwargs.get("_resource_metrics"))
 
 
 class ResourceContext(OperationContext):
-    """Keep each database or container response's headers as the client's last response headers."""
+    """Collect response metrics for operations that span multiple requests."""
 
-    def __init__(self, connection, operation, metrics=None):
+    def __init__(self, operation, metrics=None):
         super().__init__(operation)
-        self.connection = connection
         self.metrics = metrics
 
     def record(self, response):
         if self.metrics is not None:
             self.metrics.record(response)
-        self.connection.last_response_headers = response.headers.copy()
 
 
 def finish(raw, prepared, deadline, context):
