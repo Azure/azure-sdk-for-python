@@ -10,7 +10,7 @@ import pytest
 from gen_ai_trace_verifier import GenAiTraceVerifier  # pylint: disable=import-error
 from devtools_testutils.aio import recorded_by_proxy_async
 from devtools_testutils import RecordedTransport
-from test_base import servicePreparer
+from test_base import EnvVar, servicePreparer
 from test_ai_instrumentor_base import (  # pylint: disable=import-error
     TestAiAgentsInstrumentorBase,
     CONTENT_TRACING_ENV_VARIABLE,
@@ -133,14 +133,14 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
             assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_non_streaming_with_content_recording_events(self, **kwargs):
         """Test asynchronous non-streaming responses with content recording enabled (event-based messages)."""
         await self._test_async_non_streaming_with_content_recording_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_non_streaming_with_content_recording_attributes(self, **kwargs):
         """Test asynchronous non-streaming responses with content recording enabled (attribute-based messages)."""
@@ -247,21 +247,21 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
             assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_streaming_with_content_recording_events(self, **kwargs):
         """Test asynchronous streaming responses with content recording enabled (event-based messages)."""
         await self._test_async_streaming_with_content_recording_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_streaming_with_content_recording_attributes(self, **kwargs):
         """Test asynchronous streaming responses with content recording enabled (attribute-based messages)."""
         await self._test_async_streaming_with_content_recording_impl(False, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_conversations_create(self, **kwargs):
         """Test asynchronous conversations.create() method."""
@@ -307,7 +307,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert attributes_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_list_conversation_items_with_content_recording(self, **kwargs):
         """Test asynchronous list_conversation_items with content recording enabled."""
@@ -617,21 +617,21 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
             assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_with_content_recording_streaming_events(self, **kwargs):
         """Test asynchronous function tool usage with content recording enabled (streaming, event-based messages)."""
         await self._test_async_function_tool_with_content_recording_streaming_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_with_content_recording_streaming_attributes(self, **kwargs):
         """Test asynchronous function tool usage with content recording enabled (streaming, attribute-based messages)."""
         await self._test_async_function_tool_with_content_recording_streaming_impl(False, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_with_content_recording_streaming_simple_format_events(self, **kwargs):
         """Test async function tool with content recording, streaming, simple OTEL format (event mode)."""
@@ -640,7 +640,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         )
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_with_content_recording_streaming_simple_format_attributes(self, **kwargs):
         """Test async function tool with content recording, streaming, simple OTEL format (attribute mode)."""
@@ -872,21 +872,21 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
             assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_without_content_recording_streaming_events(self, **kwargs):
         """Test asynchronous function tool usage without content recording (streaming, event-based messages)."""
         await self._test_async_function_tool_without_content_recording_streaming_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_without_content_recording_streaming_attributes(self, **kwargs):
         """Test asynchronous function tool usage without content recording (streaming, attribute-based messages)."""
         await self._test_async_function_tool_without_content_recording_streaming_impl(False, **kwargs)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_without_content_recording_streaming_simple_format_events(self, **kwargs):
         """Test async function tool without content recording, streaming, simple OTEL format (event mode)."""
@@ -895,7 +895,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         )
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_function_tool_without_content_recording_streaming_simple_format_attributes(self, **kwargs):
         """Test async function tool without content recording, streaming, simple OTEL format (attribute mode)."""
@@ -904,7 +904,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         )
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_multiple_text_inputs_with_content_recording_non_streaming(self, **kwargs):
         """Test asynchronous non-streaming responses with multiple text inputs and content recording enabled."""
@@ -1001,7 +1001,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_multiple_text_inputs_with_content_recording_streaming(self, **kwargs):
         """Test asynchronous streaming responses with multiple text inputs and content recording enabled."""
@@ -1106,7 +1106,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_multiple_text_inputs_without_content_recording_non_streaming(self, **kwargs):
         """Test asynchronous non-streaming responses with multiple text inputs and content recording disabled."""
@@ -1207,7 +1207,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
     # ========================================
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_off_binary_off_non_streaming(self, **kwargs):
         """Test image only with content recording OFF and binary data OFF (non-streaming)."""
@@ -1279,7 +1279,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_off_binary_on_non_streaming(self, **kwargs):
         """Test image only with content recording OFF and binary data ON (non-streaming)."""
@@ -1350,7 +1350,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_on_binary_off_non_streaming(self, **kwargs):
         """Test image only with content recording ON and binary data OFF (non-streaming)."""
@@ -1421,7 +1421,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_on_binary_on_non_streaming(self, **kwargs):
         """Test image only with content recording ON and binary data ON (non-streaming)."""
@@ -1496,7 +1496,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
     # ========================================
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_off_binary_off_non_streaming(self, **kwargs):
         """Test text + image with content recording OFF and binary data OFF (non-streaming)."""
@@ -1572,7 +1572,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_off_binary_on_non_streaming(self, **kwargs):
         """Test text + image with content recording OFF and binary data ON (non-streaming)."""
@@ -1647,7 +1647,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_on_binary_off_non_streaming(self, **kwargs):
         """Test text + image with content recording ON and binary data OFF (non-streaming)."""
@@ -1722,7 +1722,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_on_binary_on_non_streaming(self, **kwargs):
         """Test text + image with content recording ON and binary data ON (non-streaming)."""
@@ -1801,7 +1801,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
     # ========================================
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_off_binary_off_streaming(self, **kwargs):
         """Test image only with content recording OFF and binary data OFF (streaming)."""
@@ -1881,7 +1881,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_off_binary_on_streaming(self, **kwargs):
         """Test image only with content recording OFF and binary data ON (streaming)."""
@@ -1960,7 +1960,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_on_binary_off_streaming(self, **kwargs):
         """Test image only with content recording ON and binary data OFF (streaming)."""
@@ -2039,7 +2039,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_image_only_content_on_binary_on_streaming(self, **kwargs):
         """Test image only with content recording ON and binary data ON (streaming)."""
@@ -2122,7 +2122,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
     # ========================================
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_off_binary_off_streaming(self, **kwargs):
         """Test text + image with content recording OFF and binary data OFF (streaming)."""
@@ -2205,7 +2205,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_off_binary_on_streaming(self, **kwargs):
         """Test text + image with content recording OFF and binary data ON (streaming)."""
@@ -2288,7 +2288,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_on_binary_off_streaming(self, **kwargs):
         """Test text + image with content recording ON and binary data OFF (streaming)."""
@@ -2371,7 +2371,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_text_and_image_content_on_binary_on_streaming(self, **kwargs):
         """Test text + image with content recording ON and binary data ON (streaming)."""
@@ -2454,7 +2454,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_multiple_text_inputs_without_content_recording_streaming(self, **kwargs):
         """Test asynchronous streaming responses with multiple text inputs and content recording disabled."""
@@ -2563,7 +2563,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
     # ========================================
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_content_recording(self, **kwargs):
         """Test async responses.stream() method with content recording enabled."""
@@ -2644,7 +2644,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         assert events_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_without_content_recording(self, **kwargs):
         """Test async responses.stream() method without content recording."""
@@ -2927,7 +2927,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_with_content_recording_events(self, **kwargs):
         """Test async responses.stream() with tools and content recording (event-based messages)."""
@@ -2938,7 +2938,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_with_content_recording_attributes(self, **kwargs):
         """Test async responses.stream() with tools and content recording (attribute-based messages)."""
@@ -2949,7 +2949,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_with_content_recording_simple_format_events(self, **kwargs):
         """Test async responses.stream() with tools, content recording, simple OTEL format (event mode)."""
@@ -2962,7 +2962,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_with_content_recording_simple_format_attributes(
         self, **kwargs
@@ -3176,7 +3176,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_without_content_recording_events(self, **kwargs):
         """Test async responses.stream() with tools, without content recording (event-based messages)."""
@@ -3187,7 +3187,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_without_content_recording_attributes(self, **kwargs):
         """Test async responses.stream() with tools, without content recording (attribute-based messages)."""
@@ -3198,7 +3198,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_without_content_recording_simple_format_events(
         self, **kwargs
@@ -3213,7 +3213,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
         "causing TypeError when iterating responses.stream() that includes function tools (not related to instrumentation)"
     )
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_responses_stream_method_with_tools_without_content_recording_simple_format_attributes(
         self, **kwargs
@@ -3228,7 +3228,7 @@ class TestResponsesInstrumentor(TestAiAgentsInstrumentorBase):  # pylint: disabl
     # ========================================
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_workflow_agent_non_streaming_with_content_recording(
         self, **kwargs
@@ -3346,7 +3346,7 @@ trigger:
         assert found_workflow_item, "Should have found workflow items in conversation items"
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_workflow_agent_non_streaming_without_content_recording(
         self, **kwargs
@@ -3470,7 +3470,7 @@ trigger:
         assert found_workflow_item, "Should have found workflow items in conversation items"
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_workflow_agent_streaming_with_content_recording(
         self, **kwargs
@@ -3592,7 +3592,7 @@ trigger:
         assert found_workflow_item, "Should have found workflow items in conversation items"
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_workflow_agent_streaming_without_content_recording(
         self, **kwargs
@@ -3827,21 +3827,21 @@ trigger:
             assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_non_streaming_events(self, **kwargs):
         """Test async prompt agent with responses (non-streaming, event-based messages)."""
         await self._test_async_prompt_agent_with_responses_non_streaming_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_non_streaming_attributes(self, **kwargs):
         """Test async prompt agent with responses (non-streaming, attribute-based messages)."""
         await self._test_async_prompt_agent_with_responses_non_streaming_impl(False, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_non_streaming_simple_format_events(self, **kwargs):
         """Test async prompt agent with responses (non-streaming, simple OTEL format, event mode)."""
@@ -3850,7 +3850,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_non_streaming_simple_format_attributes(self, **kwargs):
         """Test async prompt agent with responses (non-streaming, simple OTEL format, attribute mode)."""
@@ -3974,21 +3974,21 @@ trigger:
             assert events_match == True
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_streaming_events(self, **kwargs):
         """Test async prompt agent with responses (streaming, event-based messages)."""
         await self._test_async_prompt_agent_with_responses_streaming_impl(True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_streaming_attributes(self, **kwargs):
         """Test async prompt agent with responses (streaming, attribute-based messages)."""
         await self._test_async_prompt_agent_with_responses_streaming_impl(False, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_streaming_simple_format_events(self, **kwargs):
         """Test async prompt agent with responses (streaming, simple OTEL format, event mode)."""
@@ -3997,7 +3997,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     async def test_async_prompt_agent_with_responses_streaming_simple_format_attributes(self, **kwargs):
         """Test async prompt agent with responses (streaming, simple OTEL format, attribute mode)."""
@@ -4008,7 +4008,7 @@ trigger:
     # --- with_raw_response + streaming tests ---
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_with_raw_response_streaming_with_content_recording(self, **kwargs):
         """Test async with_raw_response.create(stream=True) with content recording enabled."""
@@ -4077,7 +4077,7 @@ trigger:
         assert attributes_match == True
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async(RecordedTransport.HTTPX2)
     async def test_async_with_raw_response_streaming_without_content_recording(self, **kwargs):
         """Test async with_raw_response.create(stream=True) with content recording disabled."""

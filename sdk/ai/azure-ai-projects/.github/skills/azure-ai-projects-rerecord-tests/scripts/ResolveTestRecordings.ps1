@@ -53,9 +53,13 @@ def _parse(path: Path, cache: dict) -> ast.Module:
     return cache[path]
 
 
-def _preparer_definitions(tests_root: Path, cache: dict) -> dict:
-    """Map each module-level `functools.partial(EnvironmentVariableLoader, ...)` name to its keyword names."""
-    preparers: dict = {}
+def _name(node):
+    return node.attr if isinstance(node, ast.Attribute) else getattr(node, "id", None)
+
+
+def _string_enums(tests_root: Path, cache: dict) -> dict:
+    """Map each module-level class with string constant members (such as `EnvVar`) to its member values."""
+    enums: dict = {}
     for path in sorted(tests_root.rglob("*.py")):
         if "recordings" in path.relative_to(tests_root).parts:
             continue
@@ -64,31 +68,102 @@ def _preparer_definitions(tests_root: Path, cache: dict) -> dict:
         except SyntaxError:
             continue
         for node in module.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            # A member is either a string constant or `auto()`, which the enum maps to the member name.
+            members = {
+                statement.targets[0].id: (
+                    statement.value.value if isinstance(statement.value, ast.Constant) else statement.targets[0].id
+                )
+                for statement in node.body
+                if isinstance(statement, ast.Assign)
+                and len(statement.targets) == 1
+                and isinstance(statement.targets[0], ast.Name)
+                and (
+                    (isinstance(statement.value, ast.Constant) and isinstance(statement.value.value, str))
+                    or (isinstance(statement.value, ast.Call) and _name(statement.value.func) == "auto")
+                )
+            }
+            if members:
+                enums[node.name] = members
+    return enums
+
+
+def _preparer_definitions(tests_root: Path, cache: dict) -> tuple:
+    """Map module-level `EnvironmentVariableLoader` preparers to their keyword names.
+
+    Returns `(preparers, query_preparers, enums)`. `preparers` maps each
+    `functools.partial(EnvironmentVariableLoader, ...)`
+    name to its keys; a `**` expansion that references a string enum contributes all of that enum's values.
+    `query_preparers` names module-level functions that return an `EnvironmentVariableLoader`; their keys are the
+    enum members or strings passed at each decorator site.
+    """
+    enums = _string_enums(tests_root, cache)
+    preparers: dict = {}
+    query_preparers: set = set()
+    for path in sorted(tests_root.rglob("*.py")):
+        if "recordings" in path.relative_to(tests_root).parts:
+            continue
+        try:
+            module = _parse(path, cache)
+        except SyntaxError:
+            continue
+        for node in module.body:
+            if isinstance(node, ast.FunctionDef) and any(
+                isinstance(child, ast.Call) and _name(child.func) == "EnvironmentVariableLoader"
+                for statement in node.body
+                if isinstance(statement, ast.Return)
+                for child in ast.walk(statement)
+            ):
+                query_preparers.add(node.name)
+                continue
             if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call):
                 continue
             call = node.value
-            function = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", None)
-            if function != "partial" or not call.args:
+            if _name(call.func) != "partial" or not call.args:
                 continue
-            loader = call.args[0]
-            loader_name = loader.attr if isinstance(loader, ast.Attribute) else getattr(loader, "id", None)
-            if loader_name != "EnvironmentVariableLoader":
+            if _name(call.args[0]) != "EnvironmentVariableLoader":
                 continue
-            keys = sorted(keyword.arg for keyword in call.keywords if keyword.arg)
+            keys = {keyword.arg for keyword in call.keywords if keyword.arg}
+            for keyword in call.keywords:
+                if keyword.arg is None:
+                    for child in ast.walk(keyword.value):
+                        if isinstance(child, ast.Name) and child.id in enums:
+                            keys |= set(enums[child.id].values())
             for target in node.targets:
                 if isinstance(target, ast.Name):
-                    preparers[target.id] = keys
-    return preparers
+                    preparers[target.id] = sorted(keys)
+    return preparers, query_preparers, enums
 
 
-def _decorator_names(definition) -> list:
-    names = []
-    for decorator in getattr(definition, "decorator_list", []):
-        target = decorator.func if isinstance(decorator, ast.Call) else decorator
-        name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", None)
-        if name:
-            names.append(name)
-    return names
+def _query_preparer_keys(decorator, enums: dict) -> list:
+    keys = set()
+    for argument in decorator.args:
+        if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+            keys.add(argument.value)
+        elif isinstance(argument, ast.Attribute) and _name(argument.value) in enums:
+            keys.add(enums[_name(argument.value)].get(argument.attr, argument.attr))
+        elif isinstance(argument, ast.Starred) and _name(argument.value) in enums:
+            # `*EnvVar` passes every member of the enum.
+            keys |= set(enums[_name(argument.value)].values())
+    return sorted(keys)
+
+
+def _env_var_keys(test_base_path: Path, cache: dict, enums: dict) -> list:
+    """Return the variable names keyed in the `envVars` dict, which the package conftest accepts as options."""
+    if not test_base_path.is_file():
+        return []
+    keys = set()
+    for node in _parse(test_base_path, cache).body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if not any(_name(target) == "envVars" for target in targets) or not isinstance(node.value, ast.Dict):
+            continue
+        for key in node.value.keys:
+            if isinstance(key, ast.Attribute) and _name(key.value) in enums:
+                keys.add(enums[_name(key.value)].get(key.attr, key.attr))
+            elif isinstance(key, ast.Constant) and isinstance(key.value, str):
+                keys.add(key.value)
+    return sorted(keys)
 
 
 def _kwargs_keys(function) -> set:
@@ -251,10 +326,11 @@ def pytest_collection_finish(session):
     package_root = Path(os.environ["AZURE_AI_PROJECTS_RERECORD_PACKAGE_ROOT"]).resolve()
     repository_root = _repository_root(package_root)
     cache: dict = {}
-    preparers = _preparer_definitions(package_root / "tests", cache)
+    preparers, query_preparers, enums = _preparer_definitions(package_root / "tests", cache)
     method_usage = _method_usage(package_root / "tests", cache)
-    # The package conftest fills every servicePreparer variable that is not passed, with its sanitized default.
-    defaulted_keys = set(preparers.get("servicePreparer", []))
+    env_var_keys = _env_var_keys(package_root / "tests" / "test_base.py", cache, enums)
+    # The package conftest fills every `envVars` key that is not passed, with its sanitized default.
+    defaulted_keys = set(env_var_keys)
     assets_prefixes: dict = {}
     nodes = []
     for item in session.items:
@@ -267,9 +343,17 @@ def pytest_collection_finish(session):
 
         definitions = _find_definitions(module, class_name, function_name)
         used_preparers = []
+        preparer_keys = set()
         for definition in definitions:
-            used_preparers.extend(name for name in _decorator_names(definition) if name in preparers)
-        preparer_keys = {key for name in used_preparers for key in preparers[name]}
+            for decorator in getattr(definition, "decorator_list", []):
+                target = decorator.func if isinstance(decorator, ast.Call) else decorator
+                name = _name(target)
+                if name in preparers:
+                    used_preparers.append(name)
+                    preparer_keys |= set(preparers[name])
+                elif name in query_preparers and isinstance(decorator, ast.Call):
+                    used_preparers.append(name)
+                    preparer_keys |= set(_query_preparer_keys(decorator, enums))
         used_keys = set()
         direct_required = set()
         for definition in definitions:
@@ -313,7 +397,7 @@ def pytest_collection_finish(session):
         json.dumps(
             {
                 "RepositoryRoot": str(repository_root),
-                "ServicePreparerKeys": preparers.get("servicePreparer", []),
+                "EnvVarKeys": env_var_keys,
                 "Nodes": nodes,
             }
         ),

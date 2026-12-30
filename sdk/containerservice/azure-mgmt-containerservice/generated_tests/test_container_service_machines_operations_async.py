@@ -49,6 +49,7 @@ class TestContainerServiceMachinesOperationsAsync(AzureMgmtRecordedTestCase):
                         "capacityReservation": {"capacityReservationGroup": {"id": "str"}},
                         "eTag": "str",
                         "evictionPolicy": "str",
+                        "flexNodesProfile": {"disconnectTolerance": {"enabled": bool}},
                         "hardware": {
                             "gpuInstanceProfile": "str",
                             "gpuProfile": {

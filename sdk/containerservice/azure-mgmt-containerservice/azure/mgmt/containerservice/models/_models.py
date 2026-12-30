@@ -545,6 +545,7 @@ class AgentPool(ProxyResource):  # pylint: disable=docstring-keyword-should-matc
         "status",
         "local_dns_profile",
         "prepared_image_specification_profile",
+        "flex_nodes_profile",
     ]
 
     @overload
@@ -846,6 +847,36 @@ class AgentPoolDeleteMachinesParameter(_Model):  # pylint: disable=docstring-key
         self,
         *,
         machine_names: list[str],
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class AgentPoolFlexNodesProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Settings that apply only to FlexNodes agent pools.
+
+    :ivar disconnect_tolerance: Disconnect-tolerance settings.
+    :vartype disconnect_tolerance: ~azure.mgmt.containerservice.models.DisconnectToleranceProfile
+    """
+
+    disconnect_tolerance: Optional["_models.DisconnectToleranceProfile"] = rest_field(
+        name="disconnectTolerance", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Disconnect-tolerance settings."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        disconnect_tolerance: Optional["_models.DisconnectToleranceProfile"] = None,
     ) -> None: ...
 
     @overload
@@ -1221,6 +1252,8 @@ class AgentPoolManagedClusterAgentPoolProfileProperties(
      specification used to provision nodes in a pool.
     :vartype prepared_image_specification_profile:
      ~azure.mgmt.containerservice.models.PreparedImageSpecificationProfile
+    :ivar flex_nodes_profile: FlexNode-only settings. Only valid when the pool type is FlexNodes.
+    :vartype flex_nodes_profile: ~azure.mgmt.containerservice.models.AgentPoolFlexNodesProfile
     """
 
     e_tag: Optional[str] = rest_field(name="eTag", visibility=["read"])
@@ -1539,6 +1572,10 @@ class AgentPoolManagedClusterAgentPoolProfileProperties(
         name="preparedImageSpecificationProfile", visibility=["read", "create", "update", "delete", "query"]
     )
     """Settings to determine the prepared image specification used to provision nodes in a pool."""
+    flex_nodes_profile: Optional["_models.AgentPoolFlexNodesProfile"] = rest_field(
+        name="flexNodesProfile", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """FlexNode-only settings. Only valid when the pool type is FlexNodes."""
 
     @overload
     def __init__(  # pylint: disable=too-many-locals
@@ -1601,6 +1638,7 @@ class AgentPoolManagedClusterAgentPoolProfileProperties(
         status: Optional["_models.AgentPoolStatus"] = None,
         local_dns_profile: Optional["_models.LocalDNSProfile"] = None,
         prepared_image_specification_profile: Optional["_models.PreparedImageSpecificationProfile"] = None,
+        flex_nodes_profile: Optional["_models.AgentPoolFlexNodesProfile"] = None,
     ) -> None: ...
 
     @overload
@@ -1630,14 +1668,15 @@ class AgentPoolNetworkInterface(_Model):  # pylint: disable=docstring-keyword-sh
      accelerated networking. Validation will fail if it is enabled on an unsupported SKU or NIC
      configuration.
     :vartype enable_accelerated_networking: bool
-    :ivar public_ip_address_configuration: Public IP configuration for this secondary NIC. Only
-     valid when ``type`` is ``Standard``. Set ``publicIPAddressVersion`` to provision a per-VM
-     instance-level public IP for the NIC, then optionally shape it with ``ipTags`` or
-     ``publicIPPrefixID``. If omitted, no public IP is provisioned. Idle timeout is not
-     configurable. For more information, see `https://aka.ms/aks/multi-nic
+    :ivar public_ip_address_configurations: Public IP configurations for a Standard secondary NIC
+     on a VirtualMachineScaleSets pool. Specify IPv4 alone, or IPv4 and IPv6 in either order. IPv6
+     requires a dual-stack cluster and secondary subnet. AKS Automatic and node auto-provisioning
+     are unsupported. Configurations are immutable after creation. If omitted on creation, no public
+     IP is provisioned. Older APIs expose IPv4 only; unchanged GET/PUT round trips preserve the full
+     stored configuration. For more information, see `https://aka.ms/aks/multi-nic
      <https://aka.ms/aks/multi-nic>`_.
-    :vartype public_ip_address_configuration:
-     ~azure.mgmt.containerservice.models.AgentPoolNICPublicIPAddressConfiguration
+    :vartype public_ip_address_configurations:
+     list[~azure.mgmt.containerservice.models.AgentPoolNICPublicIPAddressConfiguration]
     """
 
     type: Optional[Union[str, "_models.AgentPoolNetworkInterfaceType"]] = rest_field(
@@ -1656,14 +1695,15 @@ class AgentPoolNetworkInterface(_Model):  # pylint: disable=docstring-keyword-sh
     """Whether accelerated networking is enabled on this secondary NIC. If omitted, this defaults to
      true only when the agent pool VM SKU supports accelerated networking. Validation will fail if
      it is enabled on an unsupported SKU or NIC configuration."""
-    public_ip_address_configuration: Optional["_models.AgentPoolNICPublicIPAddressConfiguration"] = rest_field(
-        name="publicIPAddressConfiguration", visibility=["read", "create", "update", "delete", "query"]
+    public_ip_address_configurations: Optional[list["_models.AgentPoolNICPublicIPAddressConfiguration"]] = rest_field(
+        name="publicIPAddressConfigurations", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Public IP configuration for this secondary NIC. Only valid when ``type`` is ``Standard``. Set
-     ``publicIPAddressVersion`` to provision a per-VM instance-level public IP for the NIC, then
-     optionally shape it with ``ipTags`` or ``publicIPPrefixID``. If omitted, no public IP is
-     provisioned. Idle timeout is not configurable. For more information, see
-     `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_."""
+    """Public IP configurations for a Standard secondary NIC on a VirtualMachineScaleSets pool.
+     Specify IPv4 alone, or IPv4 and IPv6 in either order. IPv6 requires a dual-stack cluster and
+     secondary subnet. AKS Automatic and node auto-provisioning are unsupported. Configurations are
+     immutable after creation. If omitted on creation, no public IP is provisioned. Older APIs
+     expose IPv4 only; unchanged GET/PUT round trips preserve the full stored configuration. For
+     more information, see `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_."""
 
     @overload
     def __init__(
@@ -1672,7 +1712,7 @@ class AgentPoolNetworkInterface(_Model):  # pylint: disable=docstring-keyword-sh
         type: Optional[Union[str, "_models.AgentPoolNetworkInterfaceType"]] = None,
         vnet_subnet_id: Optional[str] = None,
         enable_accelerated_networking: Optional[bool] = None,
-        public_ip_address_configuration: Optional["_models.AgentPoolNICPublicIPAddressConfiguration"] = None,
+        public_ip_address_configurations: Optional[list["_models.AgentPoolNICPublicIPAddressConfiguration"]] = None,
     ) -> None: ...
 
     @overload
@@ -1778,41 +1818,47 @@ class AgentPoolNetworkProfile(_Model):  # pylint: disable=docstring-keyword-shou
 
 
 class AgentPoolNICPublicIPAddressConfiguration(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
-    """Public IP configuration applied to a secondary NIC on an agent pool. ``ipTags`` and
-    ``publicIPPrefixID`` are mutually exclusive, matching the primary NIC's behavior. For more
-    information, see `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_.
+    """Public IP configuration for one address family on a Standard secondary NIC. Each NIC requires
+    IPv4 and may also configure IPv6 on a dual-stack cluster and secondary subnet. IP tags cannot
+    be combined with a public IP prefix on any configuration of the same NIC. For more information,
+    see `https://aka.ms/aks/multi-nic <https://aka.ms/aks/multi-nic>`_.
 
-    :ivar public_ip_address_version: IP version of the public IP provisioned for this NIC.
-     Required: its presence is what enables public IP provisioning, so an empty configuration
-     allocates nothing. ``IPv4`` is the only accepted value. Required. "IPv4"
+    :ivar public_ip_address_version: Address family of this public IP configuration. IPv4 is
+     required on the NIC; an additional IPv6 configuration requires a dual-stack cluster and
+     secondary subnet. Each family may appear at most once. Required. Known values are: "IPv4" and
+     "IPv6".
     :vartype public_ip_address_version: str or
      ~azure.mgmt.containerservice.models.AgentPoolNICPublicIPAddressVersion
-    :ivar ip_tags: IP tags to attach to the public IP allocated for this NIC. Each tag's
-     ``ipTagType`` must be ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``.
-     Mutually exclusive with ``publicIPPrefixID``.
+    :ivar ip_tags: IP tags supported for the address family of this public IP configuration. Each
+     tag's ``ipTagType`` must be ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``.
+     RoutingPreference=Internet is supported only for IPv4. No configuration on the same NIC may use
+     a public IP prefix when tags are specified.
     :vartype ip_tags: list[~azure.mgmt.containerservice.models.IPTag]
-    :ivar public_ip_prefix_id: The resource ID of a public IP prefix to draw this NIC's public IP
-     from. Mutually exclusive with ``ipTags``.
+    :ivar public_ip_prefix_id: The resource ID of a public IP prefix with the same address family
+     as this configuration. An IPv6 prefix requires an IPv4 prefix on the same NIC. No configuration
+     on that NIC may use IP tags when a prefix is specified.
     :vartype public_ip_prefix_id: str
     """
 
     public_ip_address_version: Union[str, "_models.AgentPoolNICPublicIPAddressVersion"] = rest_field(
-        name="publicIPAddressVersion", visibility=["read", "create", "update", "delete", "query"]
+        name="publicIPAddressVersion", visibility=["read", "create"]
     )
-    """IP version of the public IP provisioned for this NIC. Required: its presence is what enables
-     public IP provisioning, so an empty configuration allocates nothing. ``IPv4`` is the only
-     accepted value. Required. \"IPv4\""""
+    """Address family of this public IP configuration. IPv4 is required on the NIC; an additional IPv6
+     configuration requires a dual-stack cluster and secondary subnet. Each family may appear at
+     most once. Required. Known values are: \"IPv4\" and \"IPv6\"."""
     ip_tags: Optional[list["_models.IPTag"]] = rest_field(
         name="ipTags", visibility=["read", "create", "update", "delete", "query"]
     )
-    """IP tags to attach to the public IP allocated for this NIC. Each tag's ``ipTagType`` must be
-     ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``. Mutually exclusive with
-     ``publicIPPrefixID``."""
+    """IP tags supported for the address family of this public IP configuration. Each tag's
+     ``ipTagType`` must be ``FirstPartyUsage``, ``NetworkDomain``, or ``RoutingPreference``.
+     RoutingPreference=Internet is supported only for IPv4. No configuration on the same NIC may use
+     a public IP prefix when tags are specified."""
     public_ip_prefix_id: Optional[str] = rest_field(
         name="publicIPPrefixID", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The resource ID of a public IP prefix to draw this NIC's public IP from. Mutually exclusive
-     with ``ipTags``."""
+    """The resource ID of a public IP prefix with the same address family as this configuration. An
+     IPv6 prefix requires an IPv4 prefix on the same NIC. No configuration on that NIC may use IP
+     tags when a prefix is specified."""
 
     @overload
     def __init__(
@@ -3216,6 +3262,9 @@ class BootstrapNodeConfig(_Model):
     :vartype taints: list[str]
     :ivar kubelet: Kubelet configuration.
     :vartype kubelet: ~azure.mgmt.containerservice.models.BootstrapKubeletConfig
+    :ivar disconnect_tolerance: The effective disconnect-tolerance setting for nodes joining this
+     FlexNode agent pool.
+    :vartype disconnect_tolerance: ~azure.mgmt.containerservice.models.DisconnectToleranceProfile
     """
 
     max_pods: Optional[int] = rest_field(name="maxPods", visibility=["read"])
@@ -3226,6 +3275,10 @@ class BootstrapNodeConfig(_Model):
     """Node taints in the format 'key=value:effect'."""
     kubelet: Optional["_models.BootstrapKubeletConfig"] = rest_field(visibility=["read"])
     """Kubelet configuration."""
+    disconnect_tolerance: Optional["_models.DisconnectToleranceProfile"] = rest_field(
+        name="disconnectTolerance", visibility=["read"]
+    )
+    """The effective disconnect-tolerance setting for nodes joining this FlexNode agent pool."""
 
 
 class BootstrapTargetCluster(_Model):
@@ -4637,6 +4690,38 @@ class DetectedUpgradeIssue(_Model):
      documentation link covers all of the options the user could take to remediate the issue; it is
      modeled as an array so that additional distinct actions can be returned in the future without a
      breaking change."""
+
+
+class DisconnectToleranceProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Disconnect-tolerance settings for FlexNode nodes.
+
+    :ivar enabled: Whether nodes keep running their local workloads when disconnected from the API
+     server. The default is true for FlexNode agent pools. Turn it off to keep standard Kubernetes
+     behavior, where pods on an unreachable node are evicted and rescheduled on other nodes.
+    :vartype enabled: bool
+    """
+
+    enabled: Optional[bool] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Whether nodes keep running their local workloads when disconnected from the API server. The
+     default is true for FlexNode agent pools. Turn it off to keep standard Kubernetes behavior,
+     where pods on an unreachable node are evicted and rescheduled on other nodes."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        enabled: Optional[bool] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
 
 
 class DRANETProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
@@ -6874,6 +6959,36 @@ class MachineBillingProfile(_Model):  # pylint: disable=docstring-keyword-should
         super().__init__(*args, **kwargs)
 
 
+class MachineFlexNodesProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Effective FlexNode-only settings for a machine, set by AKS from its agent pool.
+
+    :ivar disconnect_tolerance: Disconnect-tolerance settings.
+    :vartype disconnect_tolerance: ~azure.mgmt.containerservice.models.DisconnectToleranceProfile
+    """
+
+    disconnect_tolerance: Optional["_models.DisconnectToleranceProfile"] = rest_field(
+        name="disconnectTolerance", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Disconnect-tolerance settings."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        disconnect_tolerance: Optional["_models.DisconnectToleranceProfile"] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
 class MachineHardwareProfile(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The hardware and GPU settings of the machine.
 
@@ -7342,6 +7457,9 @@ class MachineProperties(_Model):  # pylint: disable=docstring-keyword-should-mat
     :ivar capacity_reservation: The Capacity Reservation Group to provide virtual machines from a
      reserved group of Machines.
     :vartype capacity_reservation: ~azure.mgmt.containerservice.models.CapacityReservation
+    :ivar flex_nodes_profile: The effective FlexNode-only settings for this machine. Returned only
+     for FlexNode machines.
+    :vartype flex_nodes_profile: ~azure.mgmt.containerservice.models.MachineFlexNodesProfile
     """
 
     network: Optional["_models.MachineNetworkProperties"] = rest_field(
@@ -7407,6 +7525,10 @@ class MachineProperties(_Model):  # pylint: disable=docstring-keyword-should-mat
         name="capacityReservation", visibility=["read", "create", "update", "delete", "query"]
     )
     """The Capacity Reservation Group to provide virtual machines from a reserved group of Machines."""
+    flex_nodes_profile: Optional["_models.MachineFlexNodesProfile"] = rest_field(
+        name="flexNodesProfile", visibility=["read"]
+    )
+    """The effective FlexNode-only settings for this machine. Returned only for FlexNode machines."""
 
     @overload
     def __init__(
@@ -8573,6 +8695,8 @@ class ManagedClusterAgentPoolProfileProperties(_Model):  # pylint: disable=docst
      specification used to provision nodes in a pool.
     :vartype prepared_image_specification_profile:
      ~azure.mgmt.containerservice.models.PreparedImageSpecificationProfile
+    :ivar flex_nodes_profile: FlexNode-only settings. Only valid when the pool type is FlexNodes.
+    :vartype flex_nodes_profile: ~azure.mgmt.containerservice.models.AgentPoolFlexNodesProfile
     """
 
     e_tag: Optional[str] = rest_field(name="eTag", visibility=["read"])
@@ -8891,6 +9015,10 @@ class ManagedClusterAgentPoolProfileProperties(_Model):  # pylint: disable=docst
         name="preparedImageSpecificationProfile", visibility=["read", "create", "update", "delete", "query"]
     )
     """Settings to determine the prepared image specification used to provision nodes in a pool."""
+    flex_nodes_profile: Optional["_models.AgentPoolFlexNodesProfile"] = rest_field(
+        name="flexNodesProfile", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """FlexNode-only settings. Only valid when the pool type is FlexNodes."""
 
     @overload
     def __init__(  # pylint: disable=too-many-locals
@@ -8953,6 +9081,7 @@ class ManagedClusterAgentPoolProfileProperties(_Model):  # pylint: disable=docst
         status: Optional["_models.AgentPoolStatus"] = None,
         local_dns_profile: Optional["_models.LocalDNSProfile"] = None,
         prepared_image_specification_profile: Optional["_models.PreparedImageSpecificationProfile"] = None,
+        flex_nodes_profile: Optional["_models.AgentPoolFlexNodesProfile"] = None,
     ) -> None: ...
 
     @overload
@@ -9203,6 +9332,8 @@ class ManagedClusterAgentPoolProfile(
      specification used to provision nodes in a pool.
     :vartype prepared_image_specification_profile:
      ~azure.mgmt.containerservice.models.PreparedImageSpecificationProfile
+    :ivar flex_nodes_profile: FlexNode-only settings. Only valid when the pool type is FlexNodes.
+    :vartype flex_nodes_profile: ~azure.mgmt.containerservice.models.AgentPoolFlexNodesProfile
     :ivar name: Unique name of the agent pool profile in the context of the subscription and
      resource group. Windows agent pool names must be 6 characters or less. Required.
     :vartype name: str
@@ -9274,6 +9405,7 @@ class ManagedClusterAgentPoolProfile(
         status: Optional["_models.AgentPoolStatus"] = None,
         local_dns_profile: Optional["_models.LocalDNSProfile"] = None,
         prepared_image_specification_profile: Optional["_models.PreparedImageSpecificationProfile"] = None,
+        flex_nodes_profile: Optional["_models.AgentPoolFlexNodesProfile"] = None,
     ) -> None: ...
 
     @overload
@@ -10060,7 +10192,7 @@ class ManagedClusterControlPlaneScalingProfile(_Model):  # pylint: disable=docst
      capacity and predictable Kubernetes performance beyond standard tier defaults. Higher H sizes
      provide increased performance guarantees. See `https://aka.ms/aks/hyperscale
      <https://aka.ms/aks/hyperscale>`_ for performance metrics details for each size. Required.
-     Known values are: "H2", "H4", and "H8".
+     Known values are: "H2", "H4", "H8", and "Disabled".
     :vartype scaling_size: str or ~azure.mgmt.containerservice.models.ControlPlaneScalingSize
     """
 
@@ -10070,8 +10202,8 @@ class ManagedClusterControlPlaneScalingProfile(_Model):  # pylint: disable=docst
     """The scaling size of the control plane. Scaling sizes offer guaranteed capacity and predictable
      Kubernetes performance beyond standard tier defaults. Higher H sizes provide increased
      performance guarantees. See `https://aka.ms/aks/hyperscale <https://aka.ms/aks/hyperscale>`_
-     for performance metrics details for each size. Required. Known values are: \"H2\", \"H4\", and
-     \"H8\"."""
+     for performance metrics details for each size. Required. Known values are: \"H2\", \"H4\",
+     \"H8\", and \"Disabled\"."""
 
     @overload
     def __init__(

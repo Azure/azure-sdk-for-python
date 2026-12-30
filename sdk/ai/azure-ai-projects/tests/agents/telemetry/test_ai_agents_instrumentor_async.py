@@ -8,7 +8,7 @@ import os
 import pytest
 from gen_ai_trace_verifier import GenAiTraceVerifier  # pylint: disable=import-error
 from devtools_testutils.aio import recorded_by_proxy_async
-from test_base import servicePreparer
+from test_base import EnvVar, servicePreparer
 from test_ai_instrumentor_base import (  # pylint: disable=import-error
     TestAiAgentsInstrumentorBase,
     CONTENT_TRACING_ENV_VARIABLE,
@@ -137,14 +137,14 @@ class TestAiAgentsInstrumentor(TestAiAgentsInstrumentorBase):
             )
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_create_agent_with_tracing_content_recording_enabled(self, **kwargs):
         """Test agent creation with content recording enabled using events (async)."""
         await self._test_create_agent_with_tracing_content_recording_enabled_impl(use_events=True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_create_agent_with_tracing_content_recording_enabled_with_attributes(self, **kwargs):
         """Test agent creation with content recording enabled using attributes (async)."""
@@ -235,14 +235,14 @@ class TestAiAgentsInstrumentor(TestAiAgentsInstrumentorBase):
             assert "content" not in system_message[0]
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_creation_with_tracing_content_recording_disabled(self, **kwargs):
         """Test agent creation with content recording disabled using events (async)."""
         await self._test_agent_creation_with_tracing_content_recording_disabled_impl(use_events=True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_creation_with_tracing_content_recording_disabled_with_attributes(self, **kwargs):
         """Test agent creation with content recording disabled using attributes (async)."""
@@ -334,28 +334,28 @@ trigger:
             assert workflow_event.name == GEN_AI_AGENT_WORKFLOW_EVENT
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_workflow_agent_creation_with_tracing_content_recording_enabled(self, **kwargs):
         """Test workflow agent creation with content recording enabled using events (async)."""
         await self._test_workflow_agent_creation_impl(use_events=True, content_recording_enabled=True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_workflow_agent_creation_with_tracing_content_recording_enabled_with_attributes(self, **kwargs):
         """Test workflow agent creation with content recording enabled using attributes (async)."""
         await self._test_workflow_agent_creation_impl(use_events=False, content_recording_enabled=True, **kwargs)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_workflow_agent_creation_with_tracing_content_recording_disabled(self, **kwargs):
         """Test workflow agent creation with content recording disabled using events (async)."""
         await self._test_workflow_agent_creation_impl(use_events=True, content_recording_enabled=False, **kwargs)
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint)
     @recorded_by_proxy_async
     async def test_workflow_agent_creation_with_tracing_content_recording_disabled_with_attributes(self, **kwargs):
         """Test workflow agent creation with content recording disabled using attributes (async)."""
@@ -507,7 +507,7 @@ trigger:
                 assert "content" not in system_message[1]
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_with_instructions_content_recording_enabled(self, **kwargs):
         """Test agent creation with structured output and instructions, content recording enabled using events (async)."""
@@ -516,7 +516,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_with_instructions_content_recording_enabled_with_attributes(
         self, **kwargs
@@ -527,7 +527,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_with_instructions_content_recording_disabled(self, **kwargs):
         """Test agent creation with structured output and instructions, content recording disabled using events (async)."""
@@ -536,7 +536,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_with_instructions_content_recording_disabled_with_attributes(
         self, **kwargs
@@ -676,7 +676,7 @@ trigger:
                 assert "content" not in system_message[0]
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_without_instructions_content_recording_enabled(self, **kwargs):
         """Test agent creation with structured output but NO instructions, content recording enabled using events (async)."""
@@ -685,7 +685,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_with_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_without_instructions_content_recording_enabled_with_attributes(
         self, **kwargs
@@ -696,7 +696,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_without_instructions_content_recording_disabled(self, **kwargs):
         """Test agent creation with structured output but NO instructions, content recording disabled using events (async)."""
@@ -705,7 +705,7 @@ trigger:
         )
 
     @pytest.mark.usefixtures("instrument_without_content")
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy_async
     async def test_agent_with_structured_output_without_instructions_content_recording_disabled_with_attributes(
         self, **kwargs

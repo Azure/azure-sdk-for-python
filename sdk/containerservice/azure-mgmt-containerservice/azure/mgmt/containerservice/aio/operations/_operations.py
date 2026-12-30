@@ -947,9 +947,9 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
         return AsyncLROPoller[None](self._client, raw_result, get_long_running_output, polling_method)  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -957,7 +957,7 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
                 "agent_pool_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _complete_upgrade_initial(
         self, resource_group_name: str, resource_name: str, agent_pool_name: str, **kwargs: Any
@@ -1026,9 +1026,9 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -1036,7 +1036,7 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
                 "agent_pool_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_complete_upgrade(
         self, resource_group_name: str, resource_name: str, agent_pool_name: str, **kwargs: Any
@@ -1478,9 +1478,9 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -1489,7 +1489,7 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def list_bootstrap_data(
         self, resource_group_name: str, resource_name: str, agent_pool_name: str, **kwargs: Any
@@ -1568,9 +1568,9 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -1582,7 +1582,7 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
                 "match_condition",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _update_initial(
         self,
@@ -1797,9 +1797,9 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -1811,7 +1811,7 @@ class AgentPoolsOperations:  # pylint: disable=docstring-missing-param
                 "match_condition",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_update(
         self,
@@ -2704,7 +2704,7 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
         )
 
     @api_version_validation(
-        params_added_on={"2026-09-02-preview": ["ignore_pod_disruption_budget"]},
+        params_added_on={"2026-10-02-preview": ["ignore_pod_disruption_budget"]},
         api_versions_list=[
             "2025-10-01",
             "2026-01-01",
@@ -2716,7 +2716,8 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     async def _delete_initial(
@@ -2801,7 +2802,7 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
 
     @distributed_trace_async
     @api_version_validation(
-        params_added_on={"2026-09-02-preview": ["ignore_pod_disruption_budget"]},
+        params_added_on={"2026-10-02-preview": ["ignore_pod_disruption_budget"]},
         api_versions_list=[
             "2025-10-01",
             "2026-01-01",
@@ -2813,7 +2814,8 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     async def begin_delete(
@@ -4939,9 +4941,9 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
         return AsyncItemPaged(get_next, extract_data)
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -4949,7 +4951,7 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _rebalance_load_balancers_initial(
         self,
@@ -5117,9 +5119,9 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -5127,7 +5129,7 @@ class ManagedClustersOperations:  # pylint: disable=docstring-missing-param,too-
                 "content_type",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_rebalance_load_balancers(
         self,
@@ -6519,9 +6521,9 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -6529,7 +6531,7 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, maintenance_window_name: str, **kwargs: Any
@@ -6604,9 +6606,9 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -6615,7 +6617,7 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -6783,9 +6785,9 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -6794,7 +6796,7 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -6961,9 +6963,9 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -6972,7 +6974,7 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def update_tags(
         self,
@@ -7065,11 +7067,11 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "maintenance_window_name"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "maintenance_window_name"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _delete_initial(
         self, resource_group_name: str, maintenance_window_name: str, **kwargs: Any
@@ -7134,11 +7136,11 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "maintenance_window_name"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "maintenance_window_name"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_delete(
         self, resource_group_name: str, maintenance_window_name: str, **kwargs: Any
@@ -7200,9 +7202,9 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
-        params_added_on={"2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
-        api_versions_list=["2026-09-02-preview"],
+        method_added_on="2026-10-02-preview",
+        params_added_on={"2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=["2026-10-02-preview"],
     )
     def list(self, resource_group_name: str, **kwargs: Any) -> AsyncItemPaged["_models.MaintenanceWindowResource"]:
         """Lists maintenance windows in the specified resource group.
@@ -7303,9 +7305,9 @@ class MaintenanceWindowsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
-        params_added_on={"2026-09-02-preview": ["api_version", "subscription_id", "accept"]},
-        api_versions_list=["2026-09-02-preview"],
+        method_added_on="2026-10-02-preview",
+        params_added_on={"2026-10-02-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged["_models.MaintenanceWindowResource"]:
         """Lists maintenance windows in the specified subscription.
@@ -8346,9 +8348,9 @@ class MachinesOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -8361,7 +8363,7 @@ class MachinesOperations:  # pylint: disable=docstring-missing-param
                 "match_condition",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -8580,9 +8582,9 @@ class MachinesOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -8595,7 +8597,7 @@ class MachinesOperations:  # pylint: disable=docstring-missing-param
                 "match_condition",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -9981,11 +9983,11 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(self, resource_group_name: str, resource_name: str, **kwargs: Any) -> _models.ManagedClusterSnapshot:
         """Gets a managed cluster snapshot.
@@ -10139,9 +10141,9 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -10150,7 +10152,7 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def create_or_update(
         self,
@@ -10327,9 +10329,9 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -10338,7 +10340,7 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def update_tags(
         self,
@@ -10431,11 +10433,11 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def delete(self, resource_group_name: str, resource_name: str, **kwargs: Any) -> None:
         """Deletes a managed cluster snapshot.
@@ -10495,9 +10497,9 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
-        params_added_on={"2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
-        api_versions_list=["2026-09-02-preview"],
+        method_added_on="2026-10-02-preview",
+        params_added_on={"2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "accept"]},
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_resource_group(
         self, resource_group_name: str, **kwargs: Any
@@ -10600,9 +10602,9 @@ class ManagedClusterSnapshotsOperations:  # pylint: disable=docstring-missing-pa
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
-        params_added_on={"2026-09-02-preview": ["api_version", "subscription_id", "accept"]},
-        api_versions_list=["2026-09-02-preview"],
+        method_added_on="2026-10-02-preview",
+        params_added_on={"2026-10-02-preview": ["api_version", "subscription_id", "accept"]},
+        api_versions_list=["2026-10-02-preview"],
     )
     def list(self, **kwargs: Any) -> AsyncItemPaged["_models.ManagedClusterSnapshot"]:
         """Gets a list of managed cluster snapshots in the specified subscription.
@@ -11301,9 +11303,9 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -11312,7 +11314,7 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, resource_name: str, load_balancer_name: str, **kwargs: Any
@@ -11480,9 +11482,9 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -11492,7 +11494,7 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def create_or_update(
         self,
@@ -11588,9 +11590,9 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -11598,7 +11600,7 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
                 "load_balancer_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _delete_initial(
         self, resource_group_name: str, resource_name: str, load_balancer_name: str, **kwargs: Any
@@ -11667,9 +11669,9 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -11677,7 +11679,7 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
                 "load_balancer_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_delete(
         self, resource_group_name: str, resource_name: str, load_balancer_name: str, **kwargs: Any
@@ -11742,11 +11744,11 @@ class LoadBalancersOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_managed_cluster(
         self, resource_group_name: str, resource_name: str, **kwargs: Any
@@ -11888,7 +11890,8 @@ class IdentityBindingsOperations:  # pylint: disable=docstring-missing-param
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     async def get(
@@ -11985,7 +11988,8 @@ class IdentityBindingsOperations:  # pylint: disable=docstring-missing-param
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     async def _create_or_update_initial(
@@ -12182,7 +12186,8 @@ class IdentityBindingsOperations:  # pylint: disable=docstring-missing-param
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     async def begin_create_or_update(
@@ -12282,7 +12287,8 @@ class IdentityBindingsOperations:  # pylint: disable=docstring-missing-param
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     async def _delete_initial(
@@ -12369,7 +12375,8 @@ class IdentityBindingsOperations:  # pylint: disable=docstring-missing-param
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     async def begin_delete(
@@ -12446,7 +12453,8 @@ class IdentityBindingsOperations:  # pylint: disable=docstring-missing-param
             "2026-07-01",
             "2026-08-01",
             "2026-09-01",
-            "2026-09-02-preview",
+            "2026-10-01",
+            "2026-10-02-preview",
         ],
     )
     def list_by_managed_cluster(
@@ -12571,9 +12579,9 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -12582,7 +12590,7 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, resource_name: str, jwt_authenticator_name: str, **kwargs: Any
@@ -12659,9 +12667,9 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -12671,7 +12679,7 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -12851,9 +12859,9 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -12863,7 +12871,7 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -12947,9 +12955,9 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
         )
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -12957,7 +12965,7 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
                 "jwt_authenticator_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _delete_initial(
         self, resource_group_name: str, resource_name: str, jwt_authenticator_name: str, **kwargs: Any
@@ -13026,9 +13034,9 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13036,7 +13044,7 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
                 "jwt_authenticator_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_delete(
         self, resource_group_name: str, resource_name: str, jwt_authenticator_name: str, **kwargs: Any
@@ -13101,11 +13109,11 @@ class JWTAuthenticatorsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_managed_cluster(
         self, resource_group_name: str, resource_name: str, **kwargs: Any
@@ -13229,9 +13237,9 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13240,7 +13248,7 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, resource_name: str, mesh_membership_name: str, **kwargs: Any
@@ -13317,9 +13325,9 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13329,7 +13337,7 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -13505,9 +13513,9 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13517,7 +13525,7 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -13599,9 +13607,9 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
         )
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13609,7 +13617,7 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
                 "mesh_membership_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _delete_initial(
         self, resource_group_name: str, resource_name: str, mesh_membership_name: str, **kwargs: Any
@@ -13678,9 +13686,9 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13688,7 +13696,7 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
                 "mesh_membership_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_delete(
         self, resource_group_name: str, resource_name: str, mesh_membership_name: str, **kwargs: Any
@@ -13753,11 +13761,11 @@ class MeshMembershipsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_managed_cluster(
         self, resource_group_name: str, resource_name: str, **kwargs: Any
@@ -13881,9 +13889,9 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13892,7 +13900,7 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, resource_name: str, agent_fabric_membership_name: str, **kwargs: Any
@@ -13969,9 +13977,9 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -13981,7 +13989,7 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -14160,9 +14168,9 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -14172,7 +14180,7 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -14255,9 +14263,9 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
         )
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -14265,7 +14273,7 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
                 "agent_fabric_membership_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _delete_initial(
         self, resource_group_name: str, resource_name: str, agent_fabric_membership_name: str, **kwargs: Any
@@ -14334,9 +14342,9 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -14344,7 +14352,7 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
                 "agent_fabric_membership_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_delete(
         self, resource_group_name: str, resource_name: str, agent_fabric_membership_name: str, **kwargs: Any
@@ -14409,11 +14417,11 @@ class AgentFabricMembershipsOperations:  # pylint: disable=docstring-missing-par
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_managed_cluster(
         self, resource_group_name: str, resource_name: str, **kwargs: Any
@@ -14648,9 +14656,9 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -14659,7 +14667,7 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, resource_name: str, configuration_name: str, **kwargs: Any
@@ -14736,9 +14744,9 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
         return deserialized  # type: ignore
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -14748,7 +14756,7 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -14928,9 +14936,9 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -14940,7 +14948,7 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -15023,9 +15031,9 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
         )
 
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -15033,7 +15041,7 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
                 "configuration_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def _delete_initial(
         self, resource_group_name: str, resource_name: str, configuration_name: str, **kwargs: Any
@@ -15102,9 +15110,9 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -15112,7 +15120,7 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
                 "configuration_name",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def begin_delete(
         self, resource_group_name: str, resource_name: str, configuration_name: str, **kwargs: Any
@@ -15177,11 +15185,11 @@ class AlertConfigurationsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_managed_cluster(
         self, resource_group_name: str, resource_name: str, **kwargs: Any
@@ -15305,9 +15313,9 @@ class UpgradeInsightsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -15316,7 +15324,7 @@ class UpgradeInsightsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, resource_name: str, upgrade_insight_name: str, **kwargs: Any
@@ -15398,11 +15406,11 @@ class UpgradeInsightsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list(
         self, resource_group_name: str, resource_name: str, **kwargs: Any
@@ -15606,9 +15614,9 @@ class UpgradeInsightsOperations:  # pylint: disable=docstring-missing-param
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -15617,7 +15625,7 @@ class UpgradeInsightsOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def generate(
         self,
@@ -15733,9 +15741,9 @@ class OperationStatusResultOperations:  # pylint: disable=docstring-missing-para
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -15745,7 +15753,7 @@ class OperationStatusResultOperations:  # pylint: disable=docstring-missing-para
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list_by_agent_pool(
         self,
@@ -15864,9 +15872,9 @@ class OperationStatusResultOperations:  # pylint: disable=docstring-missing-para
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -15876,7 +15884,7 @@ class OperationStatusResultOperations:  # pylint: disable=docstring-missing-para
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get_by_agent_pool(
         self, resource_group_name: str, resource_name: str, agent_pool_name: str, operation_id: str, **kwargs: Any
@@ -15957,11 +15965,11 @@ class OperationStatusResultOperations:  # pylint: disable=docstring-missing-para
 
     @distributed_trace
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
+            "2026-10-02-preview": ["api_version", "subscription_id", "resource_group_name", "resource_name", "accept"]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     def list(
         self, resource_group_name: str, resource_name: str, **kwargs: Any
@@ -16067,9 +16075,9 @@ class OperationStatusResultOperations:  # pylint: disable=docstring-missing-para
 
     @distributed_trace_async
     @api_version_validation(
-        method_added_on="2026-09-02-preview",
+        method_added_on="2026-10-02-preview",
         params_added_on={
-            "2026-09-02-preview": [
+            "2026-10-02-preview": [
                 "api_version",
                 "subscription_id",
                 "resource_group_name",
@@ -16078,7 +16086,7 @@ class OperationStatusResultOperations:  # pylint: disable=docstring-missing-para
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-02-preview"],
+        api_versions_list=["2026-10-02-preview"],
     )
     async def get(
         self, resource_group_name: str, resource_name: str, operation_id: str, **kwargs: Any

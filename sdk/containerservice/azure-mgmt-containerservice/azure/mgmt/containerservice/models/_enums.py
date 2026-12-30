@@ -136,10 +136,14 @@ class AgentPoolNetworkInterfaceType(str, Enum, metaclass=CaseInsensitiveEnumMeta
 
 
 class AgentPoolNICPublicIPAddressVersion(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """IP version of the public IP allocated for a secondary NIC. ``IPv4`` is the only accepted value."""
+    """Address family of a public IP allocated for a Standard secondary NIC. IPv4 is required; IPv6
+    may also be configured on a dual-stack cluster and secondary subnet.
+    """
 
     I_PV4 = "IPv4"
     """The public IP allocated for the NIC will be IPv4."""
+    I_PV6 = "IPv6"
+    """The public IP allocated for the NIC will be IPv6."""
 
 
 class AgentPoolSSHAccess(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -317,6 +321,8 @@ class ControlPlaneScalingSize(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """H4 scaling size provides increased guaranteed performance over H2."""
     H8 = "H8"
     """H8 scaling size provides increased guaranteed performance over H4."""
+    DISABLED = "Disabled"
+    """Disables control plane scaling profile on a cluster where it is enabled."""
 
 
 class CreatedByType(str, Enum, metaclass=CaseInsensitiveEnumMeta):

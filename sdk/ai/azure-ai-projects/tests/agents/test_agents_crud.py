@@ -7,7 +7,7 @@
 import json
 import io
 import openai
-from test_base import TestBase, servicePreparer
+from test_base import TestBase, EnvVar, servicePreparer
 from devtools_testutils import recorded_by_proxy, RecordedTransport
 from azure.ai.projects.models import (
     AgentDetails,
@@ -25,7 +25,7 @@ class TestAgentCrud(TestBase):
 
     # To run this test:
     # pytest tests\agents\test_agents_crud.py::TestAgentCrud::test_agents_crud -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy()
     def test_agents_crud(self, **kwargs):
         """
@@ -125,7 +125,7 @@ class TestAgentCrud(TestBase):
 
     # To run this test:
     # pytest tests\agents\test_agents_crud.py::TestAgentCrud::test_agent_disable_enable -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_agent_disable_enable(self, **kwargs):
         """
@@ -215,7 +215,7 @@ class TestAgentCrud(TestBase):
 
     # To run this test:
     # pytest tests\agents\test_agents_crud.py::TestAgentCrud::test_prompt_agent_endpoint_responses -s
-    @servicePreparer()
+    @servicePreparer(EnvVar.foundry_project_endpoint, EnvVar.foundry_model_name)
     @recorded_by_proxy(RecordedTransport.AZURE_CORE, RecordedTransport.HTTPX2)
     def test_prompt_agent_endpoint_responses(self, **kwargs):
         """

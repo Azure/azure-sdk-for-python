@@ -91,6 +91,7 @@ class TestContainerServiceManagedClustersOperationsAsync(AzureMgmtRecordedTestCa
                                 "enableNodePublicIP": bool,
                                 "enableOSDiskFullCaching": bool,
                                 "enableUltraSSD": bool,
+                                "flexNodesProfile": {"disconnectTolerance": {"enabled": bool}},
                                 "gatewayProfile": {"publicIPPrefixSize": 0},
                                 "gpuInstanceProfile": "str",
                                 "gpuProfile": {
@@ -213,11 +214,13 @@ class TestContainerServiceManagedClustersOperationsAsync(AzureMgmtRecordedTestCa
                                     "secondaryNetworkInterfaces": [
                                         {
                                             "enableAcceleratedNetworking": bool,
-                                            "publicIPAddressConfiguration": {
-                                                "publicIPAddressVersion": "str",
-                                                "ipTags": [{"ipTagType": "str", "tag": "str"}],
-                                                "publicIPPrefixID": "str",
-                                            },
+                                            "publicIPAddressConfigurations": [
+                                                {
+                                                    "publicIPAddressVersion": "str",
+                                                    "ipTags": [{"ipTagType": "str", "tag": "str"}],
+                                                    "publicIPPrefixID": "str",
+                                                }
+                                            ],
                                             "type": "str",
                                             "vnetSubnetId": "str",
                                         }
