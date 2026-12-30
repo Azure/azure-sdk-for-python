@@ -282,7 +282,8 @@ def test_client_network_settings_are_rejected(
 ):
     """Connection settings passed straight to the client are rejected with `TypeError`,
     even when the value is `None` or `0`. The message points to
-    `ConnectionPoolOptions` and `runtime=`, and no client setup starts.
+    `ConnectionPoolOptions`, and no client setup starts. Except for `request_timeout`,
+    which explains its replacement instead, the message also mentions `runtime=`.
     """
     factory = MagicMock(side_effect=AssertionError("client setup must not start"))
     monkeypatch.setattr(factory_path, factory)
@@ -297,23 +298,23 @@ def test_client_network_settings_are_rejected(
         else:
             client_type("https://runtime.invalid", "ZmFrZQ==", **kwargs)
     assert "ConnectionPoolOptions" in str(caught.value)
-    assert "runtime=" in str(caught.value)
+    if setting != "request_timeout":
+        assert "runtime=" in str(caught.value)
     factory.assert_not_called()
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
 def test_request_timeout_error_explains_conversion_to_seconds(client_type):
-    """The error for `request_timeout` explains that it is in milliseconds and shows
-    how to convert it to seconds for `ConnectionPoolOptions`.
+    """The error for `request_timeout` says what it limited, shows how to convert it to
+    seconds for `ConnectionPoolOptions`, and names the setting that limits an operation.
     """
     with pytest.raises(TypeError) as caught:
         client_type("https://runtime.invalid", "key", request_timeout=5000)
     message = str(caught.value)
-    assert "milliseconds" in message
-    assert "ConnectionPoolOptions(connection_timeout=value / 1000)" in message
-    assert "seconds" in message
-    assert "CosmosRuntime.create()/create_async()" in message
-    assert "runtime=" in message
+    assert "time to open a connection, in milliseconds" in message
+    assert "connection_timeout in seconds on ConnectionPoolOptions" in message
+    assert "request_timeout=3000 becomes connection_timeout=3." in message
+    assert "To limit a whole operation, use timeout." in message
 
 
 @pytest.mark.parametrize("client_type", [CosmosClient, AsyncCosmosClient])
