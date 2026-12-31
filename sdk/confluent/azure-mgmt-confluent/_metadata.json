@@ -1,11 +1,28 @@
 {
-  "apiVersion": "2026-10-21-preview",
+  "apiVersion": "2026-12-10-preview",
   "apiVersions": {
-    "Microsoft.Confluent": "2026-10-21-preview"
+    "Microsoft.Confluent": "2026-12-10-preview"
   },
-  "commit": "3dc6e93c2b2521f438d5c79f6fd394d07da84200",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-12-10-preview",
+      "providerNamespace": "Microsoft.Confluent",
+      "resourceTypes": [
+        "organizations",
+        "organizations/environments",
+        "organizations/environments/clusters",
+        "organizations/environments/clusters/connectors",
+        "organizations/environments/clusters/topics",
+        "organizations/environments/networkGateways",
+        "organizations/environments/networkGateways/accessPoints",
+        "organizations/monitors",
+        "organizations/monitors/tagRules"
+      ]
+    }
+  ],
+  "commit": "b813dba626c8e61ec8c26d991b2dcecce4199450",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/confluent/resource-manager/Microsoft.Confluent/Confluent",
-  "emitterVersion": "0.63.12",
-  "httpClientPythonVersion": "0.40.1"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

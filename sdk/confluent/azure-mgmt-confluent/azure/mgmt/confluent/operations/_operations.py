@@ -52,7 +52,7 @@ def build_monitor_resources_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -82,7 +82,7 @@ def build_monitor_resources_create_or_update_request(  # pylint: disable=name-to
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -114,7 +114,7 @@ def build_monitor_resources_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -144,7 +144,7 @@ def build_monitor_resources_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/monitors/{monitorName}"
     path_format_arguments = {
@@ -168,7 +168,7 @@ def build_monitor_resources_list_by_organization_request(  # pylint: disable=nam
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -201,7 +201,7 @@ def build_monitor_tag_rules_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -237,7 +237,7 @@ def build_monitor_tag_rules_create_or_update_request(  # pylint: disable=name-to
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -273,7 +273,7 @@ def build_monitor_tag_rules_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/monitors/{monitorName}/tagRules/{ruleSetName}"
     path_format_arguments = {
@@ -298,7 +298,7 @@ def build_monitor_tag_rules_list_by_monitor_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -332,7 +332,7 @@ def build_network_gateway_resources_get_request(  # pylint: disable=name-too-lon
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -368,7 +368,7 @@ def build_network_gateway_resources_create_or_replace_request(  # pylint: disabl
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -404,7 +404,7 @@ def build_network_gateway_resources_delete_request(  # pylint: disable=name-too-
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/environments/{environmentId}/networkGateways/{networkGatewayId}"
     path_format_arguments = {
@@ -429,7 +429,7 @@ def build_network_gateway_resources_list_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -464,7 +464,7 @@ def build_access_point_resources_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -502,7 +502,7 @@ def build_access_point_resources_create_or_replace_request(  # pylint: disable=n
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -540,7 +540,7 @@ def build_access_point_resources_delete_request(  # pylint: disable=name-too-lon
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/environments/{environmentId}/networkGateways/{networkGatewayId}/accessPoints/{accessPointId}"
     path_format_arguments = {
@@ -571,7 +571,7 @@ def build_access_point_resources_list_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -599,7 +599,7 @@ def build_organization_operations_list_request(**kwargs: Any) -> HttpRequest:  #
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -620,7 +620,7 @@ def build_organization_get_cluster_api_key_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -648,7 +648,7 @@ def build_organization_delete_cluster_api_key_request(  # pylint: disable=name-t
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/apiKeys/{apiKeyId}"
     path_format_arguments = {
@@ -672,7 +672,7 @@ def build_organization_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -701,7 +701,7 @@ def build_organization_create_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -732,7 +732,7 @@ def build_organization_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -761,7 +761,7 @@ def build_organization_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}"
     path_format_arguments = {
@@ -784,7 +784,7 @@ def build_organization_list_by_resource_group_request(  # pylint: disable=name-t
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -813,7 +813,7 @@ def build_organization_list_by_subscription_request(  # pylint: disable=name-too
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -840,7 +840,7 @@ def build_organization_list_regions_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -871,7 +871,7 @@ def build_organization_link_saa_s_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -901,7 +901,7 @@ def build_organization_latest_linked_saa_s_request(  # pylint: disable=name-too-
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -930,7 +930,7 @@ def build_organization_activate_resource_request(  # pylint: disable=name-too-lo
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -958,7 +958,7 @@ def build_organization_get_environment_by_id_request(  # pylint: disable=name-to
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -993,7 +993,7 @@ def build_organization_list_environments_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1032,7 +1032,7 @@ def build_organization_list_schema_registry_clusters_request(  # pylint: disable
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1070,7 +1070,7 @@ def build_organization_get_schema_registry_cluster_by_id_request(  # pylint: dis
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1105,7 +1105,7 @@ def build_organization_get_cluster_by_id_request(  # pylint: disable=name-too-lo
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1142,7 +1142,7 @@ def build_organization_list_clusters_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1181,7 +1181,7 @@ def build_organization_create_api_key_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1212,7 +1212,7 @@ def build_access_delete_role_binding_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/access/default/deleteRoleBinding/{roleBindingId}"
     path_format_arguments = {
@@ -1237,7 +1237,7 @@ def build_access_list_users_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1268,7 +1268,7 @@ def build_access_list_service_accounts_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1299,7 +1299,7 @@ def build_access_list_invitations_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1330,7 +1330,7 @@ def build_access_invite_user_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1361,7 +1361,7 @@ def build_access_list_environments_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1392,7 +1392,7 @@ def build_access_list_clusters_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1423,7 +1423,7 @@ def build_access_list_role_bindings_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1454,7 +1454,7 @@ def build_access_create_role_binding_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1485,7 +1485,7 @@ def build_access_list_role_binding_name_list_request(  # pylint: disable=name-to
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1516,7 +1516,7 @@ def build_environment_create_or_update_request(  # pylint: disable=name-too-long
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1546,7 +1546,7 @@ def build_environment_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/environments/{environmentId}"
     path_format_arguments = {
@@ -1576,7 +1576,7 @@ def build_cluster_create_or_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1612,7 +1612,7 @@ def build_cluster_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/environments/{environmentId}/clusters/{clusterId}"
     path_format_arguments = {
@@ -1643,7 +1643,7 @@ def build_connector_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1681,7 +1681,7 @@ def build_connector_create_or_update_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1719,7 +1719,7 @@ def build_connector_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/environments/{environmentId}/clusters/{clusterId}/connectors/{connectorName}"
     path_format_arguments = {
@@ -1753,7 +1753,7 @@ def build_connector_list_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1793,7 +1793,7 @@ def build_topics_get_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1831,7 +1831,7 @@ def build_topics_create_request(
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1869,7 +1869,7 @@ def build_topics_delete_request(
 ) -> HttpRequest:
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     # Construct URL
     _url = "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Confluent/organizations/{organizationName}/environments/{environmentId}/clusters/{clusterId}/topics/{topicName}"
     path_format_arguments = {
@@ -1903,7 +1903,7 @@ def build_topics_list_request(
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1937,7 +1937,7 @@ def build_marketplace_agreements_list_request(  # pylint: disable=name-too-long
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1964,7 +1964,7 @@ def build_marketplace_agreements_create_request(  # pylint: disable=name-too-lon
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -1993,7 +1993,7 @@ def build_validations_validate_organization_request(  # pylint: disable=name-too
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2024,7 +2024,7 @@ def build_validations_validate_organization_v2_request(  # pylint: disable=name-
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
 
     content_type: Optional[str] = kwargs.pop("content_type", _headers.pop("Content-Type", None))
-    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-10-21-preview"))
+    api_version: str = kwargs.pop("api_version", _params.pop("api-version", "2026-12-10-preview"))
     accept = _headers.pop("Accept", "application/json")
 
     # Construct URL
@@ -2078,7 +2078,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def get(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -2167,7 +2167,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def _create_or_update_initial(
         self,
@@ -2358,7 +2358,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_create_or_update(
         self,
@@ -2453,7 +2453,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def _update_initial(
         self,
@@ -2639,7 +2639,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_update(
         self,
@@ -2731,7 +2731,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "monitor_name",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def _delete_initial(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -2810,7 +2810,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "monitor_name",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_delete(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -2885,7 +2885,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def list_by_organization(
         self, resource_group_name: str, organization_name: str, **kwargs: Any
@@ -3020,7 +3020,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def get(
         self, resource_group_name: str, organization_name: str, monitor_name: str, rule_set_name: str, **kwargs: Any
@@ -3216,7 +3216,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def create_or_update(
         self,
@@ -3329,7 +3329,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "rule_set_name",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def delete(  # pylint: disable=inconsistent-return-statements
         self, resource_group_name: str, organization_name: str, monitor_name: str, rule_set_name: str, **kwargs: Any
@@ -3408,7 +3408,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def list_by_monitor(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -3546,7 +3546,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def get(
         self,
@@ -3644,7 +3644,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def _create_or_replace_initial(
         self,
@@ -3844,7 +3844,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_create_or_replace(
         self,
@@ -3941,7 +3941,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "network_gateway_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def _delete_initial(
         self,
@@ -4024,7 +4024,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "network_gateway_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_delete(
         self,
@@ -4108,7 +4108,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def list(
         self, resource_group_name: str, organization_name: str, environment_id: str, **kwargs: Any
@@ -4247,7 +4247,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def get(
         self,
@@ -4350,7 +4350,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def _create_or_replace_initial(
         self,
@@ -4562,7 +4562,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_create_or_replace(
         self,
@@ -4664,7 +4664,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "access_point_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def _delete_initial(
         self,
@@ -4750,7 +4750,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "access_point_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_delete(
         self,
@@ -4839,7 +4839,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def list(
         self,
@@ -6200,7 +6200,7 @@ class OrganizationOperations:  # pylint: disable=docstring-missing-param,too-man
                 "accept",
             ]
         },
-        api_versions_list=["2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def _link_saa_s_initial(
         self,
@@ -6383,7 +6383,7 @@ class OrganizationOperations:  # pylint: disable=docstring-missing-param,too-man
                 "accept",
             ]
         },
-        api_versions_list=["2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def begin_link_saa_s(
         self,
@@ -6480,7 +6480,7 @@ class OrganizationOperations:  # pylint: disable=docstring-missing-param,too-man
                 "accept",
             ]
         },
-        api_versions_list=["2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def latest_linked_saa_s(
         self, resource_group_name: str, organization_name: str, **kwargs: Any

@@ -139,7 +139,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def get(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -228,7 +228,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -419,7 +419,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -514,7 +514,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _update_initial(
         self,
@@ -700,7 +700,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_update(
         self,
@@ -792,7 +792,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "monitor_name",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _delete_initial(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -871,7 +871,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "monitor_name",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_delete(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -946,7 +946,7 @@ class MonitorResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def list_by_organization(
         self, resource_group_name: str, organization_name: str, **kwargs: Any
@@ -1081,7 +1081,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def get(
         self, resource_group_name: str, organization_name: str, monitor_name: str, rule_set_name: str, **kwargs: Any
@@ -1277,7 +1277,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def create_or_update(
         self,
@@ -1390,7 +1390,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "rule_set_name",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     async def delete(
         self, resource_group_name: str, organization_name: str, monitor_name: str, rule_set_name: str, **kwargs: Any
@@ -1469,7 +1469,7 @@ class MonitorTagRulesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-10-21-preview"],
+        api_versions_list=["2026-10-21-preview", "2026-12-10-preview"],
     )
     def list_by_monitor(
         self, resource_group_name: str, organization_name: str, monitor_name: str, **kwargs: Any
@@ -1607,7 +1607,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def get(
         self,
@@ -1705,7 +1705,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _create_or_replace_initial(
         self,
@@ -1905,7 +1905,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_create_or_replace(
         self,
@@ -2002,7 +2002,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "network_gateway_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _delete_initial(
         self,
@@ -2085,7 +2085,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "network_gateway_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_delete(
         self,
@@ -2169,7 +2169,7 @@ class NetworkGatewayResourcesOperations:  # pylint: disable=docstring-missing-pa
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def list(
         self, resource_group_name: str, organization_name: str, environment_id: str, **kwargs: Any
@@ -2309,7 +2309,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def get(
         self,
@@ -2412,7 +2412,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _create_or_replace_initial(
         self,
@@ -2624,7 +2624,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_create_or_replace(
         self,
@@ -2726,7 +2726,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "access_point_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _delete_initial(
         self,
@@ -2812,7 +2812,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "access_point_id",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_delete(
         self,
@@ -2901,7 +2901,7 @@ class AccessPointResourcesOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-05-01-preview", "2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     def list(
         self,
@@ -4271,7 +4271,7 @@ class OrganizationOperations:  # pylint: disable=docstring-missing-param,too-man
                 "accept",
             ]
         },
-        api_versions_list=["2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def _link_saa_s_initial(
         self,
@@ -4454,7 +4454,7 @@ class OrganizationOperations:  # pylint: disable=docstring-missing-param,too-man
                 "accept",
             ]
         },
-        api_versions_list=["2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def begin_link_saa_s(
         self,
@@ -4551,7 +4551,7 @@ class OrganizationOperations:  # pylint: disable=docstring-missing-param,too-man
                 "accept",
             ]
         },
-        api_versions_list=["2026-06-02-preview", "2026-10-21-preview"],
+        api_versions_list=["2026-06-02-preview", "2026-10-21-preview", "2026-12-10-preview"],
     )
     async def latest_linked_saa_s(
         self, resource_group_name: str, organization_name: str, **kwargs: Any

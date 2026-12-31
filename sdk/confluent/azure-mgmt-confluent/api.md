@@ -447,7 +447,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> AsyncLROPoller[AccessPointResource]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -459,7 +459,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -471,7 +471,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> AccessPointResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -764,7 +764,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> AsyncLROPoller[MonitorResource]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -810,7 +810,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> AsyncLROPoller[MonitorResource]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -820,7 +820,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> MonitorResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def list_by_organization(
                 self, 
                 resource_group_name: str, 
@@ -877,7 +877,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> MonitorTagRule: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         async def delete(
                 self, 
                 resource_group_name: str, 
@@ -888,7 +888,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -899,7 +899,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> MonitorTagRule: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def list_by_monitor(
                 self, 
                 resource_group_name: str, 
@@ -957,7 +957,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> AsyncLROPoller[NetworkGatewayResource]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -968,7 +968,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -979,7 +979,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> NetworkGatewayResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -1193,7 +1193,7 @@ namespace azure.mgmt.confluent.aio.operations
             ) -> SchemaRegistryClusterRecord: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-06-02-preview', params_added_on={'2026-06-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-06-02-preview', params_added_on={'2026-06-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         async def latest_linked_saa_s(
                 self, 
                 resource_group_name: str, 
@@ -2888,6 +2888,7 @@ namespace azure.mgmt.confluent.models
         private_offer_id: Optional[str]
         private_offer_ids: Optional[list[str]]
         publisher_id: str
+        saas_resource_id: Optional[str]
         status: Optional[Union[str, SaaSOfferStatus]]
         term_id: Optional[str]
         term_unit: str
@@ -2902,6 +2903,7 @@ namespace azure.mgmt.confluent.models
                 private_offer_id: Optional[str] = ..., 
                 private_offer_ids: Optional[list[str]] = ..., 
                 publisher_id: str, 
+                saas_resource_id: Optional[str] = ..., 
                 status: Optional[Union[str, SaaSOfferStatus]] = ..., 
                 term_id: Optional[str] = ..., 
                 term_unit: str
@@ -4088,7 +4090,7 @@ namespace azure.mgmt.confluent.operations
             ) -> LROPoller[AccessPointResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -4100,7 +4102,7 @@ namespace azure.mgmt.confluent.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'access_point_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -4112,7 +4114,7 @@ namespace azure.mgmt.confluent.operations
             ) -> AccessPointResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -4405,7 +4407,7 @@ namespace azure.mgmt.confluent.operations
             ) -> LROPoller[MonitorResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -4451,7 +4453,7 @@ namespace azure.mgmt.confluent.operations
             ) -> LROPoller[MonitorResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -4461,7 +4463,7 @@ namespace azure.mgmt.confluent.operations
             ) -> MonitorResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def list_by_organization(
                 self, 
                 resource_group_name: str, 
@@ -4518,7 +4520,7 @@ namespace azure.mgmt.confluent.operations
             ) -> MonitorTagRule: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def delete(
                 self, 
                 resource_group_name: str, 
@@ -4529,7 +4531,7 @@ namespace azure.mgmt.confluent.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'rule_set_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -4540,7 +4542,7 @@ namespace azure.mgmt.confluent.operations
             ) -> MonitorTagRule: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-10-21-preview', params_added_on={'2026-10-21-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'monitor_name', 'accept']}, api_versions_list=['2026-10-21-preview', '2026-12-10-preview'])
         def list_by_monitor(
                 self, 
                 resource_group_name: str, 
@@ -4598,7 +4600,7 @@ namespace azure.mgmt.confluent.operations
             ) -> LROPoller[NetworkGatewayResource]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -4609,7 +4611,7 @@ namespace azure.mgmt.confluent.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'network_gateway_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -4620,7 +4622,7 @@ namespace azure.mgmt.confluent.operations
             ) -> NetworkGatewayResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-05-01-preview', params_added_on={'2026-05-01-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'environment_id', 'accept']}, api_versions_list=['2026-05-01-preview', '2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -4834,7 +4836,7 @@ namespace azure.mgmt.confluent.operations
             ) -> SchemaRegistryClusterRecord: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-06-02-preview', params_added_on={'2026-06-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-06-02-preview', '2026-10-21-preview'])
+        @api_version_validation(method_added_on='2026-06-02-preview', params_added_on={'2026-06-02-preview': ['api_version', 'subscription_id', 'resource_group_name', 'organization_name', 'accept']}, api_versions_list=['2026-06-02-preview', '2026-10-21-preview', '2026-12-10-preview'])
         def latest_linked_saa_s(
                 self, 
                 resource_group_name: str, 
@@ -5171,7 +5173,7 @@ namespace azure.mgmt.confluent.types
         vnetInjection: VnetInjectionDetails
 
 
-    class azure.mgmt.confluent.types.AccessPointResource(ProxyResource):
+    class azure.mgmt.confluent.types.AccessPointResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('AccessPointProperties', module='types')
@@ -5328,7 +5330,7 @@ namespace azure.mgmt.confluent.types
         connectorType: Union[str, ConnectorType]
 
 
-    class azure.mgmt.confluent.types.ConnectorResource(ProxyResource):
+    class azure.mgmt.confluent.types.ConnectorResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": Required[ConnectorResourceProperties]
@@ -5563,7 +5565,7 @@ namespace azure.mgmt.confluent.types
         topicName: str
 
 
-    class azure.mgmt.confluent.types.MonitorResource(TrackedResource):
+    class azure.mgmt.confluent.types.MonitorResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -5583,7 +5585,7 @@ namespace azure.mgmt.confluent.types
         tags: dict[str, str]
 
 
-    class azure.mgmt.confluent.types.MonitorTagRule(ProxyResource):
+    class azure.mgmt.confluent.types.MonitorTagRule(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('MonitorTagRuleProperties', module='types')
@@ -5615,7 +5617,7 @@ namespace azure.mgmt.confluent.types
         region: str
 
 
-    class azure.mgmt.confluent.types.NetworkGatewayResource(ProxyResource):
+    class azure.mgmt.confluent.types.NetworkGatewayResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('NetworkGatewayProperties', module='types')
@@ -5634,6 +5636,7 @@ namespace azure.mgmt.confluent.types
         key "planName": Required[str]
         key "privateOfferId": str
         key "publisherId": Required[str]
+        key "saasResourceId": str
         key "status": Union[str, SaaSOfferStatus]
         key "termId": str
         key "termUnit": Required[str]
@@ -5643,12 +5646,13 @@ namespace azure.mgmt.confluent.types
         privateOfferId: str
         privateOfferIds: list[str]
         publisherId: str
+        saasResourceId: str
         status: Union[str, SaaSOfferStatus]
         termId: str
         termUnit: str
 
 
-    class azure.mgmt.confluent.types.OrganizationResource(TrackedResource):
+    class azure.mgmt.confluent.types.OrganizationResource(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -5693,7 +5697,7 @@ namespace azure.mgmt.confluent.types
         KAFKA_AZURE_SYNAPSE_ANALYTICS_SINK = "KafkaAzureSynapseAnalyticsSink"
 
 
-    class azure.mgmt.confluent.types.ProxyResource(Resource):
+    class azure.mgmt.confluent.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -5735,7 +5739,7 @@ namespace azure.mgmt.confluent.types
         resourceName: str
 
 
-    class azure.mgmt.confluent.types.SCClusterRecord(ProxyResource):
+    class azure.mgmt.confluent.types.SCClusterRecord(ProxyResource, total=False):
         key "id": str
         key "kind": str
         key "name": str
@@ -5779,7 +5783,7 @@ namespace azure.mgmt.confluent.types
         zone: str
 
 
-    class azure.mgmt.confluent.types.SCEnvironmentRecord(ProxyResource):
+    class azure.mgmt.confluent.types.SCEnvironmentRecord(ProxyResource, total=False):
         key "id": str
         key "kind": str
         key "name": str
@@ -5859,7 +5863,7 @@ namespace azure.mgmt.confluent.types
         topicId: str
 
 
-    class azure.mgmt.confluent.types.TopicRecord(ProxyResource):
+    class azure.mgmt.confluent.types.TopicRecord(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('TopicProperties', module='types')
@@ -5884,7 +5888,7 @@ namespace azure.mgmt.confluent.types
         related: str
 
 
-    class azure.mgmt.confluent.types.TrackedResource(Resource):
+    class azure.mgmt.confluent.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str

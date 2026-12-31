@@ -39,6 +39,6 @@ def main():
         print(item)
 
 
-# x-ms-original-file: 2026-10-21-preview/MonitorTagRules_ListByMonitor_MaximumSet_Gen.json
+# x-ms-original-file: 2026-12-10-preview/MonitorTagRules_ListByMonitor_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()

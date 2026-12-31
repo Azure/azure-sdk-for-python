@@ -39,6 +39,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-10-21-preview/MonitorResources_Update_MaximumSet_Gen.json
+# x-ms-original-file: 2026-12-10-preview/MonitorResources_Update_MaximumSet_Gen.json
 if __name__ == "__main__":
     main()
