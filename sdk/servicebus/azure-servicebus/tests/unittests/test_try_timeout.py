@@ -189,6 +189,8 @@ class TestAsyncParity:
         handler = AsyncBaseHandler.__new__(AsyncBaseHandler)
         handler._config = _FakeConfig(try_timeout=5)
         handler._container_id = "test-container"
+        handler._running = False
+        handler._handler = None
 
         seen = []
 
@@ -222,6 +224,8 @@ class TestRetryLoopAppliesAttemptTimeout:
         handler = BaseHandler.__new__(BaseHandler)
         handler._config = _FakeConfig(try_timeout=try_timeout)
         handler._container_id = "test-container"
+        handler._running = False
+        handler._handler = None
         return handler
 
     def test_opted_in_call_site_is_bounded(self):
@@ -309,7 +313,7 @@ class TestRetryLoopAppliesAttemptTimeout:
                 raise ValueError("transient")
             return "ok"
 
-        handler._handle_exception = lambda exc: exc
+        handler._handle_exception = lambda exc, ran_on: exc
         handler._backoff = lambda **kwargs: None
 
         with patch("azure.servicebus._base_handler.time.monotonic", lambda: clock["now"]):
@@ -339,7 +343,7 @@ class TestRetryLoopAppliesAttemptTimeout:
                 raise ValueError("transient")
             return "ok"
 
-        handler._handle_exception = lambda exc: exc
+        handler._handle_exception = lambda exc, ran_on: exc
         handler._backoff = lambda **kwargs: None
 
         with patch("azure.servicebus._base_handler.time.monotonic", lambda: clock["now"]):
@@ -544,7 +548,7 @@ class TestReceiveHasADefaultBound:
         client = ServiceBusClient("fake.servicebus.windows.net", MagicMock())
         receiver = client.get_queue_receiver("q", max_wait_time=max_wait_time)
         receiver._check_live = lambda: None
-        receiver._open = lambda timeout=None: None
+        receiver._open = lambda timeout=None: receiver._handler
         return receiver
 
     def _seconds_waited(self, receiver, **kwargs):
@@ -609,7 +613,7 @@ class TestAsyncReceiveHasADefaultBound:
         receiver._check_live = lambda: None
 
         async def _open(timeout=None):
-            return None
+            return receiver._handler
 
         receiver._open = _open
         return receiver
@@ -851,7 +855,7 @@ class TestManagementLinkSettlementIsBounded:
             return None
 
         receiver._mgmt_request_response = fake_direct
-        receiver._handle_exception = lambda exception: exception
+        receiver._handle_exception = lambda exception, ran_on: exception
         message = MagicMock(spec=ServiceBusReceivedMessage)
         message._settled = False
         message._is_deferred_message = True
@@ -1553,6 +1557,7 @@ class TestReceiveUsesOneBudget:
         def slow_open(timeout=None):
             self.open_timeouts.append(timeout)
             self.clock.sleep(open_cost)  # virtual, so the budget maths is exact
+            return receiver._handler
 
         receiver._open = slow_open
         return receiver
@@ -1618,6 +1623,7 @@ class TestAsyncReceiveUsesOneBudget:
         async def slow_open(timeout=None):
             self.open_timeouts.append(timeout)
             self.clock.sleep(open_cost)  # virtual, so the budget maths is exact
+            return receiver._handler
 
         receiver._open = slow_open
         return receiver
@@ -1697,6 +1703,7 @@ class TestExpiredBudgetStillDrainsPrefetched:
             time.sleep(open_cost)
             for m in queued:  # prefetch delivers while the link is coming up
                 q.put(m)
+            return handler
 
         receiver._open = slow_open
         receiver._handler = handler
@@ -1743,6 +1750,7 @@ class TestAsyncExpiredBudgetStillDrainsPrefetched:
             time.sleep(open_cost)
             for m in queued:  # prefetch delivers while the link is coming up
                 q.put(m)
+            return handler
 
         receiver._open = slow_open
         receiver._handler = handler
@@ -1799,6 +1807,7 @@ class TestExpiredBudgetDoesNotIssueLinkCredit:
             time.sleep(open_cost)
             for m in queued:
                 q.put(m)
+            return handler
 
         receiver._open = slow_open
         receiver._handler = handler
@@ -1907,6 +1916,7 @@ class TestAsyncExpiredBudgetDoesNotIssueLinkCredit:
             time.sleep(open_cost)
             for m in queued:
                 q.put(m)
+            return handler
 
         receiver._open = slow_open
         receiver._handler = handler
@@ -2032,7 +2042,7 @@ class TestAsyncManagementLinkSettlementIsBounded:
                 raise OperationTimeoutError(message="settlement timed out")
             return None
 
-        async def fake_handle_exception(exception):
+        async def fake_handle_exception(exception, ran_on):
             return exception
 
         receiver._mgmt_request_response = fake_direct

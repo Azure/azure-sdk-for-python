@@ -279,6 +279,7 @@ try:
 
         # errors
         TIMEOUT_ERROR = compat.TimeoutException
+        AMQP_ERROR = AMQPError
 
         @staticmethod
         def build_message(**kwargs: Any) -> "Message":
