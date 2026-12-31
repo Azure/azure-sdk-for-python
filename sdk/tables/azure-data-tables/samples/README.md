@@ -82,6 +82,16 @@ query_filter = "LastName eq @last_name and CustomerSince eq @customer_since"
 table_client.query_entities(query_filter, parameters=parameters)
 ```
 
+When you use a returned entity's timestamp as a filter, pass the original value as a parameter.
+Azure Table Storage timestamps can have seven fractional digits.
+Formatting the timestamp as a Python string loses the seventh digit, so a `gt` filter can return the same entity again.
+If you modify the timestamp, the SDK formats the new value in UTC with Python's microsecond precision.
+
+```python
+parameters = {"last": entity.metadata["timestamp"]}
+entities = table_client.query_entities("Timestamp gt @last", parameters=parameters)
+```
+
 For more information on formatting and supported characters, please see the [query reference documentation][query_reference_documentation].
 
 

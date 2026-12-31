@@ -105,13 +105,6 @@ class TableEntityEncoder:
         if isinstance(value, str):
             # Pass a serialized datetime straight through
             return EdmType.DATETIME, value
-        try:
-            # Check is this is a 'round-trip' datetime, and if so
-            # pass through the original value.
-            if value.tables_service_value:
-                return EdmType.DATETIME, value.tables_service_value
-        except AttributeError:
-            pass
         return EdmType.DATETIME, _to_utc_datetime(value)
 
     def to_entity_float(self, value):

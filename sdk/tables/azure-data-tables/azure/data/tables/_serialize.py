@@ -49,7 +49,8 @@ def _parameter_filter_substitution(parameters: Optional[Dict[str, str]], query_f
                     else:
                         filter_strings[index] = f"{str(val)}L"
                 elif isinstance(val, datetime):
-                    filter_strings[index] = f"datetime'{_to_utc_datetime(val)}'"
+                    timestamp = _to_utc_datetime(val).replace("'", "''")
+                    filter_strings[index] = f"datetime'{timestamp}'"
                 elif isinstance(val, UUID):
                     filter_strings[index] = f"guid'{str(val)}'"
                 elif isinstance(val, bytes):
