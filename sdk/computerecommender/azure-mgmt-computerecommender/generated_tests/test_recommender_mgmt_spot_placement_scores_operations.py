@@ -38,6 +38,7 @@ class TestRecommenderMgmtSpotPlacementScoresOperations(AzureMgmtRecordedTestCase
                 "availabilityZones": bool,
                 "desiredCount": 0,
                 "desiredLocations": ["str"],
+                "priority": "str",
             },
         )
 
