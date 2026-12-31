@@ -23,6 +23,7 @@ from azure.core.credentials import AzureNamedKeyCredential
 from azure.core.exceptions import ResourceNotFoundError
 from azure.core.pipeline import PipelineContext, PipelineRequest
 from azure.core.pipeline.policies import AsyncBearerTokenCredentialPolicy, BearerTokenCredentialPolicy
+from azure.core.polling import AsyncNoPolling, NoPolling
 from azure.core.rest import HttpRequest, HttpResponse
 from azure.batch import BatchClient, models
 from azure.batch.aio import BatchClient as AsyncBatchClient
@@ -38,6 +39,23 @@ OPTIONAL_BODY_POST_OPERATIONS = (
     ("_deallocate_node_internal", ("pool", "node"), models.BatchNodeDeallocateOptions),
     ("_reboot_node_internal", ("pool", "node"), models.BatchNodeRebootOptions),
     ("_reimage_node_internal", ("pool", "node"), models.BatchNodeReimageOptions),
+)
+
+LRO_OPERATIONS = (
+    ("begin_deallocate_node", ("pool", "node")),
+    ("begin_delete_job", ("job",)),
+    ("begin_delete_job_schedule", ("schedule",)),
+    ("begin_delete_pool", ("pool",)),
+    ("begin_disable_job", ("job", models.BatchJobDisableOptions(disable_tasks=models.DisableBatchJobOption.REQUEUE))),
+    ("begin_enable_job", ("job",)),
+    ("begin_reboot_node", ("pool", "node")),
+    ("begin_reimage_node", ("pool", "node")),
+    ("begin_remove_nodes", ("pool", models.BatchNodeRemoveOptions(node_ids=["node"]))),
+    ("begin_resize_pool", ("pool", models.BatchPoolResizeOptions(target_dedicated_nodes=0))),
+    ("begin_start_node", ("pool", "node")),
+    ("begin_stop_pool_resize", ("pool",)),
+    ("begin_terminate_job", ("job",)),
+    ("begin_terminate_job_schedule", ("schedule",)),
 )
 
 
@@ -407,6 +425,25 @@ class TestSyncCustomizationBehavior(unittest.TestCase):
         self.assertTrue(poller.done())
         self.assertEqual(operation.call_args.kwargs["service_timeout"], datetime.timedelta(seconds=23))
 
+    def test_lro_operations_send_one_request_without_polling(self):
+        for name, args in LRO_OPERATIONS:
+            with self.subTest(operation=name):
+                transport = MagicMock()
+                transport.send.side_effect = accepted_post_response
+                with BatchClient(ENDPOINT, named_key(), transport=transport) as client:
+                    poller = getattr(client, name)(*args, polling=False)
+                    self.assertTrue(poller.done())
+                    self.assertIsNone(poller.result())
+                    self.assertIsInstance(poller.polling_method(), NoPolling)
+                transport.send.assert_called_once()
+
+    def test_lro_operations_use_a_given_polling_method(self):
+        polling_method = NoPolling()
+        with patch.object(self.client, "_delete_pool_internal", return_value=Mock()):
+            poller = getattr(self.client, "begin_delete_pool")("pool", polling=polling_method)
+        self.assertIs(poller.polling_method(), polling_method)
+        self.assertIsNone(poller.result(timeout=5))
+
 
 class TestAsyncCustomizationBehavior(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -530,3 +567,23 @@ class TestAsyncCustomizationBehavior(unittest.IsolatedAsyncioTestCase):
                 self.assertIsNone(await poller.result())
         self.assertTrue(poller.done())
         self.assertEqual(operation.call_args.kwargs["service_timeout"], datetime.timedelta(seconds=23))
+
+    async def test_lro_operations_send_one_request_without_polling(self):
+        for name, args in LRO_OPERATIONS:
+            with self.subTest(operation=name):
+                transport = MagicMock()
+                transport.send = AsyncMock(side_effect=accepted_post_response)
+                transport.close = AsyncMock()
+                async with AsyncBatchClient(ENDPOINT, named_key(), transport=transport) as client:
+                    poller = await getattr(client, name)(*args, polling=False)
+                    self.assertIsNone(await poller.result())
+                    self.assertTrue(poller.done())
+                    self.assertIsInstance(poller.polling_method(), AsyncNoPolling)
+                transport.send.assert_awaited_once()
+
+    async def test_lro_operations_use_a_given_polling_method(self):
+        polling_method = AsyncNoPolling()
+        with patch.object(self.client, "_delete_pool_internal", new_callable=AsyncMock, return_value=Mock()):
+            poller = await getattr(self.client, "begin_delete_pool")("pool", polling=polling_method)
+        self.assertIs(poller.polling_method(), polling_method)
+        self.assertIsNone(await poller.result())
