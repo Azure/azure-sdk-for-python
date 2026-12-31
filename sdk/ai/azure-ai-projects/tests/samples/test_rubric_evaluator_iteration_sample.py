@@ -2,7 +2,7 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT License.
 # ------------------------------------
-"""Offline regression tests for optional rubric dimension weights."""
+"""Offline regression tests for editing rubric dimensions."""
 
 from pathlib import Path
 import runpy
@@ -64,10 +64,31 @@ from azure.ai.projects.models import Dimension, RubricBasedEvaluatorDefinition, 
             [],
             [("strong", 10), ("wait_time_expectations_set", 4), ("general_quality", 2)],
         ),
+        (
+            8,
+            None,
+            2,
+            None,
+            [("wait_time_expectations_set", 4, None), ("wait_time_expectations_set_2", 2, None)],
+            [
+                ("strong", 10),
+                ("wait_time_expectations_set", 4),
+                ("wait_time_expectations_set_3", 4),
+                ("general_quality", 2),
+            ],
+        ),
+        (
+            None,
+            8,
+            None,
+            2,
+            [("wait_time_expectations_set", None, 2), ("middle", None, 4)],
+            [("strong", None), ("middle", None), ("wait_time_expectations_set_2", None), ("general_quality", None)],
+        ),
     ],
-    ids=["configured", "generated", "default", "equal-weights", "single-editable"],
+    ids=["configured", "generated", "default", "equal-weights", "single-editable", "retained-id", "dropped-id"],
 )
-def test_iteration_sample_uses_effective_weights(
+def test_iteration_sample_edits_dimensions(
     configured_weight,
     generated_weight,
     general_weight,
@@ -135,6 +156,10 @@ def test_iteration_sample_uses_effective_weights(
     assert edited_definition["pass_threshold"] == 0.0
     dimensions = edited_definition["dimensions"]
     assert [(dimension["id"], dimension.get("weight")) for dimension in dimensions] == expected_weights
+    for dimension in dimensions[:-2]:
+        assert dimension["description"] == (
+            "Important criterion." if dimension["id"] == "strong" else "Additional criterion."
+        )
     general = {
         "id": "general_quality",
         "description": "Preserved criterion.",
