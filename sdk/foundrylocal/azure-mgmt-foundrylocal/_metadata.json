@@ -1,0 +1,21 @@
+{
+  "apiVersion": "2026-12-01-preview",
+  "apiVersions": {
+    "Microsoft.FoundryLocal": "2026-12-01-preview"
+  },
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-12-01-preview",
+      "providerNamespace": "Microsoft.FoundryLocal",
+      "resourceTypes": [
+        "modelsServices",
+        "modelsServices/modelDeployments"
+      ]
+    }
+  ],
+  "commit": "f7ac6eb86a2215d4a4482db943a47011fcf2129c",
+  "repository_url": "https://github.com/Azure/azure-rest-api-specs",
+  "typespec_src": "specification/foundrylocal/resource-manager/Microsoft.FoundryLocal/foundrylocal",
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
+}
