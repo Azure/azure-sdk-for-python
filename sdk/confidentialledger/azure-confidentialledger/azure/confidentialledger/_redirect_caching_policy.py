@@ -19,6 +19,8 @@ Redirect destination policy
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 A redirect is only followed when **all** of the following hold for the target:
 
+* the URL has an ASCII hostname or bracketed IPv6 address, with an optional
+  numeric port and no user info, raw backslashes, whitespace, or control characters;
 * the scheme is ``https`` (an ``https`` -> ``http`` downgrade is rejected so the
   bearer token can never travel over cleartext);
 * the effective port matches the original request's effective port (the scheme
@@ -42,7 +44,9 @@ Thread-safety
 """
 
 import logging
+import re
 import threading
+import unicodedata
 from typing import FrozenSet, Optional
 from urllib.parse import ParseResult, urlparse, urlunparse
 
@@ -54,6 +58,8 @@ _LOGGER = logging.getLogger(__name__)
 _WRITE_METHODS: FrozenSet[str] = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 _REDIRECT_STATUS_CODES = frozenset({301, 302, 307, 308})
+
+_REDIRECT_AUTHORITY = re.compile(r"(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?")
 
 
 class _RedirectUrlCache:
@@ -140,6 +146,8 @@ def _is_allowed_redirect_target(original_url: str, target_url: str) -> bool:
 
     A redirect is permitted only when **all** of these hold:
 
+    * the target URL uses an unambiguous authority without user info and contains
+      no raw backslashes, whitespace, or control characters;
     * the target scheme is ``https`` (no downgrade — the bearer token must never
       travel over cleartext);
     * the target's effective port equals the original request's effective port
@@ -156,8 +164,20 @@ def _is_allowed_redirect_target(original_url: str, target_url: str) -> bool:
     :return: True if the redirect target is permitted, otherwise False.
     :rtype: bool
     """
-    original = urlparse(original_url)
-    target = urlparse(target_url)
+    # Reject input that URL parsers can strip or interpret as a delimiter.
+    if "\\" in target_url or any(char.isspace() or unicodedata.category(char) == "Cc" for char in target_url):
+        return False
+
+    try:
+        original = urlparse(original_url)
+        target = urlparse(target_url)
+    except ValueError:
+        return False
+
+    # The whole authority must be safe to pass to the transport and cache, not
+    # just the hostname extracted by urlparse.
+    if not _REDIRECT_AUTHORITY.fullmatch(target.netloc):
+        return False
 
     original_host = (original.hostname or "").lower()
     target_host = (target.hostname or "").lower()
@@ -250,16 +270,13 @@ class RedirectCachingPolicy(HTTPPolicy):
             # Enforce the redirect destination policy: only the original host or
             # one of its subdomains may be followed.
             if not _is_allowed_redirect_target(original_url, redirect_url):
-                _LOGGER.warning(
-                    "Refusing to follow redirect to disallowed target: %s",
-                    redirect_url,
-                )
+                _LOGGER.warning("Refusing to follow redirect to disallowed target")
                 break
 
             # Only cache for write methods.
             if is_write:
                 self._cache.set(redirect_url)
-                _LOGGER.debug("Cached redirect target for writes: %s", redirect_url)
+                _LOGGER.debug("Cached redirect target for writes")
 
             request.http_request.url = redirect_url
             redirects_remaining -= 1
@@ -343,15 +360,12 @@ class AsyncRedirectCachingPolicy(AsyncHTTPPolicy):
             # Enforce the redirect destination policy: only the original host or
             # one of its subdomains may be followed.
             if not _is_allowed_redirect_target(original_url, redirect_url):
-                _LOGGER.warning(
-                    "Refusing to follow redirect to disallowed target: %s",
-                    redirect_url,
-                )
+                _LOGGER.warning("Refusing to follow redirect to disallowed target")
                 break
 
             if is_write:
                 self._cache.set(redirect_url)
-                _LOGGER.debug("Cached redirect target for writes: %s", redirect_url)
+                _LOGGER.debug("Cached redirect target for writes")
 
             request.http_request.url = redirect_url
             redirects_remaining -= 1

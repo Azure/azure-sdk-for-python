@@ -38,6 +38,15 @@ DOWNGRADE_NODE_URL = "http://node3.test-ledger.confidential-ledger.azure.com/app
 DIFFERENT_PORT_HOST_URL = "https://test-ledger.confidential-ledger.azure.com:8443/app/transactions"
 DIFFERENT_PORT_NODE_URL = "https://node3.test-ledger.confidential-ledger.azure.com:8443/app/transactions"
 
+MALFORMED_TARGETS = (
+    pytest.param(f"{NODE_BASE}/app\\transactions", id="raw-backslash"),
+    pytest.param(f"\t{NODE_URL}", id="leading-tab"),
+    pytest.param(f"{NODE_URL}\x00", id="c0-control-character"),
+    pytest.param(f"{NODE_URL}\x80", id="c1-control-character"),
+    pytest.param(f"https://user@{NODE_HOST}/app", id="userinfo"),
+    pytest.param("https://[::1/app", id="invalid-authority"),
+)
+
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -117,6 +126,12 @@ class TestIsAllowedRedirectTarget:
             )
             is True
         )
+
+    def test_escaped_path_and_query_allowed(self):
+        assert _is_allowed_redirect_target(LEDGER_URL, f"{NODE_BASE}/app/%5C?q=label%20name@example.com") is True
+
+    def test_same_ipv6_host_allowed(self):
+        assert _is_allowed_redirect_target("https://[::1]/app", "https://[::1]:443/app") is True
 
     def test_same_host_explicit_default_port_allowed(self):
         # Original has an implicit 443; an explicit :443 target is the same
@@ -284,6 +299,7 @@ class TestRedirectCachingPolicy:
             DOWNGRADE_NODE_URL,
             DIFFERENT_PORT_HOST_URL,
             DIFFERENT_PORT_NODE_URL,
+            *MALFORMED_TARGETS,
         ],
     )
     def test_disallowed_redirect_not_followed(self, target):
@@ -319,10 +335,7 @@ class TestRedirectCachingPolicy:
             policy.send(_make_request("POST"))
 
         warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-        assert any(
-            "Refusing to follow redirect to disallowed target" in r.message and UNRELATED_URL in r.message
-            for r in warnings
-        ), f"Expected a block warning for {UNRELATED_URL}, got: {[r.message for r in warnings]}"
+        assert any(r.message == "Refusing to follow redirect to disallowed target" for r in warnings)
 
 
 # ── AsyncRedirectCachingPolicy ───────────────────────────────────────────────
@@ -416,6 +429,7 @@ class TestAsyncRedirectCachingPolicy:
             DOWNGRADE_NODE_URL,
             DIFFERENT_PORT_HOST_URL,
             DIFFERENT_PORT_NODE_URL,
+            *MALFORMED_TARGETS,
         ],
     )
     async def test_disallowed_redirect_not_followed(self, target):
@@ -451,7 +465,4 @@ class TestAsyncRedirectCachingPolicy:
             await policy.send(_make_request("POST"))
 
         warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
-        assert any(
-            "Refusing to follow redirect to disallowed target" in r.message and UNRELATED_URL in r.message
-            for r in warnings
-        ), f"Expected a block warning for {UNRELATED_URL}, got: {[r.message for r in warnings]}"
+        assert any(r.message == "Refusing to follow redirect to disallowed target" for r in warnings)
