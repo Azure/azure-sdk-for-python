@@ -68,6 +68,17 @@ def test_zero_padded_boundary_does_not_include_adjacent_partition(async_client, 
 
 
 @pytest.mark.parametrize("async_client", [False, True])
+@pytest.mark.parametrize("low, high", [("10", "10"), ("10", "1000"), ("1000", "10"), ("1000", "1000")])
+def test_point_does_not_overlap_a_later_key_with_the_same_prefix(async_client, low, high):
+    point = _range(low, high)
+    later = _range("1001", "1002")
+    for source, target in [(later, point), (point, later)]:
+        with pytest.raises(ValueError, match="no overlapping"):
+            _call(async_client, [(source, "1:20")], target)
+    assert _call(async_client, [(_range("10", "1001"), "2:30"), (later, "1:20")], point) == "2:30"
+
+
+@pytest.mark.parametrize("async_client", [False, True])
 @pytest.mark.parametrize("upper_inclusive", [False, True])
 @pytest.mark.parametrize("low,high,successor", [
     ("80", "8000", "8001"),
@@ -75,7 +86,7 @@ def test_zero_padded_boundary_does_not_include_adjacent_partition(async_client, 
     ("", "00", "01"),
     ("80", "80", "81"),
 ])
-def test_padded_point_uses_the_full_boundary_width(async_client, upper_inclusive, low, high, successor):
+def test_padded_point_excludes_the_next_key(async_client, upper_inclusive, low, high, successor):
     point = _range(low, high)
     point["Range"]["isMaxInclusive"] = upper_inclusive
     pairs = [(point, "1:10"), (_range(successor, "90"), "malformed")]

@@ -21,6 +21,7 @@ from .._backend.partition_key_input import BindingPartitionKey, UNDEFINED_PARTIT
 from .._backend.request_settings import QuerySettings
 from .._cosmos_responses import CosmosItemPaged
 from .._diagnostic_logging import PageLogging
+from .._routing.routing_range import canonical_epk
 from . import _caller_stacklevel
 from ._feed_options import take_options, validate_feed_options
 from ._feed_paging import _FETCH, FeedPageIterator, FeedPageState
@@ -183,6 +184,11 @@ def _resume(token, requested, explicit_mode):
     for name in ("partition_key", "feed_range", "range_id"):
         # JSON booleans and numbers are distinct partition keys, unlike False and 0 in Python.
         if requested.get(name) is not None and json.dumps(requested[name]) != json.dumps(saved.get(name)):
+            if name == "feed_range" and saved.get(name):
+                low, high = requested[name]
+                if canonical_epk(low, name) == canonical_epk(high, name) == canonical_epk(saved[name][0], name):
+                    # The same point can be written in more than one form. The binding compares the exact ranges.
+                    continue
             raise ValueError("Change-feed continuation does not match the requested scope.")
     return saved, position
 
@@ -267,6 +273,9 @@ class ChangeFeedPageState(FeedPageState):
         super().__init__(config, headers, token)
         self.feed, self.token = config.initial if token == config.token else config.resolve(token)
         body = dict(self.feed)
+        requested = config.requested["feed_range"]
+        if requested is not None and requested != self.feed["feed_range"]:
+            body["requested_range"] = requested
         key = body.pop("partition_key")
         if body["feed_range"] is not None:
             body.pop("range_id", None)

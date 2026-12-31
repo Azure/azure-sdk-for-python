@@ -237,15 +237,11 @@ def _normalize_feed_range(feed_range: dict[str, Any], name: str) -> Range:
     if start > end:
         raise ValueError(f"{name} has a minimum greater than its maximum.")
     if start == end:
-        if not bounds["isMinInclusive"]:
-            return Range(start.hex(), end.hex(), True, False)
-        # Equal bounds describe one key, even when the upper bound is exclusive.
-        point = max(low, high, key=len)
-        interval = Range(point, point, True, True).to_normalized_range()
-    elif bounds["isMinInclusive"] and not bounds["isMaxInclusive"]:
+        # A point has no width. Incrementing a trimmed boundary would include other keys.
+        return Range(start.hex(), end.hex(), True, bounds["isMinInclusive"])
+    if bounds["isMinInclusive"] and not bounds["isMaxInclusive"]:
         return Range(start.hex(), end.hex(), True, False)
-    else:
-        interval = Range(low or "00", high, bounds["isMinInclusive"], bounds["isMaxInclusive"]).to_normalized_range()
+    interval = Range(low or "00", high, bounds["isMinInclusive"], bounds["isMaxInclusive"]).to_normalized_range()
     # Increment inclusive upper or excluded lower bounds at their original width
     # before dropping padding for comparisons.
     return Range(canonical_epk(interval.min, name).hex(), canonical_epk(interval.max, name).hex(), True, False)

@@ -182,13 +182,8 @@ def test_full_text_scope_reaches_retained_query_settings(query, scope):
         [100],
     ),
 ])
-@pytest.mark.parametrize("epk,expected_max", [
-    ("11622DAA78F835834610ABE56EFF5CB5", "11622DAA78F835834610ABE56EFF5CB6"),
-    ("000000000000000000000000000000FF", "00000000000000000000000000000100"),
-    ("01" * 48, "01" * 47 + "02"),
-    ("00" * 16, "00" * 15 + "01"),
-])
-def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, expected_max, sql, parameters, rows):
+@pytest.mark.parametrize("epk", ["11622DAA78F835834610ABE56EFF5CB5", "00" * 15 + "FF", "01" * 48, "00" * 16])
+def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, sql, parameters, rows):
     point = {"Range": {"min": epk, "max": epk, "isMinInclusive": True, "isMaxInclusive": True}}
     original = deepcopy(point)
     query.pages = [rows, None]
@@ -199,7 +194,7 @@ def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, expected_
     assert point == original
     assert query.calls
     assert all(
-        prepared.query_scope.feed_range == (epk, expected_max)
+        prepared.query_scope.feed_range == (epk, epk)
         for prepared, _, _ in query.calls
     )
     expected_body = {"query": sql}
@@ -210,12 +205,12 @@ def test_query_accepts_sdk_point_range_without_mutating_it(query, epk, expected_
 
 @pytest.mark.parametrize("low,high", [("292800", "2928"), ("2928", "292800")])
 @pytest.mark.parametrize("inclusive", [False, True])
-def test_query_preserves_wider_point_bound(query, low, high, inclusive):
+def test_query_preserves_point_bounds_until_container_lookup(query, low, high, inclusive):
     point = {"Range": {"min": low, "max": high, "isMinInclusive": True, "isMaxInclusive": inclusive}}
     original = deepcopy(point)
     pager = query.proxy.query_items("SELECT * FROM c", feed_range=point)
     query.next_page(pager.by_page())
-    assert query.calls[0][0].query_scope.feed_range == ("292800", "292801")
+    assert query.calls[0][0].query_scope.feed_range == (low, high)
     assert point == original
 
 
@@ -225,7 +220,7 @@ def test_mixed_case_feed_range_is_normalized_without_mutation(query, maximum, in
     original = deepcopy(feed_range)
     pager = query.proxy.query_items("SELECT * FROM c", feed_range=feed_range)
     query.next_page(pager.by_page())
-    assert query.calls[0][0].query_scope.feed_range == ("AF", "B0")
+    assert query.calls[0][0].query_scope.feed_range == ("AF", maximum)
     assert feed_range == original
 
 

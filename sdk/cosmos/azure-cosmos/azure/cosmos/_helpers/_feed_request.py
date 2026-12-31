@@ -16,7 +16,7 @@ from .._diagnostic_logging import PageLogging
 from .._backend.partition_key_input import BindingPartitionKey
 from .._backend.request_settings import QuerySettings, RequestSettings
 from .._constants import _Constants
-from .._routing.routing_range import Range, canonical_epk
+from .._routing.routing_range import canonical_epk
 from ._feed_options import take_options, validate_feed_options
 
 
@@ -56,12 +56,9 @@ def _feed_range(feed):
     left, right = bounds.get("isMinInclusive", True), bounds.get("isMaxInclusive", False)
     if not isinstance(left, bool) or not isinstance(right, bool):
         raise TypeError("feed_range Range inclusion flags must be Booleans.")
-    if left and start == end:
-        # Build the one-key range from the longer bound. The shorter one would also cover the keys right after it.
-        point = max(low, high, key=len)
-        interval = Range(point, point, True, True).to_normalized_range()
-        if interval.min < interval.max:
-            return interval.min, interval.max
+    if left and start == end and (low or high) and start < b"\xff":
+        # Only the binding has the container definition needed to expand a point.
+        return low, high
     if not left or right or start >= end:
         raise ValueError("feed_range requires a nonempty min-inclusive, max-exclusive Range.")
     return low, high

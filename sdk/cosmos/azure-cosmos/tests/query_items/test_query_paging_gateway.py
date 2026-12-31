@@ -54,6 +54,49 @@ async def _next(pages, asynchronous):
 
 
 @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize("paths", [["/pk"], ["/state", "/city"]])
+async def test_equivalent_points_query_and_resume_at_the_container_key_width(asynchronous, paths):
+    definition = {"paths": paths, "kind": "Hash" if len(paths) == 1 else "MultiHash", "version": 2}
+    polls = []
+
+    def reply(operation, headers):
+        polls.append((operation, headers["x-ms-start-epk"], headers["x-ms-end-epk"]))
+        return 200, {"Documents": [{"id": "order"}], "_count": 1}, {"ETag": '"1"'}
+
+    with failover_gateway(200, regions=("East US",), data_reply=reply,
+                          container_properties={"partitionKey": definition}) as (options, _, _):
+        client = (AsyncCosmosClient if asynchronous else CosmosClient)(**options)
+        if asynchronous:
+            await client.__aenter__()
+        try:
+            container = client.get_database_client("db").get_container_client("coll")
+            token = None
+            for high in ("10", "1000", "10"):
+                point = {"Range": {"min": "10", "max": high}}
+                query = container.query_items("SELECT * FROM c", feed_range=point)
+                assert await _next(query.by_page(), asynchronous) == [{"id": "order"}]
+                feed = container.query_items_change_feed(feed_range=point, continuation=token).by_page()
+                assert await _next(feed, asynchronous) == [{"current": {"id": "order"}}]
+                token = feed.continuation_token
+                assert token
+            low = "10".ljust(32 * len(paths), "0")
+            high = low[:-1] + "1"
+            assert polls == [("query", low, high), ("change_feed", low, high)] * 3
+            wider = {"Range": {"min": "10", "max": "11"}}
+            pages = container.query_items_change_feed(feed_range=wider).by_page()
+            await _next(pages, asynchronous)
+            with pytest.raises(ValueError, match="requested scope"):
+                resumed = container.query_items_change_feed(feed_range=point, continuation=pages.continuation_token)
+                await _next(resumed.by_page(), asynchronous)
+            assert len(polls) == 7
+        finally:
+            if asynchronous:
+                await client.close()
+            else:
+                client.close()
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
 @pytest.mark.parametrize("strategy,expected", [
     pytest.param({"threshold_ms": 120}, (True, 120), id="override-client-threshold"),
     pytest.param(False, (False, None), id="disable-client-hedging"),

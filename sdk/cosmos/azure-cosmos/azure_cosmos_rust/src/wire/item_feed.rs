@@ -24,7 +24,8 @@ use azure_data_cosmos_driver::{
     error::{status_codes, CosmosError},
     models::{
         ChangeFeedStartFrom, ContainerReference, ContinuationToken, CosmosOperation,
-        CosmosResponse, FeedRange, MaxItemCountHint, PartitionKey,
+        CosmosResponse, FeedRange, MaxItemCountHint, PartitionKey, PartitionKeyDefinition,
+        PartitionKeyKind, PartitionKeyVersion,
     },
     options::{FullTextScoreScope, PlanOptions, QueryPlanMode},
 };
@@ -176,6 +177,48 @@ fn feed_range_from_bounds(min: &str, max: &str) -> PyResult<FeedRange> {
         .map_err(|error: CosmosError| PyValueError::new_err(error.to_string()))
 }
 
+fn explicit_feed_range(
+    min: &str,
+    max: &str,
+    definition: &PartitionKeyDefinition,
+) -> PyResult<FeedRange> {
+    let range = feed_range_from_bounds(min, max)?;
+    if range.min_inclusive() != range.max_exclusive() {
+        return Ok(range);
+    }
+
+    // The driver needs a half-open interval. A V2 hash has 16 bytes per path,
+    // even when the point was given without its trailing zeros.
+    let raw = range.min_inclusive().to_hex();
+    let point = match (definition.version(), definition.kind()) {
+        (PartitionKeyVersion::V2, PartitionKeyKind::Hash | PartitionKeyKind::MultiHash) => {
+            let width = 32 * definition.paths().len().max(1);
+            let key = without_padding(&raw);
+            if key.len() > width {
+                return Err(PyValueError::new_err(
+                    "Feed point exceeds the container's key width.",
+                ));
+            }
+            format!("{key:0<width$}")
+        }
+        // V1 keys are variable length. A final zero can be part of the key.
+        (PartitionKeyVersion::V1, PartitionKeyKind::Hash) if min.len() == max.len() => raw,
+        _ => {
+            return Err(PyValueError::new_err(
+                "Cannot determine the feed point's key width.",
+            ))
+        }
+    };
+    let mut prefix = point.trim_end_matches('F').to_owned();
+    let digit = prefix
+        .pop()
+        .and_then(|c| c.to_digit(16))
+        .ok_or_else(|| PyValueError::new_err("Feed point has no upper bound."))?;
+    let successor = format!("{prefix}{:X}", digit + 1);
+    let upper = format!("{successor:0<width$}", width = point.len());
+    feed_range_from_bounds(&point, &upper)
+}
+
 /// Returns the part of the container a read covers: one partition key, one
 /// feed range, or the whole container when neither is given.
 fn scope_feed_range(
@@ -188,7 +231,9 @@ fn scope_feed_range(
             key.clone(),
             container.partition_key_definition(),
         )),
-        (None, Some((min, max))) => feed_range_from_bounds(min, max),
+        (None, Some((min, max))) => {
+            explicit_feed_range(min, max, container.partition_key_definition())
+        }
         (None, None) => Ok(FeedRange::full()),
         _ => Err(PyValueError::new_err(
             "partition_key and feed_range are exclusive",
@@ -250,6 +295,7 @@ struct ChangeFeedRequest {
     #[serde(skip)]
     partition_key: Option<PartitionKey>,
     feed_range: Option<(String, String)>,
+    requested_range: Option<Bounds>,
     range_id: Option<String>,
     #[serde(skip)]
     max_fan_out: Option<u32>,
@@ -304,6 +350,14 @@ impl ChangeFeedRequest {
     /// Builds the change-feed operation for `container`.
     fn operation(&self, container: ContainerReference) -> PyResult<CosmosOperation> {
         let range = scope_feed_range(&self.partition_key, &self.feed_range, &container)?;
+        if let Some((min, max)) = &self.requested_range {
+            let requested = explicit_feed_range(min, max, container.partition_key_definition())?;
+            if requested != range {
+                return Err(PyValueError::new_err(
+                    "Change-feed continuation does not match the requested scope.",
+                ));
+            }
+        }
         let operation = match self.mode.as_str() {
             "LatestVersion" => CosmosOperation::change_feed(container, Some(range)),
             "AllVersionsAndDeletes" => {
@@ -944,6 +998,26 @@ pub(super) mod tests {
             assert_eq!(polled_change_range(&scope, unreadable, &token("80")), None);
             assert_eq!(polled_change_range(&scope, &token("80"), unreadable), None);
         }
+    }
+
+    #[test]
+    fn point_successor_uses_the_container_encoding() {
+        let hash = PartitionKeyDefinition::from("/pk").with_version(PartitionKeyVersion::V2);
+        for (point, upper) in [
+            ("00".repeat(16), "00".repeat(15) + "01"),
+            ("00".repeat(15) + "FF", "00".repeat(14) + "0100"),
+            ("01".repeat(15) + "09", "01".repeat(15) + "0A"),
+        ] {
+            let range = explicit_feed_range(&point, &point, &hash).unwrap();
+            assert_eq!(range.min_inclusive().to_hex(), point);
+            assert_eq!(range.max_exclusive().to_hex(), upper);
+        }
+        let too_long = "01".repeat(17);
+        assert!(explicit_feed_range(&too_long, &too_long, &hash).is_err());
+        let v1 = hash.with_version(PartitionKeyVersion::V1);
+        let range = explicit_feed_range("1000", "1000", &v1).unwrap();
+        assert_eq!(range.max_exclusive().to_hex(), "1001");
+        assert!(explicit_feed_range("10", "1000", &v1).is_err());
     }
 
     #[test]
@@ -2555,6 +2629,7 @@ pub(super) mod tests {
             start: start.into(),
             partition_key: None,
             feed_range: None,
+            requested_range: None,
             range_id: None,
             max_fan_out: None,
         }
