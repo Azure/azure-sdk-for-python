@@ -118,7 +118,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ExtensionResource(Resource):
+class ExtensionResource(Resource, total=False):
     """The base extension resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -135,7 +135,7 @@ class ExtensionResource(Resource):
     """
 
 
-class CurrentQuotaLimitBase(ExtensionResource):
+class CurrentQuotaLimitBase(ExtensionResource, total=False):
     """Quota limit.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -226,7 +226,7 @@ class GroupQuotaLimit(TypedDict, total=False):
     """Group Quota properties for the specified resource."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -243,7 +243,7 @@ class ProxyResource(Resource):
     """
 
 
-class GroupQuotaLimitList(ProxyResource):
+class GroupQuotaLimitList(ProxyResource, total=False):
     """List of Group Quota Limit details.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -285,7 +285,7 @@ class GroupQuotaLimitListProperties(TypedDict, total=False):
     """The URL to use for getting the next set of results."""
 
 
-class GroupQuotaLimitProperties(GroupQuotaDetails):
+class GroupQuotaLimitProperties(GroupQuotaDetails, total=False):
     """Group Quota properties for the specified resource.
 
     :ivar resourceName: The resource name, such as SKU name.
@@ -308,7 +308,7 @@ class GroupQuotaLimitProperties(GroupQuotaDetails):
     """
 
 
-class GroupQuotasEnforcementStatus(ProxyResource):
+class GroupQuotasEnforcementStatus(ProxyResource, total=False):
     """The GroupQuota Enforcement status for a Azure Location/Region.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -356,7 +356,7 @@ class GroupQuotasEnforcementStatusProperties(TypedDict, total=False):
     """Details of the failure."""
 
 
-class GroupQuotasEntity(ExtensionResource):
+class GroupQuotasEntity(ExtensionResource, total=False):
     """Properties and filters for ShareQuota. The request parameter is optional, if there are no
     filters specified.
 
@@ -419,7 +419,7 @@ class GroupQuotasEntityBasePatch(TypedDict, total=False):
      \"Succeeded\", \"Escalated\", \"Failed\", \"InProgress\", and \"Canceled\"."""
 
 
-class GroupQuotasEntityPatch(ProxyResource):
+class GroupQuotasEntityPatch(ProxyResource, total=False):
     """Properties and filters for ShareQuota. The request parameter is optional, if there are no
     filters specified.
 
@@ -442,7 +442,7 @@ class GroupQuotasEntityPatch(ProxyResource):
     """Properties."""
 
 
-class GroupQuotasEntityPatchProperties(GroupQuotasEntityBasePatch):
+class GroupQuotasEntityPatchProperties(GroupQuotasEntityBasePatch, total=False):
     """Properties.
 
     :ivar displayName: Display name of the GroupQuota entity.
@@ -453,7 +453,7 @@ class GroupQuotasEntityPatchProperties(GroupQuotasEntityBasePatch):
     """
 
 
-class GroupQuotasEntityProperties(GroupQuotasEntityBase):
+class GroupQuotasEntityProperties(GroupQuotasEntityBase, total=False):
     """Properties.
 
     :ivar displayName: Display name of the GroupQuota entity.
@@ -528,6 +528,11 @@ class QuotaProperties(TypedDict, total=False):
     :vartype isQuotaApplicable: bool
     :ivar properties: Additional properties for the specific resource provider.
     :vartype properties: Any
+    :ivar comment: Optional reason for the quota request. Echoed in a synchronous (200) quota
+     update response and returned in the quota request details. Not returned when reading current
+     quota limits, so it's absent from the final result of a quota update that completes
+     asynchronously. Don't include personal or confidential information.
+    :vartype comment: str
     """
 
     limit: "LimitJsonObject"
@@ -547,9 +552,14 @@ class QuotaProperties(TypedDict, total=False):
     """States if quota can be requested for this resource."""
     properties: Any
     """Additional properties for the specific resource provider."""
+    comment: str
+    """Optional reason for the quota request. Echoed in a synchronous (200) quota update response and
+     returned in the quota request details. Not returned when reading current quota limits, so it's
+     absent from the final result of a quota update that completes asynchronously. Don't include
+     personal or confidential information."""
 
 
-class QuotaTransfer(ProxyResource):
+class QuotaTransfer(ProxyResource, total=False):
     """A quota transfer authored on the donor side. The donor selects the URI segment
     ``{transferName}``; the recipient addresses the same logical transfer via the server-generated
     ``properties.transferId`` GUID on the ``incomingQuotaTransfers`` URI.
@@ -719,7 +729,7 @@ class SubscriptionQuotaAllocations(TypedDict, total=False):
     """Quota properties for the specified resource."""
 
 
-class SubscriptionQuotaAllocationsList(ExtensionResource):
+class SubscriptionQuotaAllocationsList(ExtensionResource, total=False):
     """Subscription quota list.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -786,7 +796,7 @@ class SubscriptionQuotaDetails(TypedDict, total=False):
      the request URI, so it is a readonly property returned in the response."""
 
 
-class SubscriptionQuotaAllocationsProperties(SubscriptionQuotaDetails):
+class SubscriptionQuotaAllocationsProperties(SubscriptionQuotaDetails, total=False):
     """Quota properties for the specified resource.
 
     :ivar resourceName: The resource name, such as SKU name.

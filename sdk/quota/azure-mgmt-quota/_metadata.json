@@ -1,11 +1,33 @@
 {
-  "apiVersion": "2026-09-01-preview",
+  "apiVersion": "2026-12-01-preview",
   "apiVersions": {
-    "Microsoft.Quota": "2026-09-01-preview"
+    "Microsoft.Quota": "2026-12-01-preview"
   },
-  "commit": "b3dfec7cab34e5ee00ae2b8dad75935bd1b191bf",
+  "resourceProviders": [
+    {
+      "apiVersion": "2026-12-01-preview",
+      "providerNamespace": "Microsoft.Quota",
+      "resourceTypes": [
+        "groupQuotas",
+        "groupQuotas/groupQuotaRequests",
+        "groupQuotas/resourceProviders",
+        "groupQuotas/resourceProviders/groupQuotaLimits",
+        "groupQuotas/resourceProviders/locationSettings",
+        "groupQuotas/resourceProviders/quotaAllocationRequests",
+        "groupQuotas/resourceProviders/quotaAllocations",
+        "groupQuotas/subscriptionRequests",
+        "groupQuotas/subscriptions",
+        "incomingQuotaTransfers",
+        "quotaRequests",
+        "quotaTransfers",
+        "quotas",
+        "usages"
+      ]
+    }
+  ],
+  "commit": "879ab9d6e734a2c72dd533360aa7c37151815ff7",
   "repository_url": "https://github.com/Azure/azure-rest-api-specs",
   "typespec_src": "specification/quota/resource-manager/Microsoft.Quota/Quota",
-  "emitterVersion": "0.63.5",
-  "httpClientPythonVersion": "^0.36.0"
+  "emitterVersion": "0.63.13",
+  "httpClientPythonVersion": "0.40.2"
 }

@@ -37,6 +37,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-09-01-preview/GroupQuotasSubscriptions/GetGroupQuotaSubscriptions.json
+# x-ms-original-file: 2026-12-01-preview/GroupQuotasSubscriptions/GetGroupQuotaSubscriptions.json
 if __name__ == "__main__":
     main()

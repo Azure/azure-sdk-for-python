@@ -1616,7 +1616,7 @@ class LimitObject(
      "Shared".
     :vartype limit_type: str or ~azure.mgmt.quota.models.QuotaLimitTypes
     :ivar limit_object_type: The limit object type. Required. LIMIT_VALUE.
-    :vartype limit_object_type: str or ~azure.mgmt.quota.models.LIMIT_VALUE
+    :vartype limit_object_type: str or ~azure.mgmt.quota.models.LimitType
     """
 
     value: int = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -1965,6 +1965,11 @@ class QuotaProperties(_Model):  # pylint: disable=docstring-keyword-should-match
     :vartype is_quota_applicable: bool
     :ivar properties: Additional properties for the specific resource provider.
     :vartype properties: any
+    :ivar comment: Optional reason for the quota request. Echoed in a synchronous (200) quota
+     update response and returned in the quota request details. Not returned when reading current
+     quota limits, so it's absent from the final result of a quota update that completes
+     asynchronously. Don't include personal or confidential information.
+    :vartype comment: str
     """
 
     limit: Optional["_models.LimitJsonObject"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -1986,6 +1991,11 @@ class QuotaProperties(_Model):  # pylint: disable=docstring-keyword-should-match
     """States if quota can be requested for this resource."""
     properties: Optional[Any] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Additional properties for the specific resource provider."""
+    comment: Optional[str] = rest_field(visibility=["read", "create", "update", "delete", "query"])
+    """Optional reason for the quota request. Echoed in a synchronous (200) quota update response and
+     returned in the quota request details. Not returned when reading current quota limits, so it's
+     absent from the final result of a quota update that completes asynchronously. Don't include
+     personal or confidential information."""
 
     @overload
     def __init__(
@@ -1995,6 +2005,7 @@ class QuotaProperties(_Model):  # pylint: disable=docstring-keyword-should-match
         name: Optional["_models.ResourceName"] = None,
         resource_type: Optional[str] = None,
         properties: Optional[Any] = None,
+        comment: Optional[str] = None,
     ) -> None: ...
 
     @overload
@@ -2606,6 +2617,9 @@ class SubRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyw
     :vartype sub_request_id: str
     :ivar limit: Resource quota limit properties.
     :vartype limit: ~azure.mgmt.quota.models.LimitJsonObject
+    :ivar comment: Reason submitted with the quota request. Don't include personal or confidential
+     information.
+    :vartype comment: str
     """
 
     name: Optional["_models.ResourceName"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
@@ -2626,6 +2640,8 @@ class SubRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyw
     """Quota request ID."""
     limit: Optional["_models.LimitJsonObject"] = rest_field(visibility=["read", "create", "update", "delete", "query"])
     """Resource quota limit properties."""
+    comment: Optional[str] = rest_field(visibility=["read"])
+    """Reason submitted with the quota request. Don't include personal or confidential information."""
 
     @overload
     def __init__(

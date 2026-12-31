@@ -1,5 +1,13 @@
 # Release History
 
+## 3.1.0b2 (2026-12-24)
+
+### Features Added
+
+  - Package API versions: Microsoft.Quota: `2026-12-01-preview`.
+  - Model `QuotaProperties` added property `comment`
+  - Model `SubRequest` added property `comment`
+
 ## 3.1.0b1 (2026-11-19)
 
 ### Features Added

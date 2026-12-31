@@ -39,6 +39,7 @@ class TestQuotaMgmtQuotaOperations(AzureMgmtRecordedTestCase):
                 "id": "str",
                 "name": "str",
                 "properties": {
+                    "comment": "str",
                     "isQuotaApplicable": bool,
                     "limit": "limit_json_object",
                     "name": {"localizedValue": "str", "value": "str"},
@@ -72,6 +73,7 @@ class TestQuotaMgmtQuotaOperations(AzureMgmtRecordedTestCase):
                 "id": "str",
                 "name": "str",
                 "properties": {
+                    "comment": "str",
                     "isQuotaApplicable": bool,
                     "limit": "limit_json_object",
                     "name": {"localizedValue": "str", "value": "str"},

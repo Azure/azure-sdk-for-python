@@ -600,7 +600,7 @@ namespace azure.mgmt.quota.aio.operations
             ) -> AsyncLROPoller[IncomingQuotaTransfer]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_id', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_id', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         async def get(
                 self, 
                 target_provider: str, 
@@ -610,7 +610,7 @@ namespace azure.mgmt.quota.aio.operations
             ) -> IncomingQuotaTransfer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def list(
                 self, 
                 target_provider: str, 
@@ -619,7 +619,7 @@ namespace azure.mgmt.quota.aio.operations
             ) -> AsyncItemPaged[IncomingQuotaTransfer]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[IncomingQuotaTransfer]: ...
 
         @overload
@@ -876,7 +876,7 @@ namespace azure.mgmt.quota.aio.operations
             ) -> QuotaTransfer: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         async def delete(
                 self, 
                 target_provider: str, 
@@ -886,7 +886,7 @@ namespace azure.mgmt.quota.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         async def get(
                 self, 
                 target_provider: str, 
@@ -896,7 +896,7 @@ namespace azure.mgmt.quota.aio.operations
             ) -> QuotaTransfer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def list(
                 self, 
                 target_provider: str, 
@@ -1736,6 +1736,7 @@ namespace azure.mgmt.quota.models
 
 
     class azure.mgmt.quota.models.QuotaProperties(_Model):
+        comment: Optional[str]
         is_quota_applicable: Optional[bool]
         limit: Optional[LimitJsonObject]
         name: Optional[ResourceName]
@@ -1748,6 +1749,7 @@ namespace azure.mgmt.quota.models
         def __init__(
                 self, 
                 *, 
+                comment: Optional[str] = ..., 
                 limit: Optional[LimitJsonObject] = ..., 
                 name: Optional[ResourceName] = ..., 
                 properties: Optional[Any] = ..., 
@@ -1970,6 +1972,7 @@ namespace azure.mgmt.quota.models
 
 
     class azure.mgmt.quota.models.SubRequest(_Model):
+        comment: Optional[str]
         limit: Optional[LimitJsonObject]
         message: Optional[str]
         name: Optional[ResourceName]
@@ -2732,7 +2735,7 @@ namespace azure.mgmt.quota.operations
             ) -> LROPoller[IncomingQuotaTransfer]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_id', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_id', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def get(
                 self, 
                 target_provider: str, 
@@ -2742,7 +2745,7 @@ namespace azure.mgmt.quota.operations
             ) -> IncomingQuotaTransfer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def list(
                 self, 
                 target_provider: str, 
@@ -2751,7 +2754,7 @@ namespace azure.mgmt.quota.operations
             ) -> ItemPaged[IncomingQuotaTransfer]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[IncomingQuotaTransfer]: ...
 
         @overload
@@ -3008,7 +3011,7 @@ namespace azure.mgmt.quota.operations
             ) -> QuotaTransfer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def delete(
                 self, 
                 target_provider: str, 
@@ -3018,7 +3021,7 @@ namespace azure.mgmt.quota.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'transfer_name', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def get(
                 self, 
                 target_provider: str, 
@@ -3028,7 +3031,7 @@ namespace azure.mgmt.quota.operations
             ) -> QuotaTransfer: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview'])
+        @api_version_validation(method_added_on='2026-09-01-preview', params_added_on={'2026-09-01-preview': ['api_version', 'subscription_id', 'target_provider', 'region', 'accept']}, api_versions_list=['2026-09-01-preview', '2026-12-01-preview'])
         def list(
                 self, 
                 target_provider: str, 
@@ -3092,7 +3095,7 @@ namespace azure.mgmt.quota.types
         reason: str
 
 
-    class azure.mgmt.quota.types.CurrentQuotaLimitBase(ExtensionResource):
+    class azure.mgmt.quota.types.CurrentQuotaLimitBase(ExtensionResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('QuotaProperties', module='types')
@@ -3105,7 +3108,7 @@ namespace azure.mgmt.quota.types
         type: str
 
 
-    class azure.mgmt.quota.types.ExtensionResource(Resource):
+    class azure.mgmt.quota.types.ExtensionResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -3145,7 +3148,7 @@ namespace azure.mgmt.quota.types
         properties: GroupQuotaLimitProperties
 
 
-    class azure.mgmt.quota.types.GroupQuotaLimitList(ProxyResource):
+    class azure.mgmt.quota.types.GroupQuotaLimitList(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('GroupQuotaLimitListProperties', module='types')
@@ -3166,7 +3169,7 @@ namespace azure.mgmt.quota.types
         value: list[GroupQuotaLimit]
 
 
-    class azure.mgmt.quota.types.GroupQuotaLimitProperties(GroupQuotaDetails):
+    class azure.mgmt.quota.types.GroupQuotaLimitProperties(GroupQuotaDetails, total=False):
         key "allocatedToSubscriptions": ForwardRef('AllocatedQuotaToSubscriptionList', module='types')
         key "availableLimit": int
         key "comment": str
@@ -3183,7 +3186,7 @@ namespace azure.mgmt.quota.types
         unit: str
 
 
-    class azure.mgmt.quota.types.GroupQuotasEnforcementStatus(ProxyResource):
+    class azure.mgmt.quota.types.GroupQuotasEnforcementStatus(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('GroupQuotasEnforcementStatusProperties', module='types')
@@ -3207,7 +3210,7 @@ namespace azure.mgmt.quota.types
         provisioningState: Union[str, RequestState]
 
 
-    class azure.mgmt.quota.types.GroupQuotasEntity(ExtensionResource):
+    class azure.mgmt.quota.types.GroupQuotasEntity(ExtensionResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('GroupQuotasEntityProperties', module='types')
@@ -3236,7 +3239,7 @@ namespace azure.mgmt.quota.types
         provisioningState: Union[str, RequestState]
 
 
-    class azure.mgmt.quota.types.GroupQuotasEntityPatch(ProxyResource):
+    class azure.mgmt.quota.types.GroupQuotasEntityPatch(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('GroupQuotasEntityPatchProperties', module='types')
@@ -3249,14 +3252,14 @@ namespace azure.mgmt.quota.types
         type: str
 
 
-    class azure.mgmt.quota.types.GroupQuotasEntityPatchProperties(GroupQuotasEntityBasePatch):
+    class azure.mgmt.quota.types.GroupQuotasEntityPatchProperties(GroupQuotasEntityBasePatch, total=False):
         key "displayName": str
         key "provisioningState": Union[str, RequestState]
         displayName: str
         provisioningState: Union[str, RequestState]
 
 
-    class azure.mgmt.quota.types.GroupQuotasEntityProperties(GroupQuotasEntityBase):
+    class azure.mgmt.quota.types.GroupQuotasEntityProperties(GroupQuotasEntityBase, total=False):
         key "displayName": str
         key "groupType": Union[str, GroupType]
         key "provisioningState": Union[str, RequestState]
@@ -3297,7 +3300,7 @@ namespace azure.mgmt.quota.types
         LIMIT_VALUE = "LimitValue"
 
 
-    class azure.mgmt.quota.types.ProxyResource(Resource):
+    class azure.mgmt.quota.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -3309,6 +3312,7 @@ namespace azure.mgmt.quota.types
 
 
     class azure.mgmt.quota.types.QuotaProperties(TypedDict, total=False):
+        key "comment": str
         key "isQuotaApplicable": bool
         key "limit": ForwardRef('LimitJsonObject', module='types')
         key "name": ForwardRef('ResourceName', module='types')
@@ -3316,6 +3320,7 @@ namespace azure.mgmt.quota.types
         key "quotaPeriod": str
         key "resourceType": str
         key "unit": str
+        comment: str
         isQuotaApplicable: bool
         limit: LimitJsonObject
         name: ResourceName
@@ -3325,7 +3330,7 @@ namespace azure.mgmt.quota.types
         unit: str
 
 
-    class azure.mgmt.quota.types.QuotaTransfer(ProxyResource):
+    class azure.mgmt.quota.types.QuotaTransfer(ProxyResource, total=False):
         key "etag": str
         key "id": str
         key "name": str
@@ -3403,7 +3408,7 @@ namespace azure.mgmt.quota.types
         properties: SubscriptionQuotaAllocationsProperties
 
 
-    class azure.mgmt.quota.types.SubscriptionQuotaAllocationsList(ExtensionResource):
+    class azure.mgmt.quota.types.SubscriptionQuotaAllocationsList(ExtensionResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('SubscriptionQuotaAllocationsListProperties', module='types')
@@ -3424,7 +3429,7 @@ namespace azure.mgmt.quota.types
         value: list[SubscriptionQuotaAllocations]
 
 
-    class azure.mgmt.quota.types.SubscriptionQuotaAllocationsProperties(SubscriptionQuotaDetails):
+    class azure.mgmt.quota.types.SubscriptionQuotaAllocationsProperties(SubscriptionQuotaDetails, total=False):
         key "limit": int
         key "name": ForwardRef('SubscriptionQuotaDetailsName', module='types')
         key "resourceName": str

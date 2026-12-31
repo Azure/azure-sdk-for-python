@@ -439,7 +439,7 @@ class QuotaTransfersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def get(self, target_provider: str, region: str, transfer_name: str, **kwargs: Any) -> _models.QuotaTransfer:
         """Get a quota transfer.
@@ -530,7 +530,7 @@ class QuotaTransfersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def _create_or_update_initial(
         self,
@@ -736,7 +736,7 @@ class QuotaTransfersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def begin_create_or_update(
         self,
@@ -829,7 +829,7 @@ class QuotaTransfersOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-01-preview": ["api_version", "subscription_id", "target_provider", "region", "transfer_name"]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def delete(self, target_provider: str, region: str, transfer_name: str, **kwargs: Any) -> None:
         """Delete a quota transfer record. Quota is not moved by delete; only the resource entry is
@@ -901,7 +901,7 @@ class QuotaTransfersOperations:  # pylint: disable=docstring-missing-param
         params_added_on={
             "2026-09-01-preview": ["api_version", "subscription_id", "target_provider", "region", "accept"]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     def list(self, target_provider: str, region: str, **kwargs: Any) -> AsyncItemPaged["_models.QuotaTransfer"]:
         """List quota transfers at the (subscription, targetProvider, region) scope.
@@ -1125,7 +1125,7 @@ class QuotaTransfersOperations:  # pylint: disable=docstring-missing-param
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def cancel(
         self,
@@ -1260,7 +1260,7 @@ class IncomingQuotaTransfersOperations:  # pylint: disable=docstring-missing-par
                 "accept",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def get(
         self, target_provider: str, region: str, transfer_id: str, **kwargs: Any
@@ -1344,7 +1344,7 @@ class IncomingQuotaTransfersOperations:  # pylint: disable=docstring-missing-par
         params_added_on={
             "2026-09-01-preview": ["api_version", "subscription_id", "target_provider", "region", "accept"]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     def list(self, target_provider: str, region: str, **kwargs: Any) -> AsyncItemPaged["_models.IncomingQuotaTransfer"]:
         """List incoming quota transfers at the (subscription, targetProvider, region) scope.
@@ -1450,7 +1450,7 @@ class IncomingQuotaTransfersOperations:  # pylint: disable=docstring-missing-par
     @api_version_validation(
         method_added_on="2026-09-01-preview",
         params_added_on={"2026-09-01-preview": ["api_version", "subscription_id", "accept"]},
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged["_models.IncomingQuotaTransfer"]:
         """List incoming quota transfers across every targetProvider and region for the subscription.
@@ -1561,7 +1561,7 @@ class IncomingQuotaTransfersOperations:  # pylint: disable=docstring-missing-par
                 "match_condition",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def _approve_initial(
         self,
@@ -1798,7 +1798,7 @@ class IncomingQuotaTransfersOperations:  # pylint: disable=docstring-missing-par
                 "match_condition",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def begin_approve(
         self,
@@ -2030,7 +2030,7 @@ class IncomingQuotaTransfersOperations:  # pylint: disable=docstring-missing-par
                 "match_condition",
             ]
         },
-        api_versions_list=["2026-09-01-preview"],
+        api_versions_list=["2026-09-01-preview", "2026-12-01-preview"],
     )
     async def reject(
         self,
