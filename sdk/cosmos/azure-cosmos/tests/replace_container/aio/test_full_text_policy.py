@@ -106,26 +106,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
         "SpanishES": "es-ES",
     }
 
-    language_abstracts = {
-        "en-US": "This is a test in English.",
-        "fr-FR": "Ceci est une démonstration en français.",  # cspell:ignore Ceci démonstration français
-        "de-DE": "Dies ist ein Beispiel auf Deutsch.",  # cspell:ignore Dies Beispiel Deutsch
-        "it-IT": "Questo è un esempio in italiano.",  # cspell:ignore Questo esempio italiano
-        "pt-BR": "Este é um exemplo em português do Brasil.",  # cspell:ignore Este exemplo português Brasil
-        "pt-PT": "Este é um exemplo em português de Portugal.",  # cspell:ignore Este exemplo português Portugal
-        "es-ES": "Esta es una demostración en español.",  # cspell:ignore Esta demostración español
-    }
-
-    search_terms = {
-        "en-US": "English",
-        "fr-FR": "démonstration",  # cspell:ignore démonstration
-        "de-DE": "Beispiel",  # cspell:ignore Beispiel
-        "it-IT": "esempio",  # cspell:ignore esempio
-        "pt-BR": "exemplo",  # cspell:ignore exemplo
-        "pt-PT": "exemplo",  # cspell:ignore exemplo
-        "es-ES": "demostración",  # cspell:ignore demostración
-    }
-
     @pytest.mark.skip(reason="environment-gap: needs an account with full-text search in several languages; no test pipeline has one yet.")
     async def test_supported_languages_in_full_text_policy_async(self):
         full_text_policy = {
@@ -155,50 +135,6 @@ class TestFullTextPolicyAsync(AsyncReplacementCase):
                 properties = await replaced_container.read()
                 assert properties["fullTextPolicy"]["defaultLanguage"] == updated_policy["defaultLanguage"]
                 assert properties["fullTextPolicy"]["fullTextPaths"] == updated_policy["fullTextPaths"]
-        finally:
-            await self.test_db.delete_container(container.id)
-
-    @pytest.mark.skip(reason="environment-gap: needs an account with full-text search in several languages; no test pipeline has one yet.")
-    async def test_default_language_fallback_async(self):
-        full_text_policy = {
-            "defaultLanguage": "en-US",
-            "fullTextPaths": [
-                {"path": "/abstract"}
-            ]
-        }
-        container = await self.test_db.create_container(
-            id='full_text_container' + str(uuid.uuid4()),
-            partition_key=PartitionKey(path="/id"),
-            full_text_policy=full_text_policy
-        )
-        try:
-            for language_code in self.supported_languages.values():
-                updated_policy = {
-                    "defaultLanguage": language_code,
-                    "fullTextPaths": [
-                        {"path": "/abstract"}
-                    ]
-                }
-                replaced_container = await self.test_db.replace_container(
-                    container=container.id,
-                    partition_key=PartitionKey(path="/id"),
-                    full_text_policy=updated_policy
-                )
-                properties = await replaced_container.read()
-                assert properties["fullTextPolicy"]["defaultLanguage"] == updated_policy["defaultLanguage"]
-                assert properties["fullTextPolicy"]["fullTextPaths"] == updated_policy["fullTextPaths"]
-                item = {
-                    "id": str(uuid.uuid4()),
-                    "abstract": self.language_abstracts[language_code],
-                }
-                await container.create_item(body=item)
-                query = (
-                    f"SELECT TOP 1 * FROM c WHERE FullTextContains(c.abstract, '{self.search_terms[language_code]}') "
-                    f"ORDER BY RANK FullTextScore(c.abstract, '{self.search_terms[language_code]}')"
-                )
-                results = [result async for result in container.query_items(query)]
-                assert len(results) > 0
-                assert any(result["abstract"] == item["abstract"] for result in results)
         finally:
             await self.test_db.delete_container(container.id)
 

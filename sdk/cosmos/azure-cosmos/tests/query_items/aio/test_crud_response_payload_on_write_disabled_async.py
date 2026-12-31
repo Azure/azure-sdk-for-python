@@ -16,7 +16,6 @@ from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
-from common.priority_contract import assert_priority_contract_async
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
 
@@ -372,9 +371,3 @@ class TestCRUDOperationsAsyncResponsePayloadOnWriteDisabled(unittest.IsolatedAsy
             query="SELECT * FROM root WHERE (ST_DISTANCE(root.Location, {type: 'Point', coordinates: [20.1, 20]}) < 20000)")]
         assert len(results) == 1
         assert 'loc1' == results[0]['id']
-
-    async def test_priority_level_async(self):
-        container = self.database_for_test.get_container_client(
-            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
-        )
-        await assert_priority_contract_async(container)

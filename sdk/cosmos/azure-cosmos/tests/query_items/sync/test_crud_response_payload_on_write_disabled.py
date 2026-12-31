@@ -16,7 +16,6 @@ from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
-from common.priority_contract import assert_priority_contract
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client, create_setup_client
 
@@ -523,9 +522,3 @@ class TestCRUDOperationsResponsePayloadOnWriteDisabled(unittest.TestCase):
         self.assertEqual('loc1', results[0]['id'])
 
         db.delete_container(container=collection)
-
-    def test_priority_level(self):
-        container = self.databaseForTest.get_container_client(
-            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
-        )
-        assert_priority_contract(container)

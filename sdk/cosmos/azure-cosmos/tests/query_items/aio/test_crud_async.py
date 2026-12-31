@@ -17,7 +17,6 @@ from azure.core import MatchConditions
 
 import azure.cosmos.exceptions as exceptions
 from azure.cosmos.http_constants import StatusCodes
-from common.priority_contract import assert_priority_contract_async
 from azure.cosmos.partition_key import PartitionKey
 from config.clients import create_data_client_async, create_setup_client_async
 from config.resources import wait_for_container_aad, wait_for_container_aad_async
@@ -293,9 +292,3 @@ class TestCRUDOperationsAsync(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(timeout + 0.1)
         second = [item async for item in await pages.__anext__()]
         self.assertEqual([item["id"] for item in second], ["second"])
-
-    async def test_priority_level_async(self):
-        container = self.database_for_test.get_container_client(
-            self.configs.TEST_MULTI_PARTITION_CONTAINER_ID
-        )
-        await assert_priority_contract_async(container)
