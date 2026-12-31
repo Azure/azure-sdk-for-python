@@ -1,5 +1,11 @@
 # Release History
 
+## 1.3.3 (2026-12-30)
+
+### Bugs Fixed
+
+- Voice Live telemetry now records system instructions and completed response content only when content recording is enabled.
+
 ## 1.3.2 (2026-12-21)
 
 ### Bugs Fixed

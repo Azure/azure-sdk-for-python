@@ -492,7 +492,6 @@ class _VoiceLiveInstrumentorPreview:
         span: "AbstractSpan",
         event_type: Optional[str],
         content: Optional[str],
-        force_content: bool = False,
     ) -> None:
         """Add a ``gen_ai.output.messages`` event to the span.
 
@@ -503,14 +502,11 @@ class _VoiceLiveInstrumentorPreview:
         :param content: Serialized event payload. Only attached when content
             recording is enabled.
         :type content: str or None
-        :param force_content: Whether to include content even when content
-            recording is disabled.
-        :type force_content: bool
         """
         attrs: Dict[str, Any] = {GEN_AI_SYSTEM: AZ_AI_VOICELIVE_SYSTEM}
         if event_type:
             attrs["gen_ai.voice.event_type"] = event_type
-        if (_trace_voicelive_content or force_content) and content:
+        if _trace_voicelive_content and content:
             attrs[GEN_AI_EVENT_CONTENT] = content
         span.span_instance.add_event(name="gen_ai.output.messages", attributes=attrs)
 
@@ -918,13 +914,9 @@ class _VoiceLiveInstrumentorPreview:
                     if message_size is not None:
                         span.add_attribute(GEN_AI_VOICE_MESSAGE_SIZE, message_size)
 
-                    done_content = instrumentor._extract_done_event_content(result, event_type_str)
-                    instrumentor._add_recv_event(
-                        span,
-                        event_type_str if event_type else None,
-                        content_str or done_content,
-                        force_content=done_content is not None,
-                    )
+                    if _trace_voicelive_content and not content_str:
+                        content_str = instrumentor._extract_done_event_content(result, event_type_str)
+                    instrumentor._add_recv_event(span, event_type_str if event_type else None, content_str)
 
                     # --- Extract response_id, call_id, conversation_id from top-level fields ---
                     instrumentor._extract_event_ids(conn_self, result, span)
@@ -1138,8 +1130,8 @@ class _VoiceLiveInstrumentorPreview:
         """Extract system instructions, tools, temperature, and max_output_tokens
         from a session.update event and set on the connect span.
 
-        Also emits a ``gen_ai.system.instructions`` span event when content
-        recording is enabled and instructions are present.
+        System instructions are added as an attribute and a ``gen_ai.system.instructions``
+        span event only when content recording is enabled.
 
         :param conn_self: The ``VoiceLiveConnection`` instance.
         :type conn_self: ~azure.ai.voicelive.aio.VoiceLiveConnection
@@ -1156,15 +1148,13 @@ class _VoiceLiveInstrumentorPreview:
 
         # System instructions
         instructions = get(session, "instructions")
-        if instructions and connect_span is not None:
+        if _trace_voicelive_content and instructions and connect_span is not None:
             connect_span.add_attribute(GEN_AI_SYSTEM_MESSAGE, instructions)
-            # Emit system instructions event when content recording is enabled
-            if _trace_voicelive_content:
-                event_attrs: Dict[str, Any] = {GEN_AI_PROVIDER_NAME: GEN_AI_PROVIDER_VALUE}
-                event_attrs[GEN_AI_EVENT_CONTENT] = json.dumps(
-                    [{"role": "system", "content": instructions}], ensure_ascii=False
-                )
-                connect_span.span_instance.add_event(name=GEN_AI_SYSTEM_INSTRUCTION_EVENT, attributes=event_attrs)
+            event_attrs: Dict[str, Any] = {GEN_AI_PROVIDER_NAME: GEN_AI_PROVIDER_VALUE}
+            event_attrs[GEN_AI_EVENT_CONTENT] = json.dumps(
+                [{"role": "system", "content": instructions}], ensure_ascii=False
+            )
+            connect_span.span_instance.add_event(name=GEN_AI_SYSTEM_INSTRUCTION_EVENT, attributes=event_attrs)
 
         # Temperature
         temperature = get(session, "temperature")

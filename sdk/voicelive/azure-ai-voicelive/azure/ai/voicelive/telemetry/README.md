@@ -178,7 +178,7 @@ All spans are created automatically — no code changes needed in your applicati
 
 ### Content recording
 
-By default, message payloads are **not** captured in span events to protect user privacy. To enable:
+By default, system instructions and message payloads are **not** recorded in spans. To enable content recording:
 
 ```python
 # Option 1: Environment variable
@@ -189,7 +189,7 @@ VoiceLiveInstrumentor().instrument()
 VoiceLiveInstrumentor().instrument(enable_content_recording=True)
 ```
 
-When enabled, the JSON payload appears as `gen_ai.event.content` in `gen_ai.input.messages` and `gen_ai.output.messages` span events. MCP tool metadata in spans and captured session and response events omits authorization values, custom headers, and server URLs, even when content recording is enabled.
+When enabled, the JSON payload appears as `gen_ai.event.content` in `gen_ai.input.messages` and `gen_ai.output.messages` span events. Session instructions appear as a `gen_ai.system_instructions` attribute and a `gen_ai.system.instructions` event on the connect span. MCP tool metadata in spans and captured session and response events omits authorization values, custom headers, and server URLs, even when content recording is enabled.
 
 > **Warning:** Content recording may capture personal data (user speech transcripts, AI responses). Only enable in development or controlled environments.
 
