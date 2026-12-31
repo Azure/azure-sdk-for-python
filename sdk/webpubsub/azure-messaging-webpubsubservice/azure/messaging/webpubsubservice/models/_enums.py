@@ -10,17 +10,6 @@ from enum import Enum
 from azure.core import CaseInsensitiveEnumMeta
 
 
-class MessageContentType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Content type for HTTP headers in message operations (closed union for HTTP compliance)."""
-
-    APPLICATION_JSON = "application/json"
-    """Content Type 'application/json'."""
-    APPLICATION_OCTET_STREAM = "application/octet-stream"
-    """Content Type 'application/octet-stream'."""
-    TEXT_PLAIN = "text/plain"
-    """Content Type 'text/plain'."""
-
-
 class ResponseContentType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Content type for response headers (closed union for HTTP compliance)."""
 
@@ -39,12 +28,3 @@ class WebPubSubClientType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Default value."""
     MQTT = "MQTT"
     """MQTT client."""
-
-
-class WebPubSubPermission(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Web PubSub permission."""
-
-    SEND_TO_GROUP = "sendToGroup"
-    """The permission to send messages to groups."""
-    JOIN_LEAVE_GROUP = "joinLeaveGroup"
-    """The permission to join/leave groups."""

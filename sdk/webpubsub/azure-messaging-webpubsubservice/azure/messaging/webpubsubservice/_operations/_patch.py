@@ -8,9 +8,9 @@
 
 Follow our quickstart for examples: https://aka.ms/azsdk/python/dpcodegen/python/customize
 """
-from typing import Any, List, IO, Optional, Union, overload, MutableMapping
+
+from typing import Any, List, IO, Mapping, Optional, Union, cast, overload, MutableMapping
 from datetime import datetime, timedelta, timezone
-from functools import wraps
 import jwt
 from azure.core.credentials import AzureKeyCredential
 from azure.core.rest import HttpRequest, HttpResponse
@@ -29,11 +29,15 @@ from azure.core.utils import case_insensitive_dict
 from . import _operations
 from ._operations import (
     _WebPubSubServiceClientOperationsMixin as WebPubSubServiceClientOperationsMixinGenerated,
-    JSON,
     ClsType,
 )
 from .._utils.serialization import Serializer
-from ..models import GroupMember
+from .._models import GroupMember
+
+JSON = MutableMapping[str, Any]
+
+# Preserve JSON-only negotiation
+_CLIENT_TOKEN_ACCEPT = "application/json, text/json"
 
 
 def _validate_path_parameter(name: str, value: str) -> None:
@@ -95,7 +99,7 @@ def build_web_pub_sub_service_send_to_all_request(  # pylint: disable=name-too-l
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
@@ -172,7 +176,7 @@ def build_web_pub_sub_service_send_to_user_request(  # pylint: disable=name-too-
     content: IO[bytes],
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
@@ -215,7 +219,7 @@ def build_web_pub_sub_service_send_to_group_request(  # pylint: disable=name-too
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> HttpRequest:
     _headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
     _params = case_insensitive_dict(kwargs.pop("params", {}) or {})
@@ -260,7 +264,7 @@ def send_to_all(  # pylint: disable=inconsistent-return-statements
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> None:
     """Broadcast content inside request body to all the connected client connections.
     Broadcast content inside request body to all the connected client connections.
@@ -387,7 +391,7 @@ def send_to_group(  # pylint: disable=inconsistent-return-statements
     excluded: Optional[List[str]] = None,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> None:
     """Send content inside request body to a group of connections.
     Send content inside request body to a group of connections.
@@ -459,7 +463,7 @@ def send_to_user(  # pylint: disable=inconsistent-return-statements
     *,
     filter: Optional[str] = None,
     message_ttl_seconds: Optional[int] = None,
-    **kwargs: Any
+    **kwargs: Any,
 ) -> None:
     """Send content inside request body to the specific user.
     Send content inside request body to the specific user.
@@ -581,18 +585,17 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
             roles = kwargs.pop("roles", None)
             minutes_to_expire = kwargs.pop("minutes_to_expire", None)
             groups = kwargs.pop("groups", None)
-            token = (
-                super()
-                .generate_client_token(
-                    user_id=user_id,
-                    role=roles,
-                    minutes_to_expire=minutes_to_expire,
-                    group=groups,
-                    client_type=client_protocol,
-                    **kwargs
-                )
-                .get("token")
-            )
+            headers = case_insensitive_dict(kwargs.pop("headers", {}) or {})
+            headers.setdefault("Accept", _CLIENT_TOKEN_ACCEPT)
+            kwargs["headers"] = headers
+            token = self._generate_client_token(
+                user_id=user_id,
+                role=roles,
+                minutes_to_expire=minutes_to_expire,
+                group=groups,
+                client_type=client_protocol,
+                **kwargs,
+            ).get("token")
         return {
             "baseUrl": client_url,
             "token": token,
@@ -600,11 +603,6 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         }
 
     get_client_access_token.metadata = {"url": "/api/hubs/{hub}/:generateToken"}  # type: ignore
-
-    @wraps(WebPubSubServiceClientOperationsMixinGenerated.list_connections_in_group)
-    def list_connections_in_group(self, group: str, **kwargs: Any) -> ItemPaged[GroupMember]:
-        _validate_path_parameter("group", group)
-        return super().list_connections_in_group(group, **kwargs)
 
     @distributed_trace
     def list_connections(self, *, group: str, top: Optional[int] = None, **kwargs: Any) -> ItemPaged[GroupMember]:
@@ -619,7 +617,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
          the connections in a group are returned. Default value is None.
         :paramtype top: int
         :return: An iterator like instance of GroupMember object
-        :rtype: ~azure.core.paging.ItemPaged[GroupMember]
+        :rtype: ~azure.core.paging.ItemPaged[~azure.messaging.webpubsubservice.GroupMember]
         :raises ~azure.core.exceptions.HttpResponseError:
 
         Example:
@@ -634,21 +632,31 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
                     assert member.connection_id is not None
 
         """
-        paged_json = self.list_connections_in_group(group=group, top=top, **kwargs)
+        _validate_path_parameter("group", group)
+        user_cls = kwargs.pop("cls", None)
 
-        # Wrap the iterator to convert each item to GroupMember
+        def to_members(items: List[Mapping[str, Any]]) -> List[GroupMember]:
+            # 1.3.0 passed raw dictionaries to user callbacks, not generated models.
+            raw = [dict(item) for item in items]
+            if user_cls:
+                raw = user_cls(raw)
+            # Keep the released behavior of passing None through when connectionId is absent.
+            return [
+                GroupMember(connection_id=cast(str, item.get("connectionId")), user_id=item.get("userId"))
+                for item in raw
+            ]
+
+        paged_members = self._list_connections_in_group(group=group, top=top, cls=to_members, **kwargs)
+
         class GroupMemberPaged(ItemPaged):
             def __iter__(self_inner):
-                for item in paged_json:
-                    yield GroupMember(connection_id=item.get("connectionId"), user_id=item.get("userId"))
+                return iter(paged_members)
 
             def by_page(self_inner, continuation_token: Optional[str] = None):
-                for page in paged_json.by_page(continuation_token=continuation_token):
-                    yield [
-                        GroupMember(connection_id=item.get("connectionId"), user_id=item.get("userId")) for item in page
-                    ]
+                for page in paged_members.by_page(continuation_token=continuation_token):
+                    yield list(page)
 
-        return GroupMemberPaged()
+        return cast(ItemPaged[GroupMember], GroupMemberPaged())
 
     @overload
     def send_to_all(  # pylint: disable=inconsistent-return-statements
@@ -658,7 +666,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -686,7 +694,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "text/plain",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -709,12 +717,12 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     @overload
     def send_to_all(  # pylint: disable=inconsistent-return-statements
         self,
-        message: IO,
+        message: IO[Any],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -737,12 +745,12 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     @distributed_trace
     def send_to_all(  # pylint: disable=inconsistent-return-statements
         self,
-        message: Union[IO, str, JSON],
+        message: Union[IO[Any], str, JSON],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Broadcast content inside request body to all the connected client connections.
 
@@ -823,7 +831,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -851,7 +859,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "text/plain",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -875,11 +883,11 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     def send_to_user(  # pylint: disable=inconsistent-return-statements
         self,
         user_id: str,
-        message: IO,
+        message: IO[Any],
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -903,11 +911,11 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     def send_to_user(  # pylint: disable=inconsistent-return-statements
         self,
         user_id: str,
-        message: Union[IO, str, JSON],
+        message: Union[IO[Any], str, JSON],
         *,
         filter: Optional[str] = None,
         content_type: Optional[str] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific user.
 
@@ -989,7 +997,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1021,7 +1029,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "text/plain",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1048,12 +1056,12 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     def send_to_group(  # pylint: disable=inconsistent-return-statements
         self,
         group: str,
-        message: IO,
+        message: IO[Any],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1080,12 +1088,12 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     def send_to_group(  # pylint: disable=inconsistent-return-statements
         self,
         group: str,
-        message: Union[IO, str, JSON],
+        message: Union[IO[Any], str, JSON],
         *,
         excluded: Optional[List[str]] = None,
         filter: Optional[str] = None,
         content_type: Optional[str] = None,
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to a group of connections.
 
@@ -1169,7 +1177,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         message: Union[str, JSON],
         *,
         content_type: Optional[str] = "application/json",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific connection.
 
@@ -1209,10 +1217,10 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
     def send_to_connection(  # pylint: disable=inconsistent-return-statements
         self,
         connection_id: str,
-        message: IO,
+        message: IO[Any],
         *,
         content_type: Optional[str] = "application/octet-stream",
-        **kwargs: Any
+        **kwargs: Any,
     ) -> None:
         """Send content inside request body to the specific connection.
 
@@ -1231,7 +1239,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
 
     @distributed_trace
     def send_to_connection(  # pylint: disable=inconsistent-return-statements
-        self, connection_id: str, message: Union[IO, str, JSON], *, content_type: Optional[str] = None, **kwargs: Any
+        self, connection_id: str, message: Union[IO[Any], str, JSON], *, content_type: Optional[str] = None, **kwargs: Any
     ) -> None:
         """Send content inside request body to the specific connection.
 
@@ -1321,7 +1329,7 @@ class _WebPubSubServiceClientOperationsMixin(WebPubSubServiceClientOperationsMix
         :rtype: bool
         :raises ~azure.core.exceptions.HttpResponseError:
         """
-        return super().check_permission(
+        return self._check_permission(
             permission=permission, connection_id=connection_id, target_name=target_name, **kwargs
         )
 

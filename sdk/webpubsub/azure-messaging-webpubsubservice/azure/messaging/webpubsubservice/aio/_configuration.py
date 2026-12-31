@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
     from azure.core.credentials_async import AsyncTokenCredential
 
 
-class WebPubSubServiceClientConfiguration:  # pylint: disable=too-many-instance-attributes
+class WebPubSubServiceClientConfiguration:  # pylint: disable=too-many-instance-attributes,docstring-keyword-should-match-keyword-only
     """Configuration for WebPubSubServiceClient.
 
     Note that all parameters used to create this instance are saved as instance
@@ -29,9 +30,9 @@ class WebPubSubServiceClientConfiguration:  # pylint: disable=too-many-instance-
     :param hub: Target hub name, which should start with alphabetic characters and only contain
      alpha-numeric characters or underscore. Required.
     :type hub: str
-    :keyword api_version: The API version to use for this operation. Known values are "2024-12-01".
-     Default value is "2024-12-01". Note that overriding this default value may result in
-     unsupported behavior.
+    :keyword api_version: The API version to use for this operation. Known values are "2024-12-01"
+     and None. Default value is None. If not set, the operation's default API version will be used.
+     Note that overriding this default value may result in unsupported behavior.
     :paramtype api_version: str
     """
 
