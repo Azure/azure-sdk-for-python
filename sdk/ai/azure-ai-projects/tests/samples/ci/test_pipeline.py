@@ -98,21 +98,18 @@ def test_run_form_uses_project_mi_without_connection_group_or_region_fields(pipe
     assert all(step["inputs"]["azureSubscription"] == "${{ variables.azureServiceConnection }}" for step in azure_tasks)
 
 
-def test_cleanup_runs_on_failure_and_result_publication_excludes_first_two_queues(pipeline):
+def test_cleanup_runs_on_failure_without_worker_result_artifact(pipeline):
     job = worker(pipeline)
     cleanup = next(step for step in job["steps"] if "Remove-SampleResources.ps1" in str(step))
     assert cleanup["condition"] == "always()"
     assert "-ConfirmCleanup" in cleanup["inputs"]["inlineScript"]
-    results = next(step for step in job["steps"] if step.get("task") == "1ES.PublishPipelineArtifact@1")
-    assert results["condition"] == "and(always(), notIn(variables['QueueName'], 'q1', 'q2'))"
-    assert results["inputs"]["artifactName"] == "sample-results-$(QueueName)-$(System.JobAttempt)"
-    assert job["steps"].index(cleanup) < job["steps"].index(results)
+    assert not any(step.get("task") == "1ES.PublishPipelineArtifact@1" for step in job["steps"])
+    assert "sample-results-$(QueueName)-$(System.JobAttempt)" not in str(job)
 
 
-def test_first_two_queues_log_validated_cleanup_identifiers_before_provisioning(pipeline):
+def test_each_queue_logs_validated_cleanup_identifiers_before_provisioning(pipeline):
     provisioning = next(step for step in worker(pipeline)["PreSteps"] if "-ConfirmProvisioning" in str(step))
     script = provisioning["inputs"]["inlineScript"]
-    assert "$env:SAMPLE_QUEUE_NAME -in @('q1', 'q2')" in script
     assert "Assert-SampleRunPlan -Plan $plan -QueueName $env:SAMPLE_QUEUE_NAME" in script
     assert script.index("Cleanup ownership tags:") < script.index("Invoke-SampleProvisioning.ps1")
     for field in ("subscriptionId", "tenantId", "resourceGroup", "definitionId", "buildId", "jobAttempt", "ownerToken"):
@@ -303,8 +300,6 @@ def test_round_robin_workers_are_isolated_without_an_environment_dependency(pipe
     assert "variable=WorkerMatrix;isOutput=true" in plan_script
     assert "TestSamples = 'false'" in plan_script
     assert "Pool = 'azsdk-pool'" in plan_script
-    artifact = next(step for step in job["steps"] if step.get("task") == "1ES.PublishPipelineArtifact@1")
-    assert artifact["inputs"]["artifactName"] == "sample-results-$(QueueName)-$(System.JobAttempt)"
     for step in job["steps"]:
         if step.get("task") == "AzureCLI@2":
             assert step["env"]["SAMPLE_QUEUE_NAME"] == "$(QueueName)"
