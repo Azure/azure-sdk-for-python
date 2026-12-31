@@ -51,13 +51,14 @@ class AutoFailover(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 class BackupType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The backup mechanism used to select recovery points."""
 
-    STREAMING = "Streaming"
-    """Streaming backups, including full, differential, incremental, and other supported backup
-    categories."""
-    LOG = "Log"
-    """Log backups that provide point-in-time recovery candidates."""
+    FULL_DIFFERENTIAL = "FullDifferential"
+    """Full and differential backups."""
+    FULL_DIFFERENTIAL_AND_LOG = "FullDifferentialAndLog"
+    """Full and differential backups, plus log backups that provide point-in-time recovery candidates."""
     SNAPSHOT = "Snapshot"
     """Snapshot backups."""
+    SNAPSHOT_AND_LOG = "SnapshotAndLog"
+    """Snapshot backups, plus log backups that provide point-in-time recovery candidates."""
 
 
 class CommentType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -634,6 +635,8 @@ class RecoveryResourceInclusionEligibility(str, Enum, metaclass=CaseInsensitiveE
     """The recovery resource can be included."""
     CANNOT_BE_INCLUDED = "CannotBeIncluded"
     """The recovery resource cannot be included."""
+    UNSUPPORTED = "Unsupported"
+    """The recovery resource is not supported for inclusion."""
 
 
 class RecoveryType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -714,6 +717,8 @@ class ResourceInclusionDisabledReason(str, Enum, metaclass=CaseInsensitiveEnumMe
     """The resource is highly available and does not require recovery-plan inclusion."""
     RESOURCE_ACTIVE_ACTIVE_PROTECTION = "ResourceActiveActiveProtection"
     """The resource uses active-active protection."""
+    NOT_RECOVERABLE_IN_TARGET_LOCATIONS = "NotRecoverableInTargetLocations"
+    """The resource is not recoverable in any of the recovery plan's target locations."""
 
 
 class ResourceInclusionState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -753,6 +758,10 @@ class ResourceProtectionSolutionType(str, Enum, metaclass=CaseInsensitiveEnumMet
     AZURE_COSMOS_DB = "AzureCosmosDB"
     """Resource is protected with Azure Cosmos DB multiregion replication using customer-managed
     failover, where recovery promotes a secondary region to the write region."""
+    AZURE_BACKUP_RECOVERY_SERVICES = "AzureBackupRecoveryServices"
+    """Resource is protected with Azure Backup using a Recovery Services vault."""
+    AZURE_BACKUP_DATA_PROTECTION = "AzureBackupDataProtection"
+    """Resource is protected with Azure Backup using a Data Protection backup vault."""
 
 
 class ResourceProtectionState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
@@ -800,6 +809,17 @@ class ResourceTypeCategories(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
     AZURE_SITE_RECOVERY_VMS_PRESENT = "AzureSiteRecoveryVMsPresent"
     """Indicates that at least one Azure Site Recovery VM is present."""
+
+
+class RestoreFilterType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """Whether matching resources are included in or excluded from this restore request."""
+
+    INCLUDE = "Include"
+    """Selects the union of resources matching the supplied recovery resource, workload, and recovery
+    group selectors within the plan's included resource catalog."""
+    EXCLUDE = "Exclude"
+    """Removes the union of resources matching the supplied selectors from the plan's included
+    resource catalog."""
 
 
 class SliType(str, Enum, metaclass=CaseInsensitiveEnumMeta):

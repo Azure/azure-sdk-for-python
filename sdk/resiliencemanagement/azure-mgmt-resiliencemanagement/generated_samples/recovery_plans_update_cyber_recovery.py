@@ -49,6 +49,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-11-30-preview/RecoveryPlans_Update_CyberRecovery.json
+# x-ms-original-file: 2026-12-31-preview/RecoveryPlans_Update_CyberRecovery.json
 if __name__ == "__main__":
     main()

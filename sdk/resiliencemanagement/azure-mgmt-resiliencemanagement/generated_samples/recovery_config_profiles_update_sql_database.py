@@ -38,7 +38,7 @@ def main():
         properties={
             "properties": {
                 "recoveryPointPolicy": {
-                    "backupType": ["Streaming", "Snapshot"],
+                    "backupType": ["FullDifferential", "Snapshot"],
                     "lookbackDuration": "P10D",
                     "recoveryPointHealthStatus": "HealthyOnly",
                     "type": "Random",
@@ -58,6 +58,6 @@ def main():
     print(response)
 
 
-# x-ms-original-file: 2026-11-30-preview/RecoveryConfigProfiles_Update_SqlDatabase.json
+# x-ms-original-file: 2026-12-31-preview/RecoveryConfigProfiles_Update_SqlDatabase.json
 if __name__ == "__main__":
     main()

@@ -98,7 +98,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -108,7 +108,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> DrillResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -129,7 +129,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'drill_run_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'drill_run_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -140,7 +140,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> DrillRunResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -237,7 +237,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_generate_report(
                 self, 
                 service_group_name: str, 
@@ -366,7 +366,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_resume(
                 self, 
                 service_group_name: str, 
@@ -378,7 +378,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -388,7 +388,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> DrillRun: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -475,7 +475,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[Drill]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -520,7 +520,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_resync_readiness_check(
                 self, 
                 service_group_name: str, 
@@ -636,7 +636,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -645,7 +645,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> Drill: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -701,7 +701,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[Enrollment]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -711,7 +711,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -721,7 +721,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> Enrollment: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -772,7 +772,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -814,7 +814,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_refresh_goal_resources(
                 self, 
                 service_group_name: str, 
@@ -889,7 +889,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[None]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -898,7 +898,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> GoalAssignment: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -918,7 +918,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'goal_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'goal_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -928,7 +928,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> GoalResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -949,7 +949,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'location', 'operation_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'location', 'operation_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 location: str, 
@@ -967,7 +967,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(self, **kwargs: Any) -> AsyncItemPaged[Operation]: ...
 
 
@@ -1016,7 +1016,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[RecoveryConfigProfile]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name']}, api_versions_list=['2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name']}, api_versions_list=['2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -1062,7 +1062,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[RecoveryConfigProfile]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name', 'accept']}, api_versions_list=['2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name', 'accept']}, api_versions_list=['2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -1072,7 +1072,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> RecoveryConfigProfile: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -1090,7 +1090,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'recovery_job_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'recovery_job_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -1101,7 +1101,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> RecoveryJobResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -1198,7 +1198,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[ArmResponseErrorResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'recovery_job_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'recovery_job_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_retry(
                 self, 
                 service_group_name: str, 
@@ -1210,7 +1210,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[ArmResponseErrorResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -1220,7 +1220,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> RecoveryJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -1238,7 +1238,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_check_readiness(
                 self, 
                 service_group_name: str, 
@@ -1285,7 +1285,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[RecoveryPlanActionBaseResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_failover_commit(
                 self, 
                 service_group_name: str, 
@@ -1295,8 +1295,44 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
                 **kwargs: Any
             ) -> AsyncLROPoller[RecoveryPlanActionBaseResponse]: ...
 
+        @overload
+        async def begin_fetch_recovery_points(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[FetchRecoveryPointsRequest] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_fetch_recovery_points(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[FetchRecoveryPointsRequest] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_fetch_recovery_points(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[IO[bytes]] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_finalize(
                 self, 
                 service_group_name: str, 
@@ -1343,6 +1379,42 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[RecoveryPlanActionBaseResponse]: ...
 
         @overload
+        async def begin_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[IO[bytes]] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
         async def begin_test_failover(
                 self, 
                 service_group_name: str, 
@@ -1487,7 +1559,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[ValidateForRecoveryOperationBaseResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_validate_for_failover_commit(
                 self, 
                 service_group_name: str, 
@@ -1570,6 +1642,42 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[ValidateForRecoveryOperationBaseResponse]: ...
 
         @overload
+        async def begin_validate_for_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_validate_for_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
+        async def begin_validate_for_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[IO[bytes]] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> AsyncLROPoller[None]: ...
+
+        @overload
         async def begin_validate_for_test_failover(
                 self, 
                 service_group_name: str, 
@@ -1606,7 +1714,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[ValidateForRecoveryOperationBaseResponse]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_validate_for_test_failover_cleanup(
                 self, 
                 service_group_name: str, 
@@ -1659,7 +1767,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[RecoveryPlan]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -1701,7 +1809,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[RecoveryPlan]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -1710,7 +1818,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> RecoveryPlan: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -1730,7 +1838,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -1740,7 +1848,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> RecoveryResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -1758,7 +1866,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> None: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'unified_resilience_item_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'unified_resilience_item_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 service_group_name: str, 
@@ -1767,7 +1875,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> UnifiedResilienceItem: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -1820,7 +1928,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[UsagePlan]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -1862,7 +1970,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncLROPoller[UsagePlan]: ...
 
         @distributed_trace_async
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         async def get(
                 self, 
                 resource_group_name: str, 
@@ -1871,7 +1979,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> UsagePlan: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -1879,7 +1987,7 @@ namespace azure.mgmt.resiliencemanagement.aio.operations
             ) -> AsyncItemPaged[UsagePlan]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list_by_subscription(self, **kwargs: Any) -> AsyncItemPaged[UsagePlan]: ...
 
 
@@ -2048,9 +2156,10 @@ namespace azure.mgmt.resiliencemanagement.models
 
 
     class azure.mgmt.resiliencemanagement.models.BackupType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-        LOG = "Log"
+        FULL_DIFFERENTIAL = "FullDifferential"
+        FULL_DIFFERENTIAL_AND_LOG = "FullDifferentialAndLog"
         SNAPSHOT = "Snapshot"
-        STREAMING = "Streaming"
+        SNAPSHOT_AND_LOG = "SnapshotAndLog"
 
 
     class azure.mgmt.resiliencemanagement.models.ChaosResourcePropertiesOfDrill(_Model):
@@ -2111,6 +2220,14 @@ namespace azure.mgmt.resiliencemanagement.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.resiliencemanagement.models.CyberRecoveryRestoreReadinessStatus(_Model):
+        error_details: Optional[ErrorDetail]
+        job_id: Optional[str]
+        last_executed_at: Optional[datetime]
+        operation_status: Optional[Union[str, RecoveryOperationStatus]]
+        triggered_by: Optional[Union[str, JobTriggeredBy]]
+
+
     class azure.mgmt.resiliencemanagement.models.CyberResiliencyGroupProperties(RecoveryGroupResiliencyProperties, discriminator='CyberResiliency'):
         recovery_config_profile_associations: Optional[list[RecoveryConfigProfileAssociation]]
         resiliency_type: Literal[ResiliencyType.CYBER_RESILIENCY]
@@ -2127,6 +2244,7 @@ namespace azure.mgmt.resiliencemanagement.models
 
 
     class azure.mgmt.resiliencemanagement.models.CyberResiliencyPlanProperties(RecoveryPlanResiliencyProperties, discriminator='CyberResiliency'):
+        latest_restore_readiness_status: Optional[CyberRecoveryRestoreReadinessStatus]
         resiliency_type: Literal[ResiliencyType.CYBER_RESILIENCY]
         target_environment: TargetEnvironment
 
@@ -2834,6 +2952,24 @@ namespace azure.mgmt.resiliencemanagement.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.resiliencemanagement.models.FetchRecoveryPointsRequest(_Model):
+        recovery_groups: Optional[list[RecoveryGroupsInput]]
+        recovery_point_policy: Optional[RecoveryPointPolicy]
+        recovery_resources: Optional[list[RecoveryResourcePolicySet]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                recovery_groups: Optional[list[RecoveryGroupsInput]] = ..., 
+                recovery_point_policy: Optional[RecoveryPointPolicy] = ..., 
+                recovery_resources: Optional[list[RecoveryResourcePolicySet]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.resiliencemanagement.models.FileShareRecoveryConfig(WorkloadConfig, discriminator='AzureFileShare'):
         copy_options: Optional[Union[str, CopyOptions]]
         identity: Optional[ManagedServiceIdentity]
@@ -3051,13 +3187,31 @@ namespace azure.mgmt.resiliencemanagement.models
         PT4_H = "PT4H"
 
 
+    class azure.mgmt.resiliencemanagement.models.JobAdditionalDetail(_Model):
+        name: str
+        value: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                name: str, 
+                value: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.resiliencemanagement.models.JobErrorInfo(_Model):
+        additional_error_details: Optional[list[JobErrorInfo]]
         error_code: Optional[str]
         error_message: Optional[str]
         recommendations: Optional[list[str]]
 
 
     class azure.mgmt.resiliencemanagement.models.JobExtendedInfo(_Model):
+        additional_details: Optional[list[JobAdditionalDetail]]
         dynamic_error_message: Optional[str]
         tasks_list: Optional[list[JobTaskDetail]]
 
@@ -3486,7 +3640,7 @@ namespace azure.mgmt.resiliencemanagement.models
         recovery_point_policy: Optional[RecoveryPointPolicy]
         target_scope: TargetScope
         workload_config: WorkloadConfig
-        workload_type: Union[str, WorkloadType]
+        workload_type: Optional[Union[str, WorkloadType]]
 
         @overload
         def __init__(
@@ -3634,6 +3788,22 @@ namespace azure.mgmt.resiliencemanagement.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.resiliencemanagement.models.RecoveryGroupsInput(_Model):
+        recovery_group_id: str
+        recovery_point_policy: Optional[RecoveryPointPolicy]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                recovery_group_id: str, 
+                recovery_point_policy: Optional[RecoveryPointPolicy] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.resiliencemanagement.models.RecoveryGroupsSetting(_Model):
         additional_groups: Optional[list[RecoveryGroup]]
         default_group: RecoveryGroup
@@ -3726,6 +3896,7 @@ namespace azure.mgmt.resiliencemanagement.models
         protection_solution_type: Optional[Union[str, ResourceProtectionSolutionType]]
         provisioning_state: Optional[Union[str, ProvisioningState]]
         recovery_group_action_settings: Optional[RecoveryGroupActionSettings]
+        recovery_group_id: Optional[str]
         resource_id: str
         retry_details: list[JobRetryDetails]
         start_time: datetime
@@ -3873,6 +4044,22 @@ namespace azure.mgmt.resiliencemanagement.models
         def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
+    class azure.mgmt.resiliencemanagement.models.RecoveryPlanRestoreContent(_Model):
+        recovery_point_policy: Optional[RecoveryPointPolicy]
+        resource_filter: Optional[RestoreResourceFilter]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                recovery_point_policy: Optional[RecoveryPointPolicy] = ..., 
+                resource_filter: Optional[RestoreResourceFilter] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
     class azure.mgmt.resiliencemanagement.models.RecoveryPlanState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         READY = "Ready"
         UNDER_EDIT = "UnderEdit"
@@ -3941,6 +4128,23 @@ namespace azure.mgmt.resiliencemanagement.models
     class azure.mgmt.resiliencemanagement.models.RecoveryResourceInclusionEligibility(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         CANNOT_BE_INCLUDED = "CannotBeIncluded"
         CAN_BE_INCLUDED = "CanBeIncluded"
+        UNSUPPORTED = "Unsupported"
+
+
+    class azure.mgmt.resiliencemanagement.models.RecoveryResourcePolicySet(_Model):
+        recovery_point_policy: Optional[RecoveryPointPolicy]
+        recovery_resource_ids: list[str]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                recovery_point_policy: Optional[RecoveryPointPolicy] = ..., 
+                recovery_resource_ids: list[str]
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.resiliencemanagement.models.RecoveryResourceProperties(_Model):
@@ -4003,6 +4207,24 @@ namespace azure.mgmt.resiliencemanagement.models
                 self, 
                 *, 
                 resiliency_type: str
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
+
+
+    class azure.mgmt.resiliencemanagement.models.RecoveryResourcesInput(_Model):
+        point_in_time: Optional[datetime]
+        recovery_point_id: Optional[str]
+        recovery_resource_id: str
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                point_in_time: Optional[datetime] = ..., 
+                recovery_point_id: Optional[str] = ..., 
+                recovery_resource_id: str
             ) -> None: ...
 
         @overload
@@ -4332,6 +4554,7 @@ namespace azure.mgmt.resiliencemanagement.models
 
 
     class azure.mgmt.resiliencemanagement.models.ResourceInclusionDisabledReason(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        NOT_RECOVERABLE_IN_TARGET_LOCATIONS = "NotRecoverableInTargetLocations"
         RESOURCE_ACTIVE_ACTIVE_PROTECTION = "ResourceActiveActiveProtection"
         RESOURCE_HIGHLY_AVAILABLE = "ResourceHighlyAvailable"
 
@@ -4407,6 +4630,8 @@ namespace azure.mgmt.resiliencemanagement.models
 
 
     class azure.mgmt.resiliencemanagement.models.ResourceProtectionSolutionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        AZURE_BACKUP_DATA_PROTECTION = "AzureBackupDataProtection"
+        AZURE_BACKUP_RECOVERY_SERVICES = "AzureBackupRecoveryServices"
         AZURE_COSMOS_DB = "AzureCosmosDB"
         AZURE_NATIVE = "AzureNative"
         AZURE_NET_APP_FILES = "AzureNetAppFiles"
@@ -4521,6 +4746,31 @@ namespace azure.mgmt.resiliencemanagement.models
 
     class azure.mgmt.resiliencemanagement.models.ResourceTypeCategories(str, Enum, metaclass=CaseInsensitiveEnumMeta):
         AZURE_SITE_RECOVERY_VMS_PRESENT = "AzureSiteRecoveryVMsPresent"
+
+
+    class azure.mgmt.resiliencemanagement.models.RestoreFilterType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        EXCLUDE = "Exclude"
+        INCLUDE = "Include"
+
+
+    class azure.mgmt.resiliencemanagement.models.RestoreResourceFilter(_Model):
+        filter_type: Union[str, RestoreFilterType]
+        recovery_groups: Optional[list[RecoveryGroupsInput]]
+        recovery_resources: Optional[list[RecoveryResourcesInput]]
+        workload_types: Optional[list[Union[str, WorkloadType]]]
+
+        @overload
+        def __init__(
+                self, 
+                *, 
+                filter_type: Union[str, RestoreFilterType], 
+                recovery_groups: Optional[list[RecoveryGroupsInput]] = ..., 
+                recovery_resources: Optional[list[RecoveryResourcesInput]] = ..., 
+                workload_types: Optional[list[Union[str, WorkloadType]]] = ...
+            ) -> None: ...
+
+        @overload
+        def __init__(self, mapping: Mapping[str, Any]) -> None: ...
 
 
     class azure.mgmt.resiliencemanagement.models.ServiceLevelResource(_Model):
@@ -5109,11 +5359,11 @@ namespace azure.mgmt.resiliencemanagement.models
         disk_encryption_set: Optional[TargetResourceSpec]
         identity: Optional[ManagedServiceIdentity]
         recovery_type: Optional[Union[str, RecoveryType]]
-        resource_group: TargetResourceSpec
-        storage_account: TargetResourceSpec
-        subnet: TargetResourceSpec
+        resource_group: Optional[TargetResourceSpec]
+        storage_account: Optional[TargetResourceSpec]
+        subnet: Optional[TargetResourceSpec]
         target_name_prefix: Optional[str]
-        virtual_network: TargetResourceSpec
+        virtual_network: Optional[TargetResourceSpec]
         workload_type: Literal[WorkloadType.AZURE_VM]
         zones: Optional[list[str]]
 
@@ -5124,11 +5374,11 @@ namespace azure.mgmt.resiliencemanagement.models
                 disk_encryption_set: Optional[TargetResourceSpec] = ..., 
                 identity: Optional[ManagedServiceIdentity] = ..., 
                 recovery_type: Optional[Union[str, RecoveryType]] = ..., 
-                resource_group: TargetResourceSpec, 
-                storage_account: TargetResourceSpec, 
-                subnet: TargetResourceSpec, 
+                resource_group: Optional[TargetResourceSpec] = ..., 
+                storage_account: Optional[TargetResourceSpec] = ..., 
+                subnet: Optional[TargetResourceSpec] = ..., 
                 target_name_prefix: Optional[str] = ..., 
-                virtual_network: TargetResourceSpec, 
+                virtual_network: Optional[TargetResourceSpec] = ..., 
                 zones: Optional[list[str]] = ...
             ) -> None: ...
 
@@ -5249,7 +5499,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -5259,7 +5509,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> DrillResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -5280,7 +5530,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'drill_run_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'drill_run_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -5291,7 +5541,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> DrillRunResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -5388,7 +5638,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_generate_report(
                 self, 
                 service_group_name: str, 
@@ -5517,7 +5767,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_resume(
                 self, 
                 service_group_name: str, 
@@ -5529,7 +5779,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'drill_run_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -5539,7 +5789,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> DrillRun: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -5626,7 +5876,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[Drill]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -5671,7 +5921,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'drill_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_resync_readiness_check(
                 self, 
                 service_group_name: str, 
@@ -5787,7 +6037,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'drill_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -5796,7 +6046,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> Drill: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -5852,7 +6102,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[Enrollment]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -5862,7 +6112,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'enrollment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -5872,7 +6122,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> Enrollment: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 resource_group_name: str, 
@@ -5923,7 +6173,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -5965,7 +6215,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_refresh_goal_resources(
                 self, 
                 service_group_name: str, 
@@ -6040,7 +6290,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[None]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6049,7 +6299,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> GoalAssignment: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6069,7 +6319,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'goal_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'goal_assignment_name', 'goal_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6079,7 +6329,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> GoalResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'goal_assignment_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6100,7 +6350,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'location', 'operation_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'location', 'operation_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 location: str, 
@@ -6118,7 +6368,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(self, **kwargs: Any) -> ItemPaged[Operation]: ...
 
 
@@ -6167,7 +6417,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[RecoveryConfigProfile]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name']}, api_versions_list=['2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name']}, api_versions_list=['2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -6213,7 +6463,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[RecoveryConfigProfile]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name', 'accept']}, api_versions_list=['2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_config_profile_name', 'accept']}, api_versions_list=['2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6223,7 +6473,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> RecoveryConfigProfile: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-11-30-preview', params_added_on={'2026-11-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6241,7 +6491,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'recovery_job_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'recovery_job_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6252,7 +6502,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> RecoveryJobResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6349,7 +6599,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[ArmResponseErrorResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'recovery_job_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'recovery_job_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_retry(
                 self, 
                 service_group_name: str, 
@@ -6361,7 +6611,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[ArmResponseErrorResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_job_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6371,7 +6621,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> RecoveryJob: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6389,7 +6639,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_check_readiness(
                 self, 
                 service_group_name: str, 
@@ -6436,7 +6686,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[RecoveryPlanActionBaseResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_failover_commit(
                 self, 
                 service_group_name: str, 
@@ -6446,8 +6696,44 @@ namespace azure.mgmt.resiliencemanagement.operations
                 **kwargs: Any
             ) -> LROPoller[RecoveryPlanActionBaseResponse]: ...
 
+        @overload
+        def begin_fetch_recovery_points(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[FetchRecoveryPointsRequest] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_fetch_recovery_points(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[FetchRecoveryPointsRequest] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_fetch_recovery_points(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[IO[bytes]] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_finalize(
                 self, 
                 service_group_name: str, 
@@ -6494,6 +6780,42 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[RecoveryPlanActionBaseResponse]: ...
 
         @overload
+        def begin_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[IO[bytes]] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
         def begin_test_failover(
                 self, 
                 service_group_name: str, 
@@ -6638,7 +6960,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[ValidateForRecoveryOperationBaseResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_validate_for_failover_commit(
                 self, 
                 service_group_name: str, 
@@ -6721,6 +7043,42 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[ValidateForRecoveryOperationBaseResponse]: ...
 
         @overload
+        def begin_validate_for_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_validate_for_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[RecoveryPlanRestoreContent] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
+        def begin_validate_for_restore(
+                self, 
+                service_group_name: str, 
+                recovery_plan_name: str, 
+                body: Optional[IO[bytes]] = None, 
+                *, 
+                content_type: str = "application/json", 
+                operation_id: str, 
+                **kwargs: Any
+            ) -> LROPoller[None]: ...
+
+        @overload
         def begin_validate_for_test_failover(
                 self, 
                 service_group_name: str, 
@@ -6757,7 +7115,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[ValidateForRecoveryOperationBaseResponse]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'operation_id', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_validate_for_test_failover_cleanup(
                 self, 
                 service_group_name: str, 
@@ -6810,7 +7168,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[RecoveryPlan]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_delete(
                 self, 
                 service_group_name: str, 
@@ -6852,7 +7210,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[RecoveryPlan]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6861,7 +7219,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> RecoveryPlan: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6881,7 +7239,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'recovery_resource_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6891,7 +7249,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> RecoveryResource: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'recovery_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6909,7 +7267,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> None: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'unified_resilience_item_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'unified_resilience_item_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 service_group_name: str, 
@@ -6918,7 +7276,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> UnifiedResilienceItem: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['service_group_name', 'api_version', 'skip_token', 'top', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list(
                 self, 
                 service_group_name: str, 
@@ -6971,7 +7329,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[UsagePlan]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def begin_delete(
                 self, 
                 resource_group_name: str, 
@@ -7013,7 +7371,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> LROPoller[UsagePlan]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'usage_plan_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def get(
                 self, 
                 resource_group_name: str, 
@@ -7022,7 +7380,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> UsagePlan: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'resource_group_name', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list_by_resource_group(
                 self, 
                 resource_group_name: str, 
@@ -7030,7 +7388,7 @@ namespace azure.mgmt.resiliencemanagement.operations
             ) -> ItemPaged[UsagePlan]: ...
 
         @distributed_trace
-        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview'])
+        @api_version_validation(method_added_on='2026-09-30-preview', params_added_on={'2026-09-30-preview': ['api_version', 'subscription_id', 'accept']}, api_versions_list=['2026-09-30-preview', '2026-10-01', '2026-10-31-preview', '2026-11-30-preview', '2026-12-30-preview', '2026-12-31-preview'])
         def list_by_subscription(self, **kwargs: Any) -> ItemPaged[UsagePlan]: ...
 
 
@@ -7138,6 +7496,19 @@ namespace azure.mgmt.resiliencemanagement.types
         scriptResourceId: str
 
 
+    class azure.mgmt.resiliencemanagement.types.CyberRecoveryRestoreReadinessStatus(TypedDict, total=False):
+        key "errorDetails": ForwardRef('ErrorDetail', module='types')
+        key "jobId": str
+        key "lastExecutedAt": str
+        key "operationStatus": Union[str, RecoveryOperationStatus]
+        key "triggeredBy": Union[str, JobTriggeredBy]
+        errorDetails: ErrorDetail
+        jobId: str
+        lastExecutedAt: str
+        operationStatus: Union[str, RecoveryOperationStatus]
+        triggeredBy: Union[str, JobTriggeredBy]
+
+
     class azure.mgmt.resiliencemanagement.types.CyberResiliencyGroupProperties(TypedDict, total=False):
         key "resiliencyType": Required[Literal[ResiliencyType.CYBER_RESILIENCY]]
         recoveryConfigProfileAssociations: list[RecoveryConfigProfileAssociation]
@@ -7145,8 +7516,10 @@ namespace azure.mgmt.resiliencemanagement.types
 
 
     class azure.mgmt.resiliencemanagement.types.CyberResiliencyPlanProperties(TypedDict, total=False):
+        key "latestRestoreReadinessStatus": ForwardRef('CyberRecoveryRestoreReadinessStatus', module='types')
         key "resiliencyType": Required[Literal[ResiliencyType.CYBER_RESILIENCY]]
         key "targetEnvironment": Required[TargetEnvironment]
+        latestRestoreReadinessStatus: CyberRecoveryRestoreReadinessStatus
         resiliencyType: Literal[ResiliencyType.CYBER_RESILIENCY]
         targetEnvironment: TargetEnvironment
 
@@ -7171,7 +7544,7 @@ namespace azure.mgmt.resiliencemanagement.types
         stagingStorageAccountResourceId: str
 
 
-    class azure.mgmt.resiliencemanagement.types.Drill(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.Drill(ProxyResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "name": str
@@ -7255,7 +7628,7 @@ namespace azure.mgmt.resiliencemanagement.types
         workloadConfig: WorkloadConfig
 
 
-    class azure.mgmt.resiliencemanagement.types.Enrollment(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.Enrollment(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('EnrollmentProperties', module='types')
@@ -7342,6 +7715,13 @@ namespace azure.mgmt.resiliencemanagement.types
         overriddenDefaultFault: FaultDetails
 
 
+    class azure.mgmt.resiliencemanagement.types.FetchRecoveryPointsRequest(TypedDict, total=False):
+        key "recoveryPointPolicy": ForwardRef('RecoveryPointPolicy', module='types')
+        recoveryGroups: list[RecoveryGroupsInput]
+        recoveryPointPolicy: RecoveryPointPolicy
+        recoveryResources: list[RecoveryResourcePolicySet]
+
+
     class azure.mgmt.resiliencemanagement.types.FileShareRecoveryConfig(TypedDict, total=False):
         key "copyOptions": Union[str, CopyOptions]
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
@@ -7357,7 +7737,7 @@ namespace azure.mgmt.resiliencemanagement.types
         workloadType: Literal[WorkloadType.AZURE_FILE_SHARE]
 
 
-    class azure.mgmt.resiliencemanagement.types.GoalAssignment(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.GoalAssignment(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('GoalAssignmentProperties', module='types')
@@ -7391,7 +7771,7 @@ namespace azure.mgmt.resiliencemanagement.types
         identity: AssociatedIdentity
 
 
-    class azure.mgmt.resiliencemanagement.types.GoalResource(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.GoalResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('GoalResourceProperties', module='types')
@@ -7504,7 +7884,7 @@ namespace azure.mgmt.resiliencemanagement.types
         vaultResourceId: str
 
 
-    class azure.mgmt.resiliencemanagement.types.ProxyResource(Resource):
+    class azure.mgmt.resiliencemanagement.types.ProxyResource(Resource, total=False):
         key "id": str
         key "name": str
         key "systemData": ForwardRef('SystemData', module='types')
@@ -7525,7 +7905,7 @@ namespace azure.mgmt.resiliencemanagement.types
         description: str
 
 
-    class azure.mgmt.resiliencemanagement.types.RecoveryConfigProfile(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.RecoveryConfigProfile(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('RecoveryConfigProfileProperties', module='types')
@@ -7552,7 +7932,7 @@ namespace azure.mgmt.resiliencemanagement.types
         key "recoveryPointPolicy": ForwardRef('RecoveryPointPolicy', module='types')
         key "targetScope": Required[TargetScope]
         key "workloadConfig": Required[WorkloadConfig]
-        key "workloadType": Required[Union[str, WorkloadType]]
+        key "workloadType": Union[str, WorkloadType]
         attentionReasons: list[str]
         effectiveConfiguration: EffectiveConfiguration
         needsAttention: bool
@@ -7563,7 +7943,7 @@ namespace azure.mgmt.resiliencemanagement.types
         workloadType: Union[str, WorkloadType]
 
 
-    class azure.mgmt.resiliencemanagement.types.RecoveryGroup(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.RecoveryGroup(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('RecoveryGroupProperties', module='types')
@@ -7621,13 +8001,20 @@ namespace azure.mgmt.resiliencemanagement.types
         resiliencyGroupProperties: RecoveryGroupResiliencyProperties
 
 
+    class azure.mgmt.resiliencemanagement.types.RecoveryGroupsInput(TypedDict, total=False):
+        key "recoveryGroupId": Required[str]
+        key "recoveryPointPolicy": ForwardRef('RecoveryPointPolicy', module='types')
+        recoveryGroupId: str
+        recoveryPointPolicy: RecoveryPointPolicy
+
+
     class azure.mgmt.resiliencemanagement.types.RecoveryGroupsSetting(TypedDict, total=False):
         key "defaultGroup": Required[RecoveryGroup]
         additionalGroups: list[RecoveryGroup]
         defaultGroup: RecoveryGroup
 
 
-    class azure.mgmt.resiliencemanagement.types.RecoveryPlan(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.RecoveryPlan(ProxyResource, total=False):
         key "id": str
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "name": str
@@ -7692,6 +8079,13 @@ namespace azure.mgmt.resiliencemanagement.types
         recoveryPlanResourceExcludedCount: int
 
 
+    class azure.mgmt.resiliencemanagement.types.RecoveryPlanRestoreContent(TypedDict, total=False):
+        key "recoveryPointPolicy": ForwardRef('RecoveryPointPolicy', module='types')
+        key "resourceFilter": ForwardRef('RestoreResourceFilter', module='types')
+        recoveryPointPolicy: RecoveryPointPolicy
+        resourceFilter: RestoreResourceFilter
+
+
     class azure.mgmt.resiliencemanagement.types.RecoveryPointPolicy(TypedDict, total=False):
         key "backupType": Required[list[Union[str, BackupType]]]
         key "endTime": str
@@ -7707,7 +8101,7 @@ namespace azure.mgmt.resiliencemanagement.types
         type: Union[str, RecoveryPointPolicyType]
 
 
-    class azure.mgmt.resiliencemanagement.types.RecoveryResource(ProxyResource):
+    class azure.mgmt.resiliencemanagement.types.RecoveryResource(ProxyResource, total=False):
         key "id": str
         key "name": str
         key "properties": ForwardRef('RecoveryResourceProperties', module='types')
@@ -7718,6 +8112,13 @@ namespace azure.mgmt.resiliencemanagement.types
         properties: RecoveryResourceProperties
         systemData: SystemData
         type: str
+
+
+    class azure.mgmt.resiliencemanagement.types.RecoveryResourcePolicySet(TypedDict, total=False):
+        key "recoveryPointPolicy": ForwardRef('RecoveryPointPolicy', module='types')
+        key "recoveryResourceIds": Required[list[str]]
+        recoveryPointPolicy: RecoveryPointPolicy
+        recoveryResourceIds: list[str]
 
 
     class azure.mgmt.resiliencemanagement.types.RecoveryResourceProperties(TypedDict, total=False):
@@ -7751,6 +8152,15 @@ namespace azure.mgmt.resiliencemanagement.types
         resourceProtectionSolutions: list[ResourceProtectionSolutionSettings]
         selectedProtectionSolutionSetting: ResourceBaseProtectionSolutionSetting
         selectedProtectionSolutionType: Union[str, ResourceProtectionSolutionType]
+
+
+    class azure.mgmt.resiliencemanagement.types.RecoveryResourcesInput(TypedDict, total=False):
+        key "pointInTime": str
+        key "recoveryPointId": str
+        key "recoveryResourceId": Required[str]
+        pointInTime: str
+        recoveryPointId: str
+        recoveryResourceId: str
 
 
     class azure.mgmt.resiliencemanagement.types.RegionalDrillProperties(TypedDict, total=False):
@@ -7925,6 +8335,8 @@ namespace azure.mgmt.resiliencemanagement.types
 
 
     class azure.mgmt.resiliencemanagement.types.ResourceProtectionSolutionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+        AZURE_BACKUP_DATA_PROTECTION = "AzureBackupDataProtection"
+        AZURE_BACKUP_RECOVERY_SERVICES = "AzureBackupRecoveryServices"
         AZURE_COSMOS_DB = "AzureCosmosDB"
         AZURE_NATIVE = "AzureNative"
         AZURE_NET_APP_FILES = "AzureNetAppFiles"
@@ -7970,6 +8382,14 @@ namespace azure.mgmt.resiliencemanagement.types
     class azure.mgmt.resiliencemanagement.types.ResourceStorageAccountProtectionSetting(TypedDict, total=False):
         key "protectionSolutionType": Required[Literal[ResourceProtectionSolutionType.AZURE_STORAGE_ACCOUNT]]
         protectionSolutionType: Literal[ResourceProtectionSolutionType.AZURE_STORAGE_ACCOUNT]
+
+
+    class azure.mgmt.resiliencemanagement.types.RestoreResourceFilter(TypedDict, total=False):
+        key "filterType": Required[Union[str, RestoreFilterType]]
+        filterType: Union[str, RestoreFilterType]
+        recoveryGroups: list[RecoveryGroupsInput]
+        recoveryResources: list[RecoveryResourcesInput]
+        workloadTypes: list[Union[str, WorkloadType]]
 
 
     class azure.mgmt.resiliencemanagement.types.ServiceLevelResource(TypedDict, total=False):
@@ -8055,7 +8475,7 @@ namespace azure.mgmt.resiliencemanagement.types
         comments: str
 
 
-    class azure.mgmt.resiliencemanagement.types.TrackedResource(Resource):
+    class azure.mgmt.resiliencemanagement.types.TrackedResource(Resource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -8079,7 +8499,7 @@ namespace azure.mgmt.resiliencemanagement.types
         resourcesToUpdate: list[RecoveryResource]
 
 
-    class azure.mgmt.resiliencemanagement.types.UsagePlan(TrackedResource):
+    class azure.mgmt.resiliencemanagement.types.UsagePlan(TrackedResource, total=False):
         key "id": str
         key "location": Required[str]
         key "name": str
@@ -8144,11 +8564,11 @@ namespace azure.mgmt.resiliencemanagement.types
         key "diskEncryptionSet": ForwardRef('TargetResourceSpec', module='types')
         key "identity": ForwardRef('ManagedServiceIdentity', module='types')
         key "recoveryType": Union[str, RecoveryType]
-        key "resourceGroup": Required[TargetResourceSpec]
-        key "storageAccount": Required[TargetResourceSpec]
-        key "subnet": Required[TargetResourceSpec]
+        key "resourceGroup": ForwardRef('TargetResourceSpec', module='types')
+        key "storageAccount": ForwardRef('TargetResourceSpec', module='types')
+        key "subnet": ForwardRef('TargetResourceSpec', module='types')
         key "targetNamePrefix": str
-        key "virtualNetwork": Required[TargetResourceSpec]
+        key "virtualNetwork": ForwardRef('TargetResourceSpec', module='types')
         key "workloadType": Required[Literal[WorkloadType.AZURE_VM]]
         diskEncryptionSet: TargetResourceSpec
         identity: ManagedServiceIdentity

@@ -42,6 +42,7 @@ if TYPE_CHECKING:
         InitialConfig,
         IsoDuration,
         JobStatus,
+        JobTriggeredBy,
         ManagedServiceIdentityType,
         ProvisioningState,
         RBACSetupMode,
@@ -63,6 +64,7 @@ if TYPE_CHECKING:
         ResourceProtectionStatus,
         ResourceReplicationRole,
         ResourceTypeCategories,
+        RestoreFilterType,
         SliType,
         SliTypeMatchState,
         SolutionDisplayName,
@@ -363,6 +365,40 @@ class CustomFaultDetails(TypedDict, total=False):
     """ID of ARM resource used for automation (e.g. Automation runbook URL). Required."""
 
 
+class CyberRecoveryRestoreReadinessStatus(TypedDict, total=False):
+    """Details of the most recent restore readiness check of a cyber recovery plan.
+
+    :ivar lastExecutedAt: The most recent execution time of the recovery orchestration plan in UTC.
+    :vartype lastExecutedAt: str
+    :ivar operationStatus: The status of the most recent execution of the recovery orchestration
+     plan. Known values are: "NotStarted", "ValidationInProgress", "InProgress", "Succeeded",
+     "CompletedWithWarning", "ValidationFailed", "Failed", and "Canceled".
+    :vartype operationStatus: Union[str, "RecoveryOperationStatus"]
+    :ivar errorDetails: Error details for the most recent execution of the recovery orchestration
+     plan.
+    :vartype errorDetails: "ErrorDetail"
+    :ivar jobId: The resource ID of the recovery job that ran the restore readiness check.
+    :vartype jobId: str
+    :ivar triggeredBy: Whether the restore readiness check was triggered by a user or by the
+     system. Known values are: "System" and "User".
+    :vartype triggeredBy: Union[str, "JobTriggeredBy"]
+    """
+
+    lastExecutedAt: str
+    """The most recent execution time of the recovery orchestration plan in UTC."""
+    operationStatus: Union[str, "RecoveryOperationStatus"]
+    """The status of the most recent execution of the recovery orchestration plan. Known values are:
+     \"NotStarted\", \"ValidationInProgress\", \"InProgress\", \"Succeeded\",
+     \"CompletedWithWarning\", \"ValidationFailed\", \"Failed\", and \"Canceled\"."""
+    errorDetails: "ErrorDetail"
+    """Error details for the most recent execution of the recovery orchestration plan."""
+    jobId: str
+    """The resource ID of the recovery job that ran the restore readiness check."""
+    triggeredBy: Union[str, "JobTriggeredBy"]
+    """Whether the restore readiness check was triggered by a user or by the system. Known values are:
+     \"System\" and \"User\"."""
+
+
 class CyberResiliencyGroupProperties(TypedDict, total=False):
     """Cyber resiliency properties for a recovery orchestration group.
 
@@ -389,12 +425,17 @@ class CyberResiliencyPlanProperties(TypedDict, total=False):
     :ivar targetEnvironment: The required subscriptions and locations where recovery is targeted.
      Required.
     :vartype targetEnvironment: "TargetEnvironment"
+    :ivar latestRestoreReadinessStatus: The status of the most recent restore readiness check of
+     the recovery plan.
+    :vartype latestRestoreReadinessStatus: "CyberRecoveryRestoreReadinessStatus"
     """
 
     resiliencyType: Required[Literal[ResiliencyType.CYBER_RESILIENCY]]
     """The resiliency type represented by these properties. Required. Cyber resiliency properties."""
     targetEnvironment: Required["TargetEnvironment"]
     """The required subscriptions and locations where recovery is targeted. Required."""
+    latestRestoreReadinessStatus: "CyberRecoveryRestoreReadinessStatus"
+    """The status of the most recent restore readiness check of the recovery plan."""
 
 
 class CyberResiliencyResourceProperties(TypedDict, total=False):
@@ -417,7 +458,7 @@ class CyberResiliencyResourceProperties(TypedDict, total=False):
      configuration profile override.
     :vartype recoveryConfigProfileId: str
     :ivar inclusionEligibility: The resource's eligibility for inclusion for the configured
-     targets. Known values are: "CanBeIncluded" and "CannotBeIncluded".
+     targets. Known values are: "CanBeIncluded", "CannotBeIncluded", and "Unsupported".
     :vartype inclusionEligibility: Union[str, "RecoveryResourceInclusionEligibility"]
     """
 
@@ -435,7 +476,7 @@ class CyberResiliencyResourceProperties(TypedDict, total=False):
     """The Azure resource identifier of the per-resource recovery configuration profile override."""
     inclusionEligibility: Union[str, "RecoveryResourceInclusionEligibility"]
     """The resource's eligibility for inclusion for the configured targets. Known values are:
-     \"CanBeIncluded\" and \"CannotBeIncluded\"."""
+     \"CanBeIncluded\", \"CannotBeIncluded\", and \"Unsupported\"."""
 
 
 class DiskReprotectInputDetails(TypedDict, total=False):
@@ -481,7 +522,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -498,7 +539,7 @@ class ProxyResource(Resource):
     """
 
 
-class Drill(ProxyResource):
+class Drill(ProxyResource, total=False):
     """Drill resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -667,7 +708,7 @@ class EffectiveConfiguration(TypedDict, total=False):
     """The effective workload configuration. Required."""
 
 
-class Enrollment(ProxyResource):
+class Enrollment(ProxyResource, total=False):
     """An enrollment that links a usage plan to a service group.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -868,6 +909,30 @@ class FaultProperties(TypedDict, total=False):
     """Custom Fault Details selected by user."""
 
 
+class FetchRecoveryPointsRequest(TypedDict, total=False):
+    """Optional scope and request-only recovery point policy overrides for fetching recovery points.
+    Overrides apply only to this request and do not modify the recovery plan or its saved recovery
+    configuration profiles.
+
+    :ivar recoveryPointPolicy: The request-wide recovery point policy override.
+    :vartype recoveryPointPolicy: "RecoveryPointPolicy"
+    :ivar recoveryGroups: Selected recovery groups and their optional recovery point policy
+     overrides.
+    :vartype recoveryGroups: list["RecoveryGroupsInput"]
+    :ivar recoveryResources: Selected sets of recovery resources, each with an optional shared
+     recovery point policy override.
+    :vartype recoveryResources: list["RecoveryResourcePolicySet"]
+    """
+
+    recoveryPointPolicy: "RecoveryPointPolicy"
+    """The request-wide recovery point policy override."""
+    recoveryGroups: list["RecoveryGroupsInput"]
+    """Selected recovery groups and their optional recovery point policy overrides."""
+    recoveryResources: list["RecoveryResourcePolicySet"]
+    """Selected sets of recovery resources, each with an optional shared recovery point policy
+     override."""
+
+
 class FileShareRecoveryConfig(TypedDict, total=False):
     """Recovery configuration for an Azure Files workload.
 
@@ -901,7 +966,7 @@ class FileShareRecoveryConfig(TypedDict, total=False):
     """The behavior when a copied file already exists. Known values are: \"Overwrite\" and \"Skip\"."""
 
 
-class GoalAssignment(ProxyResource):
+class GoalAssignment(ProxyResource, total=False):
     """A goal assignment resource in the Azure Resilience Management provider.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -975,7 +1040,7 @@ class GoalAssignmentPropertiesOfDrill(TypedDict, total=False):
     """Goal assignment id."""
 
 
-class GoalResource(ProxyResource):
+class GoalResource(ProxyResource, total=False):
     """A goal resource in the Azure Resilience Management provider.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1285,7 +1350,7 @@ class RecoveryActionRequest(TypedDict, total=False):
     """User-provided input for the action."""
 
 
-class RecoveryConfigProfile(ProxyResource):
+class RecoveryConfigProfile(ProxyResource, total=False):
     """A reusable, plan-scoped clean-room recovery configuration.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1331,9 +1396,9 @@ class RecoveryConfigProfileProperties(TypedDict, total=False):
     """Properties of a plan-scoped recovery configuration profile.
 
     :ivar workloadType: The workload type configured by this profile. This response-only value is
-     populated by the service from workloadConfig.workloadType. Required. Known values are:
-     "AzureVm", "SqlDatabaseInAzureVm", "SapHanaInAzureVm", "SapAseInAzureVm", "OracleInAzureVm",
-     and "AzureFileShare".
+     populated by the service from workloadConfig.workloadType. Known values are: "AzureVm",
+     "SqlDatabaseInAzureVm", "SapHanaInAzureVm", "SapAseInAzureVm", "OracleInAzureVm", and
+     "AzureFileShare".
     :vartype workloadType: Union[str, "WorkloadType"]
     :ivar targetScope: The subscription and location targeted by this profile. Required.
     :vartype targetScope: "TargetScope"
@@ -1353,9 +1418,9 @@ class RecoveryConfigProfileProperties(TypedDict, total=False):
     :vartype effectiveConfiguration: "EffectiveConfiguration"
     """
 
-    workloadType: Required[Union[str, "WorkloadType"]]
+    workloadType: Union[str, "WorkloadType"]
     """The workload type configured by this profile. This response-only value is populated by the
-     service from workloadConfig.workloadType. Required. Known values are: \"AzureVm\",
+     service from workloadConfig.workloadType. Known values are: \"AzureVm\",
      \"SqlDatabaseInAzureVm\", \"SapHanaInAzureVm\", \"SapAseInAzureVm\", \"OracleInAzureVm\", and
      \"AzureFileShare\"."""
     targetScope: Required["TargetScope"]
@@ -1376,7 +1441,7 @@ class RecoveryConfigProfileProperties(TypedDict, total=False):
     """The effective profile configuration resolved at read time."""
 
 
-class RecoveryGroup(ProxyResource):
+class RecoveryGroup(ProxyResource, total=False):
     """Represents a recovery orchestration group resource in the Azure Resilience Management provider
     namespace.
 
@@ -1504,6 +1569,29 @@ class RecoveryGroupProperties(TypedDict, total=False):
     """Resiliency-specific properties for the recovery orchestration group."""
 
 
+class RecoveryGroupsInput(TypedDict, total=False):
+    """Selects a recovery group in the recovery plan, with an optional request-only recovery point
+    policy override. Used by Restore, ValidateForRestore, and FetchRecoveryPoints.
+
+    :ivar recoveryGroupId: The GUID identifying the recovery group within the recovery plan.
+     Required.
+    :vartype recoveryGroupId: str
+    :ivar recoveryPointPolicy: A request-only recovery point policy for the selected recovery
+     group. An explicit resource recovery point selection takes precedence; this policy overrides
+     operation and profile defaults. Restore and ValidateForRestore Exclude filters cannot specify a
+     recovery group policy.
+    :vartype recoveryPointPolicy: "RecoveryPointPolicy"
+    """
+
+    recoveryGroupId: Required[str]
+    """The GUID identifying the recovery group within the recovery plan. Required."""
+    recoveryPointPolicy: "RecoveryPointPolicy"
+    """A request-only recovery point policy for the selected recovery group. An explicit resource
+     recovery point selection takes precedence; this policy overrides operation and profile
+     defaults. Restore and ValidateForRestore Exclude filters cannot specify a recovery group
+     policy."""
+
+
 class RecoveryGroupsSetting(TypedDict, total=False):
     """Settings for the recovery orchestration groups.
 
@@ -1521,7 +1609,7 @@ class RecoveryGroupsSetting(TypedDict, total=False):
     """Additional recovery orchestration group settings."""
 
 
-class RecoveryPlan(ProxyResource):
+class RecoveryPlan(ProxyResource, total=False):
     """Represents a recovery orchestration plan resource in the Azure Resilience Management provider
     namespace.
 
@@ -1674,6 +1762,31 @@ class RecoveryPlanPropertiesOfDrill(TypedDict, total=False):
     """Excluded resource count in RecoveryPlan."""
 
 
+class RecoveryPlanRestoreContent(TypedDict, total=False):
+    """Request options shared by Restore and ValidateForRestore. Selections and recovery point
+    policies apply only to this request and do not modify the recovery plan or its saved recovery
+    configuration profiles.
+
+    :ivar resourceFilter: An optional filter over the recovery plan's included resource catalog.
+     Omission selects all included resources.
+    :vartype resourceFilter: "RestoreResourceFilter"
+    :ivar recoveryPointPolicy: The operation-wide recovery point policy. An explicit resource
+     recoveryPointId or pointInTime takes precedence, followed by a recovery group policy, this
+     operation policy, the associated profile policy, and finally Latest. All overrides are
+     transient and do not modify saved profiles.
+    :vartype recoveryPointPolicy: "RecoveryPointPolicy"
+    """
+
+    resourceFilter: "RestoreResourceFilter"
+    """An optional filter over the recovery plan's included resource catalog. Omission selects all
+     included resources."""
+    recoveryPointPolicy: "RecoveryPointPolicy"
+    """The operation-wide recovery point policy. An explicit resource recoveryPointId or pointInTime
+     takes precedence, followed by a recovery group policy, this operation policy, the associated
+     profile policy, and finally Latest. All overrides are transient and do not modify saved
+     profiles."""
+
+
 class RecoveryPointPolicy(TypedDict, total=False):
     """Default recovery point selection for a recovery configuration profile.
 
@@ -1694,7 +1807,8 @@ class RecoveryPointPolicy(TypedDict, total=False):
      resolves the duration to absolute bounds at execution time without modifying the saved profile.
     :vartype lookbackDuration: str
     :ivar backupType: The explicit, non-empty list of unique backup mechanisms to consider. Random
-     selection cannot include Log, even when other mechanisms are also selected. Required.
+     selection cannot include a backup type that contains log backups, even when other mechanisms
+     are also selected. Required.
     :vartype backupType: list[Union[str, "BackupType"]]
     :ivar recoveryPointHealthStatus: The health filter for discrete recovery points. Omission means
      All. Log and point-in-time recovery candidates are not health-filtered. Known values are:
@@ -1720,14 +1834,15 @@ class RecoveryPointPolicy(TypedDict, total=False):
      absolute bounds at execution time without modifying the saved profile."""
     backupType: Required[list[Union[str, "BackupType"]]]
     """The explicit, non-empty list of unique backup mechanisms to consider. Random selection cannot
-     include Log, even when other mechanisms are also selected. Required."""
+     include a backup type that contains log backups, even when other mechanisms are also selected.
+     Required."""
     recoveryPointHealthStatus: Union[str, "RecoveryPointHealthStatus"]
     """The health filter for discrete recovery points. Omission means All. Log and point-in-time
      recovery candidates are not health-filtered. Known values are: \"HealthyOnly\",
      \"HealthyAndUnknown\", and \"All\"."""
 
 
-class RecoveryResource(ProxyResource):
+class RecoveryResource(ProxyResource, total=False):
     """RecoveryPlan Resource a AzureResilienceProviderHub resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1747,6 +1862,24 @@ class RecoveryResource(ProxyResource):
 
     properties: "RecoveryResourceProperties"
     """The resource-specific properties for this resource."""
+
+
+class RecoveryResourcePolicySet(TypedDict, total=False):
+    """Recovery resource selectors that share one optional request-only recovery point policy
+    override.
+
+    :ivar recoveryResourceIds: GUIDs identifying recovery resources within the recovery plan.
+     Required.
+    :vartype recoveryResourceIds: list[str]
+    :ivar recoveryPointPolicy: The recovery point policy override shared by the recovery resources
+     in this set.
+    :vartype recoveryPointPolicy: "RecoveryPointPolicy"
+    """
+
+    recoveryResourceIds: Required[list[str]]
+    """GUIDs identifying recovery resources within the recovery plan. Required."""
+    recoveryPointPolicy: "RecoveryPointPolicy"
+    """The recovery point policy override shared by the recovery resources in this set."""
 
 
 class RecoveryResourceProperties(TypedDict, total=False):
@@ -1789,7 +1922,7 @@ class RecoveryResourceProperties(TypedDict, total=False):
     :ivar selectedProtectionSolutionType: A setting that indicates the protection solution
      selected. Known values are: "None", "AzureNative", "AzureSiteRecovery", "CrossZoneVMRecovery",
      "CustomRunbook", "AzureTemplate", "AzureStorageAccount", "AzureServiceBus", "AzureNetAppFiles",
-     and "AzureCosmosDB".
+     "AzureCosmosDB", "AzureBackupRecoveryServices", and "AzureBackupDataProtection".
     :vartype selectedProtectionSolutionType: Union[str, "ResourceProtectionSolutionType"]
     :ivar selectedProtectionSolutionSetting: Resource protection solution settings of the
      protection solutions recovery orchestration resource is protected with.
@@ -1840,8 +1973,8 @@ class RecoveryResourceProperties(TypedDict, total=False):
     selectedProtectionSolutionType: Union[str, "ResourceProtectionSolutionType"]
     """A setting that indicates the protection solution selected. Known values are: \"None\",
      \"AzureNative\", \"AzureSiteRecovery\", \"CrossZoneVMRecovery\", \"CustomRunbook\",
-     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\", and
-     \"AzureCosmosDB\"."""
+     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\",
+     \"AzureCosmosDB\", \"AzureBackupRecoveryServices\", and \"AzureBackupDataProtection\"."""
     selectedProtectionSolutionSetting: "ResourceBaseProtectionSolutionSetting"
     """Resource protection solution settings of the protection solutions recovery orchestration
      resource is protected with."""
@@ -1854,6 +1987,40 @@ class RecoveryResourceProperties(TypedDict, total=False):
     """Error details associated with the resource."""
     resiliencyResourceProperties: "RecoveryResourceResiliencyProperties"
     """Resiliency-specific properties for the recovery resource."""
+
+
+class RecoveryResourcesInput(TypedDict, total=False):
+    """Selects a recovery resource within the plan by GUID. The service resolves its backup protected
+    items from the resource catalog. recoveryPointId and pointInTime are alternatives; the service
+    rejects a request containing both for the same resource. Either selection overrides group,
+    operation, and profile policies. When neither is supplied, policy precedence applies. Exclude
+    selectors must omit both.
+
+    :ivar recoveryResourceId: The GUID identifying the recovery resource within the selected
+     recovery plan. This is not an Azure resource ID or a backup protected item ID. Required.
+    :vartype recoveryResourceId: str
+    :ivar recoveryPointId: An optional recovery point name or full recovery point Azure resource
+     ID. The service verifies ownership against the selected resource's backup protected items.
+     Mutually exclusive with pointInTime and not allowed in Exclude filters.
+    :vartype recoveryPointId: str
+    :ivar pointInTime: An optional UTC timestamp for point-in-time recovery of the selected
+     resource. Mutually exclusive with recoveryPointId and not allowed in Exclude filters. The
+     service validates that the resource supports point-in-time recovery and that the timestamp is
+     recoverable.
+    :vartype pointInTime: str
+    """
+
+    recoveryResourceId: Required[str]
+    """The GUID identifying the recovery resource within the selected recovery plan. This is not an
+     Azure resource ID or a backup protected item ID. Required."""
+    recoveryPointId: str
+    """An optional recovery point name or full recovery point Azure resource ID. The service verifies
+     ownership against the selected resource's backup protected items. Mutually exclusive with
+     pointInTime and not allowed in Exclude filters."""
+    pointInTime: str
+    """An optional UTC timestamp for point-in-time recovery of the selected resource. Mutually
+     exclusive with recoveryPointId and not allowed in Exclude filters. The service validates that
+     the resource supports point-in-time recovery and that the timestamp is recoverable."""
 
 
 class RegionalDrillProperties(TypedDict, total=False):
@@ -2198,7 +2365,8 @@ class ResourceProtectionSolutionSettings(TypedDict, total=False):
     :ivar protectionSolutionType: A setting that indicates the resource protected with which
      recovery solution. Known values are: "None", "AzureNative", "AzureSiteRecovery",
      "CrossZoneVMRecovery", "CustomRunbook", "AzureTemplate", "AzureStorageAccount",
-     "AzureServiceBus", "AzureNetAppFiles", and "AzureCosmosDB".
+     "AzureServiceBus", "AzureNetAppFiles", "AzureCosmosDB", "AzureBackupRecoveryServices", and
+     "AzureBackupDataProtection".
     :vartype protectionSolutionType: Union[str, "ResourceProtectionSolutionType"]
     :ivar replicationMode: Replication mode configured for the protected resource. Known values
      are: "None", "ActiveActive", and "ActivePassive".
@@ -2241,8 +2409,8 @@ class ResourceProtectionSolutionSettings(TypedDict, total=False):
     protectionSolutionType: Union[str, "ResourceProtectionSolutionType"]
     """A setting that indicates the resource protected with which recovery solution. Known values are:
      \"None\", \"AzureNative\", \"AzureSiteRecovery\", \"CrossZoneVMRecovery\", \"CustomRunbook\",
-     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\", and
-     \"AzureCosmosDB\"."""
+     \"AzureTemplate\", \"AzureStorageAccount\", \"AzureServiceBus\", \"AzureNetAppFiles\",
+     \"AzureCosmosDB\", \"AzureBackupRecoveryServices\", and \"AzureBackupDataProtection\"."""
     replicationMode: Union[str, "ReplicationMode"]
     """Replication mode configured for the protected resource. Known values are: \"None\",
      \"ActiveActive\", and \"ActivePassive\"."""
@@ -2366,6 +2534,38 @@ class ResourceStorageAccountProtectionSetting(TypedDict, total=False):
     protectionSolutionType: Required[Literal[ResourceProtectionSolutionType.AZURE_STORAGE_ACCOUNT]]
     """A setting that indicates Azure Storage account protection. Required. Resource is protected with
      Azure Storage account customer-managed failover."""
+
+
+class RestoreResourceFilter(TypedDict, total=False):
+    """Selects included recovery plan resources by resource GUID, workload, or recovery group.
+    Criteria form a union, not an intersection. Exclude removes that union and cannot specify
+    recovery point IDs, point-in-time selections, or recovery group policy overrides.
+
+    :ivar filterType: Whether matching resources are included in or excluded from the request.
+     Required. Known values are: "Include" and "Exclude".
+    :vartype filterType: Union[str, "RestoreFilterType"]
+    :ivar recoveryResources: Recovery resource GUID selectors with optional per-resource recovery
+     point IDs or point-in-time selections. Duplicate recoveryResourceId values are not allowed.
+    :vartype recoveryResources: list["RecoveryResourcesInput"]
+    :ivar workloadTypes: Workload selectors combined with the recovery resource and recovery group
+     selectors by union.
+    :vartype workloadTypes: list[Union[str, "WorkloadType"]]
+    :ivar recoveryGroups: Recovery group selectors and optional request-only recovery point policy
+     overrides. Duplicate recoveryGroupId values are not allowed.
+    :vartype recoveryGroups: list["RecoveryGroupsInput"]
+    """
+
+    filterType: Required[Union[str, "RestoreFilterType"]]
+    """Whether matching resources are included in or excluded from the request. Required. Known values
+     are: \"Include\" and \"Exclude\"."""
+    recoveryResources: list["RecoveryResourcesInput"]
+    """Recovery resource GUID selectors with optional per-resource recovery point IDs or point-in-time
+     selections. Duplicate recoveryResourceId values are not allowed."""
+    workloadTypes: list[Union[str, "WorkloadType"]]
+    """Workload selectors combined with the recovery resource and recovery group selectors by union."""
+    recoveryGroups: list["RecoveryGroupsInput"]
+    """Recovery group selectors and optional request-only recovery point policy overrides. Duplicate
+     recoveryGroupId values are not allowed."""
 
 
 class ServiceLevelResource(TypedDict, total=False):
@@ -2590,7 +2790,7 @@ class TestFailoverCleanupRequest(TypedDict, total=False):
     """Comments for test failover cleanup."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource, total=False):
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2645,7 +2845,7 @@ class UpdateRecoveryResourcesRequest(TypedDict, total=False):
      orchestration plan."""
 
 
-class UsagePlan(TrackedResource):
+class UsagePlan(TrackedResource, total=False):
     """A usage plan resource for Resiliency feature billing.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2799,13 +2999,13 @@ class VmRecoveryConfig(TypedDict, total=False):
     :vartype recoveryType: Union[str, "RecoveryType"]
     :ivar targetNamePrefix: The prefix used when naming recovered virtual machines.
     :vartype targetNamePrefix: str
-    :ivar resourceGroup: The target resource group. Required.
+    :ivar resourceGroup: The target resource group.
     :vartype resourceGroup: "TargetResourceSpec"
-    :ivar virtualNetwork: The target virtual network. Required.
+    :ivar virtualNetwork: The target virtual network.
     :vartype virtualNetwork: "TargetResourceSpec"
-    :ivar subnet: The target subnet. Required.
+    :ivar subnet: The target subnet.
     :vartype subnet: "TargetResourceSpec"
-    :ivar storageAccount: The target storage account. Required.
+    :ivar storageAccount: The target storage account.
     :vartype storageAccount: "TargetResourceSpec"
     :ivar workloadType: The workload type represented by this configuration. Required. An Azure
      virtual machine workload.
@@ -2823,14 +3023,14 @@ class VmRecoveryConfig(TypedDict, total=False):
      are: \"CreateNewVM\", \"AlternateLocation\", \"RestoreAsDisks\", and \"RestoreAsFiles\"."""
     targetNamePrefix: str
     """The prefix used when naming recovered virtual machines."""
-    resourceGroup: Required["TargetResourceSpec"]
-    """The target resource group. Required."""
-    virtualNetwork: Required["TargetResourceSpec"]
-    """The target virtual network. Required."""
-    subnet: Required["TargetResourceSpec"]
-    """The target subnet. Required."""
-    storageAccount: Required["TargetResourceSpec"]
-    """The target storage account. Required."""
+    resourceGroup: "TargetResourceSpec"
+    """The target resource group."""
+    virtualNetwork: "TargetResourceSpec"
+    """The target virtual network."""
+    subnet: "TargetResourceSpec"
+    """The target subnet."""
+    storageAccount: "TargetResourceSpec"
+    """The target storage account."""
     workloadType: Required[Literal[WorkloadType.AZURE_VM]]
     """The workload type represented by this configuration. Required. An Azure virtual machine
      workload."""
