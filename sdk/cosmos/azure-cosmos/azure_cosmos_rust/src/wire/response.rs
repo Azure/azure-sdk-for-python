@@ -80,6 +80,7 @@ pub(super) fn tuple_from_result_with_fault_diagnostics<'py>(
 enum SuccessKind {
     Point,
     ItemFeed,
+    ReadMany,
 }
 
 /// Turn the result of an operation that returns one response into a response
@@ -243,14 +244,17 @@ fn backend_response_tuple_from_success<'py>(
     let status = response.status();
     let (status_code, sub_status) = status_code_and_sub_status(status);
     let diagnostics = record_response_diagnostics(py, response.diagnostics());
-    let item_feed = matches!(kind, SuccessKind::ItemFeed);
+    let item_feed = !matches!(kind, SuccessKind::Point);
     // These headers come from the driver's typed response headers, not from
     // the raw HTTP headers.
     let driver_headers = response.headers();
     let response_headers = response_headers_dict(py, driver_headers)?;
     if item_feed {
         let charge = response.diagnostics_ref().total_request_charge();
-        if driver_headers.request_charge.is_some() || f64::from(charge) > 0.0 {
+        // A charged retry cannot establish the cost of a read_items page with no charge.
+        if driver_headers.request_charge.is_some()
+            || (matches!(kind, SuccessKind::ItemFeed) && f64::from(charge) > 0.0)
+        {
             response_headers.set_item("x-ms-request-charge", charge.to_string())?;
         }
     }
@@ -341,7 +345,7 @@ pub(super) fn read_many_page<'py>(
     result: Result<CosmosResponse, CosmosError>,
 ) -> PyResult<Bound<'py, PyTuple>> {
     match result {
-        Ok(response) => backend_response_tuple_from_success(py, response, SuccessKind::ItemFeed),
+        Ok(response) => backend_response_tuple_from_success(py, response, SuccessKind::ReadMany),
         Err(error) => tuple_from_result(py, Err(error)),
     }
 }

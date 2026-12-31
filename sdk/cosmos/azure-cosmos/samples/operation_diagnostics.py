@@ -18,8 +18,8 @@ from azure.cosmos.exceptions import CosmosHttpResponseError
 
 
 def print_summary(result):
-    print("Request charge:", result.get_response_headers().get("x-ms-request-charge"))
     if result.diagnostics is not None:
+        print("Request charge (RU):", result.diagnostics.request_charge)
         print("Duration (ms):", result.diagnostics.duration_ms)
 
 

@@ -104,6 +104,9 @@ class _Snapshot(Protocol):
 
 
 class _LogDiagnostics(Protocol):
+    @property
+    def charge(self) -> Optional[float]: ...
+
     def last_reply(self, status: int) -> Optional[tuple[Optional[str], Optional[bool]]]: ...
 
     def take(self, previous: Optional[_Snapshot]) -> tuple[_LogDiagnostics, _Snapshot, bool, bool, bool]: ...
@@ -458,7 +461,7 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         self.last_response_status: Optional[int] = None
         self.last_response_activity: Optional[str] = None
         self.last_failure: Optional[tuple[int, Optional[str], Optional[bool], Optional[str | float]]] = None
-        self.charge: Optional[str | float] = None
+        self.charge: Optional[float] = None
         self.server_duration_ms: Optional[str | float] = None
         self.pager: Optional[ref[_DiagnosticsMixin]] = None
         self.status: Optional[int] = None
@@ -494,15 +497,18 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
             state["snapshot"] = _PortableSnapshot(self.snapshot)
         return None, state
 
-    def add_snapshot(self, snapshot: Optional[_LogDiagnostics]) -> None:
+    def add_snapshot(self, snapshot: Optional[_LogDiagnostics]) -> Optional[float]:
         self._latest = None
         if snapshot is None:
             self.missing = True
-            return
+            return None
         try:
             self._latest, self.snapshot, self.throttled, self.failed_over, self.retried = snapshot.take(self.snapshot)
+            # Only this response's total is new. The merged snapshot includes earlier responses.
+            return _number(self._latest.charge)
         except _logging_errors():
             self.missing = True
+            return None
 
     def recover_reply(self, status: int) -> None:
         # Only consult this response's context, never an earlier page or retry.
@@ -519,13 +525,25 @@ class _Summary:  # pylint: disable=too-many-instance-attributes
         except _logging_errors():
             self.missing = True
 
+    def _requires_complete_charge(self) -> bool:
+        # A retry charge cannot stand in for a missing response charge.
+        if self.operation in ("get_throughput", "begin_replace_throughput", "read_offer"):
+            return True
+        return self.operation == "read_items" and self.status is not None and 200 <= self.status < 300
+
+    def record_charge(self, header: Optional[float], total: Optional[float]) -> Optional[float]:
+        current = total if total is not None else header
+        if header is None and self._requires_complete_charge():
+            current = None
+        if self.responses == 1:
+            self.charge = current
+        elif self.charge is not None:
+            self.charge = self.charge + current if current is not None else None
+        return current
+
     def _request_charge(self) -> Optional[float]:
         charge = _number(self.charge)
-        # For throughput operations, the diagnostics total adds up only the charges it knows,
-        # so it can't be used as the total when a response had no charge.
-        if self.operation in ("get_throughput", "begin_replace_throughput", "read_offer"):
-            return charge
-        if charge is not None or self.snapshot is None or self.missing:
+        if charge is not None or self._requires_complete_charge() or self.snapshot is None or self.missing:
             return charge
         try:
             return _number(_Facts(*self.snapshot.facts()).charge)
@@ -702,27 +720,22 @@ def record_transport_failure(
 def record_response(
     status: Optional[int], sub_status: Optional[int], headers: Mapping[str, Any], count: Optional[int],
     snapshot: Optional[_LogDiagnostics] = None, received: Optional[bool] = None,
-) -> None:
+) -> Optional[float]:
+    # Return a charge only when retries make the total differ from the one in the headers.
     summary = _CURRENT.get()
     if summary is None:
-        return
+        return None
     summary.status = status
     summary.responses += 1
     summary.sub_status = sub_status
     summary.received = received
     summary.server_duration_ms = headers.get("x-ms-request-duration-ms")
-    charge = headers.get("x-ms-request-charge")
-    current = _number(charge)
-    if summary.responses == 1:
-        summary.charge = charge
-    else:
-        previous = _number(summary.charge)
-        summary.charge = previous + current if previous is not None and current is not None else None
+    current = _number(headers.get("x-ms-request-charge"))
+    contribution = summary.record_charge(current, summary.add_snapshot(snapshot))
     if summary.responses == 1:
         summary.requests = count
     elif summary.requests is not None:
         summary.requests = summary.requests + count if count is not None else None
-    summary.add_snapshot(snapshot)
     activity = headers.get("x-ms-activity-id")
     summary.activity_id = activity if isinstance(activity, str) else None
     # A buffered query page can carry a zero charge without a new service request.
@@ -740,6 +753,7 @@ def record_response(
         summary.last_response_activity = summary.activity_id
     if status is not None and status >= 400:
         summary.last_failure = (status, summary.activity_id, summary.received, summary.server_duration_ms)
+    return contribution if current is not None and contribution != current else None
 
 
 def _is_argument_error(error: Exception, summary: _Summary) -> bool:

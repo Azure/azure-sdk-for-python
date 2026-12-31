@@ -238,8 +238,10 @@ All three raise `CosmosHttpResponseError`. If your app catches
 ### Query metrics
 
 `populate_query_metrics` asks the service how it ran a query, such as how long
-it took and how many documents it read. It doesn't break down the cost. For
-the cost in request units, read `x-ms-request-charge` from the response headers.
+it took and how many documents it read. It doesn't break down the cost.
+After each page fetch, read `pager.diagnostics.request_charge` for the known
+cost in request units (RU), including retries. To get the cost of the query,
+add each page's charge once.
 
 Only `query_items` accepts this option. Every other call raises `TypeError`, so
 remove it there.

@@ -177,7 +177,12 @@ class _Response:
                 self.request_charge = diagnostics[4]
                 diagnostic_headers = self.headers.copy()
                 diagnostic_headers["x-ms-request-charge"] = self.request_charge
-            record_response(self.status_code, self.sub_status, diagnostic_headers, count, snapshot, received)
+            charge_override = record_response(
+                self.status_code, self.sub_status, diagnostic_headers, count, snapshot, received
+            )
+            # Throughput pollers accumulate the same retry-inclusive charge across separate operations.
+            if charge_override is not None:
+                self.request_charge = str(charge_override)
         charge = self.headers.get("x-ms-request-charge")
         if charge is not None and not isinstance(charge, str):
             self.headers["x-ms-request-charge"] = str(float(charge))

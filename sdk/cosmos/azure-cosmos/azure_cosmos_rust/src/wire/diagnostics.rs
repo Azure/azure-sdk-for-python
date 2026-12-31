@@ -132,6 +132,7 @@ fn host_metrics(summary: &str) -> Option<HostMetrics> {
 pub(super) struct LogDiagnostics {
     driver_wall_ms: Option<f64>,
     context: Option<Arc<DiagnosticsContext>>,
+    #[pyo3(get)]
     pub(super) charge: Option<f64>,
 }
 

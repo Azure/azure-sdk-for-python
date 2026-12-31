@@ -103,6 +103,10 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
                     "userConsistencyPolicy": {"defaultConsistencyLevel": "Session"},
                     "queryEngineConfiguration": "{}",
                 }
+            elif data_reply and path.startswith("/offers/"):
+                status, body, headers = data_reply("read_offer", self.headers)
+                self._reply(status, body, headers=headers)
+                return
             elif data_reply and path in ("/dbs", "/dbs/db/colls", "/dbs/db/colls/coll/docs"):
                 operation = {"/dbs": "databases", "/dbs/db/colls": "containers"}.get(path, "change_feed")
                 status, body, headers = data_reply(operation, self.headers)
@@ -149,6 +153,14 @@ def failover_gateway(error_code, *, always_fail=False, read_headers=None, write_
             else:
                 status, body = 404, {"message": "unexpected resource"}
             self._reply(status, body, etag=etag)
+
+        def do_PUT(self):
+            if data_reply and self.path.startswith("/offers/"):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                status, body, headers = data_reply("replace_offer", self.headers)
+                self._reply(status, body, headers=headers)
+            else:
+                self.send_error(501)
 
         def do_POST(self):
             if self.path.rstrip("/").endswith("/operations/partitionkeydelete"):

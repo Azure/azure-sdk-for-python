@@ -726,6 +726,7 @@ or the read fails, keep the token and check again later.
 `get_response_headers()` reports the total request charge in request units
 (RU) for the operation. This includes resource lookups, all pages of throughput
 settings, recovery reads, the replacement and subsequent status checks.
+It also includes charges reported on retries.
 
 If a response does not report its charge, the total is unknown. The returned
 headers omit `x-ms-request-charge`, and `diagnostics.request_charge` is `None`.
@@ -1425,14 +1426,18 @@ retried it or contacted another region. You don't need to turn on logging before
 
 ```python
 order = orders.read_item("order-42", partition_key="customer-17")
-print(order.get_response_headers().get("x-ms-request-charge"))
 if order.diagnostics is not None:
+    print(order.diagnostics.request_charge)
     print(order.diagnostics)
 ```
 
 Printing `order.diagnostics` builds a troubleshooting report. When available, it includes the regions
 contacted, request attempts, and request charge. The report format can change. Use properties such as
 `order.diagnostics.duration_ms` in application code instead of parsing the report.
+
+`order.diagnostics.request_charge` includes known charges from all attempts.
+For example, if a throttled attempt costs 0.75 RU and the retry costs 1.50 RU,
+the read costs 2.25 RU. Don't add the response header to this total.
 
 If the service rejects the read, inspect `diagnostics` on the `CosmosHttpResponseError` exception.
 For queries, inspect `pager.diagnostics` and `pager.get_response_headers()` after each fetch.
