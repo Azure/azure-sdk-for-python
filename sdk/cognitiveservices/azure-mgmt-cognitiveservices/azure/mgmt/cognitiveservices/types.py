@@ -376,7 +376,7 @@ class Resource(TypedDict, total=False):
     """Azure Resource Manager metadata containing createdBy and modifiedBy information."""
 
 
-class ProxyResource(Resource):
+class ProxyResource(Resource, total=False):
     """Proxy Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -393,7 +393,7 @@ class ProxyResource(Resource):
     """
 
 
-class Account(ProxyResource):
+class Account(ProxyResource, total=False):
     """Cognitive Services account is an Azure resource representing the provisioned account, it's
     type, location and SKU.
 
@@ -440,7 +440,7 @@ class Account(ProxyResource):
     """Identity for the resource."""
 
 
-class AccountCostControl(ProxyResource):
+class AccountCostControl(ProxyResource, total=False):
     """A budget that measures consumption and optionally alerts or blocks requests within an account.
     Reading, deleting, and enforcing stored identity selections requires
     Microsoft.CognitiveServices/CostControlsByIdentity registration.
@@ -838,7 +838,7 @@ class AccountProperties(TypedDict, total=False):
      subscription registration."""
 
 
-class AdapterDeployment(ProxyResource):
+class AdapterDeployment(ProxyResource, total=False):
     """An independently managed LoRA adapter attached to a managed compute deployment.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -942,7 +942,7 @@ class AdapterDeploymentProperties(TypedDict, total=False):
     """Information about the most recently requested lifecycle operation."""
 
 
-class AgentApplication(ProxyResource):
+class AgentApplication(ProxyResource, total=False):
     """Agent Application resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -964,7 +964,7 @@ class AgentApplication(ProxyResource):
     """[Required] Additional attributes of the entity. Required."""
 
 
-class AgentDeployment(ProxyResource):
+class AgentDeployment(ProxyResource, total=False):
     """Agent Deployment resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -1001,7 +1001,7 @@ class ResourceBase(TypedDict, total=False):
     """Tag dictionary. Tags can be added, removed, and updated."""
 
 
-class AgenticApplicationProperties(ResourceBase):
+class AgenticApplicationProperties(ResourceBase, total=False):
     """Resource type representing an agentic application as a management construct.
 
     :ivar description: The asset description text.
@@ -1281,7 +1281,7 @@ class ApplicationTrafficRoutingPolicy(TypedDict, total=False):
     """Gets or sets the collection of traffic routing rules."""
 
 
-class ArcDeployment(ProxyResource):
+class ArcDeployment(ProxyResource, total=False):
     """Cognitive Services account Arc deployment, backed by customer-managed Arc-enabled Kubernetes
     resources.
 
@@ -1629,7 +1629,7 @@ class AssignedIdentity(TypedDict, total=False):
      \"Updating\", \"Succeeded\", \"Failed\", \"Canceled\", and \"Deleting\"."""
 
 
-class AttachedAksCluster(ProxyResource):
+class AttachedAksCluster(ProxyResource, total=False):
     """An existing Azure Kubernetes Service cluster attached to a Cognitive Services account.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2192,7 +2192,7 @@ class CallRateLimit(TypedDict, total=False):
     rules: list["ThrottlingRule"]
 
 
-class CapabilityHost(ProxyResource):
+class CapabilityHost(ProxyResource, total=False):
     """Azure Resource Manager resource envelope.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2214,7 +2214,7 @@ class CapabilityHost(ProxyResource):
     """[Required] Additional attributes of the entity. Required."""
 
 
-class CapabilityHostProperties(ResourceBase):
+class CapabilityHostProperties(ResourceBase, total=False):
     """CapabilityHostProperties.
 
     :ivar description: The asset description text.
@@ -2425,7 +2425,7 @@ class CommitmentPeriod(TypedDict, total=False):
     """Commitment period end date."""
 
 
-class CommitmentPlan(ProxyResource):
+class CommitmentPlan(ProxyResource, total=False):
     """Cognitive Services account commitment plan.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2467,7 +2467,7 @@ class CommitmentPlan(ProxyResource):
     """The resource model definition representing SKU."""
 
 
-class CommitmentPlanAccountAssociation(ProxyResource):
+class CommitmentPlanAccountAssociation(ProxyResource, total=False):
     """The commitment plan association.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -2587,7 +2587,7 @@ class CommitmentQuota(TypedDict, total=False):
     """Commitment quota unit."""
 
 
-class Compute(ProxyResource):
+class Compute(ProxyResource, total=False):
     """Cognitive Services compute resource. Supports polymorphic compute types (Cluster,
     ContainerInstance) via the computeType discriminator in properties.
 
@@ -2722,7 +2722,7 @@ class ConnectionPersonalAccessToken(TypedDict, total=False):
     pat: str
 
 
-class ConnectionPropertiesV2BasicResource(ProxyResource):
+class ConnectionPropertiesV2BasicResource(ProxyResource, total=False):
     """Connection base resource schema.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3099,19 +3099,20 @@ class CostControlNotificationPatch(TypedDict, total=False):
 
 
 class CostControlPatch(TypedDict, total=False):
-    """A partial budget update. Omitting properties preserves all existing budget properties. Setting
-    properties to null or an empty object ({}) clears all existing budget properties. A non-empty
-    properties object updates the supplied fields according to their merge semantics; omitted
-    fields retain their existing values.
+    """A partial budget update. The properties member is required; omitting it returns HTTP 400.
+    Setting properties to null or an empty object ({}) resets optional settings while preserving
+    required budget properties. A non-empty properties object updates the supplied fields according
+    to their merge semantics; omitted fields retain their existing values.
 
-    :ivar properties: The budget properties to update. Omission preserves existing properties. Null
-     or an empty object ({}) clears all existing properties.
+    :ivar properties: The budget properties to update. This member is required; omitting it returns
+     HTTP 400. Null or an empty object ({}) resets optional settings while preserving required
+     budget properties.
     :vartype properties: "CostControlPatchProperties"
     """
 
     properties: Optional["CostControlPatchProperties"]
-    """The budget properties to update. Omission preserves existing properties. Null or an empty
-     object ({}) clears all existing properties."""
+    """The budget properties to update. This member is required; omitting it returns HTTP 400. Null or
+     an empty object ({}) resets optional settings while preserving required budget properties."""
 
 
 class CostControlPatchProperties(TypedDict, total=False):
@@ -3340,7 +3341,7 @@ class RaiBlocklistConfig(TypedDict, total=False):
     """If blocking would occur."""
 
 
-class CustomBlocklistConfig(RaiBlocklistConfig):
+class CustomBlocklistConfig(RaiBlocklistConfig, total=False):
     """Gets or sets the source to which filter applies.
 
     :ivar blocklistName: Name of ContentFilter.
@@ -3481,7 +3482,7 @@ class CustomKeysConnectionProperties(TypedDict, total=False):
     """Authentication type of the connection target. Required. CUSTOM_KEYS."""
 
 
-class DefenderForAISetting(ProxyResource):
+class DefenderForAISetting(ProxyResource, total=False):
     """The Defender for AI resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3523,7 +3524,7 @@ class DefenderForAISettingProperties(TypedDict, total=False):
     """Defender for AI state on the AI resource. Known values are: \"Disabled\" and \"Enabled\"."""
 
 
-class Deployment(ProxyResource):
+class Deployment(ProxyResource, total=False):
     """Cognitive Services account deployment.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3759,7 +3760,7 @@ class Encryption(TypedDict, total=False):
      \"Microsoft.CognitiveServices\" and \"Microsoft.KeyVault\"."""
 
 
-class EncryptionScope(ProxyResource):
+class EncryptionScope(ProxyResource, total=False):
     """Cognitive Services EncryptionScope.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -3789,7 +3790,7 @@ class EncryptionScope(ProxyResource):
     """Resource tags."""
 
 
-class EncryptionScopeProperties(Encryption):
+class EncryptionScopeProperties(Encryption, total=False):
     """Properties to EncryptionScope.
 
     :ivar keyVaultProperties: Properties of KeyVault.
@@ -4196,7 +4197,7 @@ class ManagedClusterAgentHostingConfiguration(TypedDict, total=False):
      endpoint must be reachable from the workload network. Required."""
 
 
-class ManagedComputeDeployment(ProxyResource):
+class ManagedComputeDeployment(ProxyResource, total=False):
     """Cognitive Services account managed compute deployment, backed by managed compute (GPU)
     resources.
 
@@ -4520,7 +4521,7 @@ class ManagedNetworkSettings(TypedDict, total=False):
      \"Updating\", \"Succeeded\", \"Failed\", \"Deleting\", and \"Deleted\"."""
 
 
-class ManagedNetworkSettingsBasicResource(Resource):
+class ManagedNetworkSettingsBasicResource(Resource, total=False):
     """ManagedNetworkSettingsBasicResource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -4542,7 +4543,7 @@ class ManagedNetworkSettingsBasicResource(Resource):
     """Managed Network settings for a cognitive services account."""
 
 
-class ManagedNetworkSettingsEx(ManagedNetworkSettings):
+class ManagedNetworkSettingsEx(ManagedNetworkSettings, total=False):
     """ManagedNetworkSettingsEx.
 
     :ivar isolationMode: Isolation mode for the managed network of a cognitive services account.
@@ -4592,7 +4593,7 @@ class ManagedNetworkSettingsProperties(TypedDict, total=False):
      \"Succeeded\", \"Failed\", \"Deleting\", and \"Deleted\"."""
 
 
-class ManagedNetworkSettingsPropertiesBasicResource(ProxyResource):  # pylint: disable=name-too-long
+class ManagedNetworkSettingsPropertiesBasicResource(ProxyResource, total=False):  # pylint: disable=name-too-long
     """Concrete proxy resource types can be created by aliasing this type using a specific property
     type.
 
@@ -4941,7 +4942,7 @@ class OrganizationSharedBuiltInAuthorizationPolicy(TypedDict, total=False):  # p
     """Authorization scheme type. Required. Claim-based, requires membership in the tenant."""
 
 
-class OutboundRuleBasicResource(ProxyResource):
+class OutboundRuleBasicResource(ProxyResource, total=False):
     """Concrete proxy resource types can be created by aliasing this type using a specific property
     type.
 
@@ -5095,7 +5096,7 @@ class PatchResourceTags(TypedDict, total=False):
     """Resource tags."""
 
 
-class PatchResourceTagsAndSku(PatchResourceTags):
+class PatchResourceTagsAndSku(PatchResourceTags, total=False):
     """The object being used to update tags and sku of a resource, in general used for PATCH
     operations.
 
@@ -5143,7 +5144,7 @@ class PrivateEndpoint(TypedDict, total=False):
     """The resource identifier of the private endpoint."""
 
 
-class PrivateEndpointConnection(ProxyResource):
+class PrivateEndpointConnection(ProxyResource, total=False):
     """The Private Endpoint Connection resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5280,7 +5281,7 @@ class PrivateLinkServiceConnectionState(TypedDict, total=False):
     """A message indicating if changes on the service provider require any updates on the consumer."""
 
 
-class Project(ProxyResource):
+class Project(ProxyResource, total=False):
     """Cognitive Services project is an Azure resource representing the provisioned account's project,
     it's type, location and SKU.
 
@@ -5319,7 +5320,7 @@ class Project(ProxyResource):
     """Identity for the resource."""
 
 
-class ProjectCapabilityHost(ProxyResource):
+class ProjectCapabilityHost(ProxyResource, total=False):
     """Azure Resource Manager resource envelope for Project CapabilityHost.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5376,7 +5377,7 @@ class ProjectCapabilityHostProperties(TypedDict, total=False):
      \"Canceled\", \"Creating\", \"Updating\", and \"Deleting\"."""
 
 
-class ProjectCostControl(ProxyResource):
+class ProjectCostControl(ProxyResource, total=False):
     """A budget that measures consumption and optionally alerts or blocks requests within its owning
     Foundry project. Reading, deleting, and enforcing stored identity selections requires
     Microsoft.CognitiveServices/CostControlsByIdentity registration.
@@ -5467,7 +5468,7 @@ class QuotaLimit(TypedDict, total=False):
     rules: list["ThrottlingRule"]
 
 
-class QuotaTier(ProxyResource):
+class QuotaTier(ProxyResource, total=False):
     """The quota tier information for the subscription.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5942,7 +5943,7 @@ class RaiAcsToolInterventionPoint(TypedDict, total=False):
      path. Known values are: \"$snap.tool_call.name\" and \"$.tool_call.name\"."""
 
 
-class RaiBinding(ProxyResource):
+class RaiBinding(ProxyResource, total=False):
     """An account-scoped binding from an Azure resource to an Agent Control Specification policy.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -5990,7 +5991,7 @@ class RaiBindingProperties(TypedDict, total=False):
     """The same-account Agent Control Specification policy name targeted by the binding. Required."""
 
 
-class RaiBlocklist(ProxyResource):
+class RaiBlocklist(ProxyResource, total=False):
     """Cognitive Services RaiBlocklist.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6020,7 +6021,7 @@ class RaiBlocklist(ProxyResource):
     """Resource tags."""
 
 
-class RaiBlocklistItem(ProxyResource):
+class RaiBlocklistItem(ProxyResource, total=False):
     """Cognitive Services RaiBlocklist Item.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6320,7 +6321,7 @@ class RaiEgressSecretRef(TypedDict, total=False):
      {value}\"."""
 
 
-class RaiExternalSafetyProviderSchema(ProxyResource):
+class RaiExternalSafetyProviderSchema(ProxyResource, total=False):
     """Cognitive Services Rai External Safety provider Schema.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6409,7 +6410,7 @@ class RaiMonitorConfig(TypedDict, total=False):
     """The identity client Id to access the storage."""
 
 
-class RaiPolicy(ProxyResource):
+class RaiPolicy(ProxyResource, total=False):
     """Cognitive Services RaiPolicy.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6568,7 +6569,7 @@ class RaiPolicyProperties(TypedDict, total=False):
      reach. Includes rules with Allow/Deny/Transform/Rewrite actions."""
 
 
-class RaiRego(ProxyResource):
+class RaiRego(ProxyResource, total=False):
     """An account-scoped reusable Rego artifact.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6641,7 +6642,7 @@ class RaiSafetyProviderConfig(TypedDict, total=False):
     """If blocking would occur."""
 
 
-class RaiToolLabel(ProxyResource):
+class RaiToolLabel(ProxyResource, total=False):
     """Cognitive Services RAI Tool Label resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6716,7 +6717,7 @@ class RaiToolLabelPropertiesProjectScopesItem(TypedDict, total=False):
     """Dictionary of label key-value pairs for the project scope. Required."""
 
 
-class RaiTopic(ProxyResource):
+class RaiTopic(ProxyResource, total=False):
     """Cognitive Services Rai Topic.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -6839,7 +6840,7 @@ class RoleBasedBuiltInAuthorizationPolicy(TypedDict, total=False):
     """Authorization scheme type. Required. Standard AzureML RBAC."""
 
 
-class SafetyProviderConfig(RaiSafetyProviderConfig):
+class SafetyProviderConfig(RaiSafetyProviderConfig, total=False):
     """Gets or sets the source to which safety providers applies.
 
     :ivar safetyProviderName: Name of RAI Safety Provider.
@@ -7559,7 +7560,7 @@ class UserOwnedStorage(TypedDict, total=False):
     identityClientId: str
 
 
-class VersionedAgentReference(AgentReferenceProperties):
+class VersionedAgentReference(AgentReferenceProperties, total=False):
     """Type modeling a reference to a version of an agent definition.
 
     :ivar agentId: Gets the agent's unique identifier within the organization (subscription).
@@ -7597,7 +7598,7 @@ class VirtualNetworkRule(TypedDict, total=False):
     """Ignore missing vnet service endpoint or not."""
 
 
-class Workbench(ProxyResource):
+class Workbench(ProxyResource, total=False):
     """Workbench resource under a Cognitive Services project. Provides interactive compute with data
     access for AI development.
 

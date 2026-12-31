@@ -28274,12 +28274,12 @@ class AccountCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.AccountCostControl:
-        """Updates an account-owned cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates an account-owned cost control. Omitting properties returns HTTP 400; setting properties
+        to null or an empty object ({}) resets optional settings while preserving required budget
+        properties. A non-empty properties object updates selected fields, preserving omitted fields; a
+        successful update that leaves the cost control unchanged retains its entity tag. The complete
+        merged result may contain at most one notification, including disabled notifications, and one
+        Block action. Exceeding either limit returns HTTP 400 without changing the stored definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -28317,12 +28317,12 @@ class AccountCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.AccountCostControl:
-        """Updates an account-owned cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates an account-owned cost control. Omitting properties returns HTTP 400; setting properties
+        to null or an empty object ({}) resets optional settings while preserving required budget
+        properties. A non-empty properties object updates selected fields, preserving omitted fields; a
+        successful update that leaves the cost control unchanged retains its entity tag. The complete
+        merged result may contain at most one notification, including disabled notifications, and one
+        Block action. Exceeding either limit returns HTTP 400 without changing the stored definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -28360,12 +28360,12 @@ class AccountCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.AccountCostControl:
-        """Updates an account-owned cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates an account-owned cost control. Omitting properties returns HTTP 400; setting properties
+        to null or an empty object ({}) resets optional settings while preserving required budget
+        properties. A non-empty properties object updates selected fields, preserving omitted fields; a
+        successful update that leaves the cost control unchanged retains its entity tag. The complete
+        merged result may contain at most one notification, including disabled notifications, and one
+        Block action. Exceeding either limit returns HTTP 400 without changing the stored definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -28419,12 +28419,12 @@ class AccountCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.AccountCostControl:
-        """Updates an account-owned cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates an account-owned cost control. Omitting properties returns HTTP 400; setting properties
+        to null or an empty object ({}) resets optional settings while preserving required budget
+        properties. A non-empty properties object updates selected fields, preserving omitted fields; a
+        successful update that leaves the cost control unchanged retains its entity tag. The complete
+        merged result may contain at most one notification, including disabled notifications, and one
+        Block action. Exceeding either limit returns HTTP 400 without changing the stored definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -29215,12 +29215,13 @@ class ProjectCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.ProjectCostControl:
-        """Updates a Foundry project cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates a Foundry project cost control. Omitting properties returns HTTP 400; setting
+        properties to null or an empty object ({}) resets optional settings while preserving required
+        budget properties. A non-empty properties object updates selected fields, preserving omitted
+        fields; a successful update that leaves the cost control unchanged retains its entity tag. The
+        complete merged result may contain at most one notification, including disabled notifications,
+        and one Block action. Exceeding either limit returns HTTP 400 without changing the stored
+        definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -29261,12 +29262,13 @@ class ProjectCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.ProjectCostControl:
-        """Updates a Foundry project cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates a Foundry project cost control. Omitting properties returns HTTP 400; setting
+        properties to null or an empty object ({}) resets optional settings while preserving required
+        budget properties. A non-empty properties object updates selected fields, preserving omitted
+        fields; a successful update that leaves the cost control unchanged retains its entity tag. The
+        complete merged result may contain at most one notification, including disabled notifications,
+        and one Block action. Exceeding either limit returns HTTP 400 without changing the stored
+        definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -29307,12 +29309,13 @@ class ProjectCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.ProjectCostControl:
-        """Updates a Foundry project cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates a Foundry project cost control. Omitting properties returns HTTP 400; setting
+        properties to null or an empty object ({}) resets optional settings while preserving required
+        budget properties. A non-empty properties object updates selected fields, preserving omitted
+        fields; a successful update that leaves the cost control unchanged retains its entity tag. The
+        complete merged result may contain at most one notification, including disabled notifications,
+        and one Block action. Exceeding either limit returns HTTP 400 without changing the stored
+        definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
@@ -29370,12 +29373,13 @@ class ProjectCostControlsOperations:  # pylint: disable=docstring-missing-param
         match_condition: Optional[MatchConditions] = None,
         **kwargs: Any
     ) -> _models.ProjectCostControl:
-        """Updates a Foundry project cost control. Omitting properties preserves all existing cost control
-        properties; setting properties to null or an empty object ({}) clears them all. A non-empty
-        properties object updates selected fields, preserving omitted fields; a successful update that
-        leaves the cost control unchanged retains its entity tag. The complete merged result may
-        contain at most one notification, including disabled notifications, and one Block action.
-        Exceeding either limit returns HTTP 400 without changing the stored definition.
+        """Updates a Foundry project cost control. Omitting properties returns HTTP 400; setting
+        properties to null or an empty object ({}) resets optional settings while preserving required
+        budget properties. A non-empty properties object updates selected fields, preserving omitted
+        fields; a successful update that leaves the cost control unchanged retains its entity tag. The
+        complete merged result may contain at most one notification, including disabled notifications,
+        and one Block action. Exceeding either limit returns HTTP 400 without changing the stored
+        definition.
 
         :param resource_group_name: The name of the resource group. The name is case insensitive.
          Required.
