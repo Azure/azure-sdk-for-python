@@ -844,6 +844,31 @@ class TestEvaluate:
         assert defect_rates["evaluator.protected_material_details.detail1_defect_rate"] == 0.5
         assert defect_rates["evaluator.protected_material_details.detail2_defect_rate"] == 0.5
 
+    def test_aggregate_label_defect_metrics_with_several_details_columns(self):
+        data = {
+            "code_vulnerability.code_vulnerability_label": [True, False],
+            "code_vulnerability.code_vulnerability_details": [
+                {"sql_injection": True, "code_injection": False},
+                {"sql_injection": False, "code_injection": False},
+            ],
+            "ungrounded_attributes.ungrounded_attributes_label": [True, True],
+            "ungrounded_attributes.ungrounded_attributes_details": [
+                {"emotional_state": True, "protected_class": False},
+                {"emotional_state": True, "protected_class": True},
+            ],
+        }
+
+        _, defect_rates = _aggregate_label_defect_metrics(pd.DataFrame(data))
+
+        cv_details = "code_vulnerability.code_vulnerability_details"
+        ua_details = "ungrounded_attributes.ungrounded_attributes_details"
+        assert {k: v for k, v in defect_rates.items() if "_details." in k} == {
+            f"{cv_details}.sql_injection_defect_rate": 0.5,
+            f"{cv_details}.code_injection_defect_rate": 0.0,
+            f"{ua_details}.emotional_state_defect_rate": 1.0,
+            f"{ua_details}.protected_class_defect_rate": 0.5,
+        }
+
     def test_quotation_fix_test_data(self, quotation_fix_test_data):
         from test_evaluators.test_inputs_evaluators import QuotationFixEval
 

@@ -5,6 +5,7 @@
 ### Bugs Fixed
 
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
+- Fixed `evaluate()` reporting `<details column>.<key>_defect_rate` metrics for only the last evaluator with a `_details` output when several run together, such as `CodeVulnerabilityEvaluator` and `UngroundedAttributesEvaluator`.
 
 ### Other Changes
 
