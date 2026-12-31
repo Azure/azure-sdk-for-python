@@ -46,12 +46,18 @@ class TestPlaywrightMgmtPlaywrightWorkspacesOperations(AzureMgmtRecordedTestCase
                 },
                 "name": "str",
                 "properties": {
+                    "browserProfile": "str",
+                    "browserProxy": "str",
                     "dataplaneUri": "str",
                     "localAuth": "str",
                     "provisioningState": "str",
                     "regionalAffinity": "str",
                     "reporting": "str",
+                    "sessionArtifacts": "str",
+                    "storageIdentity": {"resourceId": "str", "type": "str"},
                     "storageUri": "str",
+                    "subnetId": "str",
+                    "webBotAuth": {"publicKeyDirectoryUri": "str", "signingKey": "str", "status": "str"},
                     "workspaceId": "str",
                 },
                 "systemData": {
@@ -72,8 +78,8 @@ class TestPlaywrightMgmtPlaywrightWorkspacesOperations(AzureMgmtRecordedTestCase
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy
-    def test_playwright_workspaces_update(self, resource_group):
-        response = self.client.playwright_workspaces.update(
+    def test_playwright_workspaces_begin_update(self, resource_group):
+        response = self.client.playwright_workspaces.begin_update(
             resource_group_name=resource_group.name,
             playwright_workspace_name="str",
             properties={
@@ -83,10 +89,21 @@ class TestPlaywrightMgmtPlaywrightWorkspacesOperations(AzureMgmtRecordedTestCase
                     "tenantId": "str",
                     "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
                 },
-                "properties": {"localAuth": "str", "regionalAffinity": "str", "reporting": "str", "storageUri": "str"},
+                "properties": {
+                    "browserProfile": "str",
+                    "browserProxy": "str",
+                    "localAuth": "str",
+                    "regionalAffinity": "str",
+                    "reporting": "str",
+                    "sessionArtifacts": "str",
+                    "storageIdentity": {"resourceId": "str", "type": "str"},
+                    "storageUri": "str",
+                    "subnetId": "str",
+                    "webBotAuth": {"signingKey": "str", "status": "str"},
+                },
                 "tags": {"str": "str"},
             },
-        )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...

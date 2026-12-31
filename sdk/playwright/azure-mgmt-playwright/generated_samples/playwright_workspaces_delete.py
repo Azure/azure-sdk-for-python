@@ -31,11 +31,11 @@ def main():
     )
 
     client.playwright_workspaces.begin_delete(
-        resource_group_name="dummyrg",
+        resource_group_name="rgplaywright",
         playwright_workspace_name="myWorkspace",
     ).result()
 
 
-# x-ms-original-file: 2026-02-01-preview/PlaywrightWorkspaces_Delete.json
+# x-ms-original-file: 2026-12-01-preview/PlaywrightWorkspaces_Delete.json
 if __name__ == "__main__":
     main()

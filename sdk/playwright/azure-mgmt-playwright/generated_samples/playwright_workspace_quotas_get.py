@@ -31,13 +31,13 @@ def main():
     )
 
     response = client.playwright_workspace_quotas.get(
-        resource_group_name="dummyrg",
+        resource_group_name="rgplaywright",
         playwright_workspace_name="myWorkspace",
         quota_name="ExecutionMinutes",
     )
     print(response)
 
 
-# x-ms-original-file: 2026-02-01-preview/PlaywrightWorkspaceQuotas_Get.json
+# x-ms-original-file: 2026-12-01-preview/PlaywrightWorkspaceQuotas_Get.json
 if __name__ == "__main__":
     main()

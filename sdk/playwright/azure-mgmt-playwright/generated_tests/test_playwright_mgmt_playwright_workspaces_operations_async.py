@@ -48,12 +48,18 @@ class TestPlaywrightMgmtPlaywrightWorkspacesOperationsAsync(AzureMgmtRecordedTes
                     },
                     "name": "str",
                     "properties": {
+                        "browserProfile": "str",
+                        "browserProxy": "str",
                         "dataplaneUri": "str",
                         "localAuth": "str",
                         "provisioningState": "str",
                         "regionalAffinity": "str",
                         "reporting": "str",
+                        "sessionArtifacts": "str",
+                        "storageIdentity": {"resourceId": "str", "type": "str"},
                         "storageUri": "str",
+                        "subnetId": "str",
+                        "webBotAuth": {"publicKeyDirectoryUri": "str", "signingKey": "str", "status": "str"},
                         "workspaceId": "str",
                     },
                     "systemData": {
@@ -75,21 +81,34 @@ class TestPlaywrightMgmtPlaywrightWorkspacesOperationsAsync(AzureMgmtRecordedTes
 
     @RandomNameResourceGroupPreparer(location=AZURE_LOCATION)
     @recorded_by_proxy_async
-    async def test_playwright_workspaces_update(self, resource_group):
-        response = await self.client.playwright_workspaces.update(
-            resource_group_name=resource_group.name,
-            playwright_workspace_name="str",
-            properties={
-                "identity": {
-                    "type": "str",
-                    "principalId": "str",
-                    "tenantId": "str",
-                    "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
+    async def test_playwright_workspaces_begin_update(self, resource_group):
+        response = await (
+            await self.client.playwright_workspaces.begin_update(
+                resource_group_name=resource_group.name,
+                playwright_workspace_name="str",
+                properties={
+                    "identity": {
+                        "type": "str",
+                        "principalId": "str",
+                        "tenantId": "str",
+                        "userAssignedIdentities": {"str": {"clientId": "str", "principalId": "str"}},
+                    },
+                    "properties": {
+                        "browserProfile": "str",
+                        "browserProxy": "str",
+                        "localAuth": "str",
+                        "regionalAffinity": "str",
+                        "reporting": "str",
+                        "sessionArtifacts": "str",
+                        "storageIdentity": {"resourceId": "str", "type": "str"},
+                        "storageUri": "str",
+                        "subnetId": "str",
+                        "webBotAuth": {"signingKey": "str", "status": "str"},
+                    },
+                    "tags": {"str": "str"},
                 },
-                "properties": {"localAuth": "str", "regionalAffinity": "str", "reporting": "str", "storageUri": "str"},
-                "tags": {"str": "str"},
-            },
-        )
+            )
+        ).result()  # call '.result()' to poll until service return final result
 
         # please add some check logic here by yourself
         # ...

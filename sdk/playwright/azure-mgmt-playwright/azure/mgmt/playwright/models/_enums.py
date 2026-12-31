@@ -11,7 +11,7 @@ from azure.core import CaseInsensitiveEnumMeta
 
 
 class ActionType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
-    """Extensible enum. Indicates the action type. "Internal" refers to actions that are for internal
+    """Extensible enum. Indicates the action type. \"Internal\" refers to actions that are for internal
     only APIs.
     """
 
@@ -61,6 +61,15 @@ class FreeTrialState(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The free trial is not applicable for this resource."""
 
 
+class IdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The type of managed identity used to access Azure resources."""
+
+    SYSTEM_ASSIGNED = "SystemAssigned"
+    """System-assigned managed identity."""
+    USER_ASSIGNED = "UserAssigned"
+    """User-assigned managed identity."""
+
+
 class ManagedServiceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """Type of managed service identity (where both SystemAssigned and UserAssigned types are
     allowed).
@@ -78,7 +87,7 @@ class ManagedServiceIdentityType(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
 class Origin(str, Enum, metaclass=CaseInsensitiveEnumMeta):
     """The intended executor of the operation; as in Resource Based Access Control (RBAC) and audit
-    logs UX. Default value is "user,system".
+    logs UX. Default value is \"user,system\".
     """
 
     USER = "user"
@@ -111,3 +120,12 @@ class QuotaName(str, Enum, metaclass=CaseInsensitiveEnumMeta):
 
     EXECUTION_MINUTES = "ExecutionMinutes"
     """Quota for execution duration in minutes."""
+
+
+class WebBotAuthSigningKey(str, Enum, metaclass=CaseInsensitiveEnumMeta):
+    """The signing key used for Web Bot Authentication."""
+
+    MICROSOFT = "Microsoft"
+    """Use a Microsoft-managed regional signing key common to all workspaces."""
+    WORKSPACE = "Workspace"
+    """Use a workspace-specific signing key."""

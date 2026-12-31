@@ -31,11 +31,11 @@ def main():
     )
 
     response = client.playwright_workspaces.check_name_availability(
-        body={"name": "dummyName", "type": "Microsoft.LoadTestService/PlaywrightWorkspaces"},
+        body={"name": "myWorkspace", "type": "Microsoft.LoadTestService/PlaywrightWorkspaces"},
     )
     print(response)
 
 
-# x-ms-original-file: 2026-02-01-preview/PlaywrightWorkspaces_CheckNameAvailability.json
+# x-ms-original-file: 2026-12-01-preview/PlaywrightWorkspaces_CheckNameAvailability.json
 if __name__ == "__main__":
     main()

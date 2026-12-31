@@ -31,12 +31,12 @@ def main():
     )
 
     response = client.playwright_workspaces.list_by_resource_group(
-        resource_group_name="dummyrg",
+        resource_group_name="rgplaywright",
     )
     for item in response:
         print(item)
 
 
-# x-ms-original-file: 2026-02-01-preview/PlaywrightWorkspaces_ListByResourceGroup.json
+# x-ms-original-file: 2026-12-01-preview/PlaywrightWorkspaces_ListByResourceGroup.json
 if __name__ == "__main__":
     main()

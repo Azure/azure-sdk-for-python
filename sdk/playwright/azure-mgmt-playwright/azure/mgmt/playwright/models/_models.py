@@ -1,4 +1,4 @@
-# pylint: disable=line-too-long,useless-suppression
+# pylint: disable=line-too-long,useless-suppression,too-many-lines
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from .. import models as _models
 
 
-class CheckNameAvailabilityRequest(_Model):
+class CheckNameAvailabilityRequest(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The check availability request body.
 
     :ivar name: The name of the resource for which availability needs to be checked.
@@ -50,7 +50,7 @@ class CheckNameAvailabilityRequest(_Model):
         super().__init__(*args, **kwargs)
 
 
-class CheckNameAvailabilityResponse(_Model):
+class CheckNameAvailabilityResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The check availability result.
 
     :ivar name_available: Indicates if the resource name is available.
@@ -138,7 +138,7 @@ class ErrorDetail(_Model):
     """The error additional info."""
 
 
-class ErrorResponse(_Model):
+class ErrorResponse(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Error response.
 
     :ivar error: The error object.
@@ -184,7 +184,48 @@ class FreeTrialProperties(_Model):
      \"NotApplicable\"."""
 
 
-class ManagedServiceIdentity(_Model):
+class ManagedIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """Managed identity properties for accessing Azure resources.
+
+    :ivar type: The managed identity type: SystemAssigned or UserAssigned. Known values are:
+     "SystemAssigned" and "UserAssigned".
+    :vartype type: str or ~azure.mgmt.playwright.models.IdentityType
+    :ivar resource_id: The Azure Resource Manager resource ID of the user-assigned managed
+     identity. Required when type is UserAssigned. Omit when type is SystemAssigned.
+    :vartype resource_id: str
+    """
+
+    type: Optional[Union[str, "_models.IdentityType"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The managed identity type: SystemAssigned or UserAssigned. Known values are: \"SystemAssigned\"
+     and \"UserAssigned\"."""
+    resource_id: Optional[str] = rest_field(
+        name="resourceId", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The Azure Resource Manager resource ID of the user-assigned managed identity. Required when
+     type is UserAssigned. Omit when type is SystemAssigned."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        type: Optional[Union[str, "_models.IdentityType"]] = None,
+        resource_id: Optional[str] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class ManagedServiceIdentity(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Managed service identity (system assigned and/or user assigned identities).
 
     :ivar principal_id: The service principal ID of the system assigned identity. This property
@@ -236,7 +277,7 @@ class ManagedServiceIdentity(_Model):
         super().__init__(*args, **kwargs)
 
 
-class Operation(_Model):
+class Operation(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """REST API Operation.
 
     :ivar name: The name of the operation, as per Resource-Based Access Control (RBAC). Examples:
@@ -369,7 +410,7 @@ class ProxyResource(Resource):
     """
 
 
-class PlaywrightQuota(ProxyResource):
+class PlaywrightQuota(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Subscription-level location-based Playwright quota resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -429,7 +470,7 @@ class PlaywrightQuotaProperties(_Model):
      \"Canceled\", \"Creating\", \"Deleting\", and \"Accepted\"."""
 
 
-class TrackedResource(Resource):
+class TrackedResource(Resource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Tracked Resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -473,7 +514,7 @@ class TrackedResource(Resource):
         super().__init__(*args, **kwargs)
 
 
-class PlaywrightWorkspace(TrackedResource):
+class PlaywrightWorkspace(TrackedResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Playwright workspace resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -555,31 +596,51 @@ class PlaywrightWorkspaceFreeTrialProperties(_Model):
     """The percentage of the free trial quota used. Required."""
 
 
-class PlaywrightWorkspaceProperties(_Model):
+class PlaywrightWorkspaceProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Playwright workspace resource properties.
 
     :ivar provisioning_state: The status of the last resource operation. Known values are:
      "Succeeded", "Failed", "Canceled", "Creating", "Deleting", and "Accepted".
     :vartype provisioning_state: str or ~azure.mgmt.playwright.models.ProvisioningState
-    :ivar dataplane_uri: The workspace data plane service API URI.
+    :ivar dataplane_uri: The API endpoint for workspace data plane operations.
     :vartype dataplane_uri: str
-    :ivar regional_affinity: Controls the connection region for client workers to cloud-hosted
-     browsers. When enabled, workers connect to browsers in the closest Azure region for lower
-     latency. When disabled, workers connect to browsers in the Azure region where the workspace was
-     created. Known values are: "Enabled" and "Disabled".
+    :ivar regional_affinity: Specifies where client workers connect to cloud-hosted browsers. When
+     Enabled, workers connect to browsers in the nearest Azure region to reduce latency. When
+     Disabled, workers connect to browsers in the workspace's Azure region. Known values are:
+     "Enabled" and "Disabled".
     :vartype regional_affinity: str or ~azure.mgmt.playwright.models.EnablementStatus
-    :ivar local_auth: Enables the workspace to use local authentication through service access
-     tokens for operations. Known values are: "Enabled" and "Disabled".
+    :ivar local_auth: Specifies whether service access tokens can be used to authenticate workspace
+     operations. Known values are: "Enabled" and "Disabled".
     :vartype local_auth: str or ~azure.mgmt.playwright.models.EnablementStatus
     :ivar workspace_id: The workspace ID in GUID format.
     :vartype workspace_id: str
-    :ivar reporting: Indicates whether reporting is enabled for the workspace. When set to true,
-     reports will be generated and available for the workspace. Known values are: "Enabled" and
-     "Disabled".
+    :ivar reporting: Specifies whether test reporting is enabled for the workspace. Known values
+     are: "Enabled" and "Disabled".
     :vartype reporting: str or ~azure.mgmt.playwright.models.EnablementStatus
-    :ivar storage_uri: The URI of the Azure storage account used to store workspace artifacts, test
-     results, and reports.
+    :ivar storage_uri: The URI of the Azure Storage account used to store workspace artifacts, test
+     results, reports and browser profiles.
     :vartype storage_uri: str
+    :ivar subnet_id: The Azure Resource Manager resource ID of the subnet used for private network
+     connectivity. Before creating the workspace, ensure the subnet meets the virtual network
+     prerequisites at `https://aka.ms/pww/docs/vnet <https://aka.ms/pww/docs/vnet>`_. Regional
+     affinity must be disabled when a subnet is configured. Format:
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/virtualNetworks/{virtualNetwork}/subnets/{subnet}.
+     To change or remove the subnet after workspace creation, use the PATCH operation.
+    :vartype subnet_id: str
+    :ivar session_artifacts: Specifies whether session artifact recording is enabled for the
+     workspace. Known values are: "Enabled" and "Disabled".
+    :vartype session_artifacts: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar storage_identity: The managed identity used to manage session artifacts in the storage
+     account.
+    :vartype storage_identity: ~azure.mgmt.playwright.models.ManagedIdentity
+    :ivar browser_proxy: Specifies whether the browser proxy is enabled for the workspace. Known
+     values are: "Enabled" and "Disabled".
+    :vartype browser_proxy: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar browser_profile: Specifies whether the browser profile is enabled for the workspace.
+     Known values are: "Enabled" and "Disabled".
+    :vartype browser_profile: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar web_bot_auth: The Web Bot Authentication settings for the workspace.
+    :vartype web_bot_auth: ~azure.mgmt.playwright.models.WebBotAuthSettings
     """
 
     provisioning_state: Optional[Union[str, "_models.ProvisioningState"]] = rest_field(
@@ -588,31 +649,60 @@ class PlaywrightWorkspaceProperties(_Model):
     """The status of the last resource operation. Known values are: \"Succeeded\", \"Failed\",
      \"Canceled\", \"Creating\", \"Deleting\", and \"Accepted\"."""
     dataplane_uri: Optional[str] = rest_field(name="dataplaneUri", visibility=["read"])
-    """The workspace data plane service API URI."""
+    """The API endpoint for workspace data plane operations."""
     regional_affinity: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
         name="regionalAffinity", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Controls the connection region for client workers to cloud-hosted browsers. When enabled,
-     workers connect to browsers in the closest Azure region for lower latency. When disabled,
-     workers connect to browsers in the Azure region where the workspace was created. Known values
-     are: \"Enabled\" and \"Disabled\"."""
+    """Specifies where client workers connect to cloud-hosted browsers. When Enabled, workers connect
+     to browsers in the nearest Azure region to reduce latency. When Disabled, workers connect to
+     browsers in the workspace's Azure region. Known values are: \"Enabled\" and \"Disabled\"."""
     local_auth: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
         name="localAuth", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Enables the workspace to use local authentication through service access tokens for operations.
-     Known values are: \"Enabled\" and \"Disabled\"."""
+    """Specifies whether service access tokens can be used to authenticate workspace operations. Known
+     values are: \"Enabled\" and \"Disabled\"."""
     workspace_id: Optional[str] = rest_field(name="workspaceId", visibility=["read"])
     """The workspace ID in GUID format."""
     reporting: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Indicates whether reporting is enabled for the workspace. When set to true, reports will be
-     generated and available for the workspace. Known values are: \"Enabled\" and \"Disabled\"."""
+    """Specifies whether test reporting is enabled for the workspace. Known values are: \"Enabled\"
+     and \"Disabled\"."""
     storage_uri: Optional[str] = rest_field(
         name="storageUri", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The URI of the Azure storage account used to store workspace artifacts, test results, and
-     reports."""
+    """The URI of the Azure Storage account used to store workspace artifacts, test results, reports
+     and browser profiles."""
+    subnet_id: Optional[str] = rest_field(name="subnetId", visibility=["read", "create"])
+    """The Azure Resource Manager resource ID of the subnet used for private network connectivity.
+     Before creating the workspace, ensure the subnet meets the virtual network prerequisites at
+     `https://aka.ms/pww/docs/vnet <https://aka.ms/pww/docs/vnet>`_. Regional affinity must be
+     disabled when a subnet is configured. Format:
+     /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/virtualNetworks/{virtualNetwork}/subnets/{subnet}.
+     To change or remove the subnet after workspace creation, use the PATCH operation."""
+    session_artifacts: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        name="sessionArtifacts", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies whether session artifact recording is enabled for the workspace. Known values are:
+     \"Enabled\" and \"Disabled\"."""
+    storage_identity: Optional["_models.ManagedIdentity"] = rest_field(
+        name="storageIdentity", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The managed identity used to manage session artifacts in the storage account."""
+    browser_proxy: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        name="browserProxy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies whether the browser proxy is enabled for the workspace. Known values are: \"Enabled\"
+     and \"Disabled\"."""
+    browser_profile: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        name="browserProfile", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies whether the browser profile is enabled for the workspace. Known values are:
+     \"Enabled\" and \"Disabled\"."""
+    web_bot_auth: Optional["_models.WebBotAuthSettings"] = rest_field(
+        name="webBotAuth", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The Web Bot Authentication settings for the workspace."""
 
     @overload
     def __init__(
@@ -622,6 +712,12 @@ class PlaywrightWorkspaceProperties(_Model):
         local_auth: Optional[Union[str, "_models.EnablementStatus"]] = None,
         reporting: Optional[Union[str, "_models.EnablementStatus"]] = None,
         storage_uri: Optional[str] = None,
+        subnet_id: Optional[str] = None,
+        session_artifacts: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        storage_identity: Optional["_models.ManagedIdentity"] = None,
+        browser_proxy: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        browser_profile: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        web_bot_auth: Optional["_models.WebBotAuthSettings"] = None,
     ) -> None: ...
 
     @overload
@@ -635,7 +731,7 @@ class PlaywrightWorkspaceProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PlaywrightWorkspaceQuota(ProxyResource):
+class PlaywrightWorkspaceQuota(ProxyResource):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Playwright workspace quota resource.
 
     :ivar id: Fully qualified resource ID for the resource. Ex -
@@ -697,7 +793,7 @@ class PlaywrightWorkspaceQuotaProperties(_Model):
      \"Canceled\", \"Creating\", \"Deleting\", and \"Accepted\"."""
 
 
-class PlaywrightWorkspaceUpdate(_Model):
+class PlaywrightWorkspaceUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The type used for update operations of the PlaywrightWorkspace.
 
     :ivar identity: The managed service identities assigned to this resource.
@@ -739,48 +835,95 @@ class PlaywrightWorkspaceUpdate(_Model):
         super().__init__(*args, **kwargs)
 
 
-class PlaywrightWorkspaceUpdateProperties(_Model):
+class PlaywrightWorkspaceUpdateProperties(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """The updatable properties of the PlaywrightWorkspace.
 
-    :ivar regional_affinity: Controls the connection region for client workers to cloud-hosted
-     browsers. When enabled, workers connect to browsers in the closest Azure region for lower
-     latency. When disabled, workers connect to browsers in the Azure region where the workspace was
-     created. Known values are: "Enabled" and "Disabled".
+    :ivar regional_affinity: Specifies where client workers connect to cloud-hosted browsers. When
+     Enabled, workers connect to browsers in the nearest Azure region to reduce latency. When
+     Disabled, workers connect to browsers in the workspace's Azure region. Known values are:
+     "Enabled" and "Disabled".
     :vartype regional_affinity: str or ~azure.mgmt.playwright.models.EnablementStatus
-    :ivar local_auth: Enables the workspace to use local authentication through service access
-     tokens for operations. Known values are: "Enabled" and "Disabled".
+    :ivar local_auth: Specifies whether service access tokens can be used to authenticate workspace
+     operations. Known values are: "Enabled" and "Disabled".
     :vartype local_auth: str or ~azure.mgmt.playwright.models.EnablementStatus
-    :ivar reporting: Indicates whether reporting is enabled for the workspace. When set to true,
-     reports will be generated and available for the workspace. Known values are: "Enabled" and
-     "Disabled".
+    :ivar reporting: Specifies whether test reporting is enabled for the workspace. Known values
+     are: "Enabled" and "Disabled".
     :vartype reporting: str or ~azure.mgmt.playwright.models.EnablementStatus
-    :ivar storage_uri: The URI of the Azure storage account used to store workspace artifacts, test
-     results, and reports.
+    :ivar storage_uri: The URI of the Azure Storage account used to store workspace artifacts, test
+     results, reports and browser profiles.
     :vartype storage_uri: str
+    :ivar session_artifacts: Specifies whether session artifact recording is enabled for the
+     workspace. Known values are: "Enabled" and "Disabled".
+    :vartype session_artifacts: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar storage_identity: The managed identity used to manage session artifacts in the storage
+     account.
+    :vartype storage_identity: ~azure.mgmt.playwright.models.ManagedIdentity
+    :ivar browser_proxy: Specifies whether the browser proxy is enabled for the workspace. Known
+     values are: "Enabled" and "Disabled".
+    :vartype browser_proxy: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar browser_profile: Specifies whether the browser profile is enabled for the workspace.
+     Known values are: "Enabled" and "Disabled".
+    :vartype browser_profile: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar subnet_id: The Azure Resource Manager resource ID of the subnet used for private network
+     connectivity. Set to null to disconnect the workspace from its subnet. If omitted, the existing
+     subnet configuration is preserved. Before configuring a subnet, ensure it meets the virtual
+     network prerequisites at `https://aka.ms/pww/docs/vnet <https://aka.ms/pww/docs/vnet>`_.
+     Regional affinity must be disabled when a subnet is configured.
+    :vartype subnet_id: str
+    :ivar web_bot_auth: The Web Bot Authentication settings for the workspace.
+    :vartype web_bot_auth: ~azure.mgmt.playwright.models.WebBotAuthSettingsUpdate
     """
 
     regional_affinity: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
         name="regionalAffinity", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Controls the connection region for client workers to cloud-hosted browsers. When enabled,
-     workers connect to browsers in the closest Azure region for lower latency. When disabled,
-     workers connect to browsers in the Azure region where the workspace was created. Known values
-     are: \"Enabled\" and \"Disabled\"."""
+    """Specifies where client workers connect to cloud-hosted browsers. When Enabled, workers connect
+     to browsers in the nearest Azure region to reduce latency. When Disabled, workers connect to
+     browsers in the workspace's Azure region. Known values are: \"Enabled\" and \"Disabled\"."""
     local_auth: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
         name="localAuth", visibility=["read", "create", "update", "delete", "query"]
     )
-    """Enables the workspace to use local authentication through service access tokens for operations.
-     Known values are: \"Enabled\" and \"Disabled\"."""
+    """Specifies whether service access tokens can be used to authenticate workspace operations. Known
+     values are: \"Enabled\" and \"Disabled\"."""
     reporting: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
         visibility=["read", "create", "update", "delete", "query"]
     )
-    """Indicates whether reporting is enabled for the workspace. When set to true, reports will be
-     generated and available for the workspace. Known values are: \"Enabled\" and \"Disabled\"."""
+    """Specifies whether test reporting is enabled for the workspace. Known values are: \"Enabled\"
+     and \"Disabled\"."""
     storage_uri: Optional[str] = rest_field(
         name="storageUri", visibility=["read", "create", "update", "delete", "query"]
     )
-    """The URI of the Azure storage account used to store workspace artifacts, test results, and
-     reports."""
+    """The URI of the Azure Storage account used to store workspace artifacts, test results, reports
+     and browser profiles."""
+    session_artifacts: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        name="sessionArtifacts", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies whether session artifact recording is enabled for the workspace. Known values are:
+     \"Enabled\" and \"Disabled\"."""
+    storage_identity: Optional["_models.ManagedIdentity"] = rest_field(
+        name="storageIdentity", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The managed identity used to manage session artifacts in the storage account."""
+    browser_proxy: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        name="browserProxy", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies whether the browser proxy is enabled for the workspace. Known values are: \"Enabled\"
+     and \"Disabled\"."""
+    browser_profile: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        name="browserProfile", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Specifies whether the browser profile is enabled for the workspace. Known values are:
+     \"Enabled\" and \"Disabled\"."""
+    subnet_id: Optional[str] = rest_field(name="subnetId", visibility=["update"])
+    """The Azure Resource Manager resource ID of the subnet used for private network connectivity. Set
+     to null to disconnect the workspace from its subnet. If omitted, the existing subnet
+     configuration is preserved. Before configuring a subnet, ensure it meets the virtual network
+     prerequisites at `https://aka.ms/pww/docs/vnet <https://aka.ms/pww/docs/vnet>`_. Regional
+     affinity must be disabled when a subnet is configured."""
+    web_bot_auth: Optional["_models.WebBotAuthSettingsUpdate"] = rest_field(
+        name="webBotAuth", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The Web Bot Authentication settings for the workspace."""
 
     @overload
     def __init__(
@@ -790,6 +933,12 @@ class PlaywrightWorkspaceUpdateProperties(_Model):
         local_auth: Optional[Union[str, "_models.EnablementStatus"]] = None,
         reporting: Optional[Union[str, "_models.EnablementStatus"]] = None,
         storage_uri: Optional[str] = None,
+        session_artifacts: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        storage_identity: Optional["_models.ManagedIdentity"] = None,
+        browser_proxy: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        browser_profile: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        subnet_id: Optional[str] = None,
+        web_bot_auth: Optional["_models.WebBotAuthSettingsUpdate"] = None,
     ) -> None: ...
 
     @overload
@@ -803,7 +952,7 @@ class PlaywrightWorkspaceUpdateProperties(_Model):
         super().__init__(*args, **kwargs)
 
 
-class SystemData(_Model):
+class SystemData(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
     """Metadata pertaining to creation and last modification of the resource.
 
     :ivar created_by: The identity that created the resource.
@@ -883,3 +1032,91 @@ class UserAssignedIdentity(_Model):
     """The principal ID of the assigned identity."""
     client_id: Optional[str] = rest_field(name="clientId", visibility=["read"])
     """The client ID of the assigned identity."""
+
+
+class WebBotAuthSettings(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The Web Bot Authentication settings for a workspace.
+
+    :ivar status: Controls whether Web Bot Authentication is enabled for the workspace. Known
+     values are: "Enabled" and "Disabled".
+    :vartype status: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar signing_key: The signing key used for Web Bot Authentication. If omitted, the service
+     defaults to Microsoft. Known values are: "Microsoft" and "Workspace".
+    :vartype signing_key: str or ~azure.mgmt.playwright.models.WebBotAuthSigningKey
+    :ivar public_key_directory_uri: The URI of the public key directory used for HTTP message
+     signature verification. This property is returned only when signingKey is Workspace.
+    :vartype public_key_directory_uri: str
+    """
+
+    status: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Controls whether Web Bot Authentication is enabled for the workspace. Known values are:
+     \"Enabled\" and \"Disabled\"."""
+    signing_key: Optional[Union[str, "_models.WebBotAuthSigningKey"]] = rest_field(
+        name="signingKey", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The signing key used for Web Bot Authentication. If omitted, the service defaults to Microsoft.
+     Known values are: \"Microsoft\" and \"Workspace\"."""
+    public_key_directory_uri: Optional[str] = rest_field(name="publicKeyDirectoryUri", visibility=["read"])
+    """The URI of the public key directory used for HTTP message signature verification. This property
+     is returned only when signingKey is Workspace."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        status: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        signing_key: Optional[Union[str, "_models.WebBotAuthSigningKey"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+
+
+class WebBotAuthSettingsUpdate(_Model):  # pylint: disable=docstring-keyword-should-match-keyword-only
+    """The Web Bot Authentication settings that can be updated for a workspace.
+
+    :ivar status: Controls whether Web Bot Authentication is enabled for the workspace. Known
+     values are: "Enabled" and "Disabled".
+    :vartype status: str or ~azure.mgmt.playwright.models.EnablementStatus
+    :ivar signing_key: The signing key used for Web Bot Authentication. If omitted, the existing
+     signing key selection is preserved. Known values are: "Microsoft" and "Workspace".
+    :vartype signing_key: str or ~azure.mgmt.playwright.models.WebBotAuthSigningKey
+    """
+
+    status: Optional[Union[str, "_models.EnablementStatus"]] = rest_field(
+        visibility=["read", "create", "update", "delete", "query"]
+    )
+    """Controls whether Web Bot Authentication is enabled for the workspace. Known values are:
+     \"Enabled\" and \"Disabled\"."""
+    signing_key: Optional[Union[str, "_models.WebBotAuthSigningKey"]] = rest_field(
+        name="signingKey", visibility=["read", "create", "update", "delete", "query"]
+    )
+    """The signing key used for Web Bot Authentication. If omitted, the existing signing key selection
+     is preserved. Known values are: \"Microsoft\" and \"Workspace\"."""
+
+    @overload
+    def __init__(
+        self,
+        *,
+        status: Optional[Union[str, "_models.EnablementStatus"]] = None,
+        signing_key: Optional[Union[str, "_models.WebBotAuthSigningKey"]] = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(self, mapping: Mapping[str, Any]) -> None:
+        """
+        :param mapping: raw JSON to initialize the model.
+        :type mapping: Mapping[str, Any]
+        """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)

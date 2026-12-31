@@ -1,3 +1,4 @@
+# pylint: disable=line-too-long,useless-suppression
 # coding=utf-8
 # --------------------------------------------------------------------------
 # Copyright (c) Microsoft Corporation. All rights reserved.
@@ -30,17 +31,32 @@ def main():
         subscription_id="SUBSCRIPTION_ID",
     )
 
-    response = client.playwright_workspaces.update(
-        resource_group_name="dummyrg",
+    response = client.playwright_workspaces.begin_update(
+        resource_group_name="rgplaywright",
         playwright_workspace_name="myWorkspace",
         properties={
-            "properties": {"regionalAffinity": "Disabled", "reporting": "Disabled"},
-            "tags": {"Division": "LT", "Team": "Dev Exp"},
+            "identity": {
+                "type": "UserAssigned",
+                "userAssignedIdentities": {
+                    "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rgplaywright/providers/Microsoft.ManagedIdentity/userAssignedIdentities/myIdentity": {}
+                },
+            },
+            "properties": {
+                "browserProfile": "Enabled",
+                "browserProxy": "Enabled",
+                "localAuth": "Enabled",
+                "regionalAffinity": "Disabled",
+                "reporting": "Disabled",
+                "storageUri": "https://examplestorageaccount.blob.core.windows.net",
+                "subnetId": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rgplaywright/providers/Microsoft.Network/virtualNetworks/myVnet/subnets/mySubnet",
+                "webBotAuth": {"signingKey": "Workspace", "status": "Disabled"},
+            },
+            "tags": {},
         },
-    )
+    ).result()
     print(response)
 
 
-# x-ms-original-file: 2026-02-01-preview/PlaywrightWorkspaces_Update.json
+# x-ms-original-file: 2026-12-01-preview/PlaywrightWorkspaces_Update.json
 if __name__ == "__main__":
     main()
