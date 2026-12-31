@@ -171,6 +171,12 @@ def _decode_uuid(buffer: memoryview, _depth: int = 0) -> Tuple[memoryview, uuid.
     return buffer[16:], uuid.UUID(bytes=buffer[:16].tobytes())
 
 
+def _decode_char(buffer: memoryview, _depth: int = 0) -> Tuple[memoryview, str]:
+    if len(buffer) < 4:
+        raise ValueError("Invalid AMQP char encoding: fewer than 4 bytes")
+    return buffer[4:], buffer[:4].tobytes().decode("utf-32-be")
+
+
 def _decode_binary_small(buffer: memoryview, _depth: int = 0) -> Tuple[memoryview, bytes]:
     length_index = buffer[0] + 1
     return buffer[length_index:], buffer[1:length_index].tobytes()
@@ -198,35 +204,39 @@ def _decode_decimal128(buffer: memoryview, _depth: int = 0) -> Tuple[memoryview,
     """
 
     # per the spec decimal128 has a width of 16 bytes
+    if len(buffer) < 16:
+        raise ValueError("Invalid AMQP decimal128 encoding: fewer than 16 bytes")
     dec_value = bytearray(buffer[:16])
 
     # Determine the sign of the decimal number
     sign = 1 if dec_value[0] & 0x80 else 0
-    biased_exponent = 0
 
-    # Check if the exponent is not a special value
-    if dec_value[0] & 0x60 != 0x60:
-        # Extract the biased exponent from the first two bytes
-        biased_exponent = ((dec_value[0] & 0x7F) << 9) | ((dec_value[1] & 0xFE) >> 1)
-        dec_value[0] = 0
-        dec_value[1] &= 0x01
-    elif dec_value[0] & 0x78 != 0:
-        # Handle special values (NaN and Infinity)
-        if (dec_value[0] & 0x78) == 0x78:
-            return buffer[16:], decimal.Decimal('NaN')
-        return buffer[16:], decimal.Decimal('-Infinity')
+    if dec_value[0] & 0x60 == 0x60:
+        if dec_value[0] & 0x7C == 0x78:
+            return buffer[16:], decimal.Decimal("-Infinity" if sign else "Infinity")
+        if dec_value[0] & 0x7C == 0x7C:
+            # Signalling NaN is read as quiet NaN: == and hash() raise on a signalling NaN.
+            return buffer[16:], decimal.Decimal("-NaN" if sign else "NaN")
+        # This form's significand is at least 2**113, more than 34 digits.
+        raise ValueError("Invalid AMQP decimal128 encoding: non-canonical significand")
+
+    if (
+        dec_value[0] & 0x7F == 0x0C
+        and 0x08 <= dec_value[1] <= 0x40
+        and dec_value[1] & 0x01 == 0
+        and dec_value[2:4] == b"\x00\x00"
+    ):
+        # Microsoft.Azure.Amqp through 2.7.5 writes the exponent's high bits two places to the right;
+        # these are the bytes it writes for System.Decimal scales 0 to 28.
+        biased_exponent = ((dec_value[0] & 0x7F) << 9) | (dec_value[1] >> 1)
     else:
-        # If the exponent is zero, return zero
-        return buffer[16:], decimal.Decimal(0)
-
-    # Calculate the actual exponent by subtracting the bias
+        biased_exponent = ((dec_value[0] & 0x7F) << 7) | (dec_value[1] >> 1)
     exponent = biased_exponent - DECIMAL128_BIAS
 
-    # Extract the significant digits from the remaining 14 bytes
-    hi = c_unsigned_int.unpack(dec_value[4:8])[0]
-    middle = c_unsigned_int.unpack(dec_value[8:12])[0]
-    lo = c_unsigned_int.unpack(dec_value[12:16])[0]
-    digits = tuple(int(digit) for digit in f"{hi:08}{middle:08}{lo:08}".lstrip('0'))
+    significand = int.from_bytes(dec_value[1:], "big") & ((1 << 113) - 1)
+    if significand >= 10**DECIMAL128_MAX_DIGITS:
+        raise ValueError("Invalid AMQP decimal128 encoding: non-canonical significand")
+    digits = tuple(int(digit) for digit in str(significand))
 
     # Create a decimal context with the appropriate precision and exponent range
     decimal_ctx = decimal.Context(
@@ -577,6 +587,7 @@ _DECODE_BY_CONSTRUCTOR[97] = _decode_short
 _DECODE_BY_CONSTRUCTOR[112] = _decode_uint_large
 _DECODE_BY_CONSTRUCTOR[113] = _decode_int_large
 _DECODE_BY_CONSTRUCTOR[114] = _decode_float
+_DECODE_BY_CONSTRUCTOR[115] = _decode_char
 _DECODE_BY_CONSTRUCTOR[128] = _decode_ulong_large
 _DECODE_BY_CONSTRUCTOR[129] = _decode_long_large
 _DECODE_BY_CONSTRUCTOR[130] = _decode_double

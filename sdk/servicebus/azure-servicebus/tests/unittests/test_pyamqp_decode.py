@@ -1,6 +1,13 @@
 import pathlib
+from decimal import Decimal
 import pytest
-from azure.servicebus._pyamqp._decode import decode_frame, _PERFORMATIVE_FIELD_COUNT
+from azure.servicebus._pyamqp._decode import (
+    decode_frame,
+    _decode_decimal128,
+    _DECODE_BY_CONSTRUCTOR,
+    _PERFORMATIVE_FIELD_COUNT,
+)
+from azure.servicebus._pyamqp._encode import encode_unknown
 from azure.servicebus._pyamqp import performatives
 
 
@@ -214,3 +221,35 @@ def test_pyamqp_copies_are_byte_identical(filename):
     assert (
         eventhub_copy.read_bytes() == servicebus_copy.read_bytes()
     ), f"{filename} has drifted between the eventhub and servicebus _pyamqp copies; apply to both."
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("303e000000000000000000000000007d", "12.5"),
+        ("3041ed09bead87c0378d8e63ffffffff", "9999999999999999999999999999999999"),
+        # Written by Microsoft.Azure.Amqp 2.7.5 for System.Decimal values.
+        ("0c2c00000000000000000002dfdc1c35", "1.2345678901"),
+        ("0c400000ffffffffffffffffffffffff", "79228162514264337593543950335"),
+    ],
+)
+def test_decimal128_decode(value, expected):
+    _, decoded = _decode_decimal128(memoryview(bytes.fromhex(value)))
+    assert decoded.as_tuple() == Decimal(expected).as_tuple()
+
+
+def test_char_in_map():
+    # map8 {"c": char 'Z', "n": 1}; Microsoft.Azure.Amqp writes a System.Char 'Z' as 73 0000005a.
+    value = bytes.fromhex("c10e04a10163730000005aa1016e5401")
+    buffer, decoded = _DECODE_BY_CONSTRUCTOR[value[0]](memoryview(value)[1:])
+    assert decoded == {b"c": "Z", b"n": 1}
+    assert len(buffer) == 0
+
+
+@pytest.mark.parametrize("value", ["12.5", "-3.14", "123456789.123456789", "1E+6111"])
+def test_decimal128_round_trip(value):
+    output = bytearray()
+    encode_unknown(output, Decimal(value))
+    assert output[0] == 0x94
+    _, decoded = _DECODE_BY_CONSTRUCTOR[output[0]](memoryview(output)[1:])
+    assert decoded.as_tuple() == Decimal(value).as_tuple()
