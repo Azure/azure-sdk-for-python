@@ -100,8 +100,10 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         token credential. Resource-token dictionaries and permission lists are not supported.
     :type credential: Union[str, dict[str, str], ~azure.core.credentials.TokenCredential,
         ~azure.core.credentials_async.AsyncTokenCredential]
-    :keyword str read_consistency_strategy: Default strategy for point reads: Default, Eventual, Session,
-        LatestCommitted, or GlobalStrong. Use ``None`` to keep the default strategy.
+    :keyword str read_consistency_strategy: Default strategy for reads: Default, Eventual, Session,
+        LatestCommitted, or GlobalStrong. If omitted or ``None``, the client uses the environment variable
+        ``AZURE_COSMOS_READ_CONSISTENCY_STRATEGY`` if it has a valid value, otherwise the account default.
+        Use ``"Default"`` to choose the account default explicitly.
     :keyword bool session_capturing_disabled: If True, do not save session tokens from responses or send saved
         ones. A read may then not show your own earlier write unless you pass that write's ``session_token``.
         Tokens you pass work the same either way. Defaults to False. Individual requests can override this.
@@ -178,6 +180,8 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
     :keyword bool no_response_on_write: Set to ``True`` to skip item bodies on writes or ``False`` to return them.
         By default, create, upsert, and replace omit the body; patch returns the updated item.
         This also controls transactional batch write bodies. A per-call ``no_response`` overrides this option.
+        If omitted or ``None``, the environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change
+        these defaults: ``true`` returns item bodies and ``false`` skips them, including for patch.
     :keyword int throughput_bucket: The throughput bucket for every request from this client.
         A value set on an individual call overrides it.
     :keyword Literal["High", "Low"] priority: Default priority for every request from this client.
@@ -341,7 +345,7 @@ class CosmosClient:  # pylint: disable=client-accepts-api-version-keyword
         arguments are passed to the CosmosClient constructor.
 
         :param str conn_str: The connection string containing the account endpoint and key.
-        :keyword str read_consistency_strategy: Default strategy for point reads.
+        :keyword str read_consistency_strategy: Default strategy for reads.
         :keyword bool session_capturing_disabled: If True, do not save session tokens from responses or send saved
             ones. A read may then not show your own earlier write unless you pass that write's ``session_token``.
             Tokens you pass work the same either way. Defaults to False. Individual requests can override this.

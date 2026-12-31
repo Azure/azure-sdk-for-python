@@ -366,6 +366,9 @@ class ThroughputPoller(LROPoller[ThroughputProperties]):
     ``Succeeded`` or ``Failed``. ``done()`` reports whether polling has finished.
     Neither method sends an additional request.
 
+    ``Failed`` means the client couldn't confirm the change. The service may already
+    have applied it. Check ``get_throughput()`` before submitting another change.
+
     ``wait(timeout=...)`` waits for completion or until the specified number of
     seconds has elapsed. ``result(timeout=...)`` returns the confirmed throughput
     or raises :class:`~azure.cosmos.exceptions.CosmosClientTimeoutError` if the
@@ -404,6 +407,9 @@ class AsyncThroughputPoller(AsyncLROPoller[ThroughputProperties]):
     and the event loop running while it checks the offer in the background.
     ``status()`` returns ``InProgress``, ``Succeeded`` or ``Failed``. Neither
     ``status()`` nor ``done()`` sends an additional request.
+
+    ``Failed`` means the client couldn't confirm the change. The service may already
+    have applied it. Check ``get_throughput()`` before submitting another change.
 
     Await ``wait()`` or ``result()`` to wait for completion. Each call has its
     own timeout. A wait timeout does not cancel the change. Save

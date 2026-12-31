@@ -259,6 +259,18 @@ KEY = os.environ['ACCOUNT_KEY']
 client = CosmosClient(URL, credential=KEY, read_consistency_strategy='Session')
 ```
 
+### Defaults set by environment variables
+
+For these two settings, the client uses the first value supplied: the call option,
+the client option, the environment variable, then the built-in default. `None` leaves a Python option
+unset. The runtime reads these variables when it starts. Later changes don't
+affect clients that share that runtime. Unrecognized environment values are ignored.
+
+| Environment variable | Effect when the Python options are unset |
+|---|---|
+| `AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE` | `true` returns the saved item for create, upsert, replace and patch. It also returns item bodies for reads and writes in a batch, except deletes. `false` suppresses those bodies, including patch results. If unset, only `patch_item` returns the updated item by default. Use `true` or `false`, not `1` or `0`. |
+| `AZURE_COSMOS_READ_CONSISTENCY_STRATEGY` | Sets the strategy for calls that accept `read_consistency_strategy`, including database and container reads, queries and the change feed. It doesn't apply to a read inside a batch. To use the account default explicitly, pass `read_consistency_strategy="Default"`. |
+
 ### Manage session tokens in your app
 
 A session token marks the changes that a later read must include. With Session
@@ -653,6 +665,10 @@ Each check can consume request units. A timeout stops your app from waiting,
 not the background checks. Calling `done()` or `status()` does not send
 another request.
 
+If `status()` returns `Failed`, the client couldn't confirm the change. The
+service may already have applied it. Check `get_throughput()` before submitting
+another change.
+
 ```python
 import os
 from azure.cosmos import CosmosClient
@@ -774,7 +790,8 @@ request_charge = operation_headers['x-ms-request-charge']
 by default. Pass `no_response=False` when you need the saved item, or set
 `no_response_on_write=False` on the client to keep the v4 behavior across
 calls. `patch_item` returns the updated item by default. On all four calls,
-`no_response=True` skips the body but keeps the headers.
+`no_response=True` skips the body but keeps the headers. An
+[environment variable](#defaults-set-by-environment-variables) can change these defaults.
 
 `execute_item_batch` also honors the client setting or a per-call `no_response`.
 It still returns each operation's status. Pass `no_response=False` if your

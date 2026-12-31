@@ -279,6 +279,7 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
             Fractions of a second are allowed: 0.25 is 250 ms.
@@ -1050,7 +1051,10 @@ class ContainerProxy:
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
@@ -1108,7 +1112,10 @@ class ContainerProxy:
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
@@ -1209,7 +1216,10 @@ class ContainerProxy:
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
@@ -1281,7 +1291,10 @@ class ContainerProxy:
             token skips this check.
         :keyword int max_item_count: The largest number of items to return in one page. It does not limit the total.
         :keyword start_time: Where a new feed starts. "Now" (the default) reads only future changes,
-            "Beginning" reads from the start, and a datetime starts at that time. The SDK converts a datetime to UTC.
+            "Beginning" reads from the start, and a datetime starts at that time.
+            Pass a datetime with a time zone, such as ``datetime.now(timezone.utc)``. Without one, the client uses
+            the local time zone of the machine running your app. This can skip or repeat hours of changes. Don't
+            use ``datetime.utcnow()``, because its result has no time zone.
         :paramtype start_time: Union[~datetime.datetime, Literal["Now", "Beginning"]]
         :keyword str read_consistency_strategy: Read strategy for this call. None uses the client default.
         :keyword bool session_capturing_disabled: If True, do not send saved session tokens or save the ones in the
@@ -1365,6 +1378,7 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
             Fractions of a second are allowed: 0.25 is 250 ms.
@@ -1448,6 +1462,7 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation omits the saved item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
             Fractions of a second are allowed: 0.25 is 250 ms.
@@ -1578,6 +1593,7 @@ class ContainerProxy:
             before high priority requests start getting throttled. Feature must first be enabled at the account level.
         :keyword bool no_response: Set to ``False`` to return the saved item or ``True`` to skip it.
             If neither the call nor the client specifies a value, this operation returns the updated item.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
         :keyword int throughput_bucket: The throughput bucket to use for this request.
         :keyword float timeout: Operation deadline in seconds.
             Fractions of a second are allowed: 0.25 is 250 ms.
@@ -1873,8 +1889,9 @@ class ContainerProxy:
         :param partition_key: Partition key shared by all operations in the batch. Pass ``None`` for a JSON null key.
         :type partition_key: ~azure.cosmos.partition_key.PartitionKeyType
         :keyword bool no_response: Set to ``True`` to skip write bodies or ``False`` to return them.
-            If neither the call nor the client specifies a value, write bodies are skipped. Each operation's
-            status is always returned. The setting covers the whole batch, including reads: unless
+            If neither the call nor the client specifies a value, write bodies are skipped.
+            The environment variable ``AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE`` can change this default.
+            Each operation's status is always returned. The setting covers the whole batch, including reads: unless
             ``no_response=False`` is set, a successful read may return no item. Pass ``no_response=False``
             when you need the item from a read; this also returns write bodies.
         :keyword str session_token: Token for use with Session consistency.

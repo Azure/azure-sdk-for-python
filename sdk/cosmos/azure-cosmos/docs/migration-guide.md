@@ -85,7 +85,7 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `connection_mode="Direct"` | Omit `connection_mode` or use `"Gateway"`. `"Direct"` raises `ValueError`. |
 | `If-Match` or `If-None-Match` in the client's `headers` | Remove it. vNext raises `TypeError`, because an ETag belongs to one item and the client works with many. Set `etag` and `match_condition` on the call that needs the condition. |
 | `CosmosClient.from_connection_string(connection_string, credential=...)` | In v4, the sync client used the separate key, but the async client used the key in the connection string. Both clients now raise `TypeError` even for `credential=None`. Omit `credential` to use the key in the connection string. For a separate key or Microsoft Entra credential, use `CosmosClient(endpoint, credential=credential)`. |
-| `read_timeout` | There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
+| `read_timeout`, or `ReadTimeout`, `DBAReadTimeout` or `RecoveryReadTimeout` on `ConnectionPolicy` | Remove them. There's no direct replacement for limiting how long the app waits for response data. To limit one HTTP attempt, set `data_http_request_timeout` for data requests or `metadata_http_request_timeout` for metadata requests on the runtime's `ConnectionPoolOptions`. |
 | `request_timeout` | In v4, `request_timeout` limited how long the client waited to open a connection, in milliseconds. Divide by 1,000 to convert to seconds. For example, replace `request_timeout=3000` with `ConnectionPoolOptions(connection_timeout=3)` on the runtime shown below. Don't use `timeout=3` for this: it limits the whole operation, including retries and waits. |
 | `connection_timeout` on the client | Set it on `ConnectionPoolOptions` as shown below. |
 | `ContainerProxy.semantic_rerank()` or `ConnectionPolicy.InferenceRequestTimeout` | Remove both. In v4, this method sent documents to a separate service. In vNext, send the documents directly to a reranking service and set the timeout there. |
@@ -101,6 +101,7 @@ Remove unsupported arguments entirely. Passing `None` or `False` can still raise
 | `availability_strategy` on `database.read()` | Remove it. v4 accepted it but never used it for this call. |
 | `threshold_steps_ms` | Use `threshold_ms` to set how long to wait before sending an eligible read to a second region. vNext doesn't send additional hedged requests to third or later regions. |
 | Write hedging | vNext doesn’t hedge writes, even on accounts with multiple writable regions. The client can retry a write after a failure. Remove `retry_write` from your app. |
+| `AZURE_COSMOS_ENABLE_CIRCUIT_BREAKER` | vNext ignores this setting, and the circuit breaker is on by default. To keep it off, set `AZURE_COSMOS_PPCB_ENABLED=false` before starting the app. This setting doesn't turn it off on accounts with per-partition automatic failover. |
 | `availability_strategy_executor` or `availability_strategy_max_concurrency` | Remove them. vNext manages requests to other regions itself and raises `TypeError` for both. |
 | A custom `User-Agent` in the client's `headers`, or `user_agent_overwrite` | Remove both. vNext ignores the custom header without an error and raises `TypeError` for `user_agent_overwrite`. To add your app's name, set `user_agent_suffix`. |
 | `user_agent_suffix` | Use at most 25 characters: ASCII letters, digits, `-`, `_`, `.` or `~`. v4 accepted other values, such as `alpha orders` or `alpha/1.0`. vNext raises `ValueError` when you create the client. |
@@ -393,6 +394,16 @@ partition key, the old link returns 404. Pass the ID to read the new order.
 
 To request bodies by default, pass `no_response_on_write=False` when creating
 the client. `patch_item` returns the updated item by default.
+
+Two [environment variables](../README.md#defaults-set-by-environment-variables) can
+change these defaults without a code change:
+
+- `AZURE_COSMOS_CONTENT_RESPONSE_ON_WRITE=false` makes `patch_item` return an
+  empty result. The update is saved, but reading `result["quantity"]` raises
+  `KeyError`. If you need the updated item, pass `no_response=False` on the patch.
+- If `AZURE_COSMOS_READ_CONSISTENCY_STRATEGY` is set to a valid value, leaving out
+  `read_consistency_strategy` or passing `None` doesn't use the account default.
+  To use it, pass `"Default"`.
 
 After `delete_database()`, `delete_container()` or `delete_item()`, don't
 check for `None`. A successful delete returns an empty `CosmosDict`. You can
@@ -784,6 +795,11 @@ starting point for your first `LatestVersion` read:
   duplicates.
 - Pass a `datetime` as `start_time` if you have a known time from which to
   resume processing.
+
+Pass a `datetime` with a time zone, such as `datetime.now(timezone.utc)`.
+Without one, the client uses the local time zone of the machine running your
+app. This can skip or repeat hours of changes. Don't use `datetime.utcnow()`,
+because its result has no time zone.
 
 A new `AllVersionsAndDeletes` feed must start at `"Now"`.
 
