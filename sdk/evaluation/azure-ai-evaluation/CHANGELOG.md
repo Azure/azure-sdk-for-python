@@ -4,6 +4,7 @@
 
 ### Bugs Fixed
 
+- Fixed `RougeScoreEvaluator` raising `EvaluationException` for int thresholds such as `f1_score_threshold=1`. Ints are now accepted, as in `QAEvaluator`; bools are still rejected.
 - Fixed default datastore resolution for hub-based projects: the blob storage URL uses the trusted public Azure storage suffix, the datastore storage account name and endpoint are validated, and secrets are listed for the actual default datastore.
 
 ### Other Changes

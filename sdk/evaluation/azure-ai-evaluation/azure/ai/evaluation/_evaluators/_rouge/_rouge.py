@@ -113,9 +113,9 @@ class RougeScoreEvaluator(EvaluatorBase):
             ("recall_threshold", recall_threshold),
             ("f1_score_threshold", f1_score_threshold),
         ]:
-            if not isinstance(value, float):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise EvaluationException(
-                    message=f"{name} must be a float, got {type(value)}",
+                    message=f"{name} must be an int or float, got {type(value)}",
                     blame=ErrorBlame.USER_ERROR,
                     category=ErrorCategory.INVALID_VALUE,
                     target=ErrorTarget.ROUGE_EVALUATOR,
