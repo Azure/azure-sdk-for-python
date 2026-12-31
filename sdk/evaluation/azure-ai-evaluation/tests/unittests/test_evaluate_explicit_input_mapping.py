@@ -8,7 +8,7 @@ from copy import deepcopy
 
 import pytest
 
-from azure.ai.evaluation import FluencyEvaluator, evaluate
+from azure.ai.evaluation import FluencyEvaluator, RetrievalEvaluator, SimilarityEvaluator, evaluate
 
 pytestmark = pytest.mark.unittest
 
@@ -168,3 +168,63 @@ def test_individual_mapping_drops_automatically_added_messages(tmp_path):
         evaluator_config={"default": {"column_mapping": {"response": _ref("data.response")}}},
     )
     assert seen == ["individual answer"]
+
+
+@pytest.mark.parametrize("mapped", ["messages", "conversation"])
+@pytest.mark.parametrize("evaluator_name", ["FluencyEvaluator", "SimilarityEvaluator"])
+def test_conversation_mapping_for_messages_and_similarity(tmp_path, mapped, evaluator_name):
+    row = {"response": "individual answer", "query": "individual question"}
+    if mapped == "messages":
+        row["messages"] = _conversation()["messages"]
+    else:
+        row["conversation"] = _conversation()
+    data = _write(tmp_path, [row])
+    evaluator = {
+        "FluencyEvaluator": FluencyEvaluator,
+        "RetrievalEvaluator": RetrievalEvaluator,
+        "SimilarityEvaluator": SimilarityEvaluator,
+    }[evaluator_name](dict(MODEL_CONFIG))
+    seen = []
+
+    async def do_eval(eval_input):
+        seen.append(dict(eval_input))
+        return {"score": 5}
+
+    evaluator._do_eval = do_eval  # pylint: disable=protected-access
+    evaluate(
+        data=data,
+        evaluators={"e": evaluator},
+        evaluator_config={"default": {"column_mapping": {mapped: _ref("data." + mapped)}}},
+    )
+    assert len(seen) == 1
+    assert seen[0]["response"] == "conversation answer"
+
+
+@pytest.mark.parametrize(
+    "evaluator_name, adjunct, value",
+    [
+        ("RetrievalEvaluator", "context", "retrieved context"),
+        ("SimilarityEvaluator", "ground_truth", "expected answer"),
+    ],
+)
+def test_messages_keep_adjunct_fields(tmp_path, evaluator_name, adjunct, value):
+    data = _write(tmp_path, [{"messages": _conversation()["messages"], adjunct: value}])
+    evaluator = {
+        "FluencyEvaluator": FluencyEvaluator,
+        "RetrievalEvaluator": RetrievalEvaluator,
+        "SimilarityEvaluator": SimilarityEvaluator,
+    }[evaluator_name](dict(MODEL_CONFIG))
+    seen = []
+
+    async def do_eval(eval_input):
+        seen.append(dict(eval_input))
+        return {"score": 5}
+
+    evaluator._do_eval = do_eval  # pylint: disable=protected-access
+    evaluate(
+        data=data,
+        evaluators={"e": evaluator},
+        evaluator_config={"default": {"column_mapping": {adjunct: _ref("data." + adjunct)}}},
+    )
+    assert len(seen) == 1
+    assert value in str(seen[0].get(adjunct))

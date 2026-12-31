@@ -41,10 +41,28 @@ def _make_input_filter(evaluator: Callable, explicit_mapping: Optional[Mapping[s
     mapped = set(explicit_mapping)
     maps_conversation = "conversation" in mapped
     maps_singletons = bool(mapped.intersection(singletons))
+    # hoist_messages_to_conversation folds these fields into a conversation built from bare messages.
+    adjuncts = {"context", "ground_truth", "tool_definitions"} if hoists_messages else set()
+    message_conflicts = [key for key in singletons if key not in adjuncts]
+
+    if hoists_messages and "messages" in mapped and not maps_conversation:
+        if mapped.intersection(message_conflicts):
+            return None
+
+        def use_messages(kwargs: Dict[str, Any]) -> Dict[str, Any]:
+            if (
+                kwargs.get("conversation") is None
+                and kwargs.get("messages") is not None
+                and any(kwargs.get(key) for key in message_conflicts)
+            ):
+                return {key: value for key, value in kwargs.items() if key not in message_conflicts}
+            return kwargs
+
+        return use_messages
 
     if maps_conversation and not maps_singletons:
         signatures = [inspect.signature(o) for o in (get_overloads(evaluator.__call__) or [evaluator.__call__])]
-        if not any("conversation" in signature.parameters for signature in signatures):
+        if not hoists_messages and not any("conversation" in signature.parameters for signature in signatures):
             return None
 
         def use_conversation(kwargs: Dict[str, Any]) -> Dict[str, Any]:
@@ -59,7 +77,11 @@ def _make_input_filter(evaluator: Callable, explicit_mapping: Optional[Mapping[s
         def use_singletons(kwargs: Dict[str, Any]) -> Dict[str, Any]:
             conversation = kwargs.get("conversation")
             has_messages = hoists_messages and kwargs.get("messages") is not None
-            if (conversation is not None or has_messages) and any(kwargs.get(key) for key in singletons):
+            checked = singletons
+            if conversation is None and has_messages and not mapped.intersection(message_conflicts):
+                # An adjunct field such as context is part of a bare-messages conversation.
+                checked = message_conflicts
+            if (conversation is not None or has_messages) and any(kwargs.get(key) for key in checked):
                 excluded = {"conversation", "messages"} if hoists_messages else {"conversation"}
                 return {key: value for key, value in kwargs.items() if key not in excluded}
             return kwargs
